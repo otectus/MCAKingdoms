@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "kingdom": "mcakingdoms:anemosia",
+  "priority": 105,
+  "styles": [
+    "ctov:small/village_desert",
+    "ctov:medium/village_desert",
+    "ctov:large/village_desert",
+    "ctov:small/village_desert_oasis",
+    "ctov:medium/village_desert_oasis",
+    "ctov:large/village_desert_oasis",
+    "ctov:small/village_mesa",
+    "ctov:medium/village_mesa",
+    "ctov:large/village_mesa",
+    "ctov:small/village_mesa_fortified",
+    "ctov:medium/village_mesa_fortified",
+    "ctov:large/village_mesa_fortified",
+    "ctov:small/village_mountain",
+    "ctov:medium/village_mountain",
+    "ctov:large/village_mountain"
+  ]
+}

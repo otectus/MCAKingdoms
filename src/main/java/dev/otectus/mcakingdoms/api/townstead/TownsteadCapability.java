@@ -46,7 +46,11 @@ public enum TownsteadCapability {
      */
     POLITICAL_DELEGATION,
     /** A villager's current hangout visit. */
-    READ_HANGOUTS;
+    READ_HANGOUTS,
+    /** Relative need changes with a cause id (0.4.0 Living Realms relief); Townstead clamps them and reports before and after. */
+    WRITE_NEEDS,
+    /** Shift templates, custom shifts and weekly templates (0.4.0 Living Realms execution leases restore what they change). */
+    WRITE_SCHEDULE;
 
     public String serializedName() {
         return name().toLowerCase(java.util.Locale.ROOT);

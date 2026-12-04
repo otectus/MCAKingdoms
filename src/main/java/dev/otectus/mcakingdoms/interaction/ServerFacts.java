@@ -221,6 +221,7 @@ public final class ServerFacts {
         }
 
         lines.addAll(WaystonesTasks.health(server));
+        lines.addAll(ExternalTasks.health(server));
         lines.addAll(recoveryHealth(server));
 
         lines.add(heading("health.switches", "Switches"));

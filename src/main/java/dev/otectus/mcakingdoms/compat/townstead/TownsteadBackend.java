@@ -176,6 +176,43 @@ public interface TownsteadBackend {
         return () -> { };
     }
 
+    /**
+     * Adds {@code delta} to one need of a loaded villager on Townstead's own scale ({@code hunger}, {@code thirst},
+     * {@code energy}), naming {@code cause} as the writer. {@code status} is Townstead's result name ({@code APPLIED},
+     * {@code NO_CHANGE}, {@code GATED}, ...) or {@code UNAVAILABLE} when the capability is not bound.
+     */
+    default NeedWrite adjustNeed(Entity villager, String need, int delta, ResourceLocation cause) {
+        return new NeedWrite("UNAVAILABLE", 0, 0, 0);
+    }
+
+    /** What a loaded villager's schedule is now, in the form {@link #applySchedule} restores. */
+    default Optional<ScheduleState> scheduleState(Entity villager) {
+        return Optional.empty();
+    }
+
+    /** Applies a schedule state (weekly templates, custom shifts or one template, in that order of precedence). */
+    default boolean applySchedule(Entity villager, ScheduleState state, ResourceLocation cause) {
+        return false;
+    }
+
+    record NeedWrite(String status, int before, int after, int max) {
+        public boolean applied() { return "APPLIED".equals(status); }
+    }
+
+    /** A villager's schedule: its template, or its 24 custom shift activities, or its seven weekly templates. */
+    record ScheduleState(String templateId, boolean custom, List<Integer> shifts, List<String> weekly) {
+        public ScheduleState {
+            templateId = templateId == null ? "" : templateId;
+            shifts = List.copyOf(shifts);
+            weekly = List.copyOf(weekly);
+        }
+
+        /** Every hour idle: Townstead sends the villager nowhere while another owner (an army, a caravan) directs them. */
+        public static ScheduleState idle() {
+            return new ScheduleState("", true, java.util.Collections.nCopies(24, 0), List.of());
+        }
+    }
+
     enum Registry { CULTURES, FOUNDING_PROFILES, PROFESSIONS, SKILLS, REACTIONS, NEEDS, ROOTS }
 
     /** {@code version} is the installed Townstead; {@code generation}/{@code revision} are api.v1's, or -1. */

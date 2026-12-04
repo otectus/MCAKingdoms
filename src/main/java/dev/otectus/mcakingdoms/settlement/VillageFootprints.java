@@ -119,9 +119,20 @@ public final class VillageFootprints {
                 .toList();
     }
 
-    /** Whether the configured village tags or ids ({@code villageStructureTags}) include this structure. */
+    /**
+     * The data-pack tag of settlement structures (0.4.0): {@code #minecraft:village} plus modded village packs, each an
+     * optional entry, so a pack absent from the game is simply skipped. Packs add or remove entries with a data pack.
+     */
+    public static final TagKey<Structure> SETTLEMENT_STRUCTURES = TagKey.create(Registries.STRUCTURE, new ResourceLocation("mcakingdoms", "settlement_structures"));
+
+    /**
+     * Whether the configured village tags or ids ({@code villageStructureTags}) include this structure, or, with
+     * {@code compat.enableModdedVillageTag}, the {@link #SETTLEMENT_STRUCTURES} tag does.
+     */
     public static boolean village(Registry<Structure> registry, Structure structure) {
         Holder<Structure> holder = registry.wrapAsHolder(structure);
+        if (dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.on(dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.MODDED_VILLAGES, true)
+                && holder.is(SETTLEMENT_STRUCTURES)) return true;
         ResourceLocation id = registry.getKey(structure);
         for (String entry : McaKingdomsConfig.VILLAGE_STRUCTURE_TAGS.get()) {
             ResourceLocation selector = ResourceLocation.tryParse(entry.startsWith("#") ? entry.substring(1) : entry);

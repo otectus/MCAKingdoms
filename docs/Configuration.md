@@ -187,7 +187,8 @@ World evolution is **off for every world** until an operator opts that world in 
 
 ## `mcakingdoms-integrations-common.toml` — kingdom gates and Living Villages
 
-Owner: `integration/IntegrationConfig`. 27 keys in two sections: `kingdomGating` (3) and `livingVillages` (24).
+Owner: `integration/IntegrationConfig`. 56 keys in three sections: `kingdomGating` (3), `livingVillages` (24) and, since
+0.4.0, `compat` (29, with the subsections `waystones`, `millenaire` and `minecolonies`).
 
 ### Section `kingdomGating`
 
@@ -228,6 +229,45 @@ The [Recruits: Living Villages integration](Living-Villages-Integration.md). It 
 | `matchDistance` | 48 | 0–256 | live | How far, in blocks, an existing settlement's anchor may be from a village centre and still be taken for the same place, when its bounds do not already contain the centre. |
 | `allowUnprotectedResidents` | `false` | — | start | Operator acknowledgement: start a world that has residents of integrated villages even though their protection hooks are not active (another Living Villages build). Living Villages may then discard those residents. Off: such a world refuses to start, with the reason in the log. |
 
+### Section `compat` (0.4.0)
+
+Optional integrations with other mods: [other mods' settlements, maps and quest packs](Other-Mods-Settlements.md) and
+the [Waystones integration](Waystones-Integration.md). Every master switch turns one integration off completely; turning
+one on or off never changes the other mod's data. All keys apply live (a provider's next snapshot, at most 100 ticks
+later, for the settlement providers).
+
+| Key | Default | Allowed | Meaning |
+| --- | --- | --- | --- |
+| `enableWaystonesCompat` | `true` | — | Waystones: settlement names, Ledger lines, discovery on use and the travel rule. `waystones.settlementNames` in `mcakingdoms-common.toml` still turns naming alone off. |
+| `enableMillenaireCompat` | `true` | — | Millénaire villages count as settlements. |
+| `enableMinecoloniesCompat` | `true` | — | MineColonies colonies count as settlements. |
+| `enableMapMarkers` | `true` | — | Markers for the settlements each player discovered: Moonlight (maps, Map Atlases), JourneyMap (sent to the player's client) and Surveyor landmarks (Antique Atlas 4). Off clears the client-side markers. Xaero's waypoints are added only on request and are the player's. |
+| `enableQuestTriggers` | `true` | — | The `mcakingdoms:kingdoms_event` advancement trigger. |
+| `enableModdedVillageTag` | `true` | — | Also treat `#mcakingdoms:settlement_structures` as generated villages. |
+| `waystones.nameTemplate` | `{settlement}` | must contain `{settlement}`, at most 96 characters | The name a waystone gets. `{kingdom}` (the kingdom's name as the server reads it) and `{biome}` (the biome at the stone) may be added; an empty value drops the brackets or separator written around it. Other text is kept as written. |
+| `waystones.duplicateStyle` | `NUMBER` | `NUMBER`, `CARDINAL` | A second stone with the name: `NUMBER` adds `(2)`, `(3)`…; `CARDINAL` first tries the stone's direction from the settlement's centre (`Oakfield North`), then numbers. |
+| `waystones.bufferBlocks` | 0 | 0–64 | A waystone up to this many blocks outside a settlement's border still counts as that settlement's (naming, discovery, Ledger, travel rule). |
+| `waystones.backfillOnRecognition` | `true` | — | When a settlement is recognized where a generated stone already took a random name this integration saw Waystones give, the stone takes the settlement's name, if nobody renamed it. Needs observed player edits (the tested Waystones jar). |
+| `waystones.syncWaystoneNameOnSettlementRename` | `true` | — | Stones still carrying the name this integration gave follow a settlement rename, a merge, an external settlement's rename, and (when the template uses `{kingdom}`) a kingdom change. A stone a player renamed never follows. Needs observed player edits. |
+| `waystones.externalSettlementNames` | `true` | — | Also name stones in other mods' settlements. |
+| `waystones.discoverSettlementOnUse` | `true` | — | Activating or travelling to a stone records its settlement as discovered by the player. |
+| `waystones.ledgerWaystones` | `true` | — | A settlement's Ledger page lists the stones there the reader has activated (at most eight). |
+| `waystones.travelRule` | `OFF` | `OFF`, `WARN`, `SURCHARGE`, `BLOCK` | Travel by waystone into an MCA: Kingdoms settlement that is occupied or contested (under siege, or with an active campaign): a warning, extra levels, or staying put. Creative players and operators are never affected; safe conduct and an operational hospitality agreement between the traveller's residence kingdom and the settlement's kingdom waive it. |
+| `waystones.surchargeLevels` | 3 | 0–30 | Extra experience levels for `SURCHARGE`. |
+| `millenaire.suppressNativeRecognition` | `true` | — | No MCA: Kingdoms settlement is recognized automatically inside a Millénaire village. |
+| `millenaire.arrivalBanner` | `ALWAYS` | `ALWAYS`, `FIRST_VISIT`, `NEVER` | Kingdoms' arrival banner in a Millénaire village. |
+| `millenaire.biomeFallback` | `true` | — | A culture with no mapping takes the kingdom the biome rules give the village centre. |
+| `millenaire.reputationBridge` | `false` | — | Millénaire culture reputation gained after it is turned on changes standing with the mapped kingdom. |
+| `millenaire.reputationScale` | 0.05 | 0.0–1.0 | Standing points per reputation point. |
+| `millenaire.reputationCap` | 100 | 0–1000 | Most standing, either way, the bridge gives per player and culture. |
+| `millenaire.mirrorStanding` | `false` | — | Standing changes become reputation with the cultures mapped to the kingdom. Changes the bridge made are never mirrored back. |
+| `millenaire.mirrorScale` | 2.0 | 0.0–64.0 | Reputation points per standing point mirrored. |
+| `millenaire.mirrorCap` | 1024 | 0–4096 | Most reputation, either way, mirrored per player and culture. |
+| `minecolonies.suppressNativeRecognition` | `true` | — | No MCA: Kingdoms settlement is recognized automatically inside a colony's claim. |
+| `minecolonies.arrivalBanner` | `ALWAYS` | `ALWAYS`, `FIRST_VISIT`, `NEVER` | Kingdoms' arrival banner in a colony. |
+| `minecolonies.affiliateByOwnerResidence` | `true` | — | A colony with no pledge takes the kingdom of its owner's civic residence, as last seen while the owner was online. |
+| `minecolonies.allowDeclaredAffiliation` | `true` | — | The owner (or an operator) may pledge a colony with *Pledge a colony*. Off: the task is unavailable and pledges are ignored. |
+
 ## `mcakingdoms-townstead-common.toml` — Townstead adapter
 
 Owner: `compat/townstead/TownsteadIntegrationConfig`. 21 keys, section `townstead`. Used only when Townstead is installed,
@@ -261,3 +301,8 @@ never changed. See [Townstead 0.8.0 integration](Townstead-0.8.0-Integration.md)
 Townstead bindings are probed member by member at start. Server health and `/kingdoms compat townstead status` list each
 capability's state and reason and whether the installed Townstead and MCA pair is a validated tuple; a capability whose
 members moved fails closed on its own.
+
+## Living Realms (`mcakingdoms-realms-common.toml`, 0.4.0)
+
+Every key, its default and its meaning are listed in [Living Realms › Settings](Living-Realms.md#settings-mcakingdoms-realms-commontoml).
+Turning a system off stops new work only: payments, appeals, release, refunds and cancellations keep working.

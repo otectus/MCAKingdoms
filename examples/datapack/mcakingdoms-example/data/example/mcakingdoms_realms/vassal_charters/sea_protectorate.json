@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "description": "Fish and a small share of taxes for the protection of the fleet.",
+  "tribute_share_bp": 500,
+  "max_extraction_bp": 1500,
+  "supplies": [{"item": "minecraft:cooked_cod", "count": 16}],
+  "aid_soldiers": 2,
+  "protection_response_days": 2,
+  "term_days": 48,
+  "review_days": 12
+}

@@ -45,6 +45,10 @@ sourceSets {
 }
 
 configurations {
+    // Villager Workers and Recruits for the Living Realms adapters: compile-only, and never on a run or GameTest
+    // classpath (their mixins expect a production runtime; at runtime they come from the installed mods).
+    companionCompile
+    compileOnly.extendsFrom companionCompile
     gameTestImplementation.extendsFrom implementation
     gameTestRuntimeOnly.extendsFrom runtimeOnly
 }
@@ -112,12 +116,20 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 // `townsteadPublished` is the published mod jar itself, raw, for TownsteadApiContractTest, which checks that every
 // Townstead member this mod links against exists in the released artifact with the same descriptor.
 ext.townsteadApiJar = file("libs/townstead-api/townstead-api-${townstead_api_version}-v1.jar")
+// JourneyMap's public API v2, compile-only, for the client map-marker plugin (client/maps/journeymap); pinned by SHA-256.
+ext.journeyMapApiJar = file("libs/journeymap-api/journeymap-api-forge-1.20.1-2.0.0.jar")
 configurations.create('townsteadPublished') {
     canBeConsumed = false
     transitive = false
 }
 
 repositories {
+    // Compile-only companion jars for the Living Realms adapters (compat/workers, compat/recruits/governor); pinned below.
+    flatDir {
+        name = 'CompanionCompileJars'
+        dirs file('libs/companions')
+        content { includeGroup 'companion.compile' }
+    }
     if (localMcaModule != null || localArchitecturyModule != null || localTownsteadModule != null) {
         flatDir {
             name = 'ExplicitLocalRuntime'
@@ -155,6 +167,9 @@ dependencies {
     }
 
     compileOnly files(townsteadApiJar)
+    companionCompile fg.deobf('companion.compile:workers:2.1.0')
+    companionCompile fg.deobf('companion.compile:recruits:1.16.0')
+    compileOnly files(journeyMapApiJar)
     testImplementation files(townsteadApiJar)
     townsteadPublished "maven.modrinth:townstead:${townstead_api_version}"
 
@@ -166,7 +181,7 @@ dependencies {
 
 // The GameTest server and the dev runs never see the compile-only Townstead API: without Townstead installed its classes
 // must be absent, exactly as in a production pack.
-sourceSets.gameTest.runtimeClasspath = sourceSets.gameTest.runtimeClasspath.minus(files(townsteadApiJar))
+sourceSets.gameTest.runtimeClasspath = sourceSets.gameTest.runtimeClasspath.minus(files(townsteadApiJar)).minus(configurations.companionCompile)
 
 tasks.named('test', Test).configure {
     useJUnitPlatform()
@@ -204,6 +219,21 @@ tasks.register('buildTownsteadApi', Jar) {
     reproducibleFileOrder = true
 }
 
+tasks.register('verifyCompanionCompileJars') {
+    description = 'Checks the compile-only Villager Workers and Recruits jars in libs/companions against their pinned SHA-256.'
+    def pins = ['workers-2.1.0.jar': workers_compile_jar_sha256, 'recruits-1.16.0.jar': recruits_governor_compile_jar_sha256]
+    inputs.files(pins.keySet().collect { file("libs/companions/${it}") })
+    doLast {
+        pins.each { name, pinned ->
+            def jar = file("libs/companions/${name}")
+            if (!jar.isFile()) throw new GradleException("Companion compile jar missing: ${jar}")
+            def digest = java.security.MessageDigest.getInstance('SHA-256').digest(jar.bytes).encodeHex().toString()
+            if (digest != pinned) throw new GradleException("${name} has SHA-256 ${digest}, not the pinned ${pinned}.")
+        }
+    }
+}
+tasks.named('compileJava') { dependsOn 'verifyCompanionCompileJars' }
+
 tasks.register('verifyTownsteadApi') {
     description = 'Checks the vendored Townstead api.v1 jar against its pinned SHA-256 and shape.'
     inputs.file(townsteadApiJar)
@@ -230,8 +260,21 @@ tasks.register('verifyTownsteadApi') {
     }
 }
 
+tasks.register('verifyJourneyMapApi') {
+    description = 'Checks the vendored JourneyMap API jar against its pinned SHA-256.'
+    inputs.file(journeyMapApiJar)
+    inputs.property('sha256', journeymap_api_jar_sha256)
+    doLast {
+        def digest = java.security.MessageDigest.getInstance('SHA-256').digest(journeyMapApiJar.bytes).encodeHex().toString()
+        if (digest != journeymap_api_jar_sha256) {
+            throw new GradleException("${journeyMapApiJar.name} has SHA-256 ${digest}, not the pinned ${journeymap_api_jar_sha256}.")
+        }
+    }
+}
+
 tasks.named('compileJava').configure {
     dependsOn tasks.named('verifyTownsteadApi')
+    dependsOn tasks.named('verifyJourneyMapApi')
 }
 
 tasks.named('processResources', ProcessResources).configure {
@@ -245,6 +288,7 @@ tasks.named('processResources', ProcessResources).configure {
             mcaquests_version_range: mcaquests_version_range,
             townstead_version_range: townstead_version_range,
             recruits_version_range : recruits_version_range,
+            workers_version_range  : workers_version_range,
             recruitsvillages_version_range: recruitsvillages_version_range,
             waystones_version_range: waystones_version_range,
             balm_version_range     : balm_version_range,

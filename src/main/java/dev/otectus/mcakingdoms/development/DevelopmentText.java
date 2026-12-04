@@ -48,6 +48,7 @@ public final class DevelopmentText {
             case INHERITED -> Keyed.text(B + "inherited", "Inherited when %s merged into this settlement; an official reviews and resumes it.", b.evidence());
             case TEMPLATE_MISSING -> Keyed.text(B + "template_missing", "The work is no longer defined on this server.");
             case LEVEL_MISSING -> Keyed.text(B + "level_missing", "The work's dimension is not available.");
+            case EXTERNAL -> Keyed.text(B + "external", "%s is inside %s, which its own mod governs; MCA: Kingdoms builds nothing there.", pos, b.evidence());
         };
     }
 

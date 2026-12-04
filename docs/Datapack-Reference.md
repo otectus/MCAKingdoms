@@ -389,3 +389,64 @@ The folders under [examples/datapack/invalid](../examples/datapack/invalid) each
 | `townstead_mapping` | the career rule's `requires` names both a profession and a skill | `data/example/mcakingdoms_townstead/careers/archivist_scribes.json: requires names a skill or professions, not both` in the server log and `/kingdoms compat townstead status`; the culture hint still applies |
 
 The first five fail the whole reload ("Reload failed. No definitions changed…"); `duplicate_world_structure` is domain-local ("Reload completed with rejected definitions; previous definitions remain active for the affected domains."); `townstead_mapping` skips only its own file and the reload completes.
+
+## Millénaire culture mapping — `mcakingdoms_compat/millenaire_cultures/` (0.4.0)
+
+Which kingdom a Millénaire village is culturally affiliated with. Files merge per culture and per village type: higher
+`priority` wins, then the later file id; a village type mapping beats its culture's. A broken file is skipped with its
+reason (`/kingdoms external status`, the log); the others still apply. Loaded with every data reload, also without
+Millénaire installed. Bundled: `data/mcakingdoms/mcakingdoms_compat/millenaire_cultures/default.json` (Norman →
+Serenum, Japanese → Shimaguni, Inuit → Lunari, Byzantine and Seljuk → Anemosia, Indian and Mayan → Madera). A culture with
+no mapping, or one mapped to a kingdom that is not defined, uses the biome rules when
+`compat.millenaire.biomeFallback` is on.
+
+```json
+{"schema": 1, "priority": 10,
+ "cultures": {"millenaire:norman": "mcakingdoms:yew"},
+ "village_types": {"millenaire:norman_fort": "mcakingdoms:lunari"}}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `schema` | no (1) | Only 1 is read. |
+| `priority` | no (0) | Higher wins per entry. |
+| `cultures` | no | Millénaire culture id → kingdom id. |
+| `village_types` | no | Millénaire village type id → kingdom id, before the culture's. |
+
+Any other field refuses the file.
+
+## Settlement structures tag — `tags/worldgen/structure/settlement_structures.json` (0.4.0)
+
+`#mcakingdoms:settlement_structures` lists structures treated as generated villages, besides
+`settlementDiscovery.villageStructureTags`. The bundled tag holds `#minecraft:village` and optional entries for modded
+village packs; add entries with `{"id": "...", "required": false}` so a missing mod never breaks loading, or replace the
+tag with `"replace": true`. Give such villages a kingdom with a structure style rule
+(`mcakingdoms/structure_styles/`, see above): the bundled `modded_*.json` rules map the verified pack villages, including
+Towns and Towers and CTOV. A style rule decides only where no ordinary biome rule matches (see the order above).
+
+## Map marker types — `moonlight/map_markers/` and marker textures (0.4.0)
+
+Read only with Moonlight installed. `data/mcakingdoms/moonlight/map_markers/settlement.json` and
+`settlement_<kingdom>.json` (an empty object is a valid type) with textures under
+`assets/mcakingdoms/textures/map_marker/`. A settlement of `mcakingdoms:<kingdom>` uses `mcakingdoms:settlement_<kingdom>`
+when that type exists, otherwise `mcakingdoms:settlement`; a resource pack can restyle both. JourneyMap draws
+`assets/mcakingdoms/textures/gui/map/settlement_pin.png` tinted with the kingdom's colour; Antique Atlas 4 draws
+`assets/mcakingdoms/textures/atlas/marker/settlement.png` with `settlement_accent.png` tinted, at every zoom
+(`settlement.png.mcmeta`, `nearClip` 0). See [Other mods' settlements › Maps](Other-Mods-Settlements.md#maps).
+
+## Advancement trigger `mcakingdoms:kingdoms_event` (0.4.0)
+
+For quest packs; see [Other mods' settlements › Quest packs](Other-Mods-Settlements.md#quest-packs-the-mcakingdomskingdoms_event-trigger).
+
+```json
+{"criteria": {"honoured": {"trigger": "mcakingdoms:kingdoms_event",
+  "conditions": {"event": "standing", "kingdom": "mcakingdoms:serenum", "min_standing": 600}}},
+ "requirements": [["honoured"]]}
+```
+
+## Living Realms families (`data/<namespace>/mcakingdoms_realms/`, 0.4.0)
+
+Production chains, building plans, fiscal presets, realm seeds, official roles, commodity values, doctrines, covert
+missions, job templates, vassal charter templates and local customs. Their fields, limits and reload behaviour are in
+[Living Realms › Datapack families](Living-Realms.md#datapack-families-datanamespacemcakingdoms_realmsfamilyjson). They
+validate as one set (reload domain `REALMS`).

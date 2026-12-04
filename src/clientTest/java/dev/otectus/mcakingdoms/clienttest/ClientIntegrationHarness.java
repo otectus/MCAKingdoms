@@ -46,6 +46,7 @@ public final class ClientIntegrationHarness {
         else if (Boolean.getBoolean("mcakingdoms.clientTest.bookGuide")) MinecraftForge.EVENT_BUS.register(new BookGuideClientHarness());
         else if (Boolean.getBoolean("mcakingdoms.clientTest.r1Pack")) MinecraftForge.EVENT_BUS.register(new FullPackCivicHarness());
         else if (Boolean.getBoolean("mcakingdoms.clientTest.splitVillage")) MinecraftForge.EVENT_BUS.register(new SplitVillageClientHarness());
+        else if (System.getProperty("mcakingdoms.clientTest.maps") != null) MinecraftForge.EVENT_BUS.register(new MapClientHarness());
         else if (Boolean.getBoolean("mcakingdoms.clientTest.evolutionMultiplayer")) MinecraftForge.EVENT_BUS.register(new EvolutionMultiplayerHarness());
         else if (Boolean.getBoolean("mcakingdoms.clientTest.warfareMultiplayer")) MinecraftForge.EVENT_BUS.register(new WarfareMultiplayerHarness());
         else if (Boolean.getBoolean("mcakingdoms.clientTest.civicMultiplayer")) MinecraftForge.EVENT_BUS.register(new CivicClientHarness());

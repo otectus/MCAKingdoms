@@ -75,3 +75,21 @@ name it.
 | MCA Quests without the institutional contract | Paid workshop jobs are refused before any offer; ordinary guild deeds work. |
 | MCA: Crime without its jurisdiction API (`JurisdictionPolicyApi`, present in 0.7.5) | Jurisdiction policy stays unavailable and is logged so; institutional legality checks still work. |
 | JEI, Map Atlases | Not integrated: no plugin-free JEI API exists to hand a recipe to it, and Map Atlases exposes no marker API. The Book's recipes and the Ledger's places sketch work without them. |
+
+## 0.4.0 Living Realms
+
+Living Realms passed the development GameTest server (146 of 146, 2026-12-01). The companion contracts
+([companion contracts](Living-Realms-Companion-Contracts.md)) were run in packaged servers on 2026-12-01 with Forge
+47.4.23, MCA 7.7.1-beta.6, Townstead 0.8.1, Villager Workers 2.1.0, MCA: Crime 0.8.2, MCA Quests 1.9.1, MCA Conversations
+1.8.4 and Custom Trade Currency 0.8.1, once with Recruits 1.15.2 and once with Recruits 1.16.0 built from source
+`0acc0187`. Both start cleanly and pass the `companions` acceptance phase. Older companions (Crime 0.8.1, Quests 1.9.0,
+Conversations 1.8.3) and MCA alone also start cleanly, with the native equivalents. These runs check that each contract
+binds, and drive Crime's warrant request, replay, lookup, cancellation and receipts end to end. They do not cover full
+play with each companion (`tools/test/companions.json`, tuples `living-realms-contracts-*`).
+
+The latest MCA Reborn, 7.7.2 (2026-12-01), was run the same day in a packaged Forge 47.4.23 server with MCA: Crime
+0.8.2, MCA Quests 1.9.1, MCA Conversations 1.8.4, MCA Reputation 0.6.2, MCA: Mob Compatibility 0.3.2, Custom Trade
+Currency 0.8.1 and Numismatic Overhaul Reforged Again 2.0.1: it starts, spawns MCA villagers and reports the contract of each installed companion.
+Numismatic Overhaul alone becomes the realms' money, and Custom Trade Currency's `NUMISMATIC_OVERHAUL` preset becomes
+the descriptor Kingdoms reads (tuple `mca-latest-772`). Townstead 0.8.1 requires MCA 7.7.1-beta.6 exactly, so it was
+not part of that run.

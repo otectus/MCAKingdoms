@@ -115,6 +115,13 @@ public final class QuestCompletionBridge {
             for(Object receipt:receipts) {
                 UUID owner=(UUID)value(receipt,"playerId");if(!owner.equals(player.getUUID())||!value(receipt,"outcome").toString().equals("COMPLETED"))throw new IllegalStateException("Provider returned wrong subject/outcome");
                 UUID epoch=(UUID)value(receipt,"providerEpoch"),id=(UUID)value(receipt,"receiptId");String key=owner+"|"+epoch+"|"+id;
+                String bound="";try{bound=String.valueOf(value(receipt,"institutionalBinding"));}catch(NoSuchMethodException legacy){}
+                if(bound.startsWith("external:")){
+                    // An MCA: Quests external contract (realm jobs): handed to the realm-contract consumer, never a civic deed.
+                    dev.otectus.mcakingdoms.compat.quests.RealmContractBridge.adopt(player,consumer);
+                    if((boolean)binding.ack.invoke(null,player,consumer,epoch,id))ledger.remove(player.getServer(),key);
+                    continue;
+                }
                 QuestReceiptData.Intent intent=ledger.get(key).orElse(null);
                 if(intent==null){
                     ResourceLocation quest=(ResourceLocation)value(receipt,"questId");List<QuestReceiptData.Effect> effects=new ArrayList<>();

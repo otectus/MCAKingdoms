@@ -50,7 +50,10 @@ public final class LegacyRename {
             "evolution", "evolution_drama", "protection", "recruit_transfers", "mobilization", "world_context");
 
     /** Stores added after the rename (0.3.0); no world ever wrote them under the old namespace, so there is nothing to migrate. */
-    static final List<String> SINCE_RENAME = List.of("capitals", "documents", "dynasty", "development", "living_villages", "townstead", "waystones");
+    static final List<String> SINCE_RENAME = List.of("capitals", "documents", "dynasty", "development", "living_villages", "townstead", "waystones", "realms", "external_settlements");
+
+    /** Config files added after the rename (0.4.0); no Ultima Kingdoms install ever wrote them, so there is nothing to copy. */
+    static final List<String> CONFIG_SINCE_RENAME = List.of("mcakingdoms-realms-common.toml");
 
     /** Config files, old name to new. The keys inside them did not change. */
     static final Map<String, String> CONFIG_FILES = configFiles();

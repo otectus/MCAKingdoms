@@ -75,7 +75,9 @@ public final class DevelopmentSavedData extends dev.otectus.mcakingdoms.persiste
     public enum Cause {
         DIMENSION, OTHER_DIMENSION, BORDER, UNLOADED, OUTSIDE, HOME, BUILDING, BUILDINGS_UNREADABLE, GROUND, OCCUPIED, FOREIGN_MATCH, SUPPORT,
         BLOCK_ENTITY, BED, FARMLAND, DOOR, REDSTONE, POI, PROTECTED, CHANGED, UNSUPPORTED, REFUSED, CONSENT, AUTHORITY, MODE, KINGDOM_CHANGED,
-        INHERITED, TEMPLATE_MISSING, LEVEL_MISSING
+        INHERITED, TEMPLATE_MISSING, LEVEL_MISSING,
+        /** 0.4.0: the plot lies in another mod's settlement (a Millénaire village, a MineColonies colony), which MCA: Kingdoms never builds in. */
+        EXTERNAL
     }
     public record Blocker(Cause cause, BlockPos pos, String evidence) {
         public Blocker { Objects.requireNonNull(cause); evidence = evidence == null ? "" : evidence.length() > 256 ? evidence.substring(0, 256) : evidence; }

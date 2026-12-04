@@ -1,0 +1,55 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "other_settlements",
+      "category": "settlements",
+      "task": "external.here",
+      "title": "Other peoples' settlements",
+      "summary": "Millénaire villages and MineColonies colonies are settlements too: named, shown in the Ledger and on maps, but governed by their own mods.",
+      "keywords": [
+        "millenaire",
+        "minecolonies",
+        "colony",
+        "village",
+        "culture",
+        "pledge",
+        "reputation"
+      ],
+      "body": [
+        "With Millénaire or MineColonies installed, their villages and colonies count as settlements wherever MCA: Kingdoms asks which settlement is here: waystone names, the arrival banner, the Village Ledger (under Other peoples' settlements in the kingdom picker) and map markers. Each keeps the name its own mod gave it, its people, its leaders and its own rules.",
+        "They are never governed by MCA: Kingdoms: no settlement is recognized inside them automatically, no government, petition or public work runs there, and no development plot may be surveyed there. A Millénaire village is affiliated with a kingdom by its culture (Japanese villages with Shimaguni, for one; data packs may change this), or by its land; a colony is affiliated with the kingdom its owner pledges it to, or with the kingdom of the owner's residence. An affiliation is a cultural bond, not rule.",
+        "Settlement here, any source tells you who keeps the place you stand, its kingdom, leaders and your reputation there. Pledge a colony lets a colony's owner choose its kingdom. A server may let Millénaire reputation count toward your standing with the culture's kingdom, and the other way round; both are capped, and neither feeds the other twice."
+      ],
+      "commands": [
+        "/kingdoms external status",
+        "/kingdoms external list"
+      ]
+    },
+    {
+      "id": "maps_and_quest_triggers",
+      "category": "reference",
+      "task": "*",
+      "title": "Maps and quest packs",
+      "summary": "Settlements you have found appear on maps and atlases, and quest packs can follow your discoveries, standing, offices and agreements.",
+      "keywords": [
+        "map",
+        "atlas",
+        "map atlases",
+        "journeymap",
+        "xaero",
+        "antique atlas",
+        "marker",
+        "waypoint",
+        "quest",
+        "ftb quests",
+        "advancement"
+      ],
+      "body": [
+        "Every settlement you have discovered, of any source, appears as a small banner in its kingdom's colour with its name: on maps and in Map Atlases (with Moonlight), on JourneyMap's map and minimap, and in Antique Atlas. Nothing is written into your maps or your map mod's data, and nobody sees a settlement they have not found. On a settlement's Ledger page, Add as a waypoint adds a JourneyMap waypoint, or opens Xaero's Minimap's New Waypoint screen already filled in for you to confirm.",
+        "Quest packs can follow MCA: Kingdoms through ordinary advancements: the mcakingdoms:kingdoms_event criterion reports a settlement discovered (of any source), standing with a kingdom, an office held and an agreement signed. Hidden advancements such as mcakingdoms:integration/discovered_settlement are included, so a quest can use them directly; they never show a toast."
+      ],
+      "commands": []
+    }
+  ]
+}

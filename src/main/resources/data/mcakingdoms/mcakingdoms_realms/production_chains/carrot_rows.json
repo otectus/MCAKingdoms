@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "category": "food",
+  "professions": [
+    "minecraft:farmer"
+  ],
+  "workers": 1,
+  "cycle_ticks": 12000,
+  "store": "GRANARY",
+  "priority": 80,
+  "inputs": [
+    {
+      "item": "minecraft:carrot",
+      "count": 2
+    }
+  ],
+  "tools": [
+    {
+      "tag": "minecraft:hoes",
+      "count": 1,
+      "wear": 4
+    }
+  ],
+  "fuel": [],
+  "outputs": [
+    {
+      "item": "minecraft:carrot",
+      "count": 7
+    }
+  ],
+  "site": "FARM",
+  "site_units": 3
+}

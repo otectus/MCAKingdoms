@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "category": "food",
+  "professions": [
+    "minecraft:farmer",
+    "minecraft:none"
+  ],
+  "workers": 1,
+  "cycle_ticks": 12000,
+  "store": "GRANARY",
+  "priority": 90,
+  "inputs": [
+    {
+      "item": "minecraft:wheat_seeds",
+      "count": 4
+    }
+  ],
+  "tools": [
+    {
+      "tag": "minecraft:hoes",
+      "count": 1,
+      "wear": 4
+    }
+  ],
+  "fuel": [],
+  "outputs": [
+    {
+      "item": "minecraft:wheat",
+      "count": 8
+    },
+    {
+      "item": "minecraft:wheat_seeds",
+      "count": 5,
+      "reserve": true
+    }
+  ],
+  "site": "FARM",
+  "site_units": 4
+}

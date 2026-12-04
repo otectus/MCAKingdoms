@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "function": "HOUSING",
+  "capacity": 2,
+  "cultures": [
+    "mcakingdoms:serenum"
+  ],
+  "palette": {
+    "F": "minecraft:stone_bricks",
+    "W": "minecraft:birch_planks",
+    "L": "minecraft:birch_log",
+    "D": "minecraft:birch_door[half=lower,facing=north]",
+    "U": "minecraft:birch_door[half=upper,facing=north]",
+    "b": "minecraft:red_bed[part=foot,facing=south]",
+    "h": "minecraft:red_bed[part=head,facing=south]",
+    "R": "minecraft:oak_planks",
+    "G": "minecraft:glass_pane",
+    "T": "minecraft:torch"
+  },
+  "layers": [
+    [
+      "FFFFF",
+      "FFFFF",
+      "FFFFF",
+      "FFFFF",
+      "FFFFF"
+    ],
+    [
+      "LWDWL",
+      "Wb.bW",
+      "Wh.hW",
+      "WT..W",
+      "LWWWL"
+    ],
+    [
+      "LWUWL",
+      "W...W",
+      "G...G",
+      "W...W",
+      "LWGWL"
+    ],
+    [
+      "RRRRR",
+      "RRRRR",
+      "RRRRR",
+      "RRRRR",
+      "RRRRR"
+    ]
+  ],
+  "stages": [
+    {
+      "name": "foundation",
+      "layers": [
+        0
+      ]
+    },
+    {
+      "name": "walls",
+      "layers": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "roof",
+      "layers": [
+        3
+      ]
+    }
+  ],
+  "functional": [
+    "minecraft:red_bed"
+  ],
+  "builders": 1,
+  "step_ticks": 40
+}

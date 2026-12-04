@@ -22,15 +22,18 @@ Machine-generated map of this mod. Read this first when picking the project up.
 
 ```
 dev.otectus.mcakingdoms                              1 file
+dev.otectus.mcakingdoms.advancement                  2 files
 dev.otectus.mcakingdoms.api                          21 files
 dev.otectus.mcakingdoms.api.civic                    4 files
 dev.otectus.mcakingdoms.api.event                    11 files
+dev.otectus.mcakingdoms.api.external                 4 files
 dev.otectus.mcakingdoms.api.factions                 11 files
 dev.otectus.mcakingdoms.api.factions.event           1 file
 dev.otectus.mcakingdoms.api.factions.organization    18 files
 dev.otectus.mcakingdoms.api.gating                   7 files
 dev.otectus.mcakingdoms.api.politics                 9 files
 dev.otectus.mcakingdoms.api.progression              3 files
+dev.otectus.mcakingdoms.api.realms                   8 files
 dev.otectus.mcakingdoms.api.townstead                28 files
 dev.otectus.mcakingdoms.api.townstead.event          1 file
 dev.otectus.mcakingdoms.api.warfare                  1 file
@@ -40,23 +43,32 @@ dev.otectus.mcakingdoms.civic                        11 files
 dev.otectus.mcakingdoms.client                       21 files
 dev.otectus.mcakingdoms.client.book                  9 files
 dev.otectus.mcakingdoms.client.guide                 4 files
+dev.otectus.mcakingdoms.client.maps                  4 files
+dev.otectus.mcakingdoms.client.maps.journeymap       2 files
 dev.otectus.mcakingdoms.client.politics              1 file
 dev.otectus.mcakingdoms.client.rich                  2 files
 dev.otectus.mcakingdoms.client.townstead             1 file
 dev.otectus.mcakingdoms.command                      6 files
 dev.otectus.mcakingdoms.compat.capitals              5 files
-dev.otectus.mcakingdoms.compat.crime                 2 files
+dev.otectus.mcakingdoms.compat.companions            1 file
+dev.otectus.mcakingdoms.compat.crime                 3 files
+dev.otectus.mcakingdoms.compat.currency              1 file
 dev.otectus.mcakingdoms.compat.livingvillages        23 files
-dev.otectus.mcakingdoms.compat.mca                   3 files
+dev.otectus.mcakingdoms.compat.maps                  3 files
+dev.otectus.mcakingdoms.compat.mca                   4 files
+dev.otectus.mcakingdoms.compat.millenaire            4 files
+dev.otectus.mcakingdoms.compat.minecolonies          2 files
 dev.otectus.mcakingdoms.compat.progression           1 file
-dev.otectus.mcakingdoms.compat.quests                2 files
+dev.otectus.mcakingdoms.compat.quests                3 files
 dev.otectus.mcakingdoms.compat.quests.receipts       2 files
-dev.otectus.mcakingdoms.compat.recruits              10 files
+dev.otectus.mcakingdoms.compat.recruits              11 files
+dev.otectus.mcakingdoms.compat.recruits.governor     1 file
 dev.otectus.mcakingdoms.compat.reputation            2 files
-dev.otectus.mcakingdoms.compat.townstead             26 files
+dev.otectus.mcakingdoms.compat.townstead             27 files
 dev.otectus.mcakingdoms.compat.townstead.network     3 files
 dev.otectus.mcakingdoms.compat.townstead.v1          2 files
-dev.otectus.mcakingdoms.compat.waystones             5 files
+dev.otectus.mcakingdoms.compat.waystones             6 files
+dev.otectus.mcakingdoms.compat.workers               1 file
 dev.otectus.mcakingdoms.config                       1 file
 dev.otectus.mcakingdoms.core                         13 files
 dev.otectus.mcakingdoms.data                         6 files
@@ -64,6 +76,7 @@ dev.otectus.mcakingdoms.development                  15 files
 dev.otectus.mcakingdoms.document                     2 files
 dev.otectus.mcakingdoms.evolution                    15 files
 dev.otectus.mcakingdoms.evolution.drama              6 files
+dev.otectus.mcakingdoms.external                     7 files
 dev.otectus.mcakingdoms.factions                     12 files
 dev.otectus.mcakingdoms.factions.command             1 file
 dev.otectus.mcakingdoms.factions.config              1 file
@@ -72,17 +85,20 @@ dev.otectus.mcakingdoms.guide                        2 files
 dev.otectus.mcakingdoms.heraldry                     7 files
 dev.otectus.mcakingdoms.integration                  3 files
 dev.otectus.mcakingdoms.integration.gating           1 file
-dev.otectus.mcakingdoms.interaction                  35 files
+dev.otectus.mcakingdoms.interaction                  37 files
 dev.otectus.mcakingdoms.item                         5 files
 dev.otectus.mcakingdoms.kingdom                      3 files
 dev.otectus.mcakingdoms.knowledge                    1 file
 dev.otectus.mcakingdoms.mixin                        24 files
 dev.otectus.mcakingdoms.naming                       3 files
-dev.otectus.mcakingdoms.network                      10 files
+dev.otectus.mcakingdoms.network                      11 files
 dev.otectus.mcakingdoms.persistence                  11 files
 dev.otectus.mcakingdoms.politics                     11 files
 dev.otectus.mcakingdoms.politics.dynasty             12 files
 dev.otectus.mcakingdoms.presentation                 5 files
+dev.otectus.mcakingdoms.realm                        8 files
+dev.otectus.mcakingdoms.realm.model                  16 files
+dev.otectus.mcakingdoms.realm.world                  33 files
 dev.otectus.mcakingdoms.settlement                   4 files
 dev.otectus.mcakingdoms.warfare                      11 files
 dev.otectus.mcakingdoms.warfare.contracts            4 files
@@ -90,27 +106,35 @@ dev.otectus.mcakingdoms.warfare.mobilization         5 files
 dev.otectus.mcakingdoms.worldcontext                 6 files
 ```
 
-## Registered content (13 entries)
+## Registered content (21 entries)
 
-### Blocks (4)
+### Blocks (8)
 
 | id | field | type | declared in |
 |---|---|---|---|
 | `court_noticeboard` | `COURT_NOTICEBOARD` | `Block` | src/main/java/dev/otectus/mcakingdoms/heraldry/HeraldicBlocks.java |
+| `detention_cell` | `DETENTION_CELL` | `Block` | src/main/java/dev/otectus/mcakingdoms/realm/RealmBlocks.java |
 | `heraldic_shield` | `HERALDIC_SHIELD` | `Block` | src/main/java/dev/otectus/mcakingdoms/heraldry/HeraldicBlocks.java |
 | `kingdom_banner` | `KINGDOM_BANNER` | `Block` | src/main/java/dev/otectus/mcakingdoms/heraldry/HeraldicBlocks.java |
+| `market_stall` | `MARKET_STALL` | `Block` | src/main/java/dev/otectus/mcakingdoms/realm/RealmBlocks.java |
 | `seal_press` | `SEAL_PRESS` | `Block` | src/main/java/dev/otectus/mcakingdoms/heraldry/HeraldicBlocks.java |
+| `storehouse` | `STOREHOUSE` | `Block` | src/main/java/dev/otectus/mcakingdoms/realm/RealmBlocks.java |
+| `strongbox` | `STRONGBOX` | `Block` | src/main/java/dev/otectus/mcakingdoms/realm/RealmBlocks.java |
 
-### Items (7)
+### Items (11)
 
 | id | field | type | declared in |
 |---|---|---|---|
 | `book_of_kingdoms` | `BOOK_OF_KINGDOMS` | `Item` | src/main/java/dev/otectus/mcakingdoms/item/ModItems.java |
 | `court_noticeboard` | `COURT_NOTICEBOARD` | `Item` | src/main/java/dev/otectus/mcakingdoms/item/ModItems.java |
+| `detention_cell` | `DETENTION_CELL_ITEM` | `Item` | src/main/java/dev/otectus/mcakingdoms/realm/RealmBlocks.java |
 | `heraldic_shield` | `HERALDIC_SHIELD` | `Item` | src/main/java/dev/otectus/mcakingdoms/item/ModItems.java |
 | `kingdom_banner` | `KINGDOM_BANNER` | `Item` | src/main/java/dev/otectus/mcakingdoms/item/ModItems.java |
 | `kingdom_charter` | `KINGDOM_CHARTER` | `Item` | src/main/java/dev/otectus/mcakingdoms/item/ModItems.java |
+| `market_stall` | `MARKET_STALL_ITEM` | `Item` | src/main/java/dev/otectus/mcakingdoms/realm/RealmBlocks.java |
 | `seal_press` | `SEAL_PRESS` | `Item` | src/main/java/dev/otectus/mcakingdoms/item/ModItems.java |
+| `storehouse` | `STOREHOUSE_ITEM` | `Item` | src/main/java/dev/otectus/mcakingdoms/realm/RealmBlocks.java |
+| `strongbox` | `STRONGBOX_ITEM` | `Item` | src/main/java/dev/otectus/mcakingdoms/realm/RealmBlocks.java |
 | `village_ledger` | `VILLAGE_LEDGER` | `Item` | src/main/java/dev/otectus/mcakingdoms/item/ModItems.java |
 
 ### Block entities (1)
@@ -133,13 +157,13 @@ _No datagen providers detected — assets and data JSON are hand-written._
 
 | kind | count |
 |---|---|
-| blockstates | 4 |
-| block models | 4 |
-| item models | 8 |
-| block textures | 9 |
+| blockstates | 8 |
+| block models | 8 |
+| item models | 12 |
+| block textures | 19 |
 | item textures | 9 |
-| recipes | 7 |
-| block loot tables | 4 |
+| recipes | 11 |
+| block loot tables | 8 |
 | block tags | 0 |
 | item tags | 0 |
 | biome modifiers | 0 |
@@ -150,7 +174,39 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 <!-- MODMAP:AUTO:END — everything below is hand-maintained and preserved -->
 
 
+
+
 ## Current focus
+
+State on 2026-11-30: the **integration update requested as 0.3.2** (pasted handoff: settlement resolver, Waystones,
+Millénaire, MineColonies, Runecraft RPG compat) is folded into the unreleased **0.4.0** on `main`, uncommitted, by the
+user's decision. New: `api/external` (resolver SPI), `external/` (runtime, store `mcakingdoms_external_settlements.dat`,
+commands, helpers), `compat/millenaire`, `compat/minecolonies`, `compat/maps` (Moonlight markers), `advancement/`
+(`mcakingdoms:kingdoms_event`), `interaction/ExternalTasks`, `compat/waystones/WaystoneTravel` and the Waystones
+extensions; docs `docs/Other-Mods-Settlements.md`. Added later the same day on request: JourneyMap, Xaero's, Antique Atlas 4 (Surveyor,
+under Connector), Towns and Towers and CTOV (`compat/maps`, `client/maps`, `libs/journeymap-api`, client runs via
+`build/v032-evidence/scripts/maps_client.py`). Plan, jar facts, lang and Book generators: `build/v032-evidence/`
+(`WORKPLAN.md`, `lang/`, `guide/`); the Millénaire jar the user supplied is `millenaire-9.1.1+mc1.20.1.jar` in the repo root.
+
+State on 2026-12-01: the **Living Realms companion contracts** (`docs/Living-Realms-Companion-Contracts.md`) are
+implemented. `compat/companions/CompanionContracts` installs each adapter at common setup and reports it in Server health.
+Custom Trade Currency: `compat/currency`, `realm/world/CurrencyResolver` (which also holds Numismatic Overhaul's coin ladder,
+`numismaticOverhaul()`). Townstead: `compat/townstead/TownsteadRealmBridge`,
+`realm/world/TownsteadCooperation`. Villager Workers: `realm/world/WorkerPort`, `WorkerJobs`, `WorldContainers`,
+`compat/workers/WorkersAdapter`. Recruits: `realm/world/UnitPort`, `RecruitsRealms`, `compat/recruits/RecruitsUnits`,
+`compat/recruits/governor/KingdomsGovernorModule`. MCA: Crime: `compat/crime/FiscalEnforcementBridge`,
+`realm/world/CrimeEnforcement`. MCA Quests: `compat/quests/RealmContractBridge`, `realm/world/QuestContracts`. MCA
+Conversations: `api/realms/RealmConversationApi`, `realm/world/RealmConversations`. Commands are in `realm/CompanionCommands`,
+the model in `realm/model/Companions`, and GameTests in `CompanionContractGameTests`. The Workers 2.1.0 and Recruits 1.16.0
+compile jars live in `libs/companions` (`companionCompile`, SHA-pinned, never on a run classpath). Evidence:
+`build/companion-evidence/`.
+
+State on 2026-11-17: **0.4.0 Living Realms** (handoff `MCAKingdoms_0.4.0_Living_Realms_Implementation_Handoff.md`) is
+implemented on `main`, uncommitted, on top of `204d8ce` (0.3.1). Package `realm/` (model, world services, runtime,
+blocks, commands, API in `api/realms`), tasks in `interaction/RealmTasks`, data under `data/mcakingdoms/mcakingdoms_realms/`,
+docs `docs/Living-Realms*.md` and the requirement ledger `docs/testing/0.4.0/README.md` (states plainly what is not
+done: fault matrix, soak and performance runs). Work plan and generators:
+`build/v040-evidence/` (`WORKPLAN.md`, `lang/`, `guide/`, `data/`, `assets/`). The 0.3.x notes below still apply.
 
 State on 2026-11-10. `main` at `5602f2c` holds the committed 0.3.0 work: the review findings (F01–F17, A01, A02;
 `docs/Completion-Ledger.md`), the audit handoff of 2026-10-27 (H01–H12, P01–P08, A dynasty, B heraldry and charters,
@@ -193,10 +249,27 @@ The 0.2.0 manuscript interface (`docs/Book-Interface-Design.md`) and the usabili
 - [ ] Open from 0.3.1 (`docs/testing/0.3.1/README.md`, Not executed): sessions with real first-time players, the
   10/50/200-settlement performance matrix with queued scans and a large Waystones registry, and two-client runs of
   development, charters, dynasty and native Waystones screens.
-- [ ] A Waystones follow mode (renaming managed stones after a settlement rename) only with explicit opt-in and the
-  ownership rules of the 0.3.1 brief, section 5.5; 0.3.1 names once.
+- [x] Waystones follow mode (0.4.0, requested as 0.3.2): on by default per that request, but only with positive
+  provenance and observed edits (the 0.3.1 brief's 5.5 ownership rules); off with one setting.
+- [ ] Packaged runs with Millénaire, MineColonies, Moonlight/Map Atlases and the full Runecraft RPG pack (see
+  `docs/testing/0.4.0/README.md`, integrations section).
 
 ## Decisions
+
+- **Living Realms is one store** (`realm/RealmStore`, `mcakingdoms_realms.dat`): the whole model is JSON in NBT parts,
+  so the clock, cursors, custody, fiscal records and obligations commit atomically; `commit` rolls back on any refusal
+  or failed write, and `pass` writes only when a scheduler pass changed something. The model (`realm/model`) needs no
+  registries and is unit-tested; world adapters live in `realm/world`.
+- **Living Realms data root is `mcakingdoms_realms/`**, never `mcakingdoms/`: the core `DefinitionRegistry` rejects
+  unknown folders under `mcakingdoms/`, which would fail the whole core reload.
+- **Realms vs governments.** A settlement whose kingdom has a 0.3.x government joins that kingdom's realm
+  (`LEGACY_KINGDOM`) and the government stays the only authority; other settlements are independent `NATIVE` realms with
+  a court. `PoliticalPartyRef.Polity` names a realm; Living Villages parties refuse it.
+- **One gate for major events** (`realm/world/EventGate`): armies, uprisings, missions and the Recruits siege hook
+  (`CampaignService.siegeAllowed` → `EventGate.nativeSiege`) all wait for an affiliated nearby player; admitted events
+  hold a bounded chunk ticket and are resumed at start.
+- **Leases.** One lease per person; production-work leases yield to building, caravans, armies and expeditions
+  (`PopulationService.available/takeLease`).
 
 - **Rename carry-over.** The mod was Ultima Kingdoms until 0.1.1. `persistence/LegacyRename` copies each
   `ultima_kingdoms_*.dat` and pre-rename config file once (only when the new name is absent, never deleting the
@@ -319,10 +392,31 @@ The 0.2.0 manuscript interface (`docs/Book-Interface-Design.md`) and the usabili
 - **Development keeps assets apart from history** (AUD-07): `DevelopmentSavedData` schema 2 holds productive assets,
   inventory operations and receipts with server-issued, time-stamped request ids (`persistence/RequestIds`) and a
   watermark; `retain` drops history only when its effects are kept elsewhere.
+- **Other mods' settlements go through one resolver** (`api/external/ExternalSettlementsApi`): native first, then
+  providers by priority; every consumer (Waystones, Ledger, banner, discovery, maps) asks it. Providers are reflection-only,
+  registered at common setup only when their mod is loaded (`external/ExternalRuntime`), and answer from snapshots read at
+  most every 100 ticks (`external/CachedProvider`). Millénaire is gated to the exact tested port build; MineColonies is
+  probed member by member. Autonomous external settlements veto automatic native recognition in
+  `KingdomsServiceImpl.discover` (manual registration is not vetoed) and development plots (`Cause.EXTERNAL`).
+  External knowledge, pledges and the reputation ledger live in `mcakingdoms_external_settlements.dat`, never in
+  `SettlementKnowledge`, so a removed provider loses nothing.
+- **Moonlight markers, not Map Atlases mixins.** `compat/maps/MapMarkers` registers a dynamic server marker source by
+  reflection; nothing is written into maps and no client mixin or refmap is needed.
+- **One list of map points per player** (`compat/maps/MapPoints`, every 200 ticks, sent only on change as
+  `network/MapPointsPacket`) feeds every map mod: JourneyMap overlays (`client/maps/journeymap`, compiled against the
+  vendored, SHA-pinned `libs/journeymap-api` jar; the annotated plugin class holds no client type because JourneyMap
+  instantiates it on servers too), Surveyor landmarks for Antique Atlas 4 (`compat/maps/SurveyorLandmarks`, reflection;
+  owner is `Surveyor.getUuid`, the host's client resyncs via `client/maps/SurveyorHostRefresh`). Xaero's gets waypoints
+  only on request, through its own sharing handler and confirm screen (`client/maps/XaeroWaypoints`).
+- **Village packs are data**: Towns and Towers and CTOV add themselves to `#minecraft:village`; Kingdoms ships style rules
+  (`structure_styles/modded_*.json`), which apply only where no biome rule matches.
 - **Waystones is reflection-only** (WAY-01): `compat/waystones/WaystonesAccess` binds Waystones 14.1.21 / Balm 7.3.44 by
   exact version and member; naming listens to the two Balm events, and `WaystonesEditMixin` observes accepted edits only
-  on the tested jar (`WaystonesGate`, SHA-256). One-time naming; `WaystonesNamingData` records each name before it is
-  handed over and confirms it at the next save.
+  on the tested jar (`WaystonesGate`, SHA-256). `WaystonesNamingData` records each name before it is handed over and
+  confirms it at the next save. 0.4.0 (schema 2) adds `OBSERVED` (a random name seen outside every settlement) and the
+  source of each settlement; backfill and follow mode rename only stones carrying exactly the recorded name and only
+  while edits are observed. Waystones' teleport `Pre` event is not `@Cancelable` on Forge, so the travel rule's BLOCK
+  redirects the destination to the traveller's own position (`WaystonesAccess.preStay`).
 - **Portable acceptance** (F16): `tools/test/environment.py` resolves the EULA, installation, pack, Java, Xvfb and
   wrapper from `MCAKINGDOMS_*` variables or the ignored `tools/test/local-environment.json`. Historical provider-patch
   checks live in `tools/history/`.

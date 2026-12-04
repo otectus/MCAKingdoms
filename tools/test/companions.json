@@ -23,6 +23,13 @@
           "sha256": "b11c9a4d2dab45ae398a4d369f0a98d0a21577a3cc60a532799108f982f6a4c0",
           "builtFrom": "local MCAQuests tree before its 1.7.2 bump (uncommitted)",
           "carriesContract": true
+        },
+        {
+          "file": "mcaquests-1.9.1.jar",
+          "sha256": "897935dcaaef063c1bdaf04935ba96d942ab6cd98f4120e5a1b7080e8430a76f",
+          "builtFrom": "local MCAQuests tree, mod_version 1.9.1 (uncommitted)",
+          "carriesContract": true,
+          "note": "Living Realms companion contracts (2026-12-01); rebuilt 2026-12-01 03:00 with the NUMISMATIC_OVERHAUL currency provider"
         }
       ],
       "publicSource": {
@@ -34,6 +41,26 @@
       "pendingRelease": {
         "version": "1.7.2",
         "state": "local uncommitted tree on top of 784f5d5; 1576 tests pass, 16 skipped (2026-10-26 results, unchanged inputs); not published"
+      },
+      "livingRealmsContract": {
+        "classes": {
+          "dev/otectus/mcaquests/api/ExternalContractApi.class": [
+            "contractVersion",
+            "deliveries",
+            "rewardProgress",
+            "adoptConsumer"
+          ]
+        },
+        "provides": "external-contract contract 1 (realm jobs in the quest journal)",
+        "kingdomsUse": "docs/Living-Realms-Companion-Contracts.md",
+        "validated": [
+          {
+            "file": "mcaquests-1.9.1.jar",
+            "sha256": "897935dcaaef063c1bdaf04935ba96d942ab6cd98f4120e5a1b7080e8430a76f",
+            "builtFrom": "local MCAQuests tree, mod_version 1.9.1 (uncommitted)",
+            "note": "rebuilt 2026-12-01 03:00 with the NUMISMATIC_OVERHAUL currency provider"
+          }
+        ]
       }
     },
     {
@@ -83,6 +110,13 @@
           "sha256": "361b0faac7b7ac89c67861ec3dbf0d0da3a2d7231e8163ddda9112d2ce1c3cba",
           "builtFrom": "pack copy",
           "carriesContract": true
+        },
+        {
+          "file": "mcaconversations-1.8.4.jar",
+          "sha256": "f7942d08f9634f310ff907e596c25df86f40230be48f8eabbe1151f79807b32e",
+          "builtFrom": "local MCAConversations tree, mod_version 1.8.4 (uncommitted)",
+          "carriesContract": true,
+          "note": "Living Realms companion contracts (2026-12-01); rebuilt 2026-12-01 02:32 with the InteractTask crash fix"
         }
       ],
       "publicSource": {
@@ -90,6 +124,23 @@
         "version": "1.8.1",
         "carriesContract": true,
         "detail": "KingdomsIdentity recognises both mod ids; nothing to change"
+      },
+      "livingRealmsContract": {
+        "classes": {
+          "dev/otectus/mcaconversations/history/CommitmentResolver.class": [
+            "kingdoms_commitment"
+          ]
+        },
+        "provides": "consumer of RealmConversationApi 1 (realm court topic, kingdoms_commitment)",
+        "kingdomsUse": "docs/Living-Realms-Companion-Contracts.md",
+        "validated": [
+          {
+            "file": "mcaconversations-1.8.4.jar",
+            "sha256": "f7942d08f9634f310ff907e596c25df86f40230be48f8eabbe1151f79807b32e",
+            "builtFrom": "local MCAConversations tree, mod_version 1.8.4 (uncommitted)",
+            "note": "rebuilt 2026-12-01 02:32 with the InteractTask crash fix"
+          }
+        ]
       }
     },
     {
@@ -106,6 +157,13 @@
           "sha256": "aed00eb531cfb1ebdb7f1b63ee62cd4d18bc9e9de14d6d7889e39a004e6e284b",
           "builtFrom": "pack copy",
           "carriesContract": true
+        },
+        {
+          "file": "mcacrime-0.8.2.jar",
+          "sha256": "9cfa61f66b8e9a617252ea39a8c0c7ccb427d1569bdf838fb421267d41534235",
+          "builtFrom": "local MCACrime tree, mod_version 0.8.2 (uncommitted)",
+          "carriesContract": true,
+          "note": "Living Realms companion contracts (2026-12-01)"
         }
       ],
       "publicSource": {
@@ -113,6 +171,24 @@
         "version": "0.8.0",
         "carriesContract": true,
         "detail": "InstitutionalServiceApi.workshop(ServerPlayer, Entity) matches; source match only, no packaged test in this review"
+      },
+      "livingRealmsContract": {
+        "classes": {
+          "dev/otectus/mcacrime/api/FiscalEnforcementApi.class": [
+            "contractVersion",
+            "registerAuthority",
+            "acknowledge"
+          ]
+        },
+        "provides": "fiscal-enforcement contract 1 (external warrants enforced by Crime guards)",
+        "kingdomsUse": "docs/Living-Realms-Companion-Contracts.md",
+        "validated": [
+          {
+            "file": "mcacrime-0.8.2.jar",
+            "sha256": "9cfa61f66b8e9a617252ea39a8c0c7ccb427d1569bdf838fb421267d41534235",
+            "builtFrom": "local MCACrime tree, mod_version 0.8.2 (uncommitted)"
+          }
+        ]
       }
     },
     {
@@ -129,8 +205,32 @@
           "sha256": "4b53c1b752e886ba10985aad2df30d668971810230eb77867e07428a21d1af7f",
           "builtFrom": "pack copy",
           "carriesContract": true
+        },
+        {
+          "file": "recruits-1.20.1-1.16.0+src.0acc018-all.jar",
+          "sha256": "8dd1dbf22a38d8f852af0b5a7ec65fbf54979514f4857f32405783ae968317f3",
+          "builtFrom": "talhanation/recruits main 0acc018770f0d154fd471b0f37be9bbcdaa3f062 (version 1.16.0, unreleased), shaded -all jar",
+          "carriesContract": true,
+          "note": "Living Realms companion contracts (2026-12-01)"
         }
-      ]
+      ],
+      "livingRealmsContract": {
+        "classes": {},
+        "provides": "unit lending (1.15.2); governor module mcakingdoms:realm with 1.16 api.governor",
+        "kingdomsUse": "docs/Living-Realms-Companion-Contracts.md",
+        "validated": [
+          {
+            "file": "recruits-1.20.1-1.15.2.jar",
+            "sha256": "4b53c1b752e886ba10985aad2df30d668971810230eb77867e07428a21d1af7f",
+            "builtFrom": "Modrinth release 1.15.2"
+          },
+          {
+            "file": "recruits-1.20.1-1.16.0+src.0acc018-all.jar",
+            "sha256": "8dd1dbf22a38d8f852af0b5a7ec65fbf54979514f4857f32405783ae968317f3",
+            "builtFrom": "talhanation/recruits main 0acc018770f0d154fd471b0f37be9bbcdaa3f062 (version 1.16.0, unreleased), shaded -all jar"
+          }
+        ]
+      }
     },
     {
       "mod": "recruitsvillages",
@@ -200,6 +300,13 @@
           "sha256": "bc7e292397bf769ae334a63bfcc84abbcfeb54ab65cbe50794a022acb33c1035",
           "builtFrom": "Modrinth release b8VnGFDu (SHA-1 b64727e8076259a697187662963c54e39dc5827d); the pack's townstead-0.8.0-1.20.1.jar is the same file",
           "carriesContract": true
+        },
+        {
+          "file": "townstead-0.8.1-1.20.1.jar",
+          "sha256": "4385e06562a965fa3b04178967b43ac093b79981e58bc8f99f9baadfe0d6b42c",
+          "builtFrom": "published 0.8.1 (Runecraft RPG pack copy)",
+          "carriesContract": true,
+          "note": "Living Realms companion contracts (2026-12-01)"
         }
       ],
       "publicSource": {
@@ -207,6 +314,25 @@
         "version": "0.8.0+1.20.1",
         "carriesContract": true,
         "detail": "tag 0.8.0; the compile-only api.v1 jar in libs/townstead-api is built from it and pinned by SHA-256 in gradle.properties"
+      },
+      "livingRealmsContract": {
+        "classes": {
+          "com/aetherianartificer/townstead/api/v1/VillagersApi.class": [
+            "adjustNeed"
+          ],
+          "com/aetherianartificer/townstead/api/v1/SchedulesApi.class": [
+            "setCustomShifts"
+          ]
+        },
+        "provides": "api.v1 WRITE_NEEDS and WRITE_SCHEDULE",
+        "kingdomsUse": "docs/Living-Realms-Companion-Contracts.md",
+        "validated": [
+          {
+            "file": "townstead-0.8.1-1.20.1.jar",
+            "sha256": "4385e06562a965fa3b04178967b43ac093b79981e58bc8f99f9baadfe0d6b42c",
+            "builtFrom": "published 0.8.1 (Runecraft RPG pack copy)"
+          }
+        ]
       }
     },
     {
@@ -372,6 +498,65 @@
         "detail": "public Balm event API"
       },
       "pendingRelease": null
+    },
+    {
+      "mod": "workers",
+      "accepted": "[2.1.0,2.2) (adapter binds to 2.1.x)",
+      "contract": {
+        "classes": {},
+        "needed_for": "realm production executed by Villager Workers",
+        "without_it": "Kingdoms production with MCA residents"
+      },
+      "validated": [
+        {
+          "file": "workers-1.20.1-2.1.0.jar",
+          "sha256": "a829b38c1a0229edb95e627aa0999879d3b3f55597732a39b30d8fde27184c89",
+          "builtFrom": "Modrinth release 2.1.0 (sha1 4600d82136bd3a36f3331e9416608843b4a52c54)",
+          "carriesContract": true
+        }
+      ],
+      "publicSource": {
+        "commit": "7f36c7d459880277fc429d5c19806b698bc42646",
+        "version": "2.1.0",
+        "carriesContract": true,
+        "detail": "AbstractWorkerEntity#setAssignedWorkArea, WorkshopArea orders with sourceKey"
+      }
+    },
+    {
+      "mod": "customtradecurrency",
+      "accepted": "any (optional)",
+      "contract": {
+        "classes": {},
+        "needed_for": "government money in CTC coins",
+        "without_it": "configured denominations, then emeralds"
+      },
+      "livingRealmsContract": {
+        "classes": {
+          "com/customtradecurrency/api/CurrencyDescriptors.class": [
+            "contractVersion",
+            "fingerprint"
+          ]
+        },
+        "provides": "currency descriptor contract 1 with change events",
+        "kingdomsUse": "docs/Living-Realms-Companion-Contracts.md",
+        "validated": [
+          {
+            "file": "customtradecurrency-0.8.1.jar",
+            "sha256": "705a14088f7e56afc1dd53206b7a0b023c657754ef97a8e32716e454a8039695",
+            "builtFrom": "local CustomTradeCurrency tree, mod_version 0.8.1 (not a git repository; backup build/companion-evidence/backups)",
+            "note": "0.8.1 with the NUMISMATIC_OVERHAUL preset"
+          }
+        ]
+      },
+      "validated": [
+        {
+          "file": "customtradecurrency-0.8.1.jar",
+          "sha256": "705a14088f7e56afc1dd53206b7a0b023c657754ef97a8e32716e454a8039695",
+          "builtFrom": "local CustomTradeCurrency tree, mod_version 0.8.1 (not a git repository; backup build/companion-evidence/backups)",
+          "carriesContract": true,
+          "note": "Living Realms companion contracts (2026-12-01); 0.8.1 with the NUMISMATIC_OVERHAUL preset"
+        }
+      ]
     }
   ],
   "tuples": [
@@ -501,6 +686,52 @@
       "balm": "7.3.44",
       "certified": true,
       "evidence": "build/v031-evidence/runtime/waystones-6 (phases waystones and waystones-restart), waystones-unsupported-4 and waystones-untested-build-4 (copies of the tested jar: another version, other bytes), and r4-full-waystones-1 and initial-full-waystones-1 (the pack on Townstead 0.8.0 with Waystones), all on mcakingdoms-0.3.1.jar 1e5e6a7b"
+    },
+    {
+      "name": "living-realms-contracts-recruits115",
+      "minecraft": "1.20.1",
+      "forge": "47.4.23",
+      "mca": "7.7.1-beta.6",
+      "townstead": "0.8.1",
+      "workers": "2.1.0",
+      "mcaquests": "1.9.1 (local build)",
+      "mcacrime": "0.8.2 (local build)",
+      "mcaconversations": "1.8.4 (local build)",
+      "customtradecurrency": "0.8.1 (local build)",
+      "certified": true,
+      "evidence": "build/companion-evidence/runtime (run_companions.py boots full-recruits115-4, full-recruits116-5, older-companions-4, kingdoms-mca-only-4; integration_runtime.py --phase companions in accept-ctc081-*); kingdoms jar 2fa5bd4a219d1fd0521c4c59d79237f4eb1704627b97def1d55c6e78104ee48f",
+      "recruits": "1.15.2"
+    },
+    {
+      "name": "living-realms-contracts-recruits116",
+      "minecraft": "1.20.1",
+      "forge": "47.4.23",
+      "mca": "7.7.1-beta.6",
+      "townstead": "0.8.1",
+      "workers": "2.1.0",
+      "mcaquests": "1.9.1 (local build)",
+      "mcacrime": "0.8.2 (local build)",
+      "mcaconversations": "1.8.4 (local build)",
+      "customtradecurrency": "0.8.1 (local build)",
+      "certified": true,
+      "evidence": "build/companion-evidence/runtime (run_companions.py boots full-recruits115-4, full-recruits116-5, older-companions-4, kingdoms-mca-only-4; integration_runtime.py --phase companions in accept-ctc081-*); kingdoms jar 2fa5bd4a219d1fd0521c4c59d79237f4eb1704627b97def1d55c6e78104ee48f",
+      "recruits": "1.16.0 (source build 0acc0187)"
+    },
+    {
+      "name": "mca-latest-772",
+      "minecraft": "1.20.1",
+      "forge": "47.4.23",
+      "mca": "7.7.2",
+      "mcaquests": "1.9.1 (local build)",
+      "mcacrime": "0.8.2 (local build)",
+      "mcaconversations": "1.8.4 (local build)",
+      "mcareputation": "0.6.2 (local build)",
+      "mcamobcompat": "0.3.2 (local build)",
+      "customtradecurrency": "0.8.1 (local build)",
+      "numismaticoverhaul": "2.0.1 (Reforged Again, Modrinth T2dnrLLF)",
+      "geckolib": "4.8.6",
+      "certified": true,
+      "evidence": "build/companion-evidence/mca-latest/forge-runtime (forge_boot.py: family-mca772-1, no-currency-mca772-1, ctc-no-preset-mca772-2; each run's artifacts.sha256); kingdoms jar 2fa5bd4a219d1fd0521c4c59d79237f4eb1704627b97def1d55c6e78104ee48f"
     }
   ]
 }

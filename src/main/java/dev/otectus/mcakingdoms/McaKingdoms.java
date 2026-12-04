@@ -53,6 +53,8 @@ public final class McaKingdoms {
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, IntegrationConfig.SPEC, IntegrationConfig.FILE_NAME);
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, dev.otectus.mcakingdoms.warfare.WarfareConfig.SPEC, "mcakingdoms-warfare-common.toml");
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, dev.otectus.mcakingdoms.evolution.EvolutionConfig.SPEC, "mcakingdoms-evolution-common.toml");
+        // 0.4.0 Living Realms: its own settings file, store, blocks and runtime.
+        ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, dev.otectus.mcakingdoms.realm.RealmConfig.SPEC, "mcakingdoms-realms-common.toml");
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.evolution.EvolutionRuntime.class);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.evolution.EvolutionCommands.class);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.evolution.ProtectionCommands.class);
@@ -63,7 +65,31 @@ public final class McaKingdoms {
                 setup.enqueueWork(dev.otectus.mcakingdoms.compat.waystones.WaystonesIntegration::setup));
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.compat.waystones.WaystonesIntegration.class);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.compat.waystones.WaystonesCommands.class);
+        // 0.4.0 (requested as 0.3.2): other mods' settlements (Millénaire, MineColonies) through one resolver; each provider
+        // is registered only when its mod is installed, and none of its classes load otherwise.
+        modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent setup) ->
+                setup.enqueueWork(dev.otectus.mcakingdoms.external.ExternalRuntime::setup));
+        MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.external.ExternalRuntime.class);
+        MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.external.ExternalCommands.class);
+        MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.compat.millenaire.MillenaireReputationBridge.class);
+        // Moonlight map markers (Map Atlases) and the advancement trigger quest mods read; both need no hard dependency.
+        modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent setup) -> setup.enqueueWork(() -> {
+            dev.otectus.mcakingdoms.compat.maps.MapMarkers.setup();
+            dev.otectus.mcakingdoms.compat.maps.SurveyorLandmarks.setup();
+            dev.otectus.mcakingdoms.advancement.QuestTriggers.register();
+        }));
+        MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.advancement.QuestTriggers.class);
+        MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.compat.maps.MapPoints.class);
         Presentation.init(modBus);
+        dev.otectus.mcakingdoms.realm.RealmBlocks.register(modBus);
+        MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.realm.RealmRuntime.class);
+        MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.realm.RealmCommands.class);
+        MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.realm.CompanionCommands.class);
+        dev.otectus.mcakingdoms.realm.world.CustodyService.register();
+        // Living Realms companion contracts (Custom Trade Currency, Townstead, Recruits, Workers, Quests, Crime, Conversations):
+        // each adapter is installed only when its mod is present.
+        modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent setup) ->
+                setup.enqueueWork(dev.otectus.mcakingdoms.compat.companions.CompanionContracts::setup));
         IntegrationBootstrap.init(modBus);
         MinecraftForge.EVENT_BUS.register(this);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.politics.PoliticalCommands.class);
@@ -97,6 +123,8 @@ public final class McaKingdoms {
         event.addListener(dev.otectus.mcakingdoms.factions.organization.OrganizationRuntime.reloadListener());
         event.addListener(IntegrationBootstrap.gateReloadListener());
         event.addListener(dev.otectus.mcakingdoms.compat.townstead.TownsteadMappings.INSTANCE);
+        event.addListener(dev.otectus.mcakingdoms.realm.RealmDefinitions.INSTANCE);
+        event.addListener(dev.otectus.mcakingdoms.compat.millenaire.MillenaireCultures.INSTANCE);
     }
 
     @SubscribeEvent
@@ -127,6 +155,7 @@ public final class McaKingdoms {
         dev.otectus.mcakingdoms.factions.organization.OrganizationRuntime.commitPending();
         // AUD-13: Townstead mappings join the same commit boundary; provider ids are checked again once the server has started.
         dev.otectus.mcakingdoms.compat.townstead.TownsteadMappings.INSTANCE.commitPending(null);
+        dev.otectus.mcakingdoms.realm.RealmDefinitions.INSTANCE.commitPending();
         dev.otectus.mcakingdoms.data.ReloadReport.committed();
         PENDING_CHUNKS.computeIfAbsent(event.getServer(), ignored -> ConcurrentHashMap.newKeySet());
     }
@@ -221,6 +250,7 @@ public final class McaKingdoms {
         dev.otectus.mcakingdoms.development.DevelopmentDefinitions.INSTANCE.commitPending();
         dev.otectus.mcakingdoms.factions.organization.OrganizationRuntime.commitPending();
         dev.otectus.mcakingdoms.compat.townstead.TownsteadMappings.INSTANCE.commitPending(server);
+        dev.otectus.mcakingdoms.realm.RealmDefinitions.INSTANCE.commitPending();
         RuntimeState runtime = RUNTIMES.get(server);
         if (runtime != null) {
             IntegrationBootstrap.commitPending(runtime.service());
@@ -389,6 +419,7 @@ public final class McaKingdoms {
         dev.otectus.mcakingdoms.civic.CivicDefinitions.INSTANCE.clear();
         dev.otectus.mcakingdoms.factions.organization.OrganizationRuntime.clear();
         dev.otectus.mcakingdoms.compat.townstead.TownsteadMappings.INSTANCE.clearPending();
+        dev.otectus.mcakingdoms.realm.RealmDefinitions.INSTANCE.clear();
         dev.otectus.mcakingdoms.data.ReloadReport.reset();
     }
 

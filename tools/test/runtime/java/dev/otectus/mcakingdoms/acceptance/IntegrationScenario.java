@@ -225,7 +225,10 @@ final class IntegrationScenario {
         String phase=System.getProperty("mcakingdoms.acceptance.integration","initial");
         if(phase.startsWith("split-village")){SplitVillageScenario.run(server,phase,schedule,finish);return;}
         if(phase.startsWith("townstead")){TownsteadScenario.run(server,phase,schedule,finish);return;}
+        if(phase.equals("companions")){CompanionsScenario.run(server,schedule,finish);return;}
         if(phase.startsWith("waystones")){WaystonesScenario.run(server,phase,schedule,finish);return;}
+        if(phase.startsWith("millenaire")||phase.startsWith("minecolonies")||phase.equals("moonlight")){ExternalScenario.run(server,phase,schedule,finish);return;}
+        if(phase.equals("village-packs")||phase.equals("journeymap")||phase.startsWith("surveyor")){MapsScenario.run(server,phase,schedule,finish);return;}
         if(phase.equals("lv")||phase.startsWith("lv-")){LivingVillagesScenario.run(server,phase,schedule,finish);return;}
         if(phase.equals("r4")||phase.equals("r4-crash")){schedule.accept(2L,()->{try{EvolutionScenario.run(server,finish);}catch(Throwable failure){failure.printStackTrace();finish.accept("FAIL "+failure);}});return;}
         if(phase.equals("r4-service")){R4ServiceScenario.run(server,schedule,finish);return;}

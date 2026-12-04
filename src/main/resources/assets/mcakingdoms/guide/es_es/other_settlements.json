@@ -1,0 +1,55 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "other_settlements",
+      "category": "settlements",
+      "task": "external.here",
+      "title": "Asentamientos de otros pueblos",
+      "summary": "Las aldeas de Millénaire y las colonias de MineColonies también son asentamientos: con nombre, en el Registro y en los mapas, pero gobernados por sus propios mods.",
+      "keywords": [
+        "millenaire",
+        "minecolonies",
+        "colonia",
+        "aldea",
+        "cultura",
+        "juramento",
+        "reputación"
+      ],
+      "body": [
+        "Con Millénaire o MineColonies instalados, sus aldeas y colonias cuentan como asentamientos allí donde MCA: Kingdoms pregunta qué asentamiento hay aquí: nombres de piedras de viaje, el estandarte de llegada, el Registro de aldeas (en Asentamientos de otros pueblos, en el selector de reinos) y los marcadores de mapa. Cada uno conserva el nombre que le dio su propio mod, su pueblo, sus líderes y sus propias reglas.",
+        "MCA: Kingdoms nunca los gobierna: dentro de ellos no se reconoce ningún asentamiento automáticamente, no funciona ningún gobierno, petición ni obra pública, y no se puede inspeccionar ninguna parcela de desarrollo. Una aldea de Millénaire se afilia a un reino por su cultura (las aldeas japonesas con Shimaguni, por ejemplo; los paquetes de datos pueden cambiarlo) o por su tierra; una colonia se afilia al reino al que su dueño la vincula, o al reino de la residencia del dueño. Una afiliación es un lazo cultural, no un dominio.",
+        "Asentamiento aquí, cualquier origen te dice quién registra el lugar donde estás, su reino, sus líderes y tu reputación allí. Jurar lealtad de una colonia permite al dueño de una colonia elegir su reino. Un servidor puede hacer que la reputación de Millénaire cuente para tu posición con el reino de esa cultura, y al revés; ambas tienen un límite, y ninguna alimenta dos veces a la otra."
+      ],
+      "commands": [
+        "/kingdoms external status",
+        "/kingdoms external list"
+      ]
+    },
+    {
+      "id": "maps_and_quest_triggers",
+      "category": "reference",
+      "task": "*",
+      "title": "Mapas y paquetes de misiones",
+      "summary": "Los asentamientos que has encontrado aparecen en mapas y atlas, y los paquetes de misiones pueden seguir tus descubrimientos, posición, cargos y acuerdos.",
+      "keywords": [
+        "mapa",
+        "atlas",
+        "map atlases",
+        "journeymap",
+        "xaero",
+        "antique atlas",
+        "marcador",
+        "punto de ruta",
+        "misión",
+        "ftb quests",
+        "progreso"
+      ],
+      "body": [
+        "Cada asentamiento que has descubierto, de cualquier origen, aparece como un pequeño estandarte del color de su reino con su nombre: en los mapas y en Map Atlases (con Moonlight), en el mapa y el minimapa de JourneyMap y en Antique Atlas. Nada se escribe en tus mapas ni en los datos de tu mod de mapas, y nadie ve un asentamiento que no haya encontrado. En la página de un asentamiento del Registro, Añadir como punto de ruta añade un punto de ruta de JourneyMap, o abre la pantalla de nuevo punto de ruta de Xaero's Minimap ya rellenada para que la confirmes.",
+        "Los paquetes de misiones pueden seguir a MCA: Kingdoms mediante progresos normales: el criterio mcakingdoms:kingdoms_event informa de un asentamiento descubierto (de cualquier origen), la posición con un reino, un cargo ocupado y un acuerdo firmado. Se incluyen progresos ocultos como mcakingdoms:integration/discovered_settlement, para que una misión los use directamente; nunca muestran un aviso."
+      ],
+      "commands": []
+    }
+  ]
+}

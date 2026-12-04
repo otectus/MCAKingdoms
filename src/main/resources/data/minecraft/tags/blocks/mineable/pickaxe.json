@@ -1,6 +1,8 @@
 {
   "replace": false,
   "values": [
-    "mcakingdoms:seal_press"
+    "mcakingdoms:seal_press",
+    "mcakingdoms:strongbox",
+    "mcakingdoms:detention_cell"
   ]
 }

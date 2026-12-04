@@ -29,9 +29,12 @@ final class WaystonesAccess {
     static final String CORE = "net.blay09.mods.waystones.core.";
     static final ResourceLocation NORMAL = new ResourceLocation("waystones", "waystone");
 
-    final Class<?> waystone, mutable, nameEvent, activatedEvent;
+    final Class<?> waystone, mutable, nameEvent, activatedEvent, teleportPre, teleportPost;
     private final Method uid, name, dimension, pos, type, hasName, setName, eventWaystone, eventName, eventSetName, activatedPlayer, activatedWaystone,
-            byId, all, managerGet, syncAll, mayEdit, onEvent;
+            byId, all, managerGet, syncAll, mayEdit, onEvent,
+            preContext, postContext, contextEntity, contextTarget, preXp, preSetXp, preSetCooldown, preSetDestination, preSetConsume, contextSound, contextEffect,
+            activatedList, isActivated;
+    private final Object deny;
     private final Object events, lowPriority;
 
     private WaystonesAccess() throws ReflectiveOperationException {
@@ -39,6 +42,22 @@ final class WaystonesAccess {
         mutable = Class.forName(API + "IMutableWaystone");
         nameEvent = Class.forName(API + "GenerateWaystoneNameEvent");
         activatedEvent = Class.forName(API + "WaystoneActivatedEvent");
+        teleportPre = Class.forName(API + "WaystoneTeleportEvent$Pre");
+        teleportPost = Class.forName(API + "WaystoneTeleportEvent$Post");
+        Class<?> context = Class.forName(API + "IWaystoneTeleportContext");
+        Class<?> result = Class.forName(API + "EventResult");
+        preContext = teleportPre.getMethod("getContext");
+        postContext = teleportPost.getMethod("getContext");
+        contextEntity = context.getMethod("getEntity");
+        contextTarget = context.getMethod("getTargetWaystone");
+        contextSound = context.getMethod("setPlaysSound", boolean.class);
+        contextEffect = context.getMethod("setPlaysEffect", boolean.class);
+        preXp = teleportPre.getMethod("getXpCost");
+        preSetXp = teleportPre.getMethod("setXpCost", int.class);
+        preSetCooldown = teleportPre.getMethod("setCooldown", int.class);
+        preSetDestination = teleportPre.getMethod("setDestination", ServerLevel.class, net.minecraft.world.phys.Vec3.class, net.minecraft.core.Direction.class);
+        preSetConsume = teleportPre.getMethod("setConsumeItemResult", result);
+        deny = result.getField("DENY").get(null);
         uid = waystone.getMethod("getWaystoneUid");
         name = waystone.getMethod("getName");
         dimension = waystone.getMethod("getDimension");
@@ -56,7 +75,10 @@ final class WaystonesAccess {
         all = api.getMethod("getAllWaystones", MinecraftServer.class);
         managerGet = Class.forName(CORE + "WaystoneManager").getMethod("get", MinecraftServer.class);
         syncAll = Class.forName(CORE + "WaystoneSyncManager").getMethod("sendWaystoneUpdateToAll", MinecraftServer.class, waystone);
-        mayEdit = Class.forName(CORE + "PlayerWaystoneManager").getMethod("mayEditWaystone", Player.class, Level.class, waystone);
+        Class<?> players = Class.forName(CORE + "PlayerWaystoneManager");
+        mayEdit = players.getMethod("mayEditWaystone", Player.class, Level.class, waystone);
+        activatedList = players.getMethod("getWaystones", Player.class);
+        isActivated = players.getMethod("isWaystoneActivated", Player.class, waystone);
         Class<?> balm = Class.forName("net.blay09.mods.balm.api.Balm");
         Class<?> balmEvents = Class.forName("net.blay09.mods.balm.api.event.BalmEvents");
         Class<?> priority = Class.forName("net.blay09.mods.balm.api.event.EventPriority");
@@ -101,6 +123,37 @@ final class WaystonesAccess {
     void nameEventSetName(Object event, String value) { call(eventSetName, event, value); }
     Player activatedPlayer(Object event) { return (Player) call(activatedPlayer, event); }
     Object activatedWaystone(Object event) { return call(activatedWaystone, event); }
+
+    Object preTarget(Object event) { return call(contextTarget, call(preContext, event)); }
+    Object preEntity(Object event) { return call(contextEntity, call(preContext, event)); }
+    Object postTarget(Object event) { return call(contextTarget, call(postContext, event)); }
+    Object postEntity(Object event) { return call(contextEntity, call(postContext, event)); }
+    int preXpCost(Object event) { return (Integer) call(preXp, event); }
+    void preSetXpCost(Object event, int levels) { call(preSetXp, event, levels); }
+
+    /**
+     * Keeps the traveller where they are: the destination becomes their own position, with no cost, cooldown, warp item,
+     * sound or effect. Waystones' Pre event cannot be cancelled on Forge (its BalmEvent has no {@code @Cancelable}), so
+     * this is how a journey is stopped.
+     */
+    void preStay(Object event, net.minecraft.world.entity.Entity entity) {
+        if (!(entity.level() instanceof ServerLevel level)) return;
+        call(preSetDestination, event, level, entity.position(), entity.getDirection());
+        call(preSetXp, event, 0);
+        call(preSetCooldown, event, 0);
+        call(preSetConsume, event, deny);
+        Object context = call(preContext, event);
+        call(contextSound, context, false);
+        call(contextEffect, context, false);
+    }
+
+    /** The waystones {@code player} has activated (Waystones' own list). */
+    List<?> activated(Player player) {
+        Object list = call(activatedList, null, player);
+        return list instanceof List<?> found ? found : List.of();
+    }
+
+    boolean activated(Player player, Object stone) { return Boolean.TRUE.equals(call(isActivated, null, player, stone)); }
 
     // ---- stones ----
 

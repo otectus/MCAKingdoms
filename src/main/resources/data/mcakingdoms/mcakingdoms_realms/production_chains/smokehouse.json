@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "category": "food",
+  "professions": [
+    "minecraft:fisherman",
+    "minecraft:butcher"
+  ],
+  "workers": 1,
+  "cycle_ticks": 6000,
+  "store": "GRANARY",
+  "priority": 70,
+  "inputs": [
+    {
+      "item": "minecraft:cod",
+      "count": 4
+    }
+  ],
+  "tools": [],
+  "fuel": [
+    {
+      "tag": "minecraft:coals",
+      "count": 1
+    }
+  ],
+  "outputs": [
+    {
+      "item": "minecraft:cooked_cod",
+      "count": 4
+    }
+  ]
+}

@@ -107,6 +107,12 @@ public final class ResidenceTasks {
             if (McaKingdomsConfig.OPEN_FOUNDING.get() && politics.government(target.kingdomId().toString()).isEmpty())
                 lines.add(r("effect.founding", "%s has no government yet: as a resident you could found it in Kingdom Tasks, if its charter allows.", kingdom(c, target)));
         });
+        review.evidence().settlement().flatMap(target -> dev.otectus.mcakingdoms.realm.world.RealmService.realmOf(c.server(), target.id())).ifPresent(realm -> {
+            var state = dev.otectus.mcakingdoms.realm.world.RealmService.state(c.server());
+            dev.otectus.mcakingdoms.realm.model.Fiscal.inForce(state, realm.id, state.clock).ifPresent(o -> lines.add(r("effect.taxes",
+                    "As a registered resident of %s you owe %s every %s from today, due at the end of each period; dues continue while the server runs, whether you are online or not. My taxes and obligations shows every bill.",
+                    realm.name, o.residenceDue, dev.otectus.mcakingdoms.realm.world.RealmText.days(o.personalPeriod))));
+        });
         if (intent == Intent.MOVE) lines.add(r("effect.cooldown", "After a move you wait %s before moving again.", Names.durationText(McaKingdomsConfig.RESIDENCE_MOVE_COOLDOWN.get())));
         lines.add(r("effect.limits", "This records a civic home only. It grants no office, land or building, does not change any villager's home, and does not join you to a guild or a war. Elections already open keep their electorate."));
         return lines;
@@ -114,6 +120,7 @@ public final class ResidenceTasks {
 
     private static Object apply(Context c, Intent intent, boolean override) {
         var review = ResidenceRegistration.apply(c.player, intent, override);
+        if (review.decision() == Check.READY) realmTaxes(c);
         String operation = review.evidence().settlement().map(s -> s.id().toString()).orElse("");
         return switch (review.decision()) {
             case READY -> Outcome.applied(List.of(intent == Intent.REGISTER
@@ -124,6 +131,16 @@ public final class ResidenceTasks {
             case SAME -> Outcome.of(Outcome.State.APPLIED, explain(c, review), operation);
             default -> Outcome.refused(explain(c, review), operation).then("citizen.residence_status", Map.of());
         };
+    }
+
+    /** Registered residence is registered taxable residence (0.4.0): the realm's tax roll follows the civic record. */
+    private static void realmTaxes(Context c) {
+        if (!dev.otectus.mcakingdoms.realm.RealmConfig.enabled() || !dev.otectus.mcakingdoms.realm.RealmConfig.get(dev.otectus.mcakingdoms.realm.RealmConfig.FISCAL, true)) return;
+        try {
+            dev.otectus.mcakingdoms.realm.world.FiscalService.registerResident(c.server(), c.player, false);
+        } catch (RuntimeException notEnrolled) {
+            // The settlement is not in a realm yet; the login migration registers the resident once it is.
+        }
     }
 
     private static void registration(String id, String title, String help, Intent intent, boolean operator, boolean override) {

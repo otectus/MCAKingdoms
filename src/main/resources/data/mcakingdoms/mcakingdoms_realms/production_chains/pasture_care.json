@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "category": "food",
+  "professions": [
+    "minecraft:shepherd",
+    "minecraft:butcher",
+    "minecraft:none"
+  ],
+  "workers": 1,
+  "cycle_ticks": 12000,
+  "store": "GENERAL",
+  "priority": 40,
+  "inputs": [
+    {
+      "item": "minecraft:wheat",
+      "count": 2
+    }
+  ],
+  "tools": [],
+  "fuel": [],
+  "outputs": [
+    {
+      "item": "minecraft:white_wool",
+      "count": 1
+    },
+    {
+      "item": "minecraft:egg",
+      "count": 2
+    }
+  ],
+  "site": "PASTURE",
+  "site_units": 1
+}

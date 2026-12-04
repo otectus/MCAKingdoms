@@ -5,22 +5,24 @@
       "id": "waystone_names",
       "category": "settlements",
       "task": "waystones.status",
-      "title": "Nombres de las piedras de paso",
-      "summary": "Con Waystones instalado, una piedra de paso nueva dentro de un asentamiento toma su nombre; el nombre que tú le des siempre se respeta.",
+      "title": "Nombres de piedras de viaje",
+      "summary": "Con Waystones instalado, una piedra de viaje nueva dentro de un asentamiento toma el nombre del asentamiento; el nombre que tú le des siempre se conserva.",
       "keywords": [
         "waystones",
-        "piedra de paso",
+        "piedra de viaje",
         "nombre",
         "renombrar",
-        "teletransporte"
+        "teletransporte",
+        "viaje"
       ],
       "body": [
-        "Cuando una piedra de paso normal dentro de un asentamiento reconocido necesita nombre por primera vez, toma el del asentamiento: una piedra encontrada en el mundo al activarse por primera vez, y una que colocas antes de que se abra su pantalla de ajustes, para que puedas cambiarlo enseguida. Si otra piedra ya tiene ese nombre, la nueva lleva un número, como Robledal (2), y lo conserva.",
-        "Un nombre que una piedra ya tiene nunca se sustituye, y el nombre que le das en la propia pantalla de ajustes de Waystones es tuyo para siempre: nunca se vuelve a poner el del asentamiento, aunque escribieras las mismas palabras. Los cambios de nombre y las fusiones de asentamientos no renombran piedras. Las piedras compartidas, las placas de teletransporte y las piedras de puerto conservan el comportamiento propio de Waystones, igual que una piedra fuera de todo asentamiento.",
-        "Si colocas una piedra mientras se reconoce una aldea, espera un poco al asentamiento y luego toma su nombre si nadie la ha nombrado entretanto. Por qué esta piedra de paso tiene su nombre explica la que tienes al lado; Nombrar esta piedra de paso como el asentamiento le da el nombre cuando Waystones te deja editarla. Su dueño, activaciones, ajuste global, costes y tiempos de espera nunca cambian."
+        "Cuando una piedra de viaje normal dentro de un asentamiento reconocido necesita un nombre por primera vez, toma el del asentamiento: una piedra encontrada en el mundo al activarla por primera vez, y una piedra que colocas antes de que se abra su pantalla de ajustes, para que puedas cambiarlo enseguida. Las aldeas de Millénaire y las colonias de MineColonies también cuentan como asentamientos. Si otra piedra ya tiene ese nombre, la nueva recibe un número, como Robledal (2), o, si el servidor lo eligió, su dirección desde el centro, como Robledal Norte. El servidor también puede añadir al nombre el reino o el bioma, y contar piedras a unos bloques fuera de la frontera.",
+        "El nombre que des a una piedra en la pantalla de ajustes de Waystones es tuyo para siempre: nunca se vuelve a poner el del asentamiento, aunque escribas las mismas palabras. Cuando un asentamiento cambia de nombre, las piedras que aún llevan el nombre que les dio siguen el nombre nuevo; una piedra que tú renombraste no lo hace. Una piedra a la que Waystones dio un nombre al azar antes de que su aldea fuera reconocida toma el nombre del asentamiento cuando la aldea se reconoce, si nadie la renombró. Las piedras compartidas, las placas de teletransporte y las piedras de puerto mantienen el comportamiento propio de Waystones.",
+        "Activar una piedra de viaje, o viajar a ella, cuenta como encontrar su asentamiento, y la página del asentamiento en el Registro muestra las piedras que has activado allí. Un servidor puede avisar, cobrar más o negar el viaje a un asentamiento ocupado o asediado; los jugadores en creativo y los operadores nunca se ven afectados, y un salvoconducto o un acuerdo de hospitalidad lo anulan. Por qué esta piedra de viaje tiene su nombre explica la que tienes al lado; Poner a esta piedra el nombre del asentamiento le da el nombre cuando Waystones te deja editarla."
       ],
       "commands": [
-        "/kingdoms waystones status"
+        "/kingdoms waystones status",
+        "/kingdoms waystones backfill"
       ]
     }
   ]

@@ -25,6 +25,50 @@ public final class IntegrationConfig {
         private LivingVillages() { }
     }
 
+
+    /**
+     * Optional integrations added in 0.4.0 (requested as 0.3.2): one master switch per mod plus its own settings. Every
+     * switch shapes MCA: Kingdoms' side only; the other mod's own config stays its own. Read live unless noted.
+     */
+    public static final class Compat {
+        public enum DuplicateStyle { NUMBER, CARDINAL }
+        public enum TravelRule { OFF, WARN, SURCHARGE, BLOCK }
+        public enum Banner { ALWAYS, FIRST_VISIT, NEVER }
+        public static ForgeConfigSpec.BooleanValue WAYSTONES, MILLENAIRE, MINECOLONIES, MAP_MARKERS, QUEST_TRIGGERS, MODDED_VILLAGES;
+        public static ForgeConfigSpec.ConfigValue<String> NAME_TEMPLATE;
+        public static ForgeConfigSpec.EnumValue<DuplicateStyle> DUPLICATE_STYLE;
+        public static ForgeConfigSpec.IntValue BUFFER_BLOCKS, SURCHARGE_LEVELS;
+        public static ForgeConfigSpec.BooleanValue BACKFILL_ON_RECOGNITION, SYNC_ON_RENAME, DISCOVER_ON_USE, LEDGER_WAYSTONES, EXTERNAL_NAMES;
+        public static ForgeConfigSpec.EnumValue<TravelRule> TRAVEL_RULE;
+        public static ForgeConfigSpec.BooleanValue MILLENAIRE_SUPPRESS, MILLENAIRE_BIOME_FALLBACK, MILLENAIRE_REPUTATION, MILLENAIRE_MIRROR;
+        public static ForgeConfigSpec.EnumValue<Banner> MILLENAIRE_BANNER, MINECOLONIES_BANNER;
+        public static ForgeConfigSpec.DoubleValue MILLENAIRE_REPUTATION_SCALE, MILLENAIRE_MIRROR_SCALE;
+        public static ForgeConfigSpec.IntValue MILLENAIRE_REPUTATION_CAP, MILLENAIRE_MIRROR_CAP;
+        public static ForgeConfigSpec.BooleanValue MINECOLONIES_SUPPRESS, MINECOLONIES_OWNER_AFFILIATION, MINECOLONIES_DECLARED;
+        private Compat() { }
+
+        /** A switch's value, or {@code fallback} before the config is loaded (unit tests, early setup). */
+        public static boolean on(ForgeConfigSpec.BooleanValue value, boolean fallback) {
+            return SPEC.isLoaded() && value != null ? value.get() : fallback;
+        }
+
+        public static <T extends Enum<T>> T get(ForgeConfigSpec.EnumValue<T> value, T fallback) {
+            return SPEC.isLoaded() && value != null ? value.get() : fallback;
+        }
+
+        public static int get(ForgeConfigSpec.IntValue value, int fallback) {
+            return SPEC.isLoaded() && value != null ? value.get() : fallback;
+        }
+
+        public static double get(ForgeConfigSpec.DoubleValue value, double fallback) {
+            return SPEC.isLoaded() && value != null ? value.get() : fallback;
+        }
+
+        public static String template() {
+            return SPEC.isLoaded() && NAME_TEMPLATE != null ? NAME_TEMPLATE.get() : "{settlement}";
+        }
+    }
+
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
         builder.push("kingdomGating");
@@ -95,6 +139,65 @@ public final class IntegrationConfig {
         LivingVillages.ALLOW_UNPROTECTED = builder.comment("Operator acknowledgement: start a world that has integrated residents even though the resident protection",
                 "hooks are not active (an unaudited Living Villages build). Living Villages may then discard those residents.")
                 .define("allowUnprotectedResidents", false);
+        builder.pop();
+        builder.comment("Optional integrations with other mods (0.4.0). Each master switch turns one integration off completely; nothing",
+                "of the other mod's own data is ever changed by turning one on or off.").push("compat");
+        Compat.WAYSTONES = builder.comment("Waystones: settlement names, Ledger lines, discovery on use and the optional travel rule.",
+                "waystones.settlementNames in mcakingdoms-common.toml still turns naming alone off.").define("enableWaystonesCompat", true);
+        Compat.MILLENAIRE = builder.comment("Millénaire: its villages count as settlements for names, the Ledger, banners and maps.").define("enableMillenaireCompat", true);
+        Compat.MINECOLONIES = builder.comment("MineColonies: its colonies count as settlements for names, the Ledger, banners and maps.").define("enableMinecoloniesCompat", true);
+        Compat.MAP_MARKERS = builder.comment("Markers for the settlements each player discovered: Moonlight map markers (maps and Map Atlases), JourneyMap",
+                "markers (sent to the player's client) and Surveyor landmarks (Antique Atlas 4). Off clears the client-side markers.").define("enableMapMarkers", true);
+        Compat.QUEST_TRIGGERS = builder.comment("The mcakingdoms:kingdoms_event advancement trigger, which quest mods such as FTB Quests read through advancements.").define("enableQuestTriggers", true);
+        Compat.MODDED_VILLAGES = builder.comment("Also treat structures in the #mcakingdoms:settlement_structures tag as generated villages (modded village packs).",
+                "settlementDiscovery.villageStructureTags still applies.").define("enableModdedVillageTag", true);
+        builder.push("waystones");
+        Compat.NAME_TEMPLATE = builder.comment("The name a waystone gets: {settlement} (the settlement's name), {kingdom} (its kingdom, in English as",
+                "the server reads it) and {biome} (the biome at the stone) may be used. Anything else is kept as written.")
+                .define("nameTemplate", "{settlement}", value -> value instanceof String text && text.contains("{settlement}") && text.length() <= 96);
+        Compat.DUPLICATE_STYLE = builder.comment("When another waystone already has the name: NUMBER adds \" (2)\", \" (3)\"; CARDINAL adds the stone's direction",
+                "from the settlement's centre (North, South East...) and falls back to a number.").defineEnum("duplicateStyle", Compat.DuplicateStyle.NUMBER);
+        Compat.BUFFER_BLOCKS = builder.comment("A waystone up to this many blocks outside a settlement's border still counts as that settlement's. 0: inside only.")
+                .defineInRange("bufferBlocks", 0, 0, 64);
+        Compat.BACKFILL_ON_RECOGNITION = builder.comment("When a settlement is recognized after a generated waystone in it already took Waystones' own random name,",
+                "give it the settlement's name. Only a name this integration saw Waystones generate is replaced, never a player's.").define("backfillOnRecognition", true);
+        Compat.SYNC_ON_RENAME = builder.comment("When a settlement is renamed (or its kingdom changes and the template uses {kingdom}), rename the waystones",
+                "that carry the name this integration gave. Stones a player renamed are never touched.").define("syncWaystoneNameOnSettlementRename", true);
+        Compat.EXTERNAL_NAMES = builder.comment("Also name waystones inside other mods' settlements (Millénaire villages, MineColonies colonies).").define("externalSettlementNames", true);
+        Compat.DISCOVER_ON_USE = builder.comment("Activating or travelling to a waystone in a settlement records that settlement as discovered for the player.").define("discoverSettlementOnUse", true);
+        Compat.LEDGER_WAYSTONES = builder.comment("Show a settlement's waystones (name and position) on its Ledger page, only those the reader has activated.").define("ledgerWaystones", true);
+        Compat.TRAVEL_RULE = builder.comment("Travel by waystone into a settlement that is occupied or contested (under siege, or with an active campaign against it):",
+                "OFF does nothing, WARN tells the traveller, SURCHARGE adds surchargeLevels experience levels to the cost, BLOCK stops the",
+                "journey (the traveller stays where they are). Creative players and operators are never affected; safe conduct and a",
+                "hospitality agreement between the two kingdoms waive it.").defineEnum("travelRule", Compat.TravelRule.OFF);
+        Compat.SURCHARGE_LEVELS = builder.comment("Extra experience levels for travelRule = SURCHARGE.").defineInRange("surchargeLevels", 3, 0, 30);
+        builder.pop();
+        builder.push("millenaire");
+        Compat.MILLENAIRE_SUPPRESS = builder.comment("Never recognize an MCA: Kingdoms settlement automatically inside a Millénaire village, so Kingdoms' government,",
+                "construction and petitions stay out of Millénaire's buildings, chests, quests and villagers.").define("suppressNativeRecognition", true);
+        Compat.MILLENAIRE_BANNER = builder.comment("Kingdoms' arrival banner in a Millénaire village: ALWAYS, FIRST_VISIT or NEVER (Millénaire reports discoveries in chat).")
+                .defineEnum("arrivalBanner", Compat.Banner.ALWAYS);
+        Compat.MILLENAIRE_BIOME_FALLBACK = builder.comment("A culture with no mapping (data/<ns>/mcakingdoms_compat/millenaire_cultures) takes the kingdom",
+                "MCA: Kingdoms' biome rules give the village centre. Off: no affiliation.").define("biomeFallback", true);
+        Compat.MILLENAIRE_REPUTATION = builder.comment("Let Millénaire culture reputation gained after this is turned on raise or lower standing with the culture's kingdom.")
+                .define("reputationBridge", false);
+        Compat.MILLENAIRE_REPUTATION_SCALE = builder.comment("Standing points per Millénaire reputation point (Millénaire culture reputation runs from -640 to 4096).")
+                .defineInRange("reputationScale", 0.05, 0.0, 1.0);
+        Compat.MILLENAIRE_REPUTATION_CAP = builder.comment("The most standing (either way) the bridge may give one player with one kingdom per culture.")
+                .defineInRange("reputationCap", 100, 0, 1000);
+        Compat.MILLENAIRE_MIRROR = builder.comment("Mirror standing a player gains or loses with a kingdom into Millénaire reputation with the cultures mapped to it.",
+                "Changes the bridge itself made are never mirrored back.").define("mirrorStanding", false);
+        Compat.MILLENAIRE_MIRROR_SCALE = builder.comment("Millénaire reputation points per standing point mirrored.").defineInRange("mirrorScale", 2.0, 0.0, 64.0);
+        Compat.MILLENAIRE_MIRROR_CAP = builder.comment("The most Millénaire reputation (either way) mirroring may give one player with one culture.")
+                .defineInRange("mirrorCap", 1024, 0, 4096);
+        builder.pop();
+        builder.push("minecolonies");
+        Compat.MINECOLONIES_SUPPRESS = builder.comment("Never recognize an MCA: Kingdoms settlement automatically inside a colony's claim.").define("suppressNativeRecognition", true);
+        Compat.MINECOLONIES_BANNER = builder.comment("Kingdoms' arrival banner in a colony: ALWAYS, FIRST_VISIT or NEVER.").defineEnum("arrivalBanner", Compat.Banner.ALWAYS);
+        Compat.MINECOLONIES_OWNER_AFFILIATION = builder.comment("A colony with no declared kingdom is affiliated with the kingdom of its owner's civic residence.")
+                .define("affiliateByOwnerResidence", true);
+        Compat.MINECOLONIES_DECLARED = builder.comment("Let a colony's owner (or an operator) pledge it to a kingdom with the Kingdom Task.").define("allowDeclaredAffiliation", true);
+        builder.pop();
         builder.pop();
         SPEC = builder.build();
     }

@@ -165,6 +165,8 @@ class LegacyRenameTest {
     void everyConfigFileInTheCodeIsMigrated() throws IOException {
         Set<String> registered = literals(Pattern.compile("\"(mcakingdoms-[a-z-]+\\.toml)\""));
         registered.add("mcakingdoms-common.toml"); // McaKingdomsConfig takes Forge's default name, <modid>-common.toml
-        assertEquals(registered, new TreeSet<>(LegacyRename.CONFIG_FILES.values()));
+        var known = new TreeSet<>(LegacyRename.CONFIG_FILES.values());
+        known.addAll(LegacyRename.CONFIG_SINCE_RENAME);
+        assertEquals(registered, known);
     }
 }

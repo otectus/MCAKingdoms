@@ -1,0 +1,55 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "other_settlements",
+      "category": "settlements",
+      "task": "external.here",
+      "title": "其他族群的定居点",
+      "summary": "Millénaire 村庄和 MineColonies 殖民地也是定居点：会被命名、显示在账簿和地图上，但由各自的模组管辖。",
+      "keywords": [
+        "millenaire",
+        "minecolonies",
+        "殖民地",
+        "村庄",
+        "文化",
+        "效忠",
+        "声望"
+      ],
+      "body": [
+        "安装 Millénaire 或 MineColonies 后，凡是 MCA: Kingdoms 询问“此处是哪个定居点”的地方，它们的村庄和殖民地都算作定居点：传送石名称、到达横幅、村庄账簿（在王国选择器中的“其他族群的定居点”下）以及地图标记。每个定居点都保留其所属模组给它的名字、族群、领袖和自身的规则。",
+        "它们绝不会由 MCA: Kingdoms 管辖：其中不会自动识别定居点，不会运行任何政府、请愿或公共工程，也不能在那里勘测开发地块。Millénaire 村庄依其文化归属于某个王国（例如日本村庄归属岛国 Shimaguni；数据包可以修改），或依其土地归属；殖民地归属于其拥有者宣誓效忠的王国，或拥有者居所所在的王国。归属是文化纽带，而非统治。",
+        "“此处的定居点（任何来源）”会告诉你所站之处由谁记录、其王国、领袖以及你在那里的声望。“让殖民地宣誓效忠”可让殖民地的拥有者选择其王国。服务器可以让 Millénaire 声望计入你在该文化所属王国的声誉，反之亦然；两者都有上限，且不会互相重复累加。"
+      ],
+      "commands": [
+        "/kingdoms external status",
+        "/kingdoms external list"
+      ]
+    },
+    {
+      "id": "maps_and_quest_triggers",
+      "category": "reference",
+      "task": "*",
+      "title": "地图与任务包",
+      "summary": "你发现过的定居点会出现在地图和地图册上，任务包也可以跟进你的发现、声誉、官职和协定。",
+      "keywords": [
+        "地图",
+        "地图册",
+        "map atlases",
+        "journeymap",
+        "xaero",
+        "antique atlas",
+        "标记",
+        "路径点",
+        "任务",
+        "ftb quests",
+        "进度"
+      ],
+      "body": [
+        "你发现过的每个定居点（任何来源）都会以其王国颜色的小旗帜和名字显示：在地图和 Map Atlases 中（需要 Moonlight）、在 JourneyMap 的地图和小地图上，以及在 Antique Atlas 中。不会向你的地图或地图模组的数据写入任何内容，也没有人会看到自己未发现的定居点。在账簿的定居点页面上，“添加为路径点”会添加一个 JourneyMap 路径点，或打开 Xaero's Minimap 已填好的新建路径点界面供你确认。",
+        "任务包可以通过普通进度跟进 MCA: Kingdoms：mcakingdoms:kingdoms_event 准则会报告发现定居点（任何来源）、与某王国的声誉、担任官职以及签署协定。模组附带了 mcakingdoms:integration/discovered_settlement 等隐藏进度，任务可以直接使用；它们从不弹出提示。"
+      ],
+      "commands": []
+    }
+  ]
+}

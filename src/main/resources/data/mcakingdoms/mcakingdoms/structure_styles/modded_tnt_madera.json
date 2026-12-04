@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "kingdom": "mcakingdoms:madera",
+  "priority": 105,
+  "styles": [
+    "towns_and_towers:village_savanna_plateau"
+  ]
+}

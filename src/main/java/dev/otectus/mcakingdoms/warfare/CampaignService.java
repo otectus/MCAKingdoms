@@ -219,6 +219,19 @@ public final class CampaignService implements WarfareApi.Provider {
         require(player != null && RecruitsMilitary.commands(player, side) && politics().authorized(player, kingdom, Politics.Permission.RATIFY),
                 Keyed.text("warfare.mcakingdoms.campaign.leaders_online","Both faction leaders must be online and still hold their ratification responsibility.")); return player;
     }
+    /**
+     * The most serious open campaign phase at a settlement (OCCUPIED, then ACTIVE), for the waystone travel rule; empty
+     * when no campaign there is active or occupying. Server thread.
+     */
+    public Optional<CampaignState.Phase> hostilePhase(UUID settlement) {
+        if (!server.isSameThread()) throw new IllegalStateException("Campaign query requires server thread");
+        UUID current = resolve(settlement);
+        var phases = data.snapshot().campaigns.values().stream().filter(c -> resolve(c.settlement()).equals(current)).map(CampaignState.Campaign::phase).toList();
+        if (phases.contains(CampaignState.Phase.OCCUPIED)) return Optional.of(CampaignState.Phase.OCCUPIED);
+        if (phases.contains(CampaignState.Phase.ACTIVE)) return Optional.of(CampaignState.Phase.ACTIVE);
+        return Optional.empty();
+    }
+
     @Override public Optional<WarfareApi.Control> control(UUID settlement) {
         if (!server.isSameThread()) throw new IllegalStateException("Control query requires server thread");
         settlement = resolve(settlement);
@@ -281,11 +294,16 @@ public final class CampaignService implements WarfareApi.Provider {
         }
         UUID bound = resolve(b.settlement());
         if (data.snapshot().accords.values().stream().anyMatch(a -> resolve(a.settlement()).equals(bound) && operational(a))) return false;
-        return !attackers.isEmpty() && attackers.stream().allMatch(attacker -> data.snapshot().campaigns.values().stream()
+        boolean lawful = !attackers.isEmpty() && attackers.stream().allMatch(attacker -> data.snapshot().campaigns.values().stream()
                 .anyMatch(c -> c.claim().equals(claim) && c.attacker().equals(attacker) && c.defender().equals(b.owner())
                         && now() >= c.noticeUntil() && now() < c.expires() && (c.phase() == Phase.ACTIVE || c.phase() == Phase.NOTICE)
                         && RecruitsMilitary.relation(server, attacker, b.owner()) == Relation.ENEMY
                         && RecruitsMilitary.saved(server, attacker, b.owner(), Relation.ENEMY)));
+        if (!lawful || !dev.otectus.mcakingdoms.realm.RealmConfig.enabled()) return lawful;
+        // 0.4.0: a new siege is a major event; it begins only once an affiliated player near it has admitted it (handoff 13).
+        var campaign = data.snapshot().campaigns.values().stream().filter(c -> c.claim().equals(claim) && c.defender().equals(b.owner())
+                && (c.phase() == Phase.ACTIVE || c.phase() == Phase.NOTICE)).findFirst();
+        return campaign.isPresent() && dev.otectus.mcakingdoms.realm.world.EventGate.nativeSiege(server, campaign.get().id(), resolve(b.settlement()), campaign.get().attacker(), b.owner());
     }
     public void tick() {
         if (!WarfareConfig.enabled() || !data.writable()) return;

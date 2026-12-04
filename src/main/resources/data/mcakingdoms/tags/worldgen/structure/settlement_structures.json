@@ -1,0 +1,70 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:village",
+    {
+      "id": "mmv:village_swamp",
+      "required": false
+    },
+    {
+      "id": "mmv:village_jungle",
+      "required": false
+    },
+    {
+      "id": "mmv:village_dark_forest",
+      "required": false
+    },
+    {
+      "id": "#ivp:small_village",
+      "required": false
+    },
+    {
+      "id": "#ivp:standard_village",
+      "required": false
+    },
+    {
+      "id": "underground_villages:underground_village",
+      "required": false
+    },
+    {
+      "id": "skyvillages:skyvillage",
+      "required": false
+    },
+    {
+      "id": "seavil:undersea_village",
+      "required": false
+    },
+    {
+      "id": "seavil:undersea_village_skylands",
+      "required": false
+    },
+    {
+      "id": "nova_structures:village_birch",
+      "required": false
+    },
+    {
+      "id": "nova_structures:village_jungle",
+      "required": false
+    },
+    {
+      "id": "nova_structures:village_swamp",
+      "required": false
+    },
+    {
+      "id": "terralith:fortified_village",
+      "required": false
+    },
+    {
+      "id": "terralith:fortified_desert_village",
+      "required": false
+    },
+    {
+      "id": "#ctov:village",
+      "required": false
+    },
+    {
+      "id": "#towns_and_towers:town",
+      "required": false
+    }
+  ]
+}

@@ -15,6 +15,9 @@ public final class ClientBootstrap {
                 ClientPresentationState::receiveOverlay, ClientPresentationState::openLedger);
         NetworkHandler.setGalleryReceiver(dev.otectus.mcakingdoms.client.guide.GuideKingdoms::receive);
         NetworkHandler.setGalleryStaleReceiver(ignored -> dev.otectus.mcakingdoms.client.guide.GuideKingdoms.invalidate());
+        NetworkHandler.setMapPointsReceiver(dev.otectus.mcakingdoms.client.maps.ClientMapPoints::receive);
+        MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.client.maps.ClientMapPoints.class);
+        dev.otectus.mcakingdoms.client.maps.ClientMapPoints.installHostRefresh();
         TownsteadBlueprintHeader.init();
         dev.otectus.mcakingdoms.civic.CivicNetwork.receiver(GuildScreen::receive);
         dev.otectus.mcakingdoms.politics.PoliticalNetwork.receiver(dev.otectus.mcakingdoms.client.politics.KingdomScreen::receive);

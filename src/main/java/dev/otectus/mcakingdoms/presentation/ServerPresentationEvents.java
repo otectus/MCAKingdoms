@@ -58,19 +58,65 @@ public final class ServerPresentationEvents {
         }
         SettlementKnowledge knowledge = SettlementKnowledge.get(player.getServer());
         Optional<SettlementView> current = service.getSettlementAt(player.serverLevel(), player.blockPosition());
-        current.ifPresent(settlement -> knowledge.discover(player.getUUID(), settlement.id()));
+        current.ifPresent(settlement -> {
+            if (knowledge.discover(player.getUUID(), settlement.id()))
+                dev.otectus.mcakingdoms.advancement.QuestTriggers.discovered(player, Optional.of(settlement.kingdomId()), dev.otectus.mcakingdoms.api.external.ResolvedSettlement.NATIVE);
+        });
+        // Outside every MCA: Kingdoms settlement, another mod's settlement (Millénaire, MineColonies) is shown the same way,
+        // as its provider's banner setting allows.
+        final Optional<dev.otectus.mcakingdoms.api.external.ExternalSettlement> external = current.isEmpty() ? externalAt(player) : Optional.empty();
+        var externalData = external.isPresent() ? dev.otectus.mcakingdoms.external.ExternalSettlementData.get(player.getServer()) : null;
+        external.ifPresent(settlement -> {
+            if (externalData.discover(player.getUUID(), settlement.id()))
+                dev.otectus.mcakingdoms.advancement.QuestTriggers.discovered(player, settlement.kingdom(), settlement.provider());
+        });
+        var banner = external.map(ServerPresentationEvents::banner).orElse(dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.Banner.ALWAYS);
         OverlayPacket packet = current.flatMap(settlement -> service.getKingdom(settlement.kingdomId())
                         .map(kingdom -> new OverlayPacket(Optional.of(player.level().dimension().location()),
                                 Optional.of(SettlementSummary.from(settlement)),
                                 Optional.of(KingdomSummary.from(kingdom)))))
+                .or(() -> external.filter(settlement -> banner != dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.Banner.NEVER)
+                        .map(settlement -> new OverlayPacket(Optional.of(player.level().dimension().location()),
+                                Optional.of(SettlementSummary.from(settlement, player, false)), Optional.of(kingdomOf(service, settlement)))))
                 .orElseGet(() -> OverlayPacket.clear(player.level().dimension().location()));
         OverlayPacket previous = LAST_SENT.get(player.getUUID());
         if (packet.equals(previous) || previous == null && packet.settlement().isEmpty()) return Optional.empty();
         LAST_SENT.put(player.getUUID(), packet);
         // The visit is recorded whatever the player's client shows, so each client option sees the same first entry.
         boolean firstVisit = packet.settlement()
-                .map(settlement -> knowledge.recordVisit(player.getUUID(), settlement.id())).orElse(false);
+                .map(settlement -> settlement.isExternal() ? externalData.visit(player.getUUID(), settlement.id())
+                        : knowledge.recordVisit(player.getUUID(), settlement.id())).orElse(false);
+        if (packet.settlement().map(SettlementSummary::isExternal).orElse(false) && !firstVisit
+                && banner == dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.Banner.FIRST_VISIT)
+            return Optional.of(OverlayPacket.clear(player.level().dimension().location()));
         return Optional.of(firstVisit ? packet.asFirstVisit() : packet);
+    }
+
+    private static Optional<dev.otectus.mcakingdoms.api.external.ExternalSettlement> externalAt(ServerPlayer player) {
+        try {
+            return dev.otectus.mcakingdoms.api.external.ExternalSettlementsApi.at(player.serverLevel(), player.blockPosition());
+        } catch (RuntimeException | LinkageError unavailable) {
+            return Optional.empty();
+        }
+    }
+
+    private static dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.Banner banner(dev.otectus.mcakingdoms.api.external.ExternalSettlement settlement) {
+        var fallback = dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.Banner.ALWAYS;
+        return switch (settlement.provider().getPath()) {
+            case "millenaire" -> dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.get(dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.MILLENAIRE_BANNER, fallback);
+            case "minecolonies" -> dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.get(dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.MINECOLONIES_BANNER, fallback);
+            default -> fallback;
+        };
+    }
+
+    /**
+     * The kingdom line under an external settlement's name: its affiliated kingdom, or, unaffiliated, the provider's own
+     * word for it ("Millénaire village") with the neutral emblem.
+     */
+    public static KingdomSummary kingdomOf(KingdomsService service, dev.otectus.mcakingdoms.api.external.ExternalSettlement settlement) {
+        return settlement.kingdom().flatMap(service::getKingdom).map(KingdomSummary::from)
+                .orElseGet(() -> new KingdomSummary(SettlementSummary.NO_KINGDOM, "external.mcakingdoms.provider." + settlement.provider().getPath(),
+                        new net.minecraft.resources.ResourceLocation("mcakingdoms", "external"), 0xC8B68A));
     }
 
     @SubscribeEvent
@@ -87,5 +133,6 @@ public final class ServerPresentationEvents {
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         LAST_SENT.clear();
+        dev.otectus.mcakingdoms.compat.maps.MapMarkers.clear();
     }
 }

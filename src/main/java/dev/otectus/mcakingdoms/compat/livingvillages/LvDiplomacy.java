@@ -24,7 +24,10 @@ public final class LvDiplomacy {
     // ---- parties ----------------------------------------------------------------------------------------------------------
 
     static PoliticalPartyRef party(String value) {
-        return PoliticalPartyRef.parse(value).orElseThrow(() -> LvText.refuse("party_unknown", "That party is not known."));
+        var party = PoliticalPartyRef.parse(value).orElseThrow(() -> LvText.refuse("party_unknown", "That party is not known."));
+        // Living Realms polities are not bridged to Living Villages diplomacy; they use vassal charters instead.
+        if (party instanceof PoliticalPartyRef.Polity) throw LvText.refuse("party_unknown", "That party is not known.");
+        return party;
     }
 
     /** The native Recruits teams a party commands: a realm's own team, or the realms and mapped factions of a kingdom. */
@@ -59,7 +62,8 @@ public final class LvDiplomacy {
 
     static String name(LvRuntime rt, LvState state, PoliticalPartyRef party) {
         if (party instanceof PoliticalPartyRef.Realm realm) return Optional.ofNullable(state.realms.get(realm.realmId())).map(Realm::name).orElse("?");
-        return dev.otectus.mcakingdoms.interaction.Names.kingdomName(rt.server, ((PoliticalPartyRef.Kingdom) party).kingdomId()).getString();
+        if (!(party instanceof PoliticalPartyRef.Kingdom kingdom)) return "?";
+        return dev.otectus.mcakingdoms.interaction.Names.kingdomName(rt.server, kingdom.kingdomId()).getString();
     }
 
     static boolean aiLed(LvState state, PoliticalPartyRef party) {
@@ -78,7 +82,7 @@ public final class LvDiplomacy {
             return association != null && association.scope().contains("DIPLOMACY")
                     && politics.authorized(player, association.kingdom(), Politics.Permission.RATIFY);
         }
-        return politics.authorized(player, ((PoliticalPartyRef.Kingdom) party).kingdomId(), Politics.Permission.RATIFY);
+        return party instanceof PoliticalPartyRef.Kingdom kingdom && politics.authorized(player, kingdom.kingdomId(), Politics.Permission.RATIFY);
     }
 
     // ---- proposals -----------------------------------------------------------------------------------------------------------

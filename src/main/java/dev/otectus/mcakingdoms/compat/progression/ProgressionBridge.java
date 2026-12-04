@@ -19,9 +19,9 @@ public final class ProgressionBridge {
             var skills=Class.forName("com.otectus.runicskills.registry.RegistrySkills");
             var skill=Class.forName("com.otectus.runicskills.registry.skill.Skill");
             return new Method[]{cap.getMethod("get",Player.class),skills.getMethod("getSkill",String.class),cap.getMethod("getSkillLevel",skill)};
-        });
-        bind(ProgressionPredicate.Kind.DEITY,"runic_gods","0.2.1",()->new Method[]{Class.forName("com.otectus.runic_gods.compat.RunicGodsAPI").getMethod("getPlayerGodId",ServerPlayer.class),null,null});
-        bind(ProgressionPredicate.Kind.RACE,"runic_races","1.7.1",()->new Method[]{Class.forName("com.otectus.runic_races.util.RaceHelper").getMethod("getRaceId",Player.class),null,null});
+        },"2.4.2"); // 0.4.0: the Runecraft RPG pack's versions; each bound member checked against the installed jar (v032 WORKPLAN)
+        bind(ProgressionPredicate.Kind.DEITY,"runic_gods","0.2.1",()->new Method[]{Class.forName("com.otectus.runic_gods.compat.RunicGodsAPI").getMethod("getPlayerGodId",ServerPlayer.class),null,null},"0.3.0");
+        bind(ProgressionPredicate.Kind.RACE,"runic_races","1.7.1",()->new Method[]{Class.forName("com.otectus.runic_races.util.RaceHelper").getMethod("getRaceId",Player.class),null,null},"1.7.3");
         bind(ProgressionPredicate.Kind.LORE_COLLECTED,"rpg_lore","2.2.0",()->{
             var type=Class.forName("com.rpglore.codex.CodexTrackingData");
             return new Method[]{type.getMethod("getInstance"),type.getMethod("hasBook",UUID.class,String.class),null};

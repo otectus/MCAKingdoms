@@ -4,6 +4,15 @@ import com.mojang.logging.LogUtils;
 import dev.otectus.mcakingdoms.api.McaKingdomsApi;
 import dev.otectus.mcakingdoms.api.SettlementView;
 import dev.otectus.mcakingdoms.api.event.SettlementCreatedEvent;
+import dev.otectus.mcakingdoms.api.event.SettlementKingdomChangedEvent;
+import dev.otectus.mcakingdoms.api.event.SettlementMergedEvent;
+import dev.otectus.mcakingdoms.api.event.SettlementRenamedEvent;
+import dev.otectus.mcakingdoms.api.external.ExternalSettlement;
+import dev.otectus.mcakingdoms.api.external.ResolvedSettlement;
+import dev.otectus.mcakingdoms.external.ExternalRuntime;
+import dev.otectus.mcakingdoms.external.ExternalSettlementListener;
+import dev.otectus.mcakingdoms.external.Settlements;
+import dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat;
 import dev.otectus.mcakingdoms.compat.waystones.WaystonesNamingData.Entry;
 import dev.otectus.mcakingdoms.compat.waystones.WaystonesNamingData.Stage;
 import dev.otectus.mcakingdoms.config.McaKingdomsConfig;
@@ -29,10 +38,19 @@ import java.util.*;
  * opens. A stone outside every settlement, a stone that already has a name, a sharestone, warp plate or portstone keeps
  * Waystones' own behaviour. Names that collide get " (2)", " (3)" and so on, kept across restarts.
  *
- * <p>Naming is one-time: a later settlement rename or merge never renames a stone. A player's own name always wins: the
- * native edit is observed (only on the tested Waystones build) and the stone is never touched again unless someone with
- * Waystones' own edit rights explicitly asks for the settlement name. Stone id, owner, global flag, activation, costs
- * and cooldowns are never changed, nobody is given a destination, and no chunk is loaded.
+ * <p>0.4.0 (requested as 0.3.2) adds, each behind {@code [compat.waystones]} in mcakingdoms-integrations-common.toml: a
+ * name template and duplicate style, a buffer outside the border, other mods' settlements through
+ * {@link dev.otectus.mcakingdoms.api.external.ExternalSettlementsApi}, a backfill of generated names this integration saw
+ * Waystones give outside every settlement ({@code OBSERVED}) once a settlement is recognized there, a follow mode that
+ * renames managed stones after a settlement rename, kingdom change or merge, discovery on activation and travel, the
+ * Ledger's waystone lines and an optional travel rule ({@link WaystoneTravel}). Replacing a name that is already on a stone
+ * (backfill, follow mode) needs positive provenance: the stone must carry exactly the name this integration recorded, and
+ * players' edits must be observed (the tested jar), so a player's choice is never overwritten.
+ *
+ * <p>A player's own name always wins: the native edit is observed (only on the tested Waystones build) and the stone is
+ * never touched again unless someone with Waystones' own edit rights explicitly asks for the settlement name. Stone id,
+ * owner, global flag, activation and cooldowns are never changed by naming, nobody is given a destination, and no chunk
+ * is loaded.
  *
  * <p>Tested with Waystones 14.1.21 and Balm 7.3.44; any other version reports itself unsupported and changes nothing.
  */
@@ -85,6 +103,15 @@ public final class WaystonesIntegration {
         var bind = bound.access().get();
         bind.listen(bind.nameEvent, WaystonesIntegration::nameEvent);
         bind.listen(bind.activatedEvent, WaystonesIntegration::activated);
+        bind.listen(bind.teleportPre, WaystoneTravel::pre);
+        bind.listen(bind.teleportPost, WaystonesIntegration::travelled);
+        ExternalRuntime.listen(new ExternalSettlementListener() {
+            @Override public void appeared(MinecraftServer server, ExternalSettlement settlement) { externalAppeared(server, settlement); }
+            @Override public void renamed(MinecraftServer server, ExternalSettlement settlement, String oldName) { resync(server, e -> settlement.id().equals(e.settlement()), "renamed"); }
+            @Override public void affiliationChanged(MinecraftServer server, ExternalSettlement settlement, Optional<net.minecraft.resources.ResourceLocation> old) {
+                if (Compat.template().contains("{kingdom}")) resync(server, e -> settlement.id().equals(e.settlement()), "kingdom");
+            }
+        });
         access = bind;
         status = new Status(Readiness.READY, waystones, balm, "");
         LOG.info("[MCA: Kingdoms] Waystones {} with Balm {}: new waystones in settlements take the settlement's name", waystones, balm);
@@ -93,6 +120,7 @@ public final class WaystonesIntegration {
     /** The integration's state now, including the settings switch. */
     public static Status status() {
         var now = status;
+        if (now.ready() && !compatOn()) return new Status(Readiness.DISABLED, now.waystones(), now.balm(), "turned off by compat.enableWaystonesCompat");
         if (now.ready() && !enabled()) return new Status(Readiness.DISABLED, now.waystones(), now.balm(), "turned off by waystones.settlementNames");
         return now;
     }
@@ -102,8 +130,18 @@ public final class WaystonesIntegration {
         return editObserved || "applied".equals(System.getProperty("mcakingdoms.waystones.gate"));
     }
 
+    /** Settlement names: the master switch and waystones.settlementNames. */
     static boolean enabled() {
-        return !McaKingdomsConfig.SPEC.isLoaded() || McaKingdomsConfig.WAYSTONE_SETTLEMENT_NAMES.get();
+        return compatOn() && (!McaKingdomsConfig.SPEC.isLoaded() || McaKingdomsConfig.WAYSTONE_SETTLEMENT_NAMES.get());
+    }
+
+    /** The whole integration: compat.enableWaystonesCompat. */
+    static boolean compatOn() {
+        return Compat.on(Compat.WAYSTONES, true);
+    }
+
+    static int buffer() {
+        return Compat.get(Compat.BUFFER_BLOCKS, 0);
     }
 
     private static long pendingTicks() {
@@ -118,7 +156,10 @@ public final class WaystonesIntegration {
     // ---- naming ----
 
     /** A proposed name: the settlement, its base name and the collision-safe assignment. */
-    record Proposal(SettlementView settlement, String base, WaystoneNames.Assignment assignment) { }
+    record Proposal(ResolvedSettlement settlement, String base, WaystoneNames.Assignment assignment) {
+        /** The entry's source: empty for an MCA: Kingdoms settlement, else the external provider's id. */
+        String source() { return settlement.isNative() ? "" : settlement.source().toString(); }
+    }
 
     /** Why a stone keeps its name, or the name it would get now. */
     record Decision(Optional<Proposal> proposal, WaystoneNames.Reason reason) { }
@@ -140,10 +181,19 @@ public final class WaystonesIntegration {
         if (!bind.normal(stone)) return new Decision(Optional.empty(), WaystoneNames.Reason.NOT_A_WAYSTONE);
         ServerLevel level = server.getLevel(bind.dimension(stone));
         if (level == null) return new Decision(Optional.empty(), WaystoneNames.Reason.OUTSIDE_SETTLEMENT);
-        var settlement = McaKingdomsApi.get(server).getSettlementAt(level, bind.pos(stone));
+        BlockPos at = bind.pos(stone);
+        var settlement = Settlements.resolveNear(level, at, buffer());
         if (settlement.isEmpty()) return new Decision(Optional.empty(), WaystoneNames.Reason.OUTSIDE_SETTLEMENT);
-        var base = WaystoneNames.base(settlement.get().displayName());
+        if (!settlement.get().isNative() && !Compat.on(Compat.EXTERNAL_NAMES, true))
+            return new Decision(Optional.empty(), WaystoneNames.Reason.OTHER_SETTLEMENT_OFF);
+        String template = Compat.template();
+        String kingdom = template.contains("{kingdom}") ? kingdomName(server, settlement.get().kingdom()) : "";
+        String biome = template.contains("{biome}") ? biomeName(level, at) : "";
+        var base = WaystoneNames.base(WaystoneNames.render(template, settlement.get().displayName(), kingdom, biome));
         if (base.isEmpty()) return new Decision(Optional.empty(), WaystoneNames.Reason.UNUSABLE_NAME);
+        Optional<String> direction = Compat.get(Compat.DUPLICATE_STYLE, dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.DuplicateStyle.NUMBER)
+                == dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.DuplicateStyle.CARDINAL
+                ? WaystoneNames.cardinal(settlement.get().center().getX(), settlement.get().center().getZ(), at.getX(), at.getZ()) : Optional.empty();
         if (used == null) {
             UUID self = bind.id(stone);
             var taken = new HashSet<String>();
@@ -151,9 +201,27 @@ public final class WaystonesIntegration {
             for (var e : WaystonesNamingData.get(server).entries()) if (e.stage().reserves() && !e.stone().equals(self)) taken.add(WaystoneNames.key(e.name()));
             used = taken::contains;
         }
-        var assignment = WaystoneNames.assign(base.get(), used);
+        var assignment = WaystoneNames.assign(base.get(), used, direction);
         if (assignment.isEmpty()) return new Decision(Optional.empty(), WaystoneNames.Reason.NO_FREE_NAME);
         return new Decision(Optional.of(new Proposal(settlement.get(), base.get(), assignment.get())), WaystoneNames.Reason.NAMED);
+    }
+
+    /** A kingdom's name as the server reads it (English on a dedicated server), or empty. */
+    static String kingdomName(MinecraftServer server, Optional<net.minecraft.resources.ResourceLocation> kingdom) {
+        if (kingdom.isEmpty()) return "";
+        try {
+            return McaKingdomsApi.get(server).getKingdom(kingdom.get())
+                    .map(k -> net.minecraft.network.chat.Component.translatable(k.translationKey()).getString()).orElse("");
+        } catch (IllegalStateException notReady) {
+            return "";
+        }
+    }
+
+    /** The biome's name at a position as the server reads it; loads nothing (an unloaded chunk answers from the generator). */
+    static String biomeName(ServerLevel level, BlockPos pos) {
+        return level.getBiome(pos).unwrapKey()
+                .map(key -> net.minecraft.network.chat.Component.translatable(net.minecraft.Util.makeDescriptionId("biome", key.location())).getString())
+                .orElse("");
     }
 
     private static Entry fresh(Object stone, long now) {
@@ -176,11 +244,19 @@ public final class WaystonesIntegration {
             var data = WaystonesNamingData.get(server.get());
             if (!data.writable() || detached(data, access.id(stone))) return;
             var decision = decide(server.get(), stone);
-            if (decision.proposal().isEmpty()) return;
-            var p = decision.proposal().get();
             long now = server.get().overworld().getGameTime();
+            if (decision.proposal().isEmpty()) {
+                // Outside every settlement: remember the name Waystones gives, so a settlement recognized here later may
+                // replace exactly that name (and nothing a player chose).
+                String generated = access.nameEventName(event);
+                if (decision.reason() == WaystoneNames.Reason.OUTSIDE_SETTLEMENT && Compat.on(Compat.BACKFILL_ON_RECOGNITION, true)
+                        && access.normal(stone) && generated != null && !generated.isBlank() && data.entry(access.id(stone)).isEmpty())
+                    data.commit(server.get(), List.of(fresh(stone, now).observed(generated, now)));
+                return;
+            }
+            var p = decision.proposal().get();
             var entry = data.entry(access.id(stone)).orElseGet(() -> fresh(stone, now))
-                    .named(p.settlement().id(), p.base(), p.assignment().name(), p.assignment().number(), Stage.ASSIGNED, now);
+                    .named(p.settlement().id(), p.source(), p.base(), p.assignment().name(), p.assignment().number(), Stage.ASSIGNED, now);
             if (!data.commit(server.get(), List.of(entry))) return;
             access.nameEventSetName(event, p.assignment().name());
         } catch (RuntimeException failure) {
@@ -194,10 +270,15 @@ public final class WaystonesIntegration {
      */
     static void activated(Object event) {
         var server = server();
-        if (server.isEmpty() || access == null || !enabled()) return;
+        if (server.isEmpty() || access == null || !compatOn()) return;
+        if (!enabled()) {
+            if (access.activatedPlayer(event) instanceof ServerPlayer player) discoverAt(player, access.activatedWaystone(event));
+            return;
+        }
         try {
-            if (!(access.activatedPlayer(event) instanceof ServerPlayer)) return;
+            if (!(access.activatedPlayer(event) instanceof ServerPlayer player)) return;
             Object stone = access.activatedWaystone(event);
+            discoverAt(player, stone);
             if (!access.normal(stone) || access.hasName(stone)) return;
             var data = WaystonesNamingData.get(server.get());
             if (!data.writable() || detached(data, access.id(stone))) return;
@@ -206,7 +287,7 @@ public final class WaystonesIntegration {
             if (decision.proposal().isPresent()) {
                 var p = decision.proposal().get();
                 var entry = data.entry(access.id(stone)).orElseGet(() -> fresh(stone, now))
-                        .named(p.settlement().id(), p.base(), p.assignment().name(), p.assignment().number(), Stage.ASSIGNED, now);
+                        .named(p.settlement().id(), p.source(), p.base(), p.assignment().name(), p.assignment().number(), Stage.ASSIGNED, now);
                 if (data.commit(server.get(), List.of(entry))) access.nameDuringActivation(server.get(), stone, p.assignment().name());
                 return;
             }
@@ -243,9 +324,172 @@ public final class WaystonesIntegration {
         var data = WaystonesNamingData.get(server.get());
         if (!data.writable()) return;
         var settlement = event.settlement();
-        var waiting = data.entries().stream().filter(e -> e.stage() == Stage.PENDING && e.dimension().equals(settlement.dimension().location().toString())
-                && settlement.bounds().contains(e.pos())).limit(PENDING_BUDGET).toList();
+        int buffer = buffer();
+        String dimension = settlement.dimension().location().toString();
+        var waiting = data.entries().stream().filter(e -> e.stage() == Stage.PENDING && e.dimension().equals(dimension)
+                && Settlements.distance(settlement.bounds(), e.pos()) <= buffer).limit(PENDING_BUDGET).toList();
         for (var e : waiting) retry(server.get(), data, e);
+        backfillObserved(server.get(), e -> e.dimension().equals(dimension) && Settlements.distance(settlement.bounds(), e.pos()) <= buffer);
+    }
+
+    /** Another mod's settlement was seen (also every one, once, after a start): waiting and observed stones in it are named. */
+    static void externalAppeared(MinecraftServer server, ExternalSettlement settlement) {
+        if (access == null || !enabled() || !Compat.on(Compat.EXTERNAL_NAMES, true)) return;
+        var data = WaystonesNamingData.get(server);
+        if (!data.writable()) return;
+        int buffer = buffer();
+        String dimension = settlement.dimension().location().toString();
+        var waiting = data.entries().stream().filter(e -> e.stage() == Stage.PENDING && e.dimension().equals(dimension)
+                && Settlements.distance(settlement.bounds(), e.pos()) <= buffer).limit(PENDING_BUDGET).toList();
+        for (var e : waiting) retry(server, data, e);
+        backfillObserved(server, e -> e.dimension().equals(dimension) && Settlements.distance(settlement.bounds(), e.pos()) <= buffer);
+    }
+
+    /**
+     * Generated stones this integration saw take Waystones' own name outside every settlement, now inside one: each still
+     * carrying exactly that name (and never edited, which the tested jar lets this integration see) gets the settlement's
+     * name. Off when players' edits are not observed, because then a same-named rename could not be told apart.
+     */
+    static void backfillObserved(MinecraftServer server, java.util.function.Predicate<Entry> inside) {
+        if (access == null || !enabled() || !Compat.on(Compat.BACKFILL_ON_RECOGNITION, true) || !editsObserved()) return;
+        var data = WaystonesNamingData.get(server);
+        if (!data.writable()) return;
+        long now = server.overworld().getGameTime();
+        var candidates = data.entries().stream().filter(e -> e.stage() == Stage.OBSERVED && inside.test(e)).limit(64).toList();
+        for (var e : candidates) {
+            try {
+                var stone = access.stone(server, e.stone());
+                if (stone.isEmpty()) { data.commit(server, List.of(e.at(Stage.EXPIRED, now, "the waystone is gone"))); continue; }
+                if (!access.name(stone.get()).equals(e.name())) {
+                    data.commit(server, List.of(e.at(Stage.DETACHED, now, "renamed since Waystones named it; that name is kept")));
+                    continue;
+                }
+                var decision = decide(server, stone.get());
+                if (decision.proposal().isEmpty()) continue;
+                var p = decision.proposal().get();
+                var entry = e.named(p.settlement().id(), p.source(), p.base(), p.assignment().name(), p.assignment().number(), Stage.ASSIGNED, now);
+                if (data.commit(server, List.of(entry))) access.rename(server, stone.get(), p.assignment().name());
+            } catch (RuntimeException failure) {
+                LOG.warn("[MCA: Kingdoms] A generated waystone could not take its settlement's name: {}", failure.toString());
+            }
+        }
+    }
+
+    // ---- follow mode: settlement renames, kingdom changes and merges ----
+
+    @SubscribeEvent
+    public static void settlementRenamed(SettlementRenamedEvent event) {
+        server().ifPresent(server -> {
+            var id = event.settlement().id();
+            resync(server, e -> e.source().isEmpty() && e.settlement() != null && McaKingdomsApi.get(server).resolveSettlementId(e.settlement()).equals(id), "renamed");
+        });
+    }
+
+    @SubscribeEvent
+    public static void settlementKingdomChanged(SettlementKingdomChangedEvent event) {
+        if (!Compat.template().contains("{kingdom}")) return;
+        server().ifPresent(server -> {
+            var id = event.settlement().id();
+            resync(server, e -> e.source().isEmpty() && e.settlement() != null && McaKingdomsApi.get(server).resolveSettlementId(e.settlement()).equals(id), "kingdom");
+        });
+    }
+
+    @SubscribeEvent
+    public static void settlementMerged(SettlementMergedEvent event) {
+        server().ifPresent(server -> {
+            var retired = event.source().id();
+            resync(server, e -> e.source().isEmpty() && retired.equals(e.settlement()), "merged");
+        });
+    }
+
+    /**
+     * Renames managed stones whose settlement changed, when {@code syncWaystoneNameOnSettlementRename} is on and players'
+     * edits are observed. A stone is renamed only while it still carries exactly the name this integration gave; one
+     * carrying anything else was renamed by someone and is never touched again. At most 64 stones per change.
+     */
+    static void resync(MinecraftServer server, java.util.function.Predicate<Entry> which, String why) {
+        if (access == null || !enabled() || !Compat.on(Compat.SYNC_ON_RENAME, true) || !editsObserved()) return;
+        var data = WaystonesNamingData.get(server);
+        if (!data.writable()) return;
+        long now = server.overworld().getGameTime();
+        var managed = data.entries().stream().filter(e -> e.stage().reserves() && which.test(e)).limit(64).toList();
+        for (var e : managed) {
+            try {
+                var stone = access.stone(server, e.stone());
+                if (stone.isEmpty()) continue;
+                String current = access.name(stone.get());
+                if (!current.equals(e.name())) {
+                    data.commit(server, List.of(e.at(Stage.DETACHED, now, "renamed outside this integration; that name is kept")));
+                    continue;
+                }
+                var decision = decide(server, stone.get());
+                if (decision.proposal().isEmpty()) continue;
+                var p = decision.proposal().get();
+                if (p.assignment().name().equals(current)) {
+                    if (!p.settlement().id().equals(e.settlement()))
+                        data.commit(server, List.of(e.named(p.settlement().id(), p.source(), p.base(), current, p.assignment().number(), e.stage(), now)));
+                    continue;
+                }
+                var entry = e.named(p.settlement().id(), p.source(), p.base(), p.assignment().name(), p.assignment().number(), Stage.ASSIGNED, now);
+                if (data.commit(server, List.of(entry))) access.rename(server, stone.get(), p.assignment().name());
+            } catch (RuntimeException failure) {
+                LOG.warn("[MCA: Kingdoms] A waystone was not renamed after its settlement {}: {}", why, failure.toString());
+            }
+        }
+    }
+
+    // ---- discovery and the Ledger ----
+
+    /** Travelling to a stone counts as finding its settlement. */
+    static void travelled(Object event) {
+        if (access == null || !compatOn()) return;
+        try {
+            if (access.postEntity(event) instanceof ServerPlayer player) discoverAt(player, access.postTarget(event));
+        } catch (RuntimeException failure) {
+            LOG.debug("[MCA: Kingdoms] Waystone travel discovery skipped: {}", failure.toString());
+        }
+    }
+
+    /** Records the settlement around {@code stone} as discovered by {@code player}, when the setting allows it. */
+    static void discoverAt(ServerPlayer player, Object stone) {
+        if (stone == null || !Compat.on(Compat.DISCOVER_ON_USE, true)) return;
+        try {
+            ServerLevel level = player.getServer().getLevel(access.dimension(stone));
+            if (level == null) return;
+            Settlements.resolveNear(level, access.pos(stone), buffer()).ifPresent(s -> Settlements.discover(player, s));
+        } catch (RuntimeException failure) {
+            LOG.debug("[MCA: Kingdoms] Waystone discovery skipped: {}", failure.toString());
+        }
+    }
+
+    /** A waystone shown on a Ledger page: its name and position. */
+    public record LedgerStone(String name, BlockPos pos) { }
+
+    /**
+     * The normal waystones {@code player} has activated, grouped by the settlement each belongs to (with the buffer). Empty
+     * when the integration or {@code ledgerWaystones} is off. At most 256 stones are looked at and 8 kept per settlement.
+     */
+    public static Map<UUID, List<LedgerStone>> ledgerStones(ServerPlayer player) {
+        if (access == null || !compatOn() || !Compat.on(Compat.LEDGER_WAYSTONES, true)) return Map.of();
+        var out = new HashMap<UUID, List<LedgerStone>>();
+        try {
+            int looked = 0;
+            for (Object stone : access.activated(player)) {
+                if (looked++ >= 256) break;
+                if (!access.normal(stone)) continue;
+                ServerLevel level = player.getServer().getLevel(access.dimension(stone));
+                if (level == null) continue;
+                BlockPos pos = access.pos(stone);
+                var settlement = Settlements.resolveNear(level, pos, buffer());
+                if (settlement.isEmpty()) continue;
+                var list = out.computeIfAbsent(settlement.get().id(), id -> new ArrayList<>());
+                if (list.size() < 8) list.add(new LedgerStone(access.name(stone), pos.immutable()));
+            }
+        } catch (RuntimeException failure) {
+            LOG.debug("[MCA: Kingdoms] Ledger waystones unavailable: {}", failure.toString());
+        }
+        out.values().forEach(list -> list.sort(Comparator.comparing(LedgerStone::name)));
+        return out;
     }
 
     /** Every few seconds: pending stones whose time ran out keep their own name; a few others are looked at again. */
@@ -276,7 +520,7 @@ public final class WaystonesIntegration {
             var decision = decide(server, stone.get());
             if (decision.proposal().isEmpty()) return;
             var p = decision.proposal().get();
-            var entry = e.named(p.settlement().id(), p.base(), p.assignment().name(), p.assignment().number(), Stage.ASSIGNED, now);
+            var entry = e.named(p.settlement().id(), p.source(), p.base(), p.assignment().name(), p.assignment().number(), Stage.ASSIGNED, now);
             if (data.commit(server, List.of(entry))) access.rename(server, stone.get(), p.assignment().name());
         } catch (RuntimeException failure) {
             LOG.warn("[MCA: Kingdoms] A waiting waystone could not be named: {}", failure.toString());
@@ -435,7 +679,7 @@ public final class WaystonesIntegration {
                 reasonText(decision.reason())));
         long now = server.overworld().getGameTime();
         var entry = data.entry(access.id(stone)).orElseGet(() -> fresh(stone, now))
-                .named(p.settlement().id(), p.base(), p.assignment().name(), p.assignment().number(), Stage.ASSIGNED, now);
+                .named(p.settlement().id(), p.source(), p.base(), p.assignment().name(), p.assignment().number(), Stage.ASSIGNED, now);
         dev.otectus.mcakingdoms.interaction.Keyed.require(data.commit(server, List.of(entry)), "waystones.mcakingdoms.refusal.save_failed",
                 "The waystone naming records could not be saved, so nothing changed.");
         access.rename(server, stone, p.assignment().name());
@@ -456,6 +700,7 @@ public final class WaystonesIntegration {
             case RECORDS_READ_ONLY -> "The waystone naming records are kept read-only on this server.";
             case PENDING_FULL -> "Too many new waystones are waiting for their settlement; this one keeps Waystones' own name.";
             case UNRESOLVED -> "Its name after a restart could not be attributed, so it is left as it is.";
+            case OTHER_SETTLEMENT_OFF -> "It stands in another mod's settlement, and names from other mods' settlements are turned off.";
         };
     }
 
@@ -492,7 +737,7 @@ public final class WaystonesIntegration {
                     if (apply && applied < limit) {
                         long now = server.overworld().getGameTime();
                         var entry = data.entry(access.id(stone)).orElseGet(() -> fresh(stone, now))
-                                .named(p.settlement().id(), p.base(), p.assignment().name(), p.assignment().number(), Stage.ASSIGNED, now);
+                                .named(p.settlement().id(), p.source(), p.base(), p.assignment().name(), p.assignment().number(), Stage.ASSIGNED, now);
                         if (data.commit(server, List.of(entry))) { access.rename(server, stone, p.assignment().name()); applied++; }
                     }
                 }
@@ -500,6 +745,11 @@ public final class WaystonesIntegration {
             counts.merge(reason, 1, Integer::sum);
         }
         return counts;
+    }
+
+    /** The binding, for the travel rule; null when Waystones is absent or unsupported. */
+    static WaystonesAccess accessOrNull() {
+        return access;
     }
 
     /** Test seam: whether the binding is in place. */

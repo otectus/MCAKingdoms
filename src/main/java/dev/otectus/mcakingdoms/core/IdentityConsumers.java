@@ -63,6 +63,8 @@ public final class IdentityConsumers {
         });
         merge("development", dev.otectus.mcakingdoms.development.DevelopmentSavedData::status,
                 (server, op) -> dev.otectus.mcakingdoms.development.DevelopmentService.settlementMerged(server, op.source(), op.target(), op.label()));
+        merge("realms", dev.otectus.mcakingdoms.realm.RealmStore::status,
+                (server, op) -> dev.otectus.mcakingdoms.realm.world.RealmService.settlementMerged(server, op.source(), op.target()));
         REASSIGN.put("development", guarded(dev.otectus.mcakingdoms.development.DevelopmentSavedData::status,
                 (server, op) -> dev.otectus.mcakingdoms.development.DevelopmentService.settlementReassigned(server, op.target(), op.kingdomBefore(), op.kingdomAfter())));
     }

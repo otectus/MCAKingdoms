@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "kind": "build",
+  "title": "realm.mcakingdoms.job.title.build",
+  "detail": "realm.mcakingdoms.job.detail.build",
+  "reward_per_unit": 1,
+  "deadline_ticks": 144000
+}

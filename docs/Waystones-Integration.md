@@ -1,12 +1,14 @@
 # Waystones integration
 
-Applies to MCA: Kingdoms 0.3.1. Audience: server operators and pack makers.
+Applies to MCA: Kingdoms 0.3.1 and 0.4.0 (the 0.4.0 additions were requested as the 0.3.2 update). Audience: server
+operators and pack makers.
 
 With [Waystones](https://www.curseforge.com/minecraft/mc-mods/waystones) installed, a normal waystone inside a recognized
 settlement takes the settlement's name the first time it needs a name. Players do not need a command, an identifier or a
-rename for each new stone. Naming happens once: MCA: Kingdoms never renames an established stone by itself, and every
-name a player chooses is kept. It changes nothing else about waystones: travel, discovery, owners, the global flag,
-activations, permissions, costs, cooldowns and Waystones' own menus all stay Waystones'.
+rename for each new stone. Every name a player chooses is kept. Since 0.4.0 a stone that still carries the name this
+integration gave follows its settlement's renames, settlements of other mods (Millénaire villages, MineColonies colonies)
+count, and travel can count as discovery; see [0.4.0 additions](#040-additions). Owners, the global flag, activations,
+permissions, cooldowns and Waystones' own menus stay Waystones'; only the optional travel rule touches a journey.
 
 Everything here is optional. Without Waystones (or Balm), MCA: Kingdoms loads and plays as before. Players' explanations
 are in the Book of Kingdoms under *Waystones*.
@@ -32,14 +34,16 @@ and `WaystonesIntegration`. A missing member keeps the integration off.
 | --- | --- |
 | A generated waystone (in a village or the wild) is first activated inside a settlement | It is named after the settlement before Waystones shows the activation message and the destination list. |
 | A newly placed, unnamed waystone inside a settlement | It is named before its settings screen opens; the player can replace the name right there. |
-| A waystone outside every recognized settlement | Waystones' own behavior. No nearest settlement is guessed. |
-| A second stone would get the same name | The first keeps it; the next gets the smallest free number, such as `Oakfield (2)`. Names are compared ignoring case, against the current name of every registered waystone and every name this integration gave and still manages. |
+| A waystone outside every recognized settlement | Waystones' own behavior. No nearest settlement is guessed, unless the server sets a buffer (`compat.waystones.bufferBlocks`): then a settlement whose border is that close counts. |
+| A waystone in a Millénaire village or MineColonies colony | Named after it, like any settlement (`compat.waystones.externalSettlementNames`). |
+| A second stone would get the same name | The first keeps it; the next gets the smallest free number, such as `Oakfield (2)`, or with `duplicateStyle = CARDINAL` first its direction from the centre, such as `Oakfield North`. Names are compared ignoring case, against the current name of every registered waystone and every name this integration gave and still manages. |
 | A waystone that already has a name, including one picked up and placed again | Its name is kept. A name that looks generated is not treated as safe to replace. |
 | A player renames a stone | The player's name wins for good. It is replaced only if someone with Waystones' edit permission asks for the settlement name again. |
-| The settlement is renamed or merged later | Established stones keep their names. There is no follow mode. |
+| The settlement is renamed or merged later | Since 0.4.0, stones still carrying exactly the name this integration gave take the new name (`syncWaystoneNameOnSettlementRename`, on by default). A stone a player renamed keeps its name. On a Waystones build where players' edits are not observed, nothing follows. |
 | Sharestones, warp plates and portstones | Unchanged. |
 
-The settlement's display name is used as written, never translated per client. Control characters are removed,
+The settlement's display name is used as written, never translated per client; `compat.waystones.nameTemplate` may add
+`{kingdom}` and `{biome}` (their names as the server reads them, English on a dedicated server). Control characters are removed,
 whitespace is collapsed, and the name is shortened to fit Waystones' 255-character limit with room for a number. A
 settlement whose name is empty after that leaves Waystones' default in place.
 
@@ -75,6 +79,35 @@ After a crash, names the previous run gave but no save confirmed are settled fro
 
 A restart never picks a new number for a stone, and never renames a stone twice.
 
+## 0.4.0 additions
+
+All are in section `compat.waystones` of `mcakingdoms-integrations-common.toml` ([reference](Configuration.md#section-compat-040)).
+
+- **Template and duplicates.** `nameTemplate` (default `{settlement}`), `duplicateStyle` (`NUMBER` or `CARDINAL`).
+- **Buffer.** `bufferBlocks` (default 0) lets a stone just outside a border count, measured to the settlement's bounds.
+- **Other mods' settlements** through the shared resolver ([other mods' settlements](Other-Mods-Settlements.md)): a
+  village's or colony's own name is used; MCA: Kingdoms' own settlement wins where both exist.
+- **Backfill on recognition.** When Waystones gives a generated stone outside every settlement its random name, the name is
+  recorded (`OBSERVED`). If a settlement is recognized there later (or another mod's settlement appears), a stone that
+  still carries exactly that name takes the settlement's name (`backfillOnRecognition`). A name the integration did not
+  see Waystones give is never replaced.
+- **Follow mode.** `syncWaystoneNameOnSettlementRename` (on): see the table above. It also follows a merge into another
+  settlement and, when the template uses `{kingdom}`, a kingdom change. At most 64 stones per change.
+  Both backfill and follow mode rename only on the tested Waystones jar, where players' edits are observed: a player who
+  typed the same name is told apart only there. Elsewhere Server health reports them as idle.
+- **Discovery.** Activating or travelling to a stone records its settlement as discovered (`discoverSettlementOnUse`);
+  the arrival banner and the Ledger show it as for any discovery, with no extra message.
+- **Ledger.** A settlement's page lists the stones there the reader has activated, by name and position, at most eight
+  (`ledgerWaystones`). Stones the reader has not activated are never listed.
+- **Travel rule.** `travelRule` (`OFF` by default): travel into an MCA: Kingdoms settlement that is occupied or contested
+  (under siege, or with an active campaign) is warned about (`WARN`), costs `surchargeLevels` more levels (`SURCHARGE`), or
+  does not happen (`BLOCK`). Waystones' teleport event cannot be cancelled on Forge (it is not marked cancelable), so
+  `BLOCK` keeps the traveller where they are: the destination becomes their own position, with no cost, cooldown, warp
+  item, sound or effect. Creative players and operators are never affected; safe conduct, and an operational hospitality
+  agreement between the traveller's residence kingdom and the settlement's kingdom, waive it.
+- **Cleanup.** A stone that is gone frees its name at the next save (as in 0.3.1); an observed stone that is gone is
+  marked expired when it would have been backfilled.
+
 ## For players
 
 Two Kingdom Tasks, under **Settlements**:
@@ -88,7 +121,8 @@ Two Kingdom Tasks, under **Settlements**:
 ## For operators
 
 - **Server health** (Kingdom Tasks) shows a Waystones line: the installed versions, whether naming is on, whether
-  players' edits are observed, and how many stones are named, confirmed, waiting, kept by players and unresolved.
+  players' edits are observed, how many stones are named, confirmed, waiting, kept by players, unresolved and observed,
+  and the 0.4.0 settings in effect (a follow mode or backfill that cannot run without observed edits says so).
 - `/kingdoms waystones status` (permission level 2) gives the same state with the reason when the integration is off.
 - `/kingdoms waystones backfill` names stones in an existing world. Without `apply` it is a dry run: it counts every
   registered waystone by reason and changes nothing. With `apply` it names at most 64 eligible stones per run; run it
@@ -96,7 +130,8 @@ Two Kingdom Tasks, under **Settlements**:
   never eligible, because an unknown historical name is treated as a player's.
 
 The records live in `world/data/mcakingdoms_waystones.dat`: one entry per stone the integration named or is waiting for,
-and per stone a player renamed. A name is set on Waystones' own record of the stone, Waystones' manager is marked for
+per stone a player renamed, and (0.4.0, schema 2) per generated name it saw outside every settlement, with the source of
+the settlement a name came from (MCA: Kingdoms or another mod). A name is set on Waystones' own record of the stone, Waystones' manager is marked for
 saving, and players get Waystones' usual update (during activation, Waystones sends it itself). A damaged file, or one written by a newer version, is kept read-only and unchanged:
 nothing is named while it is, and each stone keeps its name. Bounds and retention are in
 [Capacity and maintenance](Capacity-and-Maintenance.md).
@@ -104,10 +139,13 @@ nothing is named while it is, and each stone keeps its name. Bounds and retentio
 ## Settings
 
 `waystones.settlementNames` turns naming on or off, live; `waystones.pendingTicks` sets how long a new stone waits. See
-the [configuration reference](Configuration.md#031-additions-waystones).
+the [configuration reference](Configuration.md#031-additions-waystones). The 0.4.0 settings, including the master switch
+`compat.enableWaystonesCompat`, are in [section `compat`](Configuration.md#section-compat-040).
 
 ## Removing Waystones or MCA: Kingdoms
 
 - Without Waystones, the naming store is left untouched. Install Waystones again and it is used as before.
 - Without MCA: Kingdoms, every waystone keeps the name it has. Nothing in Waystones' records refers to MCA: Kingdoms.
 - MCA: Kingdoms 0.3.0 does not know the naming store and leaves it on disk unchanged; 0.3.1 reads it again.
+- 0.4.0 writes schema 2. 0.3.1 keeps a schema 2 file read-only and unchanged (no stone is named while it is), so going
+  back to 0.3.1 needs the session's `.bak` copy from before the upgrade if naming must continue there.

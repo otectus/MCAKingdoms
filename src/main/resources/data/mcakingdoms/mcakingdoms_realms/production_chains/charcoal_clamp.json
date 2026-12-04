@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "category": "fuel",
+  "professions": [
+    "any"
+  ],
+  "workers": 1,
+  "cycle_ticks": 12000,
+  "store": "GENERAL",
+  "priority": 45,
+  "inputs": [
+    {
+      "item": "minecraft:oak_log",
+      "count": 4
+    }
+  ],
+  "tools": [],
+  "fuel": [
+    {
+      "item": "minecraft:oak_planks",
+      "count": 1
+    }
+  ],
+  "outputs": [
+    {
+      "item": "minecraft:charcoal",
+      "count": 4
+    }
+  ]
+}

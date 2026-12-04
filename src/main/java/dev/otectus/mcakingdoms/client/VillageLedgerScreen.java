@@ -197,14 +197,22 @@ public final class VillageLedgerScreen extends Screen {
         all.active = filter.isPresent();
         all.selected(filter.isEmpty());
         int navigationY = bottom - 54;
-        int rows = Math.max(1, (navigationY - 6 - (top + 64)) / ROW_HEIGHT);
+        int firstRow = top + 64;
+        if (externalsPossible()) {
+            var other = addRenderableWidget(BookButton.builder(l("external.filter", "Other peoples' settlements"), b -> chooseKingdom(Optional.of(dev.otectus.mcakingdoms.network.NetworkHandler.EXTERNAL_FILTER)))
+                    .bounds(x, firstRow, rowWidth, 20).tooltip(Tooltip.create(l("external.filter.help", "Millénaire villages and MineColonies colonies you have found. Their own mods govern them."))).build());
+            other.active = !externalFilter();
+            other.selected(externalFilter());
+            firstRow += ROW_HEIGHT;
+        }
+        int rows = Math.max(1, (navigationY - 6 - firstRow) / ROW_HEIGHT);
         int pages = Math.max(1, (kingdoms.size() + rows - 1) / rows);
         kingdomPage = Math.max(0, Math.min(kingdomPage, pages - 1));
         int start = kingdomPage * rows;
         for (int i = start; i < Math.min(kingdoms.size(), start + rows); i++) {
             KingdomSummary kingdom = kingdoms.get(i);
             var button = addRenderableWidget(BookButton.builder(Component.translatable(kingdom.translationKey()), b -> chooseKingdom(Optional.of(kingdom.id())))
-                    .bounds(x, top + 64 + (i - start) * ROW_HEIGHT, rowWidth, 20).build());
+                    .bounds(x, firstRow + (i - start) * ROW_HEIGHT, rowWidth, 20).build());
             button.active = !filter.equals(Optional.of(kingdom.id()));
             button.selected(filter.equals(Optional.of(kingdom.id())));
             pickerRows.add(kingdom);
@@ -235,6 +243,7 @@ public final class VillageLedgerScreen extends Screen {
         var pieces = new ArrayList<RichPanel.Piece>();
         if (selected == null) return pieces;
         SettlementSummary s = selected;
+        if (s.isExternal()) return externalPieces(s);
         KingdomSummary kingdom = kingdom(s.kingdomId());
         Component kingdomName = kingdom == null ? l("kingdom.unknown", "A kingdom this server no longer defines (%s)", s.kingdomId().toString())
                 : Component.translatable(kingdom.translationKey());
@@ -246,6 +255,8 @@ public final class VillageLedgerScreen extends Screen {
         direction(s).ifPresent(direction -> fields.add(new Pieces.Field(l("field.direction", "Direction"), direction)));
         pieces.add(Pieces.fields("summary", fields));
         sketch(s).ifPresent(pieces::add);
+        waystones(s).ifPresent(pieces::add);
+        mapWaypoint(s, kingdom == null ? dev.otectus.mcakingdoms.compat.maps.MapPoints.NEUTRAL : kingdom.uiColor()).ifPresent(pieces::add);
         pieces.add(Pieces.actions("links", List.of(
                 Pieces.button("government", l("link.government", "Government of %s", kingdomName), l("link.government.help", "Leaders, agreements, petitions and history of this settlement's kingdom."),
                         () -> minecraft.setScreen(new dev.otectus.mcakingdoms.client.politics.KingdomScreen(this, s.kingdomId().toString(), s.id().toString())), kingdom != null),
@@ -284,6 +295,81 @@ public final class VillageLedgerScreen extends Screen {
                 new Pieces.Field(l("field.assignment", "How its kingdom was chosen"), Component.translatable("assignment.mcakingdoms." + s.assignmentSource().name().toLowerCase(Locale.ROOT))),
                 new Pieces.Field(l("field.record", "Record"), l("record", "%s · revision %s", s.slug().toString(), s.revision())))));
         return pieces;
+    }
+
+    /** The waystones of a settlement the reader has activated, with their positions. */
+    private Optional<RichPanel.Piece> waystones(SettlementSummary s) {
+        if (s.waystones().isEmpty()) return Optional.empty();
+        var lines = new ArrayList<Pieces.Field>();
+        for (var stone : s.waystones())
+            lines.add(new Pieces.Field(Component.literal(stone.name().isEmpty() ? "?" : stone.name()),
+                    l("location", "%s, %s, %s", stone.pos().getX(), stone.pos().getY(), stone.pos().getZ())));
+        return Optional.of(Pieces.fields("waystones", lines));
+    }
+
+    /** Another mod's settlement: who keeps it, its own words for itself, its leaders and the reader's standing there. */
+    private List<RichPanel.Piece> externalPieces(SettlementSummary s) {
+        var pieces = new ArrayList<RichPanel.Piece>();
+        var info = s.external().orElseThrow();
+        KingdomSummary kingdom = kingdom(s.kingdomId());
+        var fields = new ArrayList<Pieces.Field>();
+        fields.add(new Pieces.Field(l("field.kept_by", "Kept by"), providerName(info.provider())));
+        if (!info.kindLabel().isEmpty()) fields.add(new Pieces.Field(l("field.kind", "People"), Component.literal(info.kindLabel())));
+        fields.add(new Pieces.Field(l("field.affiliation", "Kingdom"), kingdom == null ? l("external.no_kingdom", "No kingdom")
+                : l("external.affiliated", "%s (%s)", Component.translatable(kingdom.translationKey()),
+                Component.translatableWithFallback("screen.mcakingdoms.ledger.affiliation." + info.affiliation(), info.affiliation()))));
+        if (!info.leaders().isEmpty()) fields.add(new Pieces.Field(l("field.leaders", "Leaders"), Component.literal(String.join(", ", info.leaders()))));
+        info.reputation().ifPresent(value -> fields.add(new Pieces.Field(l("field.reputation", "Your reputation"),
+                info.reputationLabel().isEmpty() ? Component.literal(Integer.toString(value))
+                        : l("external.reputation", "%s (%s)", Component.translatableWithFallback(info.reputationLabel(), info.reputationLabel()), value))));
+        fields.add(new Pieces.Field(l("field.dimension", "Dimension"), dimensionName(s.dimension())));
+        fields.add(new Pieces.Field(l("field.location", "Location"), l("location", "%s, %s, %s", s.anchor().getX(), s.anchor().getY(), s.anchor().getZ())));
+        fields.add(new Pieces.Field(l("field.distance", "Distance"), distance(s)));
+        direction(s).ifPresent(direction -> fields.add(new Pieces.Field(l("field.direction", "Direction"), direction)));
+        pieces.add(Pieces.fields("summary", fields));
+        waystones(s).ifPresent(pieces::add);
+        mapWaypoint(s, kingdom == null ? dev.otectus.mcakingdoms.compat.maps.MapPoints.NEUTRAL : kingdom.uiColor()).ifPresent(pieces::add);
+        pieces.add(Pieces.fields("autonomy", List.of(new Pieces.Field(l("field.governed", "Governed by"),
+                l("external.governed", "Its own people, as %s decides; MCA: Kingdoms records it but does not govern or build there.", providerName(info.provider()))))));
+        pieces.add(Pieces.actions("links", List.of(
+                Pieces.button("government", l("link.affiliated_kingdom", "Kingdom of %s", kingdom == null ? l("external.no_kingdom", "No kingdom") : Component.translatable(kingdom.translationKey())),
+                        l("link.government.help", "Leaders, agreements, petitions and history of this settlement's kingdom."),
+                        () -> minecraft.setScreen(new dev.otectus.mcakingdoms.client.politics.KingdomScreen(this, s.kingdomId().toString(), "")), kingdom != null),
+                Pieces.button("guide", l("link.other_settlements", "About other peoples' settlements"), l("link.other_settlements.help", "How MCA: Kingdoms works with Millénaire and MineColonies."),
+                        () -> minecraft.setScreen(new KingdomGuideScreen(this, "other_settlements")), true))));
+        return pieces;
+    }
+
+    /** "Add as map waypoint" when JourneyMap or Xaero's Minimap is installed: a waypoint the player keeps, at the settlement. */
+    private Optional<RichPanel.Piece> mapWaypoint(SettlementSummary s, int fallbackColour) {
+        var target = dev.otectus.mcakingdoms.client.maps.MapWaypoints.target();
+        if (target == dev.otectus.mcakingdoms.client.maps.MapWaypoints.Target.NONE) return Optional.empty();
+        Component mod = Component.literal(target == dev.otectus.mcakingdoms.client.maps.MapWaypoints.Target.JOURNEYMAP ? "JourneyMap" : "Xaero's Minimap");
+        int colour = dev.otectus.mcakingdoms.client.maps.ClientMapPoints.point(s.id()).map(p -> p.color()).orElse(fallbackColour);
+        return Optional.of(Pieces.actions("map_waypoint", List.of(Pieces.button("map_waypoint", l("map.waypoint", "Add as a waypoint in %s", mod),
+                l("map.waypoint.help", "Adds a waypoint you keep at this settlement, named after it (Xaero's Minimap asks you to confirm it in its own screen). Discovered settlements are already marked on the map; this adds one you can use for directions."),
+                () -> {
+                    var result = dev.otectus.mcakingdoms.client.maps.MapWaypoints.add(s.displayName(), s.anchor(), s.dimension(), colour);
+                    // CONFIRM: Xaero's own add screen is open now and is its own feedback.
+                    if (minecraft.player != null && result != dev.otectus.mcakingdoms.client.maps.MapWaypoints.Result.CONFIRM)
+                        minecraft.player.displayClientMessage(result == dev.otectus.mcakingdoms.client.maps.MapWaypoints.Result.ADDED
+                                ? l("map.waypoint.added", "Waypoint %s added to %s.", s.displayName(), mod)
+                                : l("map.waypoint.failed", "%s could not take the waypoint right now.", mod), true);
+                }, true))));
+    }
+
+    private static Component providerName(ResourceLocation provider) {
+        return Component.translatableWithFallback("external.mcakingdoms.provider_name." + provider.getPath(), provider.toString());
+    }
+
+    /** Whether this client can meet other mods' settlements (their mods are installed on both sides). */
+    private static boolean externalsPossible() {
+        var mods = net.minecraftforge.fml.ModList.get();
+        return mods.isLoaded("millenaire") || mods.isLoaded("minecolonies");
+    }
+
+    private boolean externalFilter() {
+        return filter.filter(dev.otectus.mcakingdoms.network.NetworkHandler.EXTERNAL_FILTER::equals).isPresent();
     }
 
     /** Previous and Next leave the page line room for "Page 1 of 1 · 1 settlements" even in a compact window. */
@@ -484,9 +570,11 @@ public final class VillageLedgerScreen extends Screen {
         KingdomSummary kingdom = kingdom(settlement.kingdomId());
         int y = panelTop() + 32;
         if (kingdom != null) HeraldryRenderer.renderInBook(graphics, kingdom.heraldryIcon(), left + 13, y, 22);
+        else if (settlement.isExternal()) HeraldryRenderer.renderInBook(graphics, new ResourceLocation("mcakingdoms", "external"), left + 13, y, 22);
         var name = Language.getInstance().getVisualOrder(font.ellipsize(Component.literal(settlement.displayName()), book.leafWidth() - 38));
         graphics.drawString(font, name, left + 43, y + 2, BookSkin.INK, false);
-        Component sub = kingdom == null ? l("kingdom.unknown.short", "Unknown kingdom") : Component.translatable(kingdom.translationKey());
+        Component sub = settlement.isExternal() && kingdom == null ? providerName(settlement.external().orElseThrow().provider())
+                : kingdom == null ? l("kingdom.unknown.short", "Unknown kingdom") : Component.translatable(kingdom.translationKey());
         graphics.drawString(font, Language.getInstance().getVisualOrder(font.ellipsize(sub, book.leafWidth() - 38)), left + 43, y + 13, BookSkin.MUTED, false);
     }
 
@@ -683,12 +771,14 @@ public final class VillageLedgerScreen extends Screen {
     /** Name, kingdom and how far: the facts that pick a settlement out of a list. */
     private Component rowLabel(SettlementSummary settlement) {
         KingdomSummary kingdom = kingdom(settlement.kingdomId());
-        Component kingdomName = kingdom == null ? l("kingdom.unknown.short", "Unknown kingdom") : Component.translatable(kingdom.translationKey());
+        Component kingdomName = settlement.isExternal() && kingdom == null ? providerName(settlement.external().orElseThrow().provider())
+                : kingdom == null ? l("kingdom.unknown.short", "Unknown kingdom") : Component.translatable(kingdom.translationKey());
         return l("row.v2", "%s · %s · %s", settlement.displayName(), kingdomName, distance(settlement));
     }
 
     private Component filterLabel() {
         if (filter.isEmpty()) return l("all", "All kingdoms");
+        if (externalFilter()) return l("external.filter", "Other peoples' settlements");
         KingdomSummary kingdom = kingdom(filter.get());
         return kingdom == null ? Component.literal(filter.get().toString()) : Component.translatable(kingdom.translationKey());
     }

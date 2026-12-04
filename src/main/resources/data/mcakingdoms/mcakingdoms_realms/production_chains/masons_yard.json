@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "category": "stone",
+  "professions": [
+    "minecraft:mason"
+  ],
+  "workers": 1,
+  "cycle_ticks": 12000,
+  "store": "MATERIALS",
+  "priority": 45,
+  "inputs": [
+    {
+      "item": "minecraft:cobblestone",
+      "count": 4
+    }
+  ],
+  "tools": [],
+  "fuel": [
+    {
+      "tag": "minecraft:coals",
+      "count": 1
+    }
+  ],
+  "outputs": [
+    {
+      "item": "minecraft:stone_bricks",
+      "count": 4
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "category": "metal",
+  "professions": [
+    "minecraft:toolsmith",
+    "minecraft:armorer",
+    "minecraft:weaponsmith",
+    "minecraft:mason"
+  ],
+  "workers": 2,
+  "cycle_ticks": 12000,
+  "store": "GENERAL",
+  "priority": 50,
+  "inputs": [],
+  "tools": [
+    {
+      "tag": "minecraft:pickaxes",
+      "count": 1,
+      "wear": 6
+    }
+  ],
+  "fuel": [],
+  "outputs": [
+    {
+      "item": "minecraft:raw_iron",
+      "count": 2
+    },
+    {
+      "item": "minecraft:coal",
+      "count": 1
+    }
+  ],
+  "site": "MINE",
+  "site_units": 2
+}

@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "weights": {
+    "relief": -10,
+    "trade": 0,
+    "war": 25,
+    "build": 5
+  }
+}

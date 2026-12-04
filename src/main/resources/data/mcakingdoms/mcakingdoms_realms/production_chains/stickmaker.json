@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "category": "timber",
+  "professions": [
+    "any"
+  ],
+  "workers": 1,
+  "cycle_ticks": 6000,
+  "store": "GENERAL",
+  "priority": 40,
+  "inputs": [
+    {
+      "item": "minecraft:oak_planks",
+      "count": 4
+    }
+  ],
+  "tools": [],
+  "fuel": [],
+  "outputs": [
+    {
+      "item": "minecraft:stick",
+      "count": 8
+    }
+  ]
+}

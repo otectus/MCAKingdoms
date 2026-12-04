@@ -60,6 +60,12 @@ final class WaystonesTasks {
         });
     }
 
+    /** On, off, or on but waiting for observed edits (a follow mode or backfill that needs them). */
+    private static Component onOff(net.minecraftforge.common.ForgeConfigSpec.BooleanValue value, boolean observed) {
+        if (!dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.on(value, true)) return w("health.off", "off");
+        return observed ? w("health.on", "on") : w("health.needs_observer", "on, but idle until player edits are observed");
+    }
+
     /** Operator lines for Server health: state, versions, counts by stage. */
     static List<Component> health(net.minecraft.server.MinecraftServer server) {
         var lines = new ArrayList<Component>();
@@ -73,9 +79,19 @@ final class WaystonesTasks {
         });
         if (status.readiness() != WaystonesIntegration.Readiness.ABSENT) {
             var data = WaystonesNamingData.get(server);
-            lines.add(w("health.counts", "Named %s, confirmed %s, waiting %s, kept by players %s, unresolved %s.", data.count(WaystonesNamingData.Stage.ASSIGNED),
-                    data.count(WaystonesNamingData.Stage.MANAGED), data.count(WaystonesNamingData.Stage.PENDING), data.count(WaystonesNamingData.Stage.DETACHED),
-                    data.count(WaystonesNamingData.Stage.UNRESOLVED)));
+            lines.add(w("health.counts.v2", "Named %s, confirmed %s, waiting %s, kept by players %s, unresolved %s, generated names seen outside settlements %s.",
+                    data.count(WaystonesNamingData.Stage.ASSIGNED), data.count(WaystonesNamingData.Stage.MANAGED), data.count(WaystonesNamingData.Stage.PENDING),
+                    data.count(WaystonesNamingData.Stage.DETACHED), data.count(WaystonesNamingData.Stage.UNRESOLVED), data.count(WaystonesNamingData.Stage.OBSERVED)));
+            lines.add(w("health.options", "Template %s; duplicates %s; buffer %s blocks; backfill %s; follow renames %s; other mods' settlements %s; travel rule %s.",
+                    dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.template(),
+                    dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.get(dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.DUPLICATE_STYLE,
+                            dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.DuplicateStyle.NUMBER).name().toLowerCase(Locale.ROOT),
+                    dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.get(dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.BUFFER_BLOCKS, 0),
+                    onOff(dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.BACKFILL_ON_RECOGNITION, WaystonesIntegration.editsObserved()),
+                    onOff(dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.SYNC_ON_RENAME, WaystonesIntegration.editsObserved()),
+                    onOff(dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.EXTERNAL_NAMES, true),
+                    dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.get(dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.TRAVEL_RULE,
+                            dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.TravelRule.OFF).name().toLowerCase(Locale.ROOT)));
         }
         return lines;
     }

@@ -44,7 +44,8 @@ public final class ReloadReport {
         WORLD_CONTEXT(false, "World-context selectors"),
         DYNASTY(false, "Succession laws and court ranks"),
         DEVELOPMENT(false, "Development templates"),
-        TOWNSTEAD(false, "Townstead mappings");
+        TOWNSTEAD(false, "Townstead mappings"),
+        REALMS(false, "Living Realms definitions");
 
         public final boolean fatal;
         final String english;

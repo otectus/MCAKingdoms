@@ -54,11 +54,13 @@ public final class TaskMeta {
         if (explicit != null) return explicit;
         String prefix = task.id().substring(0, task.id().indexOf('.'));
         return switch (prefix) {
-            case "settlement", "kingdom", "citizen", "development", "villages", "waystones" -> Group.PLACES;
-            case "civic", "organization" -> Group.GUILDS;
+            case "settlement", "kingdom", "citizen", "development", "villages", "waystones", "external", "economy", "market", "taxes", "justice" -> Group.PLACES;
+            case "civic", "organization", "jobs" -> Group.GUILDS;
             case "politics", "dynasty", "documents", "heraldry" -> Group.GOVERNMENT;
             case "world" -> Group.EXPLORATION;
-            case "warfare", "transfer", "protection" -> Group.CONFLICT;
+            case "warfare", "transfer", "protection", "covert" -> Group.CONFLICT;
+            case "realm" -> task.id().equals("realm.muster") || task.id().equals("realm.army_home") ? Group.CONFLICT
+                    : task.id().equals("realm.overview") || task.id().equals("realm.news") || task.id().equals("realm.budget") ? Group.PLACES : Group.GOVERNMENT;
             case "evolution", "drama" -> Group.WORLD_EVENTS;
             default -> Group.HELP;
         };
@@ -88,10 +90,15 @@ public final class TaskMeta {
         LIVING_VILLAGES("Recruits: Living Villages", "living_villages"),
         TOWNSTEAD("Townstead 0.8.0 village life", "townstead_village_life"),
         WAYSTONES("settlement names for waystones", "waystone_names"),
+        MINECOLONIES("MineColonies colonies", "other_settlements"),
         TOWNSTEAD_LIFE("Townstead village life", "townstead_village_life"),
         TOWNSTEAD_WORK("Townstead work orders", "townstead_village_life"),
         TOWNSTEAD_NEWS("Townstead village news", "townstead_village_life"),
-        TOWNSTEAD_CAREERS("Townstead careers", "townstead_village_life");
+        TOWNSTEAD_CAREERS("Townstead careers", "townstead_village_life"),
+        REALMS("Living Realms", "living_realms"),
+        REALM_TAXES("taxation", "taxes_and_law"),
+        REALM_ARMIES("realm armies", "living_realms_war"),
+        REALM_MISSIONS("covert operations", "covert_operations");
 
         public final String english, learnMore;
 
@@ -158,6 +165,13 @@ public final class TaskMeta {
             Map.entry("documents.inspect", Intent.INSPECT), Map.entry("documents.browse", Intent.INSPECT),
             Map.entry("documents.revoke", Intent.CANCEL), Map.entry("documents.recover", Intent.RESTORE),
             Map.entry("dynasty.court", Intent.INSPECT), Map.entry("dynasty.withdraw", Intent.CANCEL),
+            // 0.4.0: paying, appealing, surrendering, release, collecting rewards and calling things off never need a switch.
+            Map.entry("realm.overview", Intent.INSPECT), Map.entry("realm.news", Intent.INSPECT), Map.entry("realm.budget", Intent.INSPECT),
+            Map.entry("taxes.status", Intent.INSPECT), Map.entry("jobs.list", Intent.INSPECT), Map.entry("realm.diagnostics", Intent.INSPECT),
+            Map.entry("taxes.pay", Intent.RESTORE), Map.entry("taxes.appeal", Intent.RESTORE), Map.entry("taxes.installments", Intent.RESTORE),
+            Map.entry("taxes.close", Intent.CANCEL), Map.entry("justice.surrender", Intent.RESTORE), Map.entry("justice.bail", Intent.RESTORE),
+            Map.entry("jobs.claim", Intent.RESTORE), Map.entry("covert.abort", Intent.CANCEL), Map.entry("realm.army_home", Intent.CANCEL),
+            Map.entry("market.withdraw", Intent.RESTORE), Map.entry("realm.charter_end", Intent.CANCEL),
             Map.entry("dynasty.resign_title", Intent.CANCEL), Map.entry("dynasty.revoke_title", Intent.CANCEL));
 
     /** The task's intent; anything not listed starts or expands an operation. */
@@ -215,6 +229,11 @@ public final class TaskMeta {
             }
         }
         if (id.startsWith("waystones.") && task.consequential()) out.add(Feature.WAYSTONES);
+        if (id.equals("external.pledge")) out.add(Feature.MINECOLONIES);
+        if ((id.startsWith("realm.") || id.startsWith("economy.") || id.startsWith("market.") || id.startsWith("jobs.") || id.startsWith("covert.")) && task.consequential()) out.add(Feature.REALMS);
+        if (id.startsWith("taxes.")) { out.add(Feature.REALMS); out.add(Feature.REALM_TAXES); }
+        if (id.equals("realm.muster")) out.add(Feature.REALM_ARMIES);
+        if (id.startsWith("covert.") && !id.equals("covert.scout")) out.add(Feature.REALM_MISSIONS);
         return out;
     }
 
@@ -277,6 +296,17 @@ public final class TaskMeta {
                 case DISABLED -> disabled(feature);
                 case UNSUPPORTED -> unsupported(feature);
             };
+            case MINECOLONIES -> switch (dev.otectus.mcakingdoms.compat.minecolonies.MinecoloniesProvider.status().readiness()) {
+                case READY -> dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.on(dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.MINECOLONIES_DECLARED, true)
+                        ? Availability.AVAILABLE : disabled(feature);
+                case ABSENT -> missing(feature);
+                case DISABLED -> disabled(feature);
+                case UNSUPPORTED -> unsupported(feature);
+            };
+            case REALMS -> dev.otectus.mcakingdoms.realm.RealmConfig.enabled() ? Availability.AVAILABLE : disabled(feature);
+            case REALM_TAXES -> dev.otectus.mcakingdoms.realm.RealmConfig.get(dev.otectus.mcakingdoms.realm.RealmConfig.FISCAL, true) ? Availability.AVAILABLE : disabled(feature);
+            case REALM_ARMIES -> dev.otectus.mcakingdoms.realm.RealmConfig.get(dev.otectus.mcakingdoms.realm.RealmConfig.ARMIES, true) ? Availability.AVAILABLE : disabled(feature);
+            case REALM_MISSIONS -> dev.otectus.mcakingdoms.realm.RealmConfig.get(dev.otectus.mcakingdoms.realm.RealmConfig.MISSIONS, true) ? Availability.AVAILABLE : disabled(feature);
             // One shared capability snapshot decides the tasks, the Book and the services alike.
             case LIVING_VILLAGES -> {
                 if (!dev.otectus.mcakingdoms.compat.livingvillages.LvCompat.installed()) yield missing(feature);

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "kingdom": "mcakingdoms:madera",
+  "priority": 105,
+  "styles": [
+    "ctov:small/village_savanna",
+    "ctov:medium/village_savanna",
+    "ctov:large/village_savanna",
+    "ctov:small/village_savanna_na",
+    "ctov:medium/village_savanna_na",
+    "ctov:large/village_savanna_na"
+  ]
+}

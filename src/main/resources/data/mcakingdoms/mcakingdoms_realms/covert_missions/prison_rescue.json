@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "type": "rescue",
+  "equipment": [],
+  "difficulty": 50,
+  "detection": 40,
+  "prepare_ticks": 2400,
+  "deadline_ticks": 72000
+}

@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "type": "assassination",
+  "equipment": [],
+  "difficulty": 70,
+  "detection": 70,
+  "prepare_ticks": 2400,
+  "deadline_ticks": 72000
+}

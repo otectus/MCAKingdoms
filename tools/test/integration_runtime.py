@@ -143,6 +143,21 @@ def main():
     if args.phase=='waystones':
         # WAY-01: the same world again; names, numbers, the player's own name and every confirmation survive.
         boot('waystones-restart')
+    if args.phase=='surveyor':
+        boot('surveyor-restart')
+    if args.phase=='millenaire':
+        # 0.4.0: the same world again, then without Millénaire: records kept and unchanged, names kept, recognition resumed.
+        boot('millenaire-restart')
+        jar=next((work/'mods').glob('millenaire-*.jar'))
+        retained=work/jar.name
+        jar.rename(retained)
+        store=work/'world/data/mcakingdoms_external_settlements.dat'
+        before=hashlib.sha256(store.read_bytes()).hexdigest() if store.exists() else None
+        try:boot('millenaire-absent')
+        finally:retained.rename(jar)
+        after=hashlib.sha256(store.read_bytes()).hexdigest() if store.exists() else None
+        assert before is not None and before==after,(before,after)
+        print('PASS external settlement store unchanged across a start without Millénaire',flush=True)
     if args.phase=='r3-civilian':boot('r3-civilian-restart')
     if args.phase=='r3':
         boot('r3-restart')

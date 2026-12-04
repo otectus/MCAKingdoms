@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "kingdom": "mcakingdoms:shimaguni",
+  "priority": 105,
+  "styles": [
+    "mmv:village_jungle",
+    "seavil:undersea_village",
+    "seavil:undersea_village_skylands"
+  ]
+}

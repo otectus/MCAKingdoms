@@ -161,3 +161,36 @@ These are two different things with different futures.
 The companions also accept the old mod id. Removing these aliases is a separate, coordinated release step. It waits until the supported companion builds (see `tools/test/companions.json`; MCA Quests and MCA Reputation are not yet published) are released and upgrade tests pass with them. 0.3.0 keeps every alias.
 
 Advancement, recipe-book and statistics progress recorded under `ultima_kingdoms:` is not carried over. This is a cosmetic limitation: the welcome advancement can appear once more, and the two recipes unlock again when their items are held.
+
+## Upgrading from 0.3.1 to 0.4.0
+
+1. Back up the stopped world. 0.4.0 adds `world/data/mcakingdoms_realms.dat` and `config/mcakingdoms-realms-common.toml`.
+   Nothing older is rewritten.
+2. On start, recognized settlements are enrolled in bounded batches. A settlement whose kingdom has a government joins
+   that kingdom's realm, and the government stays in charge. Every other settlement becomes an independent realm. To
+   keep one realm per culture instead, set `startup.politicalStart = LEGACY_KINGDOMS` **before** the first start. Upgraded
+   worlds receive no founding treasury: existing stores start empty, and old development goods stay history.
+3. Taxes start prospectively. A player with a recorded residence is registered at their first login, with a notice, and
+   their first period begins `fiscal.migrationGraceDays` later. Nothing before 0.4.0 is charged.
+4. The integrations requested as 0.3.2 ship in 0.4.0, under section `compat` of
+   `config/mcakingdoms-integrations-common.toml` ([Other mods' settlements](Other-Mods-Settlements.md)). With the
+   defaults, five things behave differently from 0.3.1: waystones that still carry the name this integration gave follow
+   their settlement's renames (`compat.waystones.syncWaystoneNameOnSettlementRename`); generated waystones whose random
+   name was seen outside every settlement take the settlement's name once one is recognized there
+   (`backfillOnRecognition`); structures in `#mcakingdoms:settlement_structures` (modded village packs) are recognized as
+   generated villages (`enableModdedVillageTag`); no settlement is recognized automatically inside a Millénaire village or
+   MineColonies colony (`suppressNativeRecognition`); and Runic Skills 2.4.2, Runic Gods 0.3.0 and Runic Races 1.7.3
+   satisfy progression requirements. Settlements recognized before the upgrade are kept as they are.
+   `mcakingdoms_waystones.dat` is written as schema 2; `mcakingdoms_external_settlements.dat` appears once a player
+   discovers a Millénaire village or MineColonies colony. Clients and servers must both be 0.4.0 (network protocol 8).
+5. Downgrading to 0.3.1 ignores `mcakingdoms_realms.dat` and `mcakingdoms_external_settlements.dat`, and keeps a schema 2
+   `mcakingdoms_waystones.dat` read-only and unchanged (no waystone is named until the pre-upgrade `.bak` copy is
+   restored). Items in mediated custody (store contents) are not returned to
+   the world by a downgrade. Withdraw what you need first.
+
+**Recovery.** `/kingdoms realm status` shows store health, the clock, waiting events, unconfirmed transfers, world
+edits still owed to unloaded chunks, and paused subsystems. A damaged or newer-schema realm store is kept read-only and
+unchanged. Restore it from the session's `.bak` copy only together with the matching world backup: the store and the
+world must come from the same save, or confirmed transfers and journeys will not match the world. There is no command
+that creates items, deletes people or erases debts.
+

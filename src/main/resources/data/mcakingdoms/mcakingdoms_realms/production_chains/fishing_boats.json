@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "category": "food",
+  "professions": [
+    "minecraft:fisherman",
+    "minecraft:none"
+  ],
+  "workers": 1,
+  "cycle_ticks": 12000,
+  "store": "GRANARY",
+  "priority": 75,
+  "inputs": [],
+  "tools": [
+    {
+      "item": "minecraft:fishing_rod",
+      "count": 1,
+      "wear": 4
+    }
+  ],
+  "fuel": [],
+  "outputs": [
+    {
+      "item": "minecraft:cod",
+      "count": 3
+    },
+    {
+      "item": "minecraft:salmon",
+      "count": 1
+    }
+  ],
+  "site": "FISHERY",
+  "site_units": 2
+}

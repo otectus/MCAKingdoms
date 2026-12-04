@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "purpose": "Lower dues and levies while people suffer; fines are lighter.",
+  "production_levy_bp": 500,
+  "trade_tax_bp": 300,
+  "business_tax_bp": 300,
+  "residence_due": 0,
+  "fine_bp": 250,
+  "fine_ceiling_bp": 1500,
+  "grace_intervals": 3,
+  "essential_reserve_days": 4,
+  "services": {
+    "FOOD_RESERVE": 3500,
+    "RELIEF": 3500,
+    "MAINTENANCE": 2000,
+    "PUBLIC_WORKS": 1000
+  }
+}

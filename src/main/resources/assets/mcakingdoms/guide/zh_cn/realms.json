@@ -1,0 +1,201 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "living_realms",
+      "category": "settlements",
+      "task": "realm.overview",
+      "title": "活跃国度",
+      "summary": "每个已识别的聚落都属于一个拥有自己统治者、官员、仓库、国库和法律的国度；NPC 统治者会自行治理。",
+      "keywords": [
+        "realm",
+        "ruler",
+        "economy",
+        "stores",
+        "news",
+        "living realms"
+      ],
+      "body": [
+        "国度是一种政治身份，与文化相互独立：同一文化的两个城镇可以是两个拥有不同统治者、税收和条约的国度。原本隶属于某个王国政府的聚落仍属于该政府的国度，该政府仍是其唯一的权威。",
+        "国度依靠真实的事物运转。粮食、木材、石料、工具和装备由真实的居民在已勘测的场地用真实的原料制造，存放在仓房中，由商队运输，并消耗在饮食、建筑和军队上。建筑本身不会产出任何东西，承诺也绝不算作钱。",
+        "饥饿、口渴和拥挤会让人们不满、效率降低，甚至可能离开，但匮乏绝不会致人死亡。出生来自 MCA 的家庭；有床位和粮食时会有少量新来者。",
+        "在 {key:tasks} 中打开“本国与本聚落”，查看谁在统治、民生如何、正在制造和建造什么以及国度需要什么。“国度新闻”显示统治者公布的决定及其理由。"
+      ],
+      "commands": [
+        "/kingdoms realm here",
+        "/kingdoms realm news",
+        "/kingdoms realm budget"
+      ]
+    },
+    {
+      "id": "realm_economy",
+      "category": "settlements",
+      "task": "market.buy",
+      "title": "仓房、钱袋与市集摊位",
+      "summary": "国度保管的货物是有确切位置的确切物品；从你背包中的每次转移都会在你的进度保存后计入。",
+      "keywords": [
+        "storehouse",
+        "strongbox",
+        "market",
+        "stall",
+        "caravan",
+        "trade",
+        "custody"
+      ],
+      "body": [
+        "仓房方块为其国度存放公共物资；官员可通过“指定仓房用途”选择其存放内容，任何人都可以交出手中的物品。钱箱是你自己的钱袋，市集摊位是你登记的生意：手持商品使用它即可上货，并通过“设置摊位价格”定价。",
+        "任何人都可以通过“在市集摊位购买”从摊位购买。访客无需缴税；在国度境内，摊位的销售额是摊主的应税营业收入。存储方块被破坏时其中的东西不会掉落：内容仍由国度保管，仍可取出。",
+        "国度会交易其盈余：合同先预留卖方的货物和买方的钱款，商队沿路线实时运送货物，买方只为实际到达的货物付款一次。损毁的渡口会阻断商队，直到修复为止。"
+      ],
+      "commands": [
+        "/kingdoms realm here"
+      ]
+    },
+    {
+      "id": "taxes_and_law",
+      "category": "settlements",
+      "task": "taxes.status",
+      "title": "税收、账单与法律",
+      "summary": "登记的居民和生意按公布的税率纳税，按模拟时钟推进，无论是否在线；在任何强制执行之前都有明确的步骤。",
+      "keywords": [
+        "tax",
+        "taxes",
+        "bill",
+        "appeal",
+        "fine",
+        "warrant",
+        "arrest",
+        "outlaw",
+        "autopay",
+        "installments"
+      ],
+      "body": [
+        "国度会颁布法令：登记居民的应缴款项、登记生意收入的一定份额，以及对其自身生产和贸易的征税。变更自次日起生效；已开出的账单绝不会改价。“为我的居所登记纳税”会在你同意之前显示条款。",
+        "只要服务器在运行，无论你是否在线，税款都会推进；服务器停止时则暂停。每张账单在其周期结束时到期，之后有一段宽限期。此后每个逾期周期加收一次罚款，直至公布的上限。你可以部分或全部付款、预缴、从钱箱设置自动缴款、申请分期，或对账单提出申诉。",
+        "如果欠款仍被无视，各步骤之间相隔一个周期：先授权催收，然后可以查封你登记的仓库（先查封钱款，再按冻结的估价查封货物），接着签发逮捕令，最后国度可以宣布你在当地为不法之徒。没有人会被缺席逮捕，也不会在登录时被传送：遇到你的守卫会要求你自首，“向逮捕令自首”会把你带到真实的牢房。付款、申诉或服刑期满即告结束。"
+      ],
+      "commands": [
+        "/kingdoms realm taxes",
+        "/kingdoms realm surrender"
+      ]
+    },
+    {
+      "id": "vassal_charters",
+      "category": "politics",
+      "task": "realm.charter_propose",
+      "title": "附庸宪章",
+      "summary": "附庸保留自己的统治者、法律和国库，只承担其盖印宪章所规定的义务；作为回报，宗主负有保护义务。",
+      "keywords": [
+        "vassal",
+        "charter",
+        "tribute",
+        "protection",
+        "overlord",
+        "independence"
+      ],
+      "body": [
+        "宪章规定贡赋（固定金额加上已征税款的一定份额，绝不超过其上限）、军事援助、宗主的保护义务、保留在地方的权力以及期限。宪章可以协商，也可以在战胜后强加，但绝不是吞并。",
+        "贡赋以真实钱款经商队运送，宗主只能花费实际到达的部分。附庸的人民缺粮时，贡赋予以豁免。拖欠贡赋会引发通知和争议，而不是征服。",
+        "附庸遭到攻击时，其宗主必须在约定天数内派出援助。未能做到会被记录为违约，附庸可以据此和平地宣布独立。没有违约，独立就需要一场战争。"
+      ],
+      "commands": []
+    },
+    {
+      "id": "living_realms_war",
+      "category": "warfare",
+      "task": "realm.muster",
+      "title": "国度军队与重大事件",
+      "summary": "军队由拥有真实装备的真实居民组成；战斗、起义和敌对的秘密行动只有在任何一方的玩家在附近时才会开始。",
+      "keywords": [
+        "army",
+        "muster",
+        "siege",
+        "battle",
+        "occupation",
+        "war weariness"
+      ],
+      "body": [
+        "集结军队会从聚落中抽调自由的成年人并用其军械库装备他们，同时留下一部分人继续工作。士兵实时行军，用自己的 AI 作战，他们的死亡是真实的。",
+        "新的战斗、围城、起义、强加的主权变更或敌对秘密行动，都要等到一名在某一方拥有居所、官职或效力关系的玩家进入范围内才会开始。从那时起，即使该玩家离开，事件也会继续，并以事先确定的唯一结果结束：占领、强加的宪章或劫掠。下一次事件需要再次有玩家在附近。",
+        "伤亡、漫长的战役和失去的服务会消耗国度。厌战的统治者会召回军队，和平、修缮和赈济能让国度恢复元气。"
+      ],
+      "commands": [
+        "/kingdoms realm news"
+      ]
+    },
+    {
+      "id": "covert_operations",
+      "category": "warfare",
+      "task": "covert.plan",
+      "title": "秘密行动",
+      "summary": "凭借国度的授权，你可以营救俘虏、破坏军械库、劫掠商队、绑架官员或刺杀统治者，但只能亲自前往并通过事件关卡。",
+      "keywords": [
+        "spy",
+        "scout",
+        "rescue",
+        "sabotage",
+        "theft",
+        "kidnap",
+        "assassination",
+        "mission",
+        "evidence"
+      ],
+      "body": [
+        "“侦察本聚落”会记录你看到的情况：其朝廷、大致的守卫人数、军械库、商队和俘虏。你只能以你或你的国度所知的事物为目标。儿童和普通平民绝不会成为目标。",
+        "策划一次秘密行动，携带所需装备前往，然后在范围内使用“执行我的行动”。刺杀需要你亲自交战。每次敌对行动都要先由事件关卡准许。目击者能认出你，但认不出派你来的人。",
+        "俘虏始终是同一个人：营救会让他们回到家乡，被绑架的官员会被关押在真实的牢房中，可以被赎回、交换或营救，而死亡会按国度法律引发继承。"
+      ],
+      "commands": []
+    },
+    {
+      "id": "realm_companions",
+      "category": "settlements",
+      "task": "realm.overview",
+      "title": "王国与其他模组",
+      "summary": "安装了 Townstead、Villager Workers、Recruits、MCA: Crime、MCA Quests、MCA Conversations 或 Custom Trade Currency 时，王国会与它们协作，而不是各行其是。",
+      "keywords": [
+        "townstead",
+        "workers",
+        "recruits",
+        "crime",
+        "quests",
+        "conversations",
+        "currency",
+        "companion"
+      ],
+      "body": [
+        "有 Townstead 时，由 Townstead 掌管每个村民的饥饿和口渴。王国会用赈济仓和粮仓的储备救济陷入饥饿危机的村民；外出为王国效力的村民，其作息会暂停，归来后恢复。有 Custom Trade Currency 时，新王国的国库使用它的钱币。",
+        "有 Villager Workers 时，王国官员可以把自己的一名工人借给一条生产链。工人从仓储区域取原料，并把产出放在那里；世界保存后，王国才计入这些产出。有 Recruits 时，官员可以把自己的士兵借给王国军队。他们仍听主人指挥，但计入王国的战斗。从 Recruits 1.16 起，为王国官员效力的总督还可以为王国军队招募士兵并接收王国拨款。",
+        "有 MCA: Crime 时，其卫兵会逮捕因拖欠王国税款而被通缉的人，并羁押到还清欠款或刑期结束。有 MCA Quests 时，需要货物的王国差事会出现在你的任务日志里：把货物交给派差事的村民，交付任务时会支付国库预留的报酬。有 MCA Conversations 时，向王国的子民询问谁代表王国说话，即可请愿、求见、讨回人情或接下差事。",
+        "没有这些模组时，王国会用自己的方式做这一切。服务器状况会显示本服务器装了哪些。"
+      ],
+      "commands": [
+        "/kingdoms realm workers list",
+        "/kingdoms realm recruits claims"
+      ]
+    },
+    {
+      "id": "realm_operators",
+      "category": "operators",
+      "task": "realm.diagnostics",
+      "operator": true,
+      "player_task": "realm.overview",
+      "title": "面向管理员的活跃国度",
+      "summary": "设置、存储健康状况、模拟时钟、队列和已暂停的子系统。",
+      "keywords": [
+        "status",
+        "diagnostics",
+        "operator",
+        "living realms"
+      ],
+      "body": [
+        "设置位于 mcakingdoms-realms-common.toml，按系统分组。关闭某个系统只会停止新的工作：付款、申诉、释放、退款和取消仍然有效。所有国度记录都保存在一个存储中，即 mcakingdoms_realms.dat。它以原子方式写入，若损坏或来自更新的版本则保持只读。",
+        "“活跃国度状态”显示时钟、纳入进度、等待中的事件、未确认的转移、尚欠未加载区块的世界修改，以及因故障而暂停的子系统。数据包可在 data/<namespace>/mcakingdoms_realms/ 下添加生产链、建筑蓝图、财政预设、国度种子、宪章模板、任务和习俗。"
+      ],
+      "commands": [
+        "/kingdoms realm status",
+        "/kingdoms realm enroll 8"
+      ]
+    }
+  ]
+}

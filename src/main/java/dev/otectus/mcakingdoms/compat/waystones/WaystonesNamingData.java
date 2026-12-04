@@ -26,9 +26,14 @@ import java.util.*;
  */
 public final class WaystonesNamingData extends dev.otectus.mcakingdoms.persistence.DurableSavedData {
     public static final String NAME = "mcakingdoms_waystones";
-    static final int SCHEMA = 1, ENTRIES = 16_384, PENDING = 256;
+    /** Schema 2 (0.4.0) adds the settlement's source and the OBSERVED stage; 0.3.1 keeps a schema 2 file read-only and unchanged. */
+    static final int SCHEMA = 2, ENTRIES = 16_384, PENDING = 256;
 
-    public enum Stage { PENDING, ASSIGNED, MANAGED, DETACHED, EXPIRED, UNRESOLVED;
+    /**
+     * {@code OBSERVED} (schema 2): a generated stone outside every settlement when Waystones named it; {@code name} is the
+     * name this integration saw Waystones give, so a settlement recognized there later may replace exactly that name.
+     */
+    public enum Stage { PENDING, ASSIGNED, MANAGED, DETACHED, EXPIRED, UNRESOLVED, OBSERVED;
         /** Names held by these stages are reserved, so a second assignment never renumbers or repeats them. */
         public boolean reserves() { return this == ASSIGNED || this == MANAGED; }
     }
@@ -38,16 +43,29 @@ public final class WaystonesNamingData extends dev.otectus.mcakingdoms.persisten
      * given and its number, the stage, when it changed, and a short reason for operators.
      */
     public record Entry(UUID stone, String dimension, BlockPos pos, UUID settlement, String base, String name, int number, Stage stage,
-                        long createdAt, long updatedAt, String detail) {
+                        long createdAt, long updatedAt, String detail, String source) {
+        /** {@code source}: empty for an MCA: Kingdoms settlement, else the external provider's id (schema 2). */
+        public Entry(UUID stone, String dimension, BlockPos pos, UUID settlement, String base, String name, int number, Stage stage,
+                     long createdAt, long updatedAt, String detail) {
+            this(stone, dimension, pos, settlement, base, name, number, stage, createdAt, updatedAt, detail, "");
+        }
+
         public Entry {
+            source = source == null ? "" : source;
             Objects.requireNonNull(stone); Objects.requireNonNull(stage); Objects.requireNonNull(pos);
             dimension = dimension == null ? "" : dimension; base = base == null ? "" : base; name = name == null ? "" : name;
             detail = detail == null ? "" : detail.length() > 128 ? detail.substring(0, 128) : detail;
             if (name.length() > WaystoneNames.NATIVE_LIMIT || base.length() > WaystoneNames.NATIVE_LIMIT) throw new IllegalArgumentException("Waystone name too long");
         }
-        Entry at(Stage next, long now, String why) { return new Entry(stone, dimension, pos, settlement, base, name, number, next, createdAt, now, why); }
+        Entry at(Stage next, long now, String why) { return new Entry(stone, dimension, pos, settlement, base, name, number, next, createdAt, now, why, source); }
         Entry named(UUID settlement, String base, String name, int number, Stage next, long now) {
-            return new Entry(stone, dimension, pos, settlement, base, name, number, next, createdAt, now, "");
+            return new Entry(stone, dimension, pos, settlement, base, name, number, next, createdAt, now, "", source);
+        }
+        Entry named(UUID settlement, String source, String base, String name, int number, Stage next, long now) {
+            return new Entry(stone, dimension, pos, settlement, base, name, number, next, createdAt, now, "", source);
+        }
+        Entry observed(String generated, long now) {
+            return new Entry(stone, dimension, pos, null, "", generated, 0, Stage.OBSERVED, createdAt, now, "a generated name, outside every settlement", "");
         }
     }
 
@@ -68,7 +86,7 @@ public final class WaystonesNamingData extends dev.otectus.mcakingdoms.persisten
 
     public static List<Capacity> capacity(MinecraftServer server) {
         var data = get(server);
-        return List.of(new Capacity(NAME, "named waystones", data.entries.size(), ENTRIES, Capacity.Relief.RETENTION),
+        return List.of(new Capacity(NAME, "named or observed waystones", data.entries.size(), ENTRIES, Capacity.Relief.RETENTION),
                 new Capacity(NAME, "waystones waiting for a settlement", data.count(Stage.PENDING), PENDING, Capacity.Relief.RETENTION));
     }
 
@@ -98,7 +116,7 @@ public final class WaystonesNamingData extends dev.otectus.mcakingdoms.persisten
         if (next.values().stream().filter(e -> e.stage() == Stage.PENDING).count() > PENDING) return false;
         if (next.size() > ENTRIES)
             for (var old : next.values().stream().filter(e -> e.stage() != Stage.PENDING && e.stage() != Stage.ASSIGNED)
-                    .sorted(Comparator.comparing((Entry e) -> e.stage() == Stage.DETACHED).thenComparingLong(Entry::updatedAt)).toList()) {
+                    .sorted(Comparator.comparing((Entry e) -> e.stage() != Stage.OBSERVED).thenComparing(e -> e.stage() == Stage.DETACHED).thenComparingLong(Entry::updatedAt)).toList()) {
                 if (next.size() <= ENTRIES) break;
                 next.remove(old.stone());
             }
@@ -128,7 +146,7 @@ public final class WaystonesNamingData extends dev.otectus.mcakingdoms.persisten
                 CompoundTag t = (CompoundTag) item;
                 var e = new Entry(t.getUUID("Stone"), t.getString("Dimension"), BlockPos.of(t.getLong("Pos")), t.hasUUID("Settlement") ? t.getUUID("Settlement") : null,
                         t.getString("Base"), t.getString("Name"), t.getInt("Number"), Stage.valueOf(t.getString("Stage")), t.getLong("CreatedAt"), t.getLong("UpdatedAt"),
-                        t.getString("Detail"));
+                        t.getString("Detail"), t.getString("Source"));
                 data.entries.put(e.stone(), e);
             }
             if (data.entries.size() > ENTRIES) throw new IllegalArgumentException("more than " + ENTRIES + " entries");
@@ -154,6 +172,7 @@ public final class WaystonesNamingData extends dev.otectus.mcakingdoms.persisten
             if (e.settlement() != null) t.putUUID("Settlement", e.settlement());
             t.putString("Base", e.base()); t.putString("Name", e.name()); t.putInt("Number", e.number()); t.putString("Stage", e.stage().name());
             t.putLong("CreatedAt", e.createdAt()); t.putLong("UpdatedAt", e.updatedAt()); t.putString("Detail", e.detail());
+            if (!e.source().isEmpty()) t.putString("Source", e.source());
             list.add(t);
         }
         tag.put("Entries", list);

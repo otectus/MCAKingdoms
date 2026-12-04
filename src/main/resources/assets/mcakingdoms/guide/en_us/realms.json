@@ -1,0 +1,201 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "living_realms",
+      "category": "settlements",
+      "task": "realm.overview",
+      "title": "Living Realms",
+      "summary": "Every recognized settlement belongs to a realm with its own ruler, officials, stores, treasury and laws; NPC rulers govern on their own.",
+      "keywords": [
+        "realm",
+        "ruler",
+        "economy",
+        "stores",
+        "news",
+        "living realms"
+      ],
+      "body": [
+        "A realm is a political identity, separate from culture: two towns of the same culture can be two realms with different rulers, taxes and treaties. Settlements that already belonged to a kingdom government stay in that kingdom's realm, and the government stays its only authority.",
+        "Realms live on real things. Food, timber, stone, tools and equipment are made by real residents from real inputs at surveyed sites, kept in storehouses, carried by caravans and spent on meals, buildings and armies. Nothing is produced by a building alone, and a promise is never counted as money.",
+        "Hunger, thirst and crowding make people unhappy and less productive, and may drive them to leave, but deprivation never kills anyone. Births come from MCA's families; a few newcomers arrive when there are beds and food.",
+        "Open This realm and settlement in {key:tasks} to see who rules, how people fare, what is being made and built, and what the realm needs. Realm news shows the ruler's published decisions and their reasons."
+      ],
+      "commands": [
+        "/kingdoms realm here",
+        "/kingdoms realm news",
+        "/kingdoms realm budget"
+      ]
+    },
+    {
+      "id": "realm_economy",
+      "category": "settlements",
+      "task": "market.buy",
+      "title": "Storehouses, purses and market stalls",
+      "summary": "Goods in realm custody are exact items with a place; every move from your inventory counts once your progress is saved.",
+      "keywords": [
+        "storehouse",
+        "strongbox",
+        "market",
+        "stall",
+        "caravan",
+        "trade",
+        "custody"
+      ],
+      "body": [
+        "A storehouse block holds public stock for its realm; officials choose what it keeps with Designate a storehouse, and anyone can hand over the stack in their hand. A strongbox is your own purse, and a market stall is your registered business: stock it by using it while holding goods, and set prices with Set a stall price.",
+        "Anyone may buy from a stall with Buy from a market stall. Visitors owe no tax; inside a realm, the stall's sales are the owner's taxable business receipts. Nothing in a store block is ever dropped when it breaks: its contents stay in custody and can still be withdrawn.",
+        "Realms trade their surplus: a contract reserves the seller's goods and the buyer's money first, a caravan carries the goods for real time along a route, and the buyer pays once for what arrives. A damaged crossing stops caravans until it is repaired."
+      ],
+      "commands": [
+        "/kingdoms realm here"
+      ]
+    },
+    {
+      "id": "taxes_and_law",
+      "category": "settlements",
+      "task": "taxes.status",
+      "title": "Taxes, bills and the law",
+      "summary": "Registered residents and businesses pay published taxes that run on the simulation clock, online or not, with clear steps before any enforcement.",
+      "keywords": [
+        "tax",
+        "taxes",
+        "bill",
+        "appeal",
+        "fine",
+        "warrant",
+        "arrest",
+        "outlaw",
+        "autopay",
+        "installments"
+      ],
+      "body": [
+        "A realm publishes an ordinance: dues for registered residents, a share of registered business receipts, and levies on its own production and trade. Changes apply from the next day; a bill already issued is never repriced. Register my residence for taxes shows the terms before you agree.",
+        "Taxes advance while the server runs whether you are online or not, and stop while it is stopped. Each bill is due at the end of its period, then has a grace period. After that a fine is added once per missed interval, up to a published ceiling. You can pay part or all, pay ahead, set up autopay from your strongbox, ask for installments, or appeal a bill.",
+        "If a debt is still ignored, the steps come one interval apart: collection is authorized, then your registered stores can be seized (money first, goods at a frozen valuation), then an arrest warrant is issued, and finally the realm can declare you an outlaw there. Nobody is arrested in absentia or teleported on login: a guard who meets you asks you to surrender, and Surrender to a warrant takes you to a real cell. Paying, appealing or serving your term ends it."
+      ],
+      "commands": [
+        "/kingdoms realm taxes",
+        "/kingdoms realm surrender"
+      ]
+    },
+    {
+      "id": "vassal_charters",
+      "category": "politics",
+      "task": "realm.charter_propose",
+      "title": "Vassal charters",
+      "summary": "A vassal keeps its own ruler, laws and treasury and owes only what its sealed charter says; the overlord owes protection in return.",
+      "keywords": [
+        "vassal",
+        "charter",
+        "tribute",
+        "protection",
+        "overlord",
+        "independence"
+      ],
+      "body": [
+        "A charter fixes tribute (a fixed sum and a share of collected taxes, never more than its maximum), military aid, the overlord's duty to protect, what stays local, and its term. It can be negotiated or imposed by a won war, and it is never an annexation.",
+        "Tribute travels as real money in a caravan, and the overlord only spends what arrives. When the vassal's people are short of food, tribute is waived. Late tribute leads to notices and disputes, not conquest.",
+        "When a vassal is attacked, its overlord must send aid within the agreed days. A failure is recorded as a breach, and the vassal can use it to claim independence peacefully. Without a breach, independence takes a war."
+      ],
+      "commands": []
+    },
+    {
+      "id": "living_realms_war",
+      "category": "warfare",
+      "task": "realm.muster",
+      "title": "Realm armies and major events",
+      "summary": "Armies are real residents with real equipment; battles, uprisings and hostile covert acts start only when a player of either side is near.",
+      "keywords": [
+        "army",
+        "muster",
+        "siege",
+        "battle",
+        "occupation",
+        "war weariness"
+      ],
+      "body": [
+        "Mustering takes free adults from a settlement and equips them from its armoury, leaving a share of people at work. The soldiers march for real time and fight with their own AI, and their deaths are real.",
+        "A new battle, siege, uprising, imposed sovereignty change or hostile covert act waits until a player with residence, office or service for one of the sides is within range. Once that happens, the event continues even if the player leaves, and it ends in one result decided in advance: occupation, an imposed charter or a raid. The next event needs a player nearby again.",
+        "Casualties, long campaigns and lost services wear a realm down. Weary rulers bring their armies home, and peace, repairs and relief let the realm recover."
+      ],
+      "commands": [
+        "/kingdoms realm news"
+      ]
+    },
+    {
+      "id": "covert_operations",
+      "category": "warfare",
+      "task": "covert.plan",
+      "title": "Covert operations",
+      "summary": "With a realm's authority you can rescue captives, sabotage armouries, rob caravans, abduct officials or strike at a ruler, but only in person and through the event gate.",
+      "keywords": [
+        "spy",
+        "scout",
+        "rescue",
+        "sabotage",
+        "theft",
+        "kidnap",
+        "assassination",
+        "mission",
+        "evidence"
+      ],
+      "body": [
+        "Scout this settlement records what you see: its court, rough guard numbers, an armoury, caravans and captives. You can only target what you or your realm know about. Children and ordinary civilians are never targets.",
+        "Plan a covert operation, go there with the equipment it needs, and use Act on my operation within reach. An assassination is your own fight. Every hostile act is admitted by the event gate first. Witnesses can identify you but not who sent you.",
+        "Captives are always the same people: a rescue frees them to their home, a kidnapped official is held in a real cell and can be ransomed, exchanged or rescued, and a death leads to succession under the realm's law."
+      ],
+      "commands": []
+    },
+    {
+      "id": "realm_companions",
+      "category": "settlements",
+      "task": "realm.overview",
+      "title": "Realms and other mods",
+      "summary": "When Townstead, Villager Workers, Recruits, MCA: Crime, MCA Quests, MCA Conversations or Custom Trade Currency are installed, realms work with them instead of beside them.",
+      "keywords": [
+        "townstead",
+        "workers",
+        "recruits",
+        "crime",
+        "quests",
+        "conversations",
+        "currency",
+        "companion"
+      ],
+      "body": [
+        "With Townstead, Townstead keeps each villager's hunger and thirst. Realms feed villagers in a hunger crisis from their relief and granary stores, and villagers away on realm duty keep a paused schedule that is restored when they return. With Custom Trade Currency, new realms keep their treasuries in its coins.",
+        "With Villager Workers, a realm official can lend one of their own workers to a production chain. The worker fetches inputs from a storage area and leaves its output there; the realm counts the output once the world has saved it. With Recruits, officials can lend their soldiers to a realm army. They still follow their owner's orders, but count in the realm's battles. From Recruits 1.16, a Governor serving a realm official can also hire soldiers for its armies and receive realm funding.",
+        "With MCA: Crime, its guards arrest people wanted for the realm's unpaid taxes and hold them until the debt is paid or the term is served. With MCA Quests, a realm job that asks for goods appears in your quest journal: hand the goods to the villager who gave it, and the reward reserved in the treasury is paid when you turn it in. With MCA Conversations, ask a realm's people who speaks for the realm to petition, ask for an audience, call in a favour or take up work.",
+        "Without these mods, realms do all of this their own way. Server health shows which ones this server has."
+      ],
+      "commands": [
+        "/kingdoms realm workers list",
+        "/kingdoms realm recruits claims"
+      ]
+    },
+    {
+      "id": "realm_operators",
+      "category": "operators",
+      "task": "realm.diagnostics",
+      "operator": true,
+      "player_task": "realm.overview",
+      "title": "Living Realms for operators",
+      "summary": "Settings, store health, the simulation clock, queues and paused subsystems.",
+      "keywords": [
+        "status",
+        "diagnostics",
+        "operator",
+        "living realms"
+      ],
+      "body": [
+        "Settings are in mcakingdoms-realms-common.toml, grouped by system. Turning a system off stops new work only: payments, appeals, release, refunds and cancellations keep working. Every realm record lives in one store, mcakingdoms_realms.dat. It is written atomically and kept read-only if it is damaged or comes from a newer version.",
+        "Living Realms status shows the clock, enrollment, waiting events, unconfirmed transfers, world edits still owed to unloaded chunks, and any subsystem paused after a failure. Datapacks add production chains, building plans, fiscal presets, realm seeds, charter templates, missions and customs under data/<namespace>/mcakingdoms_realms/."
+      ],
+      "commands": [
+        "/kingdoms realm status",
+        "/kingdoms realm enroll 8"
+      ]
+    }
+  ]
+}

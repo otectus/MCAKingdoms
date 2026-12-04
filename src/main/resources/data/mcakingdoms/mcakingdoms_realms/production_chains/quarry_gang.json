@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "category": "stone",
+  "professions": [
+    "minecraft:mason",
+    "minecraft:none"
+  ],
+  "workers": 1,
+  "cycle_ticks": 12000,
+  "store": "MATERIALS",
+  "priority": 55,
+  "inputs": [],
+  "tools": [
+    {
+      "tag": "minecraft:pickaxes",
+      "count": 1,
+      "wear": 4
+    }
+  ],
+  "fuel": [],
+  "outputs": [
+    {
+      "item": "minecraft:cobblestone",
+      "count": 6
+    }
+  ],
+  "site": "QUARRY",
+  "site_units": 4
+}

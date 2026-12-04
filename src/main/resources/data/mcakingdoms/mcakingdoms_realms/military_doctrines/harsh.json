@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "spare_civilians": true,
+  "capture_civilians": true,
+  "damage_buildings": true,
+  "weights": {
+    "retreat_at_losses": 70
+  }
+}

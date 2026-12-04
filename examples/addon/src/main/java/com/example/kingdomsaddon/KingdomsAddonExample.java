@@ -13,6 +13,9 @@ public final class KingdomsAddonExample {
     public static final String MOD_ID = "kingdomsaddon";
 
     public KingdomsAddonExample() {
-        if (ModList.get().isLoaded("mcakingdoms")) MinecraftForge.EVENT_BUS.register(new KingdomsBridge());
+        if (ModList.get().isLoaded("mcakingdoms")) {
+            MinecraftForge.EVENT_BUS.register(new KingdomsBridge());
+            MinecraftForge.EVENT_BUS.register(new RealmsBridge());
+        }
     }
 }

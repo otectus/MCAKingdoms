@@ -1,5 +1,136 @@
 # Changelog
 
+## 0.4.0 — 2026-12-01 (Living Realms)
+
+Settlements become living realms: rulers who govern on their own, people who need food and water, real production and
+trade, published taxes with lawful collection, vassal charters, armies, a gate for major events and covert operations.
+
+### Prospective taxation (read before upgrading)
+
+- Registered residents and registered market stalls owe published taxes. Taxes run on a simulation clock while the
+  server runs, **whether the player is online or not**; a stopped server adds nothing. Players who already had a
+  recorded residence are registered at their first login after the upgrade with a notice, and their first period begins
+  `fiscal.migrationGraceDays` (24) days later. Nothing from before 0.4.0 is ever charged. Visitors are never taxed.
+- Unpaid bills escalate one interval at a time: grace, capped fines, collection, seizure of registered stores only,
+  an arrest warrant (served by a real guard asking for surrender, never at login) and outlaw status in that realm.
+
+### Added
+
+- **Realms** with stable identities: settlements under an existing kingdom government join that kingdom's realm, and
+  others become independent realms (`docs/Living-Realms.md`). Native courts follow MCA family succession, with
+  regencies for captive rulers. NPC rulers plan and publish their reasons.
+- **Custody and money**: storehouses, strongboxes and market stalls hold exact items as mediated custody. Player moves
+  use the 0.3.1 save-confirmed evidence protocol. Payments use exact change from a frozen currency descriptor (emeralds by
+  default).
+- **Economy**: 21 production chains on surveyed finite sites, worked by real residents with real inputs and tool wear;
+  caravans that carry trade and tribute for real time; the production levy and trade tax.
+- **People**: an MCA-backed person register, internal food and water needs when Townstead is absent, emigration,
+  limited immigration, travel custody that never duplicates or loses a person, and **no deaths from deprivation**.
+- **Construction**: 16 staged functional building plans (cottage in a generic version and six cultural variants, well,
+  granary, armoury, lockup, barracks, watchtower, council house, stone crossing, road), plus founding expeditions.
+- **Law**: the native civil-justice provider (warrants, cells, surrender, escape, outlawry), with appeals, installments
+  and autopay.
+- **Diplomacy**: vassal charters (negotiated or imposed), tribute from collected receipts, subsistence waivers,
+  protection duties, breaches, release and independence.
+- **Major-event gate**: battles, sieges, uprisings, imposed sovereignty changes and hostile covert acts wait for an
+  affiliated player within 192 blocks, then continue after that player leaves. The Recruits claim-siege hook uses the
+  same gate.
+- **Armies, uprisings and covert operations**: rescue, sabotage, cargo theft, kidnapping and assassination.
+- **Interface**: 36 Kingdom Tasks, `/kingdoms realm …`, four blocks and seven Book topics, in English, Spanish and
+  Chinese.
+- **Data**: the families under `data/<namespace>/mcakingdoms_realms/`; the example pack seeds *The Harbor League*.
+- **API**: `dev.otectus.mcakingdoms.api.realms` (version 1), `RealmNewsEvent` and `PoliticalPartyRef.Polity`; the
+  addon example gains `RealmsBridge`.
+
+### Companion contracts
+
+Each companion is optional, and each falls back to Kingdoms' own equivalent when it is absent or older. Server health
+and `/kingdoms realm status` list the contract found for each. Details in
+[companion contracts](docs/Living-Realms-Companion-Contracts.md).
+
+- **Custom Trade Currency 0.8.1**: new realms keep their treasuries in CTC's coins. A changed coin ladder becomes a new
+  currency for new realms; existing realms keep theirs, so held coins never change value.
+- **Numismatic Overhaul** (Reforged and Reforged Again, mod id `numismaticoverhaul`): new realms keep their treasuries in
+  its gold, silver and bronze coins (10000, 100 and 1 bronze), as currency `numismaticoverhaul:coins`. `AUTO` picks it
+  after a Custom Trade Currency descriptor; `economy.currencyProvider = NUMISMATIC_OVERHAUL` chooses it outright. Its
+  purse and money bags stay its own.
+- **Townstead** (public api.v1, validated 0.7.6, 0.8.0 and 0.8.1): Townstead keeps owning villagers' needs, and its
+  village crisis shares feed realm welfare. Realms feed villagers in hunger crisis from relief and granary stores, once
+  per villager per day; refused food goes back to the store. Villagers serving in an army, caravan, mission or building
+  crew have their Townstead schedule paused and restored afterwards. A chain waits (`townstead_owns`) when an active
+  Townstead order of the settlement already makes its output.
+- **Villager Workers 2.1**: `/kingdoms realm workers assign|list|status|cancel`. A realm official lends one of their own
+  workers to a production chain; that worker is then the order's only executor. Inputs go into its chests and outputs
+  come out into the settlement's stores, and only goods confirmed by a world save count toward cycles and the levy.
+- **Recruits 1.15.2**: officials lend their own soldiers to realm armies (`/kingdoms realm recruits lend|recall`).
+  Recruits keeps commanding them; Kingdoms counts them in battle and records their deaths. **Recruits 1.16** (governor
+  module `mcakingdoms:realm`): a Governor serving a realm official hires soldiers for that settlement's armies
+  (`hire`), receives realm funding into its treasury (`fund`), reports to the realm, and a conquered claim is recorded
+  as a loss. Overworld only. Recruits 1.16.0 is not released yet; it was tested on a build of its source.
+- **MCA: Crime 0.8.2**: Crime's guards arrest players wanted for unpaid realm taxes, with no guard fine, and hold them
+  for the realm's term. Kingdoms keeps one custody record per person, seizes realm money the detainee carries through
+  its own save-confirmed custody, treats an escape as the warrant standing again, and asks Crime to release or cancel
+  the warrant once the debt is paid. Kingdoms never edits Crime's wanted, case or jail records. Setting
+  `law.crimeEnforcement`.
+- **MCA Quests 1.9.1**: a realm job that asks for goods, accepted near a villager of its settlement, appears in the quest
+  journal. Hand-overs go through MCA Quests and each is credited to the realm's stores once; turning the quest in pays the
+  reward reserved in the treasury, and the journal shows the reward's state. Setting `law.questContracts`.
+- **MCA Conversations 1.8.4**: "Who speaks for the realm here?" lets a player petition, ask for an audience, call in a
+  favour or take a realm job by talking to the realm's people, all decided from the realm's records. A court's promise
+  to decide and a player's promise to work are later judged kept or broken. API: `RealmConversationApi` (version 1).
+
+### Other mods' settlements, Waystones, maps and quest packs
+
+The integration update requested as 0.3.2 ships in this release. Every part is optional; details in
+[Other mods' settlements](docs/Other-Mods-Settlements.md) and [Waystones](docs/Waystones-Integration.md).
+
+- **One settlement resolver** (`api.external`: `ExternalSettlementsApi`, `ExternalSettlementProvider`,
+  `ExternalSettlement`, `ResolvedSettlement`): MCA: Kingdoms' own settlement first, then other mods' by provider priority.
+  Waystone names, the Village Ledger, arrival banners, discovery and map markers all use it.
+- **Millénaire** (tested with the Forge 1.20.1 port 9.1.1+mc1.20.1): villages keep Millénaire's names; a data-pack
+  culture-to-kingdom mapping (`mcakingdoms_compat/millenaire_cultures/`, Japanese → Shimaguni and six more bundled) with a
+  biome fallback; Ledger pages with culture, leaders and Millénaire reputation; a configurable arrival banner; an
+  opt-in, capped, loop-proof reputation bridge in both directions. No settlement is recognized automatically inside a
+  village and no development plot is allowed there.
+- **MineColonies** (verified against 1.20.1-1.1.1318): colonies with their names, owners and officers, MineColonies' own
+  claim check, kingdom pledges (*Pledge a colony*) or the owner's residence kingdom, and the same
+  coexistence rules.
+- **Waystones**: a name template (`{settlement}`, `{kingdom}`, `{biome}`), numbered or cardinal duplicates, a buffer
+  outside borders, names from other mods' settlements, a backfill of random names the integration saw Waystones give
+  before a settlement was recognized, a follow mode for settlement renames, merges and kingdom changes (stones a player
+  renamed never follow), discovery on activation and travel, the reader's activated waystones on Ledger pages, and an
+  optional travel rule for occupied or contested settlements (warn, surcharge or block). The naming store moves to schema 2.
+- **Village Ledger**: *Other peoples' settlements* in the kingdom picker; waystone lines on settlement pages.
+  Network protocol 8.
+- **Maps**: discovered settlements of every source appear in their kingdom's colour on maps and in Map Atlases (Moonlight),
+  on JourneyMap's map and minimap (marker overlays, nothing saved in the player's data) and in Antique Atlas 4 (Surveyor
+  landmarks, per player). The Ledger's *Add as a waypoint* adds a JourneyMap waypoint, or opens Xaero's Minimap's own
+  pre-filled "New Waypoint" screen. MCA: Quests is no longer needed for map markers.
+- **Quest packs**: the `mcakingdoms:kingdoms_event` advancement trigger (settlement discovered, standing, office held,
+  agreement signed) and hidden `mcakingdoms:integration/*` advancements, for FTB Quests and any mod that reads
+  advancements.
+- **Modded villages**: the `#mcakingdoms:settlement_structures` tag (optional entries for the village packs in the
+  Runecraft RPG pack and those Improved Village Placement lists) and kingdom styles for them.
+  Towns and Towers and CTOV villages are recognized and, where no biome rule answers, take a kingdom by their style.
+- **Runic progression**: requirements on Runic Skills, Runic Gods and Runic Races now accept the Runecraft RPG pack's
+  versions (2.4.2, 0.3.0, 1.7.3), each bound member checked against the installed jar.
+- **Configuration**: section `compat` of `mcakingdoms-integrations-common.toml`, a master switch per integration plus its
+  settings ([reference](docs/Configuration.md#section-compat-040)). New store `mcakingdoms_external_settlements.dat`.
+- **Operators**: `/kingdoms external status|list`, Server health lines for each provider, the culture mapping and
+  skipped recognitions, and the Waystones settings in effect.
+
+### Changed
+
+- Registering a civic residence in an enrolled realm also registers you as a resident taxpayer; the review shows the
+  dues first.
+- A new store, `mcakingdoms_realms.dat`, and a new config, `mcakingdoms-realms-common.toml`.
+- `mods.toml` accepts Recruits `[1.15.2,1.16.0]`, Villager Workers `[2.1.0,2.2)` (the adapter binds to 2.1.x) and MCA
+  Quests `[1.6.5,1.9.1]`, all optional. The 0.3.x military bridge still binds only to Recruits 1.15.2.
+- Validated with MCA Reborn 7.7.2 (latest, 2026-12-01): a packaged Forge server with MCA: Crime 0.8.2, MCA Quests 1.9.1,
+  MCA Conversations 1.8.4, MCA Reputation 0.6.2, MCA: Mob Compatibility 0.3.2, Custom Trade Currency 0.8.1 and Numismatic
+  Overhaul Reforged Again 2.0.1 starts, spawns MCA villagers and reports the contract of each installed companion. MCA
+  Conversations 1.8.4 also fixes a startup crash on MCA 7.8.0-beta.1 (NeoForge 1.21.1) that its 1.21.1 port shares.
+
 ## 0.3.1 — unreleased
 
 Recovery, lifecycle and interaction repairs from the 9 November 2026 review (AUD-01 to AUD-18), settlement names for

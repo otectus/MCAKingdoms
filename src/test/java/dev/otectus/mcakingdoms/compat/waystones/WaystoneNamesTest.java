@@ -105,4 +105,71 @@ class WaystoneNamesTest {
         damaged.put("Entries", list);
         assertFalse(WaystonesNamingData.load(damaged).writable());
     }
+
+    @Test void theTemplateFillsTokensAndDropsEmptyOnesCleanly() {
+        assertEquals("Oakfield (Serenum)", WaystoneNames.render("{settlement} ({kingdom})", "Oakfield", "Serenum", ""));
+        assertEquals("Oakfield", WaystoneNames.render("{settlement} ({kingdom})", "Oakfield", "", ""), "an empty kingdom drops its brackets");
+        assertEquals("Oakfield · Plains", WaystoneNames.render("{settlement} · {biome}", "Oakfield", "", "Plains"));
+        assertEquals("Oakfield", WaystoneNames.render("{settlement} - {biome}", "Oakfield", "", null));
+        assertEquals("Oakfield", WaystoneNames.render("no token", "Oakfield", "Serenum", ""), "a template without {settlement} falls back to the name");
+        assertEquals("Waystone of Oakfield {unknown}", WaystoneNames.render("Waystone of {settlement} {unknown}", "Oakfield", "", ""), "other text is kept as written");
+    }
+
+    @Test void cardinalDirectionsFollowMinecraftsCompass() {
+        assertEquals(Optional.of("North"), WaystoneNames.cardinal(0, 0, 0, -40));
+        assertEquals(Optional.of("South"), WaystoneNames.cardinal(0, 0, 0, 40));
+        assertEquals(Optional.of("East"), WaystoneNames.cardinal(0, 0, 40, 0));
+        assertEquals(Optional.of("West"), WaystoneNames.cardinal(0, 0, -40, 0));
+        assertEquals(Optional.of("North East"), WaystoneNames.cardinal(0, 0, 30, -30));
+        assertEquals(Optional.of("South West"), WaystoneNames.cardinal(100, 100, 70, 130));
+        assertEquals(Optional.empty(), WaystoneNames.cardinal(0, 0, 2, 2), "a stone at the centre has no direction");
+    }
+
+    @Test void theCardinalStyleTriesTheDirectionBeforeNumbers() {
+        java.util.function.Predicate<String> none = k -> false;
+        assertEquals(new WaystoneNames.Assignment("Oakfield", 1), WaystoneNames.assign("Oakfield", none, Optional.of("North")).orElseThrow());
+        var taken = Set.of("oakfield");
+        assertEquals("Oakfield North", WaystoneNames.assign("Oakfield", taken::contains, Optional.of("North")).orElseThrow().name());
+        var both = Set.of("oakfield", "oakfield north");
+        assertEquals("Oakfield (2)", WaystoneNames.assign("Oakfield", both::contains, Optional.of("North")).orElseThrow().name());
+        assertEquals("Oakfield (2)", WaystoneNames.assign("Oakfield", taken::contains, Optional.empty()).orElseThrow().name());
+    }
+
+    @Test void schemaTwoKeepsSourcesAndObservedNamesAndSchemaOneStillLoads() {
+        var data = new WaystonesNamingData();
+        UUID observed = UUID.randomUUID(), external = UUID.randomUUID(), village = UUID.randomUUID();
+        var tag = new CompoundTag();
+        tag.putInt("Schema", 1);
+        var list = new net.minecraft.nbt.ListTag();
+        var old = new CompoundTag();
+        old.putUUID("Stone", UUID.randomUUID()); old.putString("Dimension", "minecraft:overworld"); old.putLong("Pos", 0L);
+        old.putString("Base", "Oakfield"); old.putString("Name", "Oakfield"); old.putInt("Number", 1); old.putString("Stage", "MANAGED");
+        old.putLong("CreatedAt", 1); old.putLong("UpdatedAt", 2); old.putString("Detail", "");
+        list.add(old);
+        tag.put("Entries", list);
+        var legacy = WaystonesNamingData.load(tag);
+        assertTrue(legacy.writable(), "a 0.3.1 file must still load");
+        assertEquals("", legacy.entries().iterator().next().source());
+        var saved = legacy.save(new CompoundTag());
+        assertEquals(WaystonesNamingData.SCHEMA, saved.getInt("Schema"));
+        var observedEntry = new WaystonesNamingData.Entry(observed, "minecraft:overworld", BlockPos.ZERO, null, "", "Kerrigan's Rest", 0,
+                WaystonesNamingData.Stage.OBSERVED, 1, 1, "", "");
+        var externalEntry = new WaystonesNamingData.Entry(external, "minecraft:overworld", BlockPos.ZERO, village, "Sainte-Mère", "Sainte-Mère", 1,
+                WaystonesNamingData.Stage.MANAGED, 1, 1, "", "mcakingdoms:millenaire");
+        var entries = saved.getList("Entries", 10);
+        for (var e : List.of(observedEntry, externalEntry)) {
+            var t = new CompoundTag();
+            t.putUUID("Stone", e.stone()); t.putString("Dimension", e.dimension()); t.putLong("Pos", e.pos().asLong());
+            if (e.settlement() != null) t.putUUID("Settlement", e.settlement());
+            t.putString("Base", e.base()); t.putString("Name", e.name()); t.putInt("Number", e.number()); t.putString("Stage", e.stage().name());
+            t.putLong("CreatedAt", 1); t.putLong("UpdatedAt", 1); t.putString("Detail", ""); if (!e.source().isEmpty()) t.putString("Source", e.source());
+            entries.add(t);
+        }
+        var loaded = WaystonesNamingData.load(saved);
+        assertEquals(WaystonesNamingData.Stage.OBSERVED, loaded.entry(observed).orElseThrow().stage());
+        assertFalse(loaded.reserved().contains("Kerrigan's Rest"), "an observed name is Waystones' own, not a reservation");
+        assertEquals("mcakingdoms:millenaire", loaded.entry(external).orElseThrow().source());
+        assertEquals("mcakingdoms:millenaire", WaystonesNamingData.load(loaded.save(new CompoundTag())).entry(external).orElseThrow().source());
+        assertTrue(data.entries().isEmpty());
+    }
 }

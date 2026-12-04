@@ -100,3 +100,57 @@ never exposes a Townstead type. Additions in 0.3.0 (all default methods, so exis
 ## Capabilities and optional providers
 
 Missing provider, unsupported provider, disabled feature, missing content and a negative answer are different results; the typed result objects (for example `ProgressionResult.Status`, `TownsteadCapability`, `FactionStandingResult`) keep them apart, so do not collapse them into true or false. A display lookup should never load distant chunks or entities, and dedicated servers must not load client classes: keep client-only code in client-only classes.
+
+## Other mods' settlements (0.4.0, `api.external`)
+
+`ExternalSettlementsApi` answers *which settlement is here?* across MCA: Kingdoms and every registered
+`ExternalSettlementProvider`; waystone names, the Village Ledger, the arrival banner and map markers all use it, so one
+provider for another settlement mod works for all of them. MCA: Kingdoms registers providers for Millénaire and
+MineColonies when they are installed ([Other mods' settlements](Other-Mods-Settlements.md)).
+
+- `register(provider)` adds a provider for the life of the game; the returned `Registration` removes it. A second
+  provider with the same id is refused.
+- `resolve(level, pos)` returns a `ResolvedSettlement`: MCA: Kingdoms' own settlement where one exists (by its overlap
+  rule), otherwise the first available provider's, in priority order (higher first, then id). Exactly one of
+  `nativeView()` and `external()` is present. `at`, `all`, `get` and `provider` read the external layer alone.
+- An `ExternalSettlement` carries the provider and its own key, a stable UUID (`stableId(provider, key)`, name-based),
+  the provider's name as written, dimension, centre, horizontal bounds, an optional kingdom with how it was decided
+  (`Affiliation`), the provider's culture or type and its label, up to eight leader names, and `autonomous`.
+- `autonomous` settlements are left to their mod: MCA: Kingdoms recognizes no settlement of its own inside them
+  automatically and refuses development plots there.
+- A provider is read-only and must be cheap: `at` is asked for every online player several times a second. Keep a
+  bounded snapshot (MCA: Kingdoms' own providers read at most once every 100 ticks per level), load no chunk, and call
+  nothing off the server thread. `reputation` and `reputationLabel` are optional; a label may be a translation key the
+  client resolves.
+
+```java
+var registration = ExternalSettlementsApi.register(new ExternalSettlementProvider() {
+    @Override public ResourceLocation id() { return new ResourceLocation("myaddon", "camps"); }
+    @Override public boolean available() { return true; }
+    @Override public Optional<ExternalSettlement> at(ServerLevel level, BlockPos pos) {
+        return all(level).stream().filter(s -> s.containsHorizontally(pos)).findFirst();
+    }
+    @Override public List<ExternalSettlement> all(ServerLevel level) { return MyCamps.snapshot(level); }
+});
+```
+
+## Living Realms (0.4.0, `api.realms`, version 1)
+
+`KingdomsRealmsApi.get(server)` returns `LivingRealms` once the server has started. It provides realm snapshots
+(`realms`, `realm`, `realmOfSettlement`), `event` and `waitingEvents`, `operation(id)` (a safe-to-repeat status lookup:
+`COMMITTED`, `PENDING_ACKNOWLEDGEMENT`, `BLOCKED`, `REJECTED`, `RECOVERY_REQUIRED` or `UNKNOWN`), and
+`petition(player, realm, kind, text)`, which returns a `RequestResult` with an operation id, a state and a reason key.
+`RealmNewsEvent` is posted once per committed public news entry, after it is on disk. Call everything on the server
+thread. The views are trusted server data, so filter them before showing them to a player. `PoliticalPartyRef.Polity`
+(`polity:<uuid>`) names a Living Realms polity and is never equal to a kingdom or a Living Villages realm.
+`examples/addon/.../RealmsBridge.java` shows an observer, a request, a pending lookup and refusal handling.
+
+`RealmConversationApi` (version 1) is the contract for dialogue mods, map-shaped so it can be called by reflection
+without linking any Kingdoms type. `context(viewer, speaker)` returns what this viewer may know talking to this speaker:
+the realm, the speaker's role, residence, outlaw status, favours, open petitions, the actions open now, and evidence the
+viewer was told or the realm may share with its residents (never a secret). `act(viewer, speaker, action, operation)`
+runs `audience`, `petition:<kind>`, `redeem_favor:<kind>` or `accept_job` under the same checks as Kingdom Tasks; a
+repeated operation returns its first answer with `duplicate=true`. `commitment(server, reference)` answers `PENDING`,
+`KEPT`, `BROKEN`, `VOID` or `UNKNOWN` for `petition:<id>` and `job:<id>`. Call it on the server thread. The
+companion-mod contracts Kingdoms consumes are described in [companion contracts](Living-Realms-Companion-Contracts.md).
+

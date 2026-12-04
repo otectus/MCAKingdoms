@@ -212,11 +212,34 @@ final class WaystonesScenario {
         check(WaystonesNamingData.get(server).entry(id(moved)).map(e -> e.stage() == WaystonesNamingData.Stage.EXPIRED).orElse(false), "the save settled the broken stone's record");
         Object successor = placed(level, ground(level, center.offset(-12, 0, 10)), alex);
         check(name(stone(server, id(successor))).equals("Oakfield (3)"), "the broken stone's name is free again: " + name(stone(server, id(successor))));
-        // 4d. Renaming the settlement leaves established names alone (one-time naming); a new stone takes the new name.
+        // 4d. 0.4.0 follow mode (on by default): stones still carrying the name this integration gave follow the settlement's
+        // rename, each keeping a free number; stones their players named, even with the same text, do not.
         McaKingdomsApi.get(server).rename(oakfield.id(), "Oakmere");
-        check(name(stone(server, id(generated))).equals("Oakfield") && name(stone(server, id(successor))).equals("Oakfield (3)"), "a settlement rename renamed no established stone");
+        check(name(stone(server, id(generated))).equals("Oakmere"), "the generated stone followed the settlement's rename: " + name(stone(server, id(generated))));
+        check(name(stone(server, id(successor))).equals("Oakmere (2)"), "the numbered stone followed with a free number: " + name(stone(server, id(successor))));
+        check(name(stone(server, id(third))).equals("Oakfield (2)") && name(stone(server, id(placed))).equals("Bea's Rest"),
+                "stones their players named did not follow: " + name(stone(server, id(third))) + " / " + name(stone(server, id(placed))));
         Object afterRename = placed(level, ground(level, center.offset(14, 0, 12)), alex);
-        check(name(stone(server, id(afterRename))).equals("Oakmere"), "a stone placed after the rename takes the new name: " + name(stone(server, id(afterRename))));
+        check(name(stone(server, id(afterRename))).equals("Oakmere (3)"), "a stone placed after the rename takes the next free name: " + name(stone(server, id(afterRename))));
+        // 4e. 0.4.0: activating a stone counts as discovering its settlement, and the Ledger lists only stones the reader activated.
+        check(dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.get(server).knows(ALEX, oakfield.id()), "activating a waystone counted as discovering its settlement");
+        var alexLines = WaystonesIntegration.ledgerStones(alex).getOrDefault(oakfield.id(), List.of());
+        check(alexLines.stream().anyMatch(line -> line.name().equals("Oakmere")), "the settlement's Ledger page lists the waystone the reader activated: " + alexLines);
+        var beaLines = WaystonesIntegration.ledgerStones(bea).getOrDefault(oakfield.id(), List.of());
+        check(beaLines.stream().noneMatch(line -> line.name().equals("Oakmere")), "a waystone the reader never activated is not listed: " + beaLines);
+        // 4f. 0.4.0 backfill: a generated stone named at random outside every settlement takes the settlement's name once
+        // one is recognized around it, because this integration saw Waystones give exactly that name.
+        BlockPos farther = ground(level, WILDS.offset(0, 0, 300));
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) ground(level, farther.offset(dx * 16, 0, dz * 16));
+        Object outside = generated(level, farther);
+        call(cls("net.blay09.mods.waystones.core.PlayerWaystoneManager"), "activateWaystone", alex, outside);
+        String randomName = name(stone(server, id(outside)));
+        check(!randomName.isEmpty() && WaystonesNamingData.get(server).entry(id(outside))
+                .map(e -> e.stage() == WaystonesNamingData.Stage.OBSERVED && e.name().equals(randomName)).orElse(false),
+                "a generated stone outside every settlement keeps Waystones' random name, and that name is recorded: " + randomName);
+        api.registerCandidate(level, SettlementCandidate.manual(level.dimension(), farther, 32, new ResourceLocation("mcakingdoms_acceptance:waystones"),
+                "waystones-brookhollow", "Brookhollow"));
+        check(name(stone(server, id(outside))).equals("Brookhollow"), "once a settlement is recognized there, the stone takes its name: " + name(stone(server, id(outside))));
         // 5. A stone placed where a settlement is about to be recognized: it waits, then takes the name once.
         BlockPos late = ground(level, LATE);
         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) ground(level, late.offset(dx * 16, 0, dz * 16));
@@ -246,8 +269,8 @@ final class WaystonesScenario {
                 check(name(stone(server, id(waiting))).equals(expected), "the waiting stone took the late village's name once: " + name(stone(server, id(waiting))) + " / " + expected);
                 check(name(stone(server, id(named))).equals("Late Rest"), "the stone its player named meanwhile kept that name: " + name(stone(server, id(named))));
                 Files.writeString(server.getWorldPath(LevelResource.ROOT).resolve("waystones-fixture.txt"),
-                        id(generated) + "\n" + id(placed) + "\n" + id(wild) + "\n" + id(share) + "\n" + id(waiting) + "\n" + expected + "\n" + shareName + "\n");
-                finish.accept("PASS integration waystones: " + PASSED.size() + " checks; generated, placed, outside, sharestone, player edit, backfill and late discovery");
+                        id(generated) + "\n" + id(placed) + "\n" + id(wild) + "\n" + id(share) + "\n" + id(waiting) + "\n" + expected + "\n" + shareName + "\n" + id(outside) + "\n");
+                finish.accept("PASS integration waystones: " + PASSED.size() + " checks; generated, placed, outside, sharestone, player edit, backfill, follow mode, discovery, Ledger lines, observed backfill and late discovery");
             } catch (Throwable failure) {
                 failure.printStackTrace();
                 finish.accept("FAIL integration waystones: " + failure);
@@ -325,7 +348,8 @@ final class WaystonesScenario {
         var lines = Files.readAllLines(server.getWorldPath(LevelResource.ROOT).resolve("waystones-fixture.txt"));
         UUID generated = UUID.fromString(lines.get(0)), placed = UUID.fromString(lines.get(1)), wild = UUID.fromString(lines.get(2)),
                 share = UUID.fromString(lines.get(3)), waiting = UUID.fromString(lines.get(4));
-        check(name(stone(server, generated)).equals("Oakfield"), "the generated stone kept its settlement name across a restart");
+        check(name(stone(server, generated)).equals("Oakmere"), "the generated stone kept its followed settlement name across a restart");
+        check(lines.size() > 7 && name(stone(server, UUID.fromString(lines.get(7)))).equals("Brookhollow"), "the backfilled stone kept its settlement name across a restart");
         check(name(stone(server, placed)).equals("Bea's Rest"), "the player's own name survived a restart");
         check(name(stone(server, wild)).isEmpty(), "the stone outside every settlement is still unnamed by this integration");
         // Waystones' registry lookup does not return a sharestone after a restart; what this integration owns is its record.
@@ -336,7 +360,7 @@ final class WaystonesScenario {
         check(data.entry(placed).map(e -> e.stage() == WaystonesNamingData.Stage.DETACHED).orElse(false), "the player's stone stays detached after a restart");
         check(data.count(WaystonesNamingData.Stage.ASSIGNED) == 0, "no assignment is left unconfirmed after a clean restart");
         CompoundTag saved = NbtIo.readCompressed(server.getWorldPath(LevelResource.ROOT).resolve("data").resolve(WaystonesNamingData.NAME + ".dat").toFile());
-        check(saved.getCompound("data").getInt("Schema") == 1, "the naming records are on disk with their schema");
+        check(saved.getCompound("data").getInt("Schema") == 2, "the naming records are on disk with schema 2 (0.4.0)");
         finish.accept("PASS integration waystones-restart: " + PASSED.size() + " checks; names, numbers and the player's own name survived");
     }
 }

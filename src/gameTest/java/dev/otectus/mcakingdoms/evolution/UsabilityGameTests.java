@@ -142,7 +142,9 @@ public final class UsabilityGameTests {
                 "The player index must list exactly authorized tasks");
         check(operatorIndex.value().contains("\"settlement.rename\"") && operatorIndex.value().contains("\"operator\":true"), "The operator index omitted administrative tasks");
         int indexLength = InteractionNetwork.encodeReply(operatorIndex).length();
-        check(indexLength < 40000, "The catalogue index is not comfortably bounded: " + indexLength + " characters");
+        // The reply limit is InteractionNetwork.REPLY_LIMIT (60,000 characters); 42,000 keeps 30% of it free (0.4.0 added the
+        // Living Realms and other-settlement tasks).
+        check(indexLength < 42000, "The catalogue index is not comfortably bounded: " + indexLength + " characters");
         helper.succeed();
     }
 

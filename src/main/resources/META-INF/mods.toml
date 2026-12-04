@@ -52,6 +52,13 @@ ordering="AFTER"
 side="BOTH"
 
 [[dependencies.${mod_id}]]
+modId="workers"
+mandatory=false
+versionRange="${workers_version_range}"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
 modId="waystones"
 mandatory=false
 versionRange="${waystones_version_range}"

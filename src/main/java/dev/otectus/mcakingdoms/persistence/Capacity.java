@@ -56,8 +56,10 @@ public record Capacity(String store, String collection, long used, long limit, R
                 dev.otectus.mcakingdoms.politics.dynasty.DynastySavedData::capacity,
                 dev.otectus.mcakingdoms.development.DevelopmentSavedData::capacity,
                 dev.otectus.mcakingdoms.compat.waystones.WaystonesNamingData::capacity,
+                dev.otectus.mcakingdoms.external.ExternalSettlementData::capacity,
                 dev.otectus.mcakingdoms.compat.livingvillages.LvBridgeSavedData::capacity,
-                dev.otectus.mcakingdoms.compat.townstead.TownsteadSavedData::capacity);
+                dev.otectus.mcakingdoms.compat.townstead.TownsteadSavedData::capacity,
+                dev.otectus.mcakingdoms.realm.RealmStore::capacity);
         List<Capacity> out = new ArrayList<>();
         for (var store : stores) {
             try {

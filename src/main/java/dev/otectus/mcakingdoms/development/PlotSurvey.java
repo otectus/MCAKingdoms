@@ -65,6 +65,7 @@ public final class PlotSurvey {
             plan.add(new Placement(pos, BlockStateParser.serialize(now), BlockStateParser.serialize(block.state()), Stage.PLANNED, ""));
         }
         for (var placement : plan) margin(level, placement.pos(), Set.of(), blockers);
+        external(level, plan.stream().map(Placement::pos).toList(), blockers);
         if (blockers.isEmpty() && builder != null) protection(level, plan, builder, blockers);
         return new Result(new ArrayList<>(blockers), plan);
     }
@@ -101,8 +102,21 @@ public final class PlotSurvey {
             open.add(x);
         }
         for (var x : open) margin(level, x.pos(), owned, blockers);
+        external(level, open.stream().map(Placement::pos).toList(), blockers);
         if (blockers.isEmpty() && builder != null) protection(level, open, builder, blockers);
         return new Result(new ArrayList<>(blockers), project.journal());
+    }
+
+    /** One blocker for the first cell inside another mod's autonomous settlement (0.4.0); a provider failure blocks nothing. */
+    private static void external(ServerLevel level, List<BlockPos> cells, Set<Blocker> blockers) {
+        for (BlockPos pos : cells) {
+            try {
+                var found = dev.otectus.mcakingdoms.api.external.ExternalSettlementsApi.at(level, pos).filter(e -> e.autonomous());
+                if (found.isPresent()) { blockers.add(new Blocker(Cause.EXTERNAL, pos, found.get().displayName())); return; }
+            } catch (RuntimeException | LinkageError failure) {
+                return;
+            }
+        }
     }
 
     /**

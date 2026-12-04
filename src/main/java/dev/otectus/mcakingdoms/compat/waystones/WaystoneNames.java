@@ -79,6 +79,50 @@ public final class WaystoneNames {
         return Optional.empty();
     }
 
+    /**
+     * The name template filled in: {@code {settlement}}, {@code {kingdom}} and {@code {biome}} are replaced (an empty value
+     * also drops the brackets or separators written right around it, so "{settlement} ({kingdom})" with no kingdom gives
+     * the settlement name alone); any other text is kept as written. The result still goes through {@link #base}.
+     */
+    public static String render(String template, String settlement, String kingdom, String biome) {
+        String text = template == null || !template.contains("{settlement}") ? "{settlement}" : template;
+        text = drop(text, "{kingdom}", kingdom);
+        text = drop(text, "{biome}", biome);
+        return text.replace("{settlement}", settlement == null ? "" : settlement);
+    }
+
+    private static String drop(String text, String token, String value) {
+        if (value != null && !value.isBlank()) return text.replace(token, value.strip());
+        for (String wrapped : List.of(" (" + token + ")", " [" + token + "]", " - " + token, " · " + token, ", " + token, "(" + token + ")", token))
+            text = text.replace(wrapped, "");
+        return text;
+    }
+
+    /** The eight compass words, clockwise from north, as waystone names carry them (English, like settlement names). */
+    static final List<String> COMPASS = List.of("North", "North East", "East", "South East", "South", "South West", "West", "North West");
+
+    /** The direction of {@code stone} from {@code center}, or empty within four blocks of it. Minecraft's north is -Z. */
+    public static Optional<String> cardinal(int centerX, int centerZ, int stoneX, int stoneZ) {
+        double dx = stoneX - centerX, dz = stoneZ - centerZ;
+        if (dx * dx + dz * dz < 16) return Optional.empty();
+        double angle = Math.toDegrees(Math.atan2(dx, -dz));
+        int sector = (int) Math.floorMod(Math.round(angle / 45.0), 8);
+        return Optional.of(COMPASS.get(sector));
+    }
+
+    /**
+     * As {@link #assign(String, java.util.function.Predicate)}, with the duplicate style: {@code direction} (when present)
+     * is tried as "base North" before numbers. Numbers stay on the plain base, so the name shape stays predictable.
+     */
+    static Optional<Assignment> assign(String base, java.util.function.Predicate<String> used, Optional<String> direction) {
+        if (!used.test(key(base))) return Optional.of(new Assignment(base, 1));
+        if (direction.isPresent()) {
+            String candidate = base + " " + direction.get();
+            if (!used.test(key(candidate))) return Optional.of(new Assignment(candidate, 1));
+        }
+        return assign(base, used);
+    }
+
     /** A name given to a stone, and its number (1 for the plain base). Kept, so a restart never renumbers it. */
     public record Assignment(String name, int number) { }
 
@@ -94,6 +138,7 @@ public final class WaystoneNames {
         PROVIDER_UNSUPPORTED,
         RECORDS_READ_ONLY,
         PENDING_FULL,
-        UNRESOLVED
+        UNRESOLVED,
+        OTHER_SETTLEMENT_OFF
     }
 }

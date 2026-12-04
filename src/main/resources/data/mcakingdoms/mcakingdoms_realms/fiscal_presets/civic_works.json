@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "purpose": "Higher revenue for buildings, roads and repairs.",
+  "production_levy_bp": 1500,
+  "trade_tax_bp": 700,
+  "business_tax_bp": 700,
+  "residence_due": 2,
+  "services": {
+    "FOOD_RESERVE": 1500,
+    "MAINTENANCE": 2500,
+    "PUBLIC_WORKS": 4500,
+    "MILITARY": 500,
+    "RELIEF": 1000
+  }
+}

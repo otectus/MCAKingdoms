@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "kingdom": "mcakingdoms:serenum",
+  "priority": 105,
+  "styles": [
+    "ctov:small/village_plains",
+    "ctov:medium/village_plains",
+    "ctov:large/village_plains",
+    "ctov:small/village_plains_fortified",
+    "ctov:medium/village_plains_fortified",
+    "ctov:large/village_plains_fortified"
+  ]
+}

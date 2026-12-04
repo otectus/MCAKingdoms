@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "description": "Little tribute, more soldiers when called; transit and garrison rights.",
+  "tribute_share_bp": 300,
+  "max_extraction_bp": 1000,
+  "aid_soldiers": 8,
+  "protection_response_days": 2,
+  "subsistence_days": 2,
+  "term_days": 120,
+  "review_days": 30,
+  "garrison": true,
+  "transit": true,
+  "supplies": [
+    {
+      "item": "minecraft:arrow",
+      "count": 32
+    }
+  ]
+}

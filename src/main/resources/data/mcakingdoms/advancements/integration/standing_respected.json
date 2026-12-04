@@ -1,0 +1,16 @@
+{
+  "criteria": {
+    "event": {
+      "trigger": "mcakingdoms:kingdoms_event",
+      "conditions": {
+        "event": "standing",
+        "min_standing": 250
+      }
+    }
+  },
+  "requirements": [
+    [
+      "event"
+    ]
+  ]
+}

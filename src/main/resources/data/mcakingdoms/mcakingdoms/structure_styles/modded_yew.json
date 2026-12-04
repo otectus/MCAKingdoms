@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "kingdom": "mcakingdoms:yew",
+  "priority": 105,
+  "styles": [
+    "mmv:village_swamp",
+    "mmv:village_dark_forest",
+    "ivp:small_village_taiga"
+  ]
+}

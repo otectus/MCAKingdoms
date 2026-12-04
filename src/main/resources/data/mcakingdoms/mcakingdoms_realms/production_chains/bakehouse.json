@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "category": "food",
+  "professions": [
+    "minecraft:farmer",
+    "minecraft:butcher",
+    "minecraft:none"
+  ],
+  "workers": 1,
+  "cycle_ticks": 6000,
+  "store": "GRANARY",
+  "priority": 85,
+  "inputs": [
+    {
+      "item": "minecraft:wheat",
+      "count": 9
+    }
+  ],
+  "tools": [],
+  "fuel": [],
+  "outputs": [
+    {
+      "item": "minecraft:bread",
+      "count": 3
+    }
+  ]
+}

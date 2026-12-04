@@ -11,6 +11,7 @@ import com.aetherianartificer.townstead.api.v1.SettingsApi;
 import com.aetherianartificer.townstead.api.v1.SocialApi;
 import com.aetherianartificer.townstead.api.v1.TownsteadApiV1;
 import com.aetherianartificer.townstead.api.v1.VillagersApi;
+import com.aetherianartificer.townstead.api.v1.SchedulesApi;
 import com.aetherianartificer.townstead.api.v1.VillagesApi;
 import com.aetherianartificer.townstead.api.v1.WorkApi;
 import com.aetherianartificer.townstead.api.v1.event.Subscription;
@@ -292,6 +293,17 @@ public final class TownsteadV1Backend implements TownsteadBackend {
                 m(com.aetherianartificer.townstead.api.v1.model.SettlementFoundingSnapshot.class, "profile")));
         out.put(TownsteadCapability.READ_HANGOUTS, List.of(m(TownsteadApiV1.class, "hangouts"), m(HangoutsApi.class, "visit", Entity.class),
                 m(HangoutVisitSnapshot.class, "phase")));
+        Class<?> NR = com.aetherianartificer.townstead.api.v1.result.NeedResult.class;
+        out.put(TownsteadCapability.WRITE_NEEDS, List.of(m(TownsteadApiV1.class, "villagers"),
+                m(VillagersApi.class, "adjustNeed", Entity.class, String.class, int.class, ResourceLocation.class),
+                m(NR, "status"), m(NR, "before"), m(NR, "after"), m(NR, "max")));
+        Class<?> SR = com.aetherianartificer.townstead.api.v1.result.ScheduleResult.class;
+        out.put(TownsteadCapability.WRITE_SCHEDULE, List.of(m(TownsteadApiV1.class, "villagers"), m(TownsteadApiV1.class, "schedules"),
+                m(VillagersApi.class, "snapshot", Entity.class), m(V, "schedule"), m(S, "templateId"), m(S, "customShifts"), m(S, "shifts"),
+                m(S, "weekDayTemplates"),
+                m(SchedulesApi.class, "applyTemplate", Entity.class, ResourceLocation.class, ResourceLocation.class),
+                m(SchedulesApi.class, "setCustomShifts", Entity.class, List.class, ResourceLocation.class),
+                m(SchedulesApi.class, "setWeeklyTemplates", Entity.class, List.class, ResourceLocation.class), m(SR, "applied"), m(SR, "status")));
         return out;
     }
 
@@ -649,6 +661,36 @@ public final class TownsteadV1Backend implements TownsteadBackend {
                 .stream().filter(Objects::nonNull).map(o -> new Order(o.worksiteId(), o.index(), o.output(), o.product(), o.productName(),
                         Objects.toString(o.kind(), ""), Objects.toString(o.mode(), ""), o.target(), Objects.toString(o.scope(), ""), o.paused(),
                         o.profession(), o.minRank(), o.villager())).toList();
+    }
+
+    @Override
+    public NeedWrite adjustNeed(Entity villager, String need, int delta, ResourceLocation cause) {
+        return read(TownsteadCapability.WRITE_NEEDS, () -> Optional.of(api.villagers().adjustNeed(villager, need, delta, cause)))
+                .map(r -> new NeedWrite(String.valueOf(r.status()), r.before(), r.after(), r.max()))
+                .orElse(new NeedWrite("UNAVAILABLE", 0, 0, 0));
+    }
+
+    @Override
+    public Optional<ScheduleState> scheduleState(Entity villager) {
+        return read(TownsteadCapability.WRITE_SCHEDULE, () -> api.villagers().snapshot(villager)).flatMap(v -> Optional.ofNullable(v.schedule()))
+                .map(s -> new ScheduleState(Objects.toString(s.templateId(), ""), s.customShifts(),
+                        s.shifts() == null ? List.of() : s.shifts(), s.weekDayTemplates() == null ? List.of() : s.weekDayTemplates()));
+    }
+
+    @Override
+    public boolean applySchedule(Entity villager, ScheduleState state, ResourceLocation cause) {
+        return read(TownsteadCapability.WRITE_SCHEDULE, () -> {
+            var schedules = api.schedules();
+            com.aetherianartificer.townstead.api.v1.result.ScheduleResult result;
+            if (!state.weekly().isEmpty() && state.weekly().stream().distinct().count() > 1) result = schedules.setWeeklyTemplates(villager, state.weekly(), cause);
+            else if (state.custom() && state.shifts().size() == 24) result = schedules.setCustomShifts(villager, state.shifts(), cause);
+            else {
+                ResourceLocation template = ResourceLocation.tryParse(state.templateId());
+                if (template == null) return Optional.of(false);
+                result = schedules.applyTemplate(villager, template, cause);
+            }
+            return Optional.of(result != null && (result.applied() || "NO_CHANGE".equals(String.valueOf(result.status()))));
+        }).orElse(false);
     }
 
     /** Townstead's count trusts the level it is given with the village's integer id; the dimension is checked here (spec 9.3). */

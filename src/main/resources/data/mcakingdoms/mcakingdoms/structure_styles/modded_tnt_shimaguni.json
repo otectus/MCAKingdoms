@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "kingdom": "mcakingdoms:shimaguni",
+  "priority": 105,
+  "styles": [
+    "towns_and_towers:village_jungle",
+    "towns_and_towers:village_sparse_jungle",
+    "towns_and_towers:village_beach",
+    "towns_and_towers:village_ocean",
+    "towns_and_towers:village_mushroom_fields"
+  ]
+}

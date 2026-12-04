@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "category": "equipment",
+  "professions": [
+    "minecraft:weaponsmith"
+  ],
+  "workers": 1,
+  "cycle_ticks": 12000,
+  "store": "ARMORY",
+  "priority": 45,
+  "inputs": [
+    {
+      "item": "minecraft:iron_ingot",
+      "count": 2
+    },
+    {
+      "item": "minecraft:stick",
+      "count": 1
+    }
+  ],
+  "tools": [],
+  "fuel": [],
+  "outputs": [
+    {
+      "item": "minecraft:iron_sword",
+      "count": 1
+    }
+  ]
+}

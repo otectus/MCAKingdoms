@@ -645,8 +645,11 @@ public final class KingdomsServiceImpl implements KingdomsService {
             throw new IllegalArgumentException("Discovery radius must be from 0 to 32 chunks");
         }
         List<SettlementView> found = new ArrayList<>();
+        // Another mod's settlement that MCA: Kingdoms must leave alone (a Millénaire village, a MineColonies colony) is never
+        // recognized here automatically; registering a settlement by hand still works.
         detectors.forEach((owner, detector) -> detector.detect(level, center.immutable(), radiusChunks)
                 .limit(256)
+                .filter(candidate -> !dev.otectus.mcakingdoms.external.Settlements.vetoed(level, candidate.anchor()))
                 .forEach(candidate -> found.add(registerCandidate(level, candidate))));
         return List.copyOf(found);
     }
@@ -1074,6 +1077,15 @@ public final class KingdomsServiceImpl implements KingdomsService {
             civicStore.write(entity, current);
         }
         return Optional.of(current);
+    }
+
+    /**
+     * The kingdom a settlement described by {@code candidate} would get now (resolvers, then biome and style rules),
+     * without registering or changing anything. Used to give other mods' settlements a cultural affiliation.
+     */
+    public KingdomResolution previewResolution(ServerLevel level, SettlementCandidate candidate) {
+        requireServerThread();
+        return resolve(Objects.requireNonNull(level, "level"), Objects.requireNonNull(candidate, "candidate"));
     }
 
     private KingdomResolution resolve(ServerLevel level, SettlementCandidate candidate) {

@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "role": "QUARTERMASTER",
+  "powers": ["STORE_MANAGE", "TRADE", "COLLECT"],
+  "daily_limit": 32,
+  "legacy_offices": []
+}

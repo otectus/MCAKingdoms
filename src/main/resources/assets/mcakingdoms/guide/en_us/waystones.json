@@ -12,15 +12,17 @@
         "waystone",
         "name",
         "rename",
-        "teleport"
+        "teleport",
+        "travel"
       ],
       "body": [
-        "When a normal waystone inside a recognized settlement first needs a name, it takes the settlement's name: a waystone found in the world when it is first activated, and a waystone you place before its settings screen opens, so you can change it at once. If another waystone already has that name, the new one is numbered, such as Oakfield (2), and keeps its number.",
-        "A name a waystone already has is never replaced, and a name you give it in Waystones' own settings screen is yours for good: the settlement's name is never put back, even if you typed the same words. Settlement renames and merges do not rename waystones. Sharestones, warp plates and portstones keep Waystones' own behaviour, and so does a waystone outside every settlement.",
-        "Place a waystone while a village is being recognized, and it waits a short while for the settlement, then takes its name if nobody has named it meanwhile. Why this waystone has its name explains the one beside you; Name this waystone after the settlement gives it the name when Waystones lets you edit it. Its owner, activations, global setting, costs and cooldowns never change."
+        "When a normal waystone inside a recognized settlement first needs a name, it takes the settlement's name: a waystone found in the world when it is first activated, and a waystone you place before its settings screen opens, so you can change it at once. Millénaire villages and MineColonies colonies count as settlements too. If another waystone already has that name, the new one gets a number, such as Oakfield (2), or, where the server chose it, its direction from the centre, such as Oakfield North. The server may also add the kingdom or the biome to the name, and may count waystones a few blocks outside a border.",
+        "A name you give a waystone in Waystones' own settings screen is yours for good: the settlement's name is never put back, even if you typed the same words. When a settlement is renamed, the waystones that still carry the name it gave them follow the new name; a waystone you renamed does not. A waystone Waystones named at random before its village was recognized takes the settlement's name once the village is recognized, if nobody renamed it. Sharestones, warp plates and portstones keep Waystones' own behaviour.",
+        "Activating a waystone, or travelling to one, counts as finding its settlement, and the settlement's Ledger page lists the waystones you have activated there. A server may warn about, charge more for, or refuse travel into a settlement that is occupied or under siege; creative players and operators are never affected, and safe conduct or a hospitality agreement waives it. Why this waystone has its name explains the one beside you; Name this waystone after the settlement gives it the name when Waystones lets you edit it."
       ],
       "commands": [
-        "/kingdoms waystones status"
+        "/kingdoms waystones status",
+        "/kingdoms waystones backfill"
       ]
     }
   ]

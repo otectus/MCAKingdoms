@@ -24,8 +24,12 @@ public final class NetworkHandler {
     /**
      * 6: ledger search, sort and position (LedgerRequestPacket/LedgerPagePacket) and the Book's kingdom gallery.
      * 7 (0.3.0): the gallery-stale notice (GalleryStalePacket), political notices and office badges.
+     * 8 (0.4.0): settlement summaries carry other mods' settlements and waystone lines; the Ledger's external filter; the
+     * discovered settlements for client-side maps (MapPointsPacket).
      */
-    private static final String PROTOCOL = "7";
+    private static final String PROTOCOL = "8";
+    /** The Ledger filter that lists other mods' settlements (Millénaire, MineColonies) the reader has discovered. */
+    public static final ResourceLocation EXTERNAL_FILTER = new ResourceLocation("mcakingdoms", "external");
     private static final int PAGE_SIZE_WITH_SENTINEL = 21;
     private static final int MAX_OFFSET = 1_000_000;
     private static final int REQUEST_COOLDOWN_TICKS = 4;
@@ -47,6 +51,7 @@ public final class NetworkHandler {
     private static volatile Consumer<GalleryStalePacket> galleryStaleReceiver = ignored -> { };
     private static volatile Consumer<PoliticalNoticePacket> noticeReceiver = ignored -> { };
     private static volatile Consumer<OfficeBadgePacket> badgeReceiver = ignored -> { };
+    private static volatile Consumer<MapPointsPacket> mapPointsReceiver = ignored -> { };
     private static boolean initialized;
 
     private NetworkHandler() {
@@ -95,10 +100,15 @@ public final class NetworkHandler {
                 .decoder(PoliticalNoticePacket::decode)
                 .consumerMainThread((packet, ignored) -> noticeReceiver.accept(packet))
                 .add();
-        CHANNEL.messageBuilder(OfficeBadgePacket.class, id, NetworkDirection.PLAY_TO_CLIENT)
+        CHANNEL.messageBuilder(OfficeBadgePacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(OfficeBadgePacket::encode)
                 .decoder(OfficeBadgePacket::decode)
                 .consumerMainThread((packet, ignored) -> badgeReceiver.accept(packet))
+                .add();
+        CHANNEL.messageBuilder(MapPointsPacket.class, id, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(MapPointsPacket::encode)
+                .decoder(MapPointsPacket::decode)
+                .consumerMainThread((packet, ignored) -> mapPointsReceiver.accept(packet))
                 .add();
         dev.otectus.mcakingdoms.politics.PoliticalNetwork.init();
         initialized = true;
@@ -110,6 +120,15 @@ public final class NetworkHandler {
         ledgerPageReceiver = ledgerPages;
         overlayReceiver = overlays;
         openLedgerReceiver = openLedger;
+    }
+
+    /** Client-side map markers (JourneyMap, Xaero's); set by the client bootstrap. */
+    public static void setMapPointsReceiver(Consumer<MapPointsPacket> receiver) {
+        mapPointsReceiver = receiver;
+    }
+
+    public static void sendMapPoints(ServerPlayer player, MapPointsPacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
     }
 
     /** The Book's kingdom gallery receiver; set by the client bootstrap. */
@@ -212,9 +231,10 @@ public final class NetworkHandler {
             return;
         }
         Optional<ResourceLocation> kingdom = packet.kingdomId();
+        boolean externalPage = kingdom.filter(EXTERNAL_FILTER::equals).isPresent();
         // A filter naming a kingdom the server no longer defines is answered for all kingdoms, and the screen says why.
         String notice = "";
-        if (kingdom.isPresent() && service.getKingdom(kingdom.get()).isEmpty()) {
+        if (kingdom.isPresent() && !externalPage && service.getKingdom(kingdom.get()).isEmpty()) {
             kingdom = Optional.empty();
             notice = "kingdom_missing";
         }
@@ -235,14 +255,29 @@ public final class NetworkHandler {
         LAST_LEDGER_REQUEST.put(player.getUUID(), now);
 
         var knowledge = dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.get(player.getServer());
-        service.getSettlementAt(player.serverLevel(), player.blockPosition())
-                .ifPresent(s -> knowledge.discover(player.getUUID(), s.id()));
-        long revision = service.revision() + knowledge.revision();
+        var external = dev.otectus.mcakingdoms.external.ExternalSettlementData.get(player.getServer());
+        dev.otectus.mcakingdoms.external.Settlements.resolve(player.serverLevel(), player.blockPosition())
+                .ifPresent(s -> dev.otectus.mcakingdoms.external.Settlements.discover(player, s));
+        long revision = service.revision() + knowledge.revision() + external.revision();
         boolean revisionReset = packet.expectedRegistryRevision() != 0
                 && packet.expectedRegistryRevision() != revision;
         int actualOffset = revisionReset ? 0 : offset;
-        var search = knowledge.search(player, service, filter, packet.query(), packet.sort(), actualOffset, PAGE_SIZE_WITH_SENTINEL);
-        List<SettlementSummary> settlements = search.settlements().stream().map(SettlementSummary::from).toList();
+        List<SettlementSummary> settlements;
+        int total;
+        if (externalPage) {
+            var page = externalPage(player, external, packet.query(), packet.sort(), actualOffset);
+            settlements = page.getKey();
+            total = page.getValue();
+        } else {
+            var search = knowledge.search(player, service, filter, packet.query(), packet.sort(), actualOffset, PAGE_SIZE_WITH_SENTINEL);
+            settlements = search.settlements().stream().map(SettlementSummary::from).toList();
+            total = search.total();
+        }
+        // The waystones the reader has activated, on each settlement's page (Waystones installed and ledgerWaystones on).
+        var stones = dev.otectus.mcakingdoms.compat.waystones.WaystonesIntegration.ledgerStones(player);
+        if (!stones.isEmpty())
+            settlements = settlements.stream().map(s -> s.withWaystones(stones.getOrDefault(s.id(), List.of()).stream()
+                    .map(stone -> new SettlementSummary.WaystoneLine(stone.name(), stone.pos())).toList())).toList();
         List<KingdomSummary> kingdoms = service.getKingdoms().stream()
                 .sorted(Comparator.comparing(view -> view.id().toString()))
                 .limit(64)
@@ -250,6 +285,35 @@ public final class NetworkHandler {
                 .toList();
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
                 new LedgerPagePacket(packet.requestId(), revision, packet.kingdomId(), actualOffset,
-                        revisionReset, 0, settlements, kingdoms, knowledge.diagnostic(), packet.query(), packet.sort(), search.total(), notice));
+                        revisionReset, 0, settlements, kingdoms, knowledge.diagnostic(), packet.query(), packet.sort(), total, notice));
+    }
+
+    /**
+     * The reader's discovered external settlements that their providers still report, filtered by name and ordered like the
+     * native pages (by name, or nearest first in the reader's dimension); one page of 20 plus a sentinel, and the total.
+     */
+    private static Map.Entry<List<SettlementSummary>, Integer> externalPage(ServerPlayer player, dev.otectus.mcakingdoms.external.ExternalSettlementData data,
+                                                                             String query, dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.Sort sort, int offset) {
+        var known = data.known(player.getUUID());
+        // Operators see every settlement, as on the native pages.
+        boolean all = player.hasPermissions(2);
+        if (known.isEmpty() && !all) return Map.entry(List.of(), 0);
+        String words = query == null ? "" : query.strip().toLowerCase(java.util.Locale.ROOT);
+        var found = new java.util.ArrayList<dev.otectus.mcakingdoms.api.external.ExternalSettlement>();
+        for (var level : player.getServer().getAllLevels())
+            for (var settlement : dev.otectus.mcakingdoms.api.external.ExternalSettlementsApi.all(level))
+                if ((all || known.contains(settlement.id())) && (words.isEmpty() || settlement.displayName().toLowerCase(java.util.Locale.ROOT).contains(words)
+                        || settlement.kindLabel().toLowerCase(java.util.Locale.ROOT).contains(words)))
+                    found.add(settlement);
+        Comparator<dev.otectus.mcakingdoms.api.external.ExternalSettlement> byName = Comparator
+                .comparing((dev.otectus.mcakingdoms.api.external.ExternalSettlement s) -> s.displayName().toLowerCase(java.util.Locale.ROOT))
+                .thenComparing(dev.otectus.mcakingdoms.api.external.ExternalSettlement::key);
+        if (sort == dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.Sort.DISTANCE) {
+            var here = player.level().dimension();
+            found.sort(Comparator.comparing((dev.otectus.mcakingdoms.api.external.ExternalSettlement s) -> !s.dimension().equals(here))
+                    .thenComparingDouble(s -> s.dimension().equals(here) ? s.center().distSqr(player.blockPosition()) : 0).thenComparing(byName));
+        } else found.sort(byName);
+        var page = found.stream().skip(offset).limit(PAGE_SIZE_WITH_SENTINEL).map(s -> SettlementSummary.from(s, player)).toList();
+        return Map.entry(page, found.size());
     }
 }
