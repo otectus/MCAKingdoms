@@ -24,27 +24,54 @@ public final class Settlements {
 
     /**
      * The settlement governing {@code pos}, or, when there is none, the settlement whose border is nearest within
-     * {@code buffer} blocks (Chebyshev distance, measured to its bounds). The ring is sampled at the eight points
-     * {@code buffer} blocks away, which is exact for rectangular bounds. Loads nothing.
+     * {@code buffer} blocks (Chebyshev distance, measured to its bounds). Queries known settlement bounds directly in
+     * {@code level}'s dimension so corners and narrow settlements are never missed. Loads nothing.
      */
     public static Optional<ResolvedSettlement> resolveNear(ServerLevel level, BlockPos pos, int buffer) {
         var here = resolve(level, pos);
         if (here.isPresent() || buffer <= 0) return here;
         Optional<ResolvedSettlement> best = Optional.empty();
         long bestDistance = Long.MAX_VALUE;
-        for (int dx = -1; dx <= 1; dx++)
-            for (int dz = -1; dz <= 1; dz++) {
-                if (dx == 0 && dz == 0) continue;
-                var found = resolve(level, pos.offset(dx * buffer, 0, dz * buffer));
-                if (found.isEmpty()) continue;
-                long distance = distance(found.get().bounds(), pos);
-                if (distance <= buffer && (distance < bestDistance || distance == bestDistance
-                        && best.map(b -> found.get().key().compareTo(b.key()) < 0).orElse(true))) {
-                    best = found;
+        try {
+            var service = dev.otectus.mcakingdoms.api.McaKingdomsApi.get(level.getServer());
+            for (int offset = 0; ; offset += 64) {
+                var page = service.getSettlementPage(Optional.empty(), offset, 64);
+                for (var view : page) {
+                    if (!view.dimension().equals(level.dimension())) continue;
+                    long distance = distance(view.bounds(), pos);
+                    if (distance <= buffer) {
+                        var candidate = ResolvedSettlement.of(view);
+                        if (isCloser(candidate, distance, best, bestDistance)) {
+                            best = Optional.of(candidate);
+                            bestDistance = distance;
+                        }
+                    }
+                }
+                if (page.size() < 64) break;
+            }
+        } catch (IllegalStateException notReady) {
+            return Optional.empty();
+        }
+        for (var ext : ExternalSettlementsApi.all(level)) {
+            if (!ext.dimension().equals(level.dimension())) continue;
+            long distance = distance(ext.bounds(), pos);
+            if (distance <= buffer) {
+                var candidate = ResolvedSettlement.of(ext);
+                if (isCloser(candidate, distance, best, bestDistance)) {
+                    best = Optional.of(candidate);
                     bestDistance = distance;
                 }
             }
+        }
         return best;
+    }
+
+    private static boolean isCloser(ResolvedSettlement candidate, long distance, Optional<ResolvedSettlement> current, long currentDistance) {
+        if (distance < currentDistance) return true;
+        if (distance > currentDistance || current.isEmpty()) return false;
+        ResolvedSettlement existing = current.get();
+        if (candidate.isNative() != existing.isNative()) return candidate.isNative();
+        return candidate.key().compareTo(existing.key()) < 0;
     }
 
     /** Chebyshev distance from {@code pos} to the nearest block of {@code bounds}, horizontally; 0 inside. */

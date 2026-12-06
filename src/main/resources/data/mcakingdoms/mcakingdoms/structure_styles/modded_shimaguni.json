@@ -5,6 +5,9 @@
   "styles": [
     "mmv:village_jungle",
     "seavil:undersea_village",
-    "seavil:undersea_village_skylands"
+    "seavil:undersea_village_skylands",
+    "sky_village_islands:villages/witch_hat",
+    "sky_village_islands:villages/witch_hat_large",
+    "sky_village_islands:villages/witch_hat_small"
   ]
 }

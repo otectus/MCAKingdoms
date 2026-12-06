@@ -20,7 +20,7 @@ import java.util.*;
  * file untouched, the write is reported as failed (the caller keeps its change uncommitted or its data dirty) and Server
  * health names the store. Before the first replacement of a store in a server session, the file that session loaded is
  * kept as {@code <store>.dat.bak}, the last generation known to have loaded; restoring it is a stopped-server step in
- * docs/Save-Durability.md. Minecraft starts a store empty when its file exists but cannot be decoded; such a file is never
+ * docs/PACK_AUTHORS.md. Minecraft starts a store empty when its file exists but cannot be decoded; such a file is never
  * overwritten or copied over the backup: every write to it is refused for the session, so the store's changes are
  * refused instead of replacing the evidence, and Server health says how to restore the backup.
  */
@@ -45,11 +45,20 @@ public final class AtomicSavedDataWriter {
     private AtomicSavedDataWriter() {
     }
 
+    /**
+     * Writes a store durably and returns only once it is on disk (or throws). Since 0.4.1 the file work runs on the
+     * {@link StoreWriter} thread, behind any write of the same file queued before it, and this call waits for it.
+     */
     public static void write(File destination, CompoundTag data) throws IOException {
+        writeRoot(destination, root(data));
+    }
+
+    /** The saved-data root of {@code data}: the data plus the current {@code DataVersion}, as vanilla writes it. */
+    public static CompoundTag root(CompoundTag data) {
         CompoundTag root = new CompoundTag();
         root.put("data", data);
         NbtUtils.addCurrentDataVersion(root);
-        writeRoot(destination, root);
+        return root;
     }
 
     /**
@@ -57,21 +66,54 @@ public final class AtomicSavedDataWriter {
      * same atomic replacement as {@link #write}. Used to carry a file over without re-stamping its version.
      */
     public static void writeRoot(File destination, CompoundTag root) throws IOException {
+        StoreWriter.writeAndWait(destination.toPath(), root);
+    }
+
+    /** The write itself, on the calling thread: only {@link StoreWriter} calls this (its thread, or inline without a server). */
+    static void writeRootNow(File destination, CompoundTag root) throws IOException {
         File parent = destination.getAbsoluteFile().getParentFile();
         if (parent != null) Files.createDirectories(parent.toPath());
         try {
-            protectUnreadable(destination.toPath());
-            backup(destination.toPath());
+            long timed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+            try {
+                protectUnreadable(destination.toPath());
+            } finally {
+                dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.STORE_VERIFY, timed);
+            }
+            timed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+            try {
+                backup(destination.toPath());
+            } finally {
+                dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.STORE_BACKUP, timed);
+            }
             File temporary = File.createTempFile(destination.getName(), ".tmp", parent);
             boolean moved = false;
             try {
-                NbtIo.writeCompressed(root, temporary);
+                long step = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+                try {
+                    NbtIo.writeCompressed(root, temporary);
+                } finally {
+                    dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.STORE_COMPRESS, step);
+                }
+                step = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
                 try (FileChannel channel = FileChannel.open(temporary.toPath(), StandardOpenOption.WRITE)) {
                     channel.force(true);
+                } finally {
+                    dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.STORE_FSYNC, step);
                 }
-                mover.move(temporary.toPath(), destination.toPath());
+                step = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+                try {
+                    mover.move(temporary.toPath(), destination.toPath());
+                } finally {
+                    dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.STORE_MOVE, step);
+                }
                 moved = true;
-                forceDirectory(parent);
+                step = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+                try {
+                    forceDirectory(parent);
+                } finally {
+                    dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.STORE_DIR_FSYNC, step);
+                }
             } finally {
                 if (!moved) Files.deleteIfExists(temporary.toPath());
             }

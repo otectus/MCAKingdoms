@@ -1,0 +1,22 @@
+// Builds the benchmark harness jar (build/perf-artifacts/kdbench.jar): gradlew-quiet.sh . perfBenchJar -I tools/perf/perf-bench.gradle
+// The harness drives a packaged dedicated server (tools/perf/bench.py); it is never shipped.
+gradle.projectsEvaluated {
+    def p = gradle.rootProject
+    p.sourceSets {
+        perfBench {
+            java.setSrcDirs(['tools/perf/bench/java'])
+            resources.setSrcDirs(['tools/perf/bench/resources'])
+            compileClasspath += p.sourceSets.main.output + p.sourceSets.main.compileClasspath
+            runtimeClasspath += output + compileClasspath
+        }
+    }
+    p.tasks.register('perfBenchJar', Jar) {
+        dependsOn p.tasks.named('perfBenchClasses')
+        archiveBaseName = 'kdbench'
+        archiveVersion = ''
+        destinationDirectory = p.layout.buildDirectory.dir('perf-artifacts')
+        from p.sourceSets.perfBench.output
+        finalizedBy 'reobfPerfBenchJar'
+    }
+    p.reobf { perfBenchJar {} }
+}

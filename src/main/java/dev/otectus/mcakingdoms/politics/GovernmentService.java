@@ -106,7 +106,7 @@ public final class GovernmentService implements PoliticalService {
             check(government.offices().get(LEADER) != null && government.offices().get(LEADER).holder().equals(new Person(actor.getUUID(), Kind.PLAYER)),
                     "politics.mcakingdoms.refusal.leader_only_rules");
             check(state.elections.values().stream().noneMatch(e->e.kingdom().equals(kingdom)&&(e.state()==ElectionState.OPEN||e.state()==ElectionState.GRACE)),"politics.mcakingdoms.refusal.close_election_first");
-            Regency regency=state.regencies.get(kingdom);check(regency==null||!regency.active(),"politics.mcakingdoms.refusal.end_regency_first");
+            Regency regency=state.regencies.get(kingdom);check(!unexpired(regency,now()),"politics.mcakingdoms.refusal.end_regency_first");
             state.transitionRules.put(kingdom, rule); return kingdom;
         });
     }
@@ -172,6 +172,18 @@ public final class GovernmentService implements PoliticalService {
         thread(); check(viewer.getServer() == server && !viewer.hasDisconnected(), Keyed.text("politics.mcakingdoms.refusal.disconnected","You must be connected to this server."));
         check(offset >= 0 && offset <= 100000 && limit > 0 && limit <= 50, Keyed.text("politics.mcakingdoms.refusal.invalid_history_page","That history page is not valid."));
         return visibleHistory(viewer).skip(offset).limit(limit).toList();
+    }
+    @Override public List<PoliticalFact> publicHistory(String kingdom, int limit) {
+        thread();
+        if (kingdom == null || kingdom.isBlank() || limit <= 0) return List.of();
+        int bounded = Math.min(limit, 50);
+        return data.records().facts.stream()
+                .filter(f -> f.kingdom().equals(kingdom) && f.visibility() == PoliticalFact.Visibility.PUBLIC)
+                .map(this::corrected)
+                .sorted(Comparator.comparingLong(PoliticalFact::revision).thenComparingLong(PoliticalFact::gameTime)
+                        .thenComparing(PoliticalFact::id).reversed())
+                .limit(bounded)
+                .toList();
     }
     private long now() { return server.overworld().getGameTime(); }
     private static UUID uuid(String value) { return UUID.fromString(value); }
@@ -400,7 +412,18 @@ public final class GovernmentService implements PoliticalService {
                 s.governments.put(g.kingdom(), government(g, g.capital(), offices, g.mandates(), g.successor(), s.revision));
             }
             case REMOVE_OFFICE, ABDICATE -> {
-                String key = r.action() == Action.ABDICATE ? LEADER : officeKey(r.definition(), r.target().isEmpty() ? null : uuid(r.target()));
+                UUID scope = null;
+                if (r.action() != Action.ABDICATE && !r.target().isEmpty()) {
+                    UUID resolved = kingdoms.findSettlement(r.target()).map(SettlementView::id)
+                            .orElseGet(() -> kingdoms.resolveSettlementId(uuid(r.target())));
+                    if (g.offices().containsKey(officeKey(r.definition(), resolved))) {
+                        scope = resolved;
+                    } else {
+                        UUID literal = parse(r.target()).orElse(resolved);
+                        scope = g.offices().containsKey(officeKey(r.definition(), literal)) ? literal : resolved;
+                    }
+                }
+                String key = r.action() == Action.ABDICATE ? LEADER : officeKey(r.definition(), scope);
                 GovernmentActionPolicy.require(facts(actor, g.kingdom(), g, s), r.action(), GovernmentActionPolicy.Target.office(key));
                 Office office = g.offices().get(key);
                 if (r.action() == Action.ABDICATE && elected(s, g.kingdom(), office.holder())) s.electedMandates.remove(g.kingdom());
@@ -439,7 +462,10 @@ public final class GovernmentService implements PoliticalService {
                 if (p.terms().independentApproval()) check(!p.requester().equals(actor.getUUID())
                         && (p.nominee() == null || !p.nominee().id().equals(actor.getUUID())), Keyed.text("politics.mcakingdoms.refusal.independent_approver","An independent approver is required: not the petitioner or the nominee."));
                 check(!r.text().isBlank(), Keyed.text("politics.mcakingdoms.refusal.decision_reason","Give a reason for the decision."));
-                if (r.action() == Action.APPROVE) approvePetition(actor, p, s, g);
+                if (r.action() == Action.APPROVE) {
+                    GovernmentActionPolicy.require(facts(actor, g.kingdom(), g, s), Action.APPROVE, GovernmentActionPolicy.Target.petition(p.definitionId()));
+                    approvePetition(actor, p, s, g);
+                }
                 s.petitions.put(p.id(), decision(p, r.action() == Action.REVIEW ? PetitionState.UNDER_REVIEW
                         : r.action() == Action.APPROVE ? PetitionState.APPROVED : PetitionState.DECLINED,
                         r.text(), actor.getUUID(), s.revision));
@@ -463,7 +489,7 @@ public final class GovernmentService implements PoliticalService {
                 check(definitions.available(recognition.definitionId()), Keyed.text("politics.mcakingdoms.refusal.charter_definition","The institution charter's definition is no longer loaded."));
                 Building original = recognition.building();
                 ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, new ResourceLocation(original.dimension())));
-                check(level != null && level.hasChunkAt(new BlockPos(original.x(), original.y(), original.z())), Keyed.text("politics.mcakingdoms.refusal.building_unloaded","The building's status is unknown because its location is not loaded."));
+                check(level != null && dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, new BlockPos(original.x(), original.y(), original.z())), Keyed.text("politics.mcakingdoms.refusal.building_unloaded","The building's status is unknown because its location is not loaded."));
                 var observed = townstead().buildingEvidenceAt(level, new BlockPos(original.x(), original.y(), original.z()));
                 check(townstead().capabilities().contains(TownsteadCapability.READ_BUILDING), Keyed.text("politics.mcakingdoms.refusal.building_capability","Building records cannot be read on this server."));
                 boolean valid = observed.filter(e -> e.building().villageId() == original.villageId() && e.building().buildingId() == original.buildingId()
@@ -482,6 +508,11 @@ public final class GovernmentService implements PoliticalService {
             }
             case NAME_SUCCESSOR -> {
                 GovernmentActionPolicy.require(facts(actor, g.kingdom(), g, s), Action.NAME_SUCCESSOR, GovernmentActionPolicy.Target.ANY);
+                Regency prior = s.regencies.get(g.kingdom());
+                if (prior != null && prior.active() && now() >= prior.expiresAt()) {
+                    s.regencies.put(g.kingdom(), new Regency(prior.id(), prior.kingdom(), prior.regent(), prior.permissions(),
+                            prior.preservedSuccessor(), prior.appointedAt(), prior.expiresAt(), false, s.revision));
+                }
                 Person successor = person(r.person(), g.kingdom(), null);
                 s.governments.put(g.kingdom(), government(g, g.capital(), g.offices(), g.mandates(), successor, s.revision));
             }
@@ -586,7 +617,10 @@ public final class GovernmentService implements PoliticalService {
      */
     public Result appointRegentByLaw(String kingdom, Person regent, Person heir, UUID caseId) {
         thread();
-        UUID request = stable("regency-by-law", caseId, 0, kingdom);
+        Regency existing = data.records().regencies.get(kingdom);
+        long epoch = existing != null && (!existing.active() || now() >= existing.expiresAt()) ? existing.expiresAt() : 0L;
+        String heirKey = heir == null ? "" : heir.id().toString();
+        UUID request = stable("regency-by-law", caseId, epoch, kingdom, heirKey);
         Receipt receipt = data.records().receipts.get(request);
         if (receipt != null) return receipt.result();
         try {
@@ -603,7 +637,7 @@ public final class GovernmentService implements PoliticalService {
             check(guardian.kind() == Kind.PLAYER, "politics.mcakingdoms.refusal.regency_operator");
             // The regency preserves the named successor, so the minor heir becomes it; an elected successor is never displaced.
             check(g.successor() == null || !elected(next, kingdom, g.successor()) || g.successor().equals(heir), "politics.mcakingdoms.refusal.elected_successor");
-            UUID id = stable("regency", caseId, 0, kingdom);
+            UUID id = stable("regency", caseId, epoch, kingdom, heirKey);
             next.governments.put(kingdom, government(g, g.capital(), g.offices(), g.mandates(), heir, next.revision));
             next.regencies.put(kingdom, new Regency(id, kingdom, guardian, rule.regentPermissions(), heir, now(), now() + rule.regencyTicks(), true, next.revision));
             Result result = new Result(true, next.revision, Keyed.text("politics.mcakingdoms.result.regency_by_law", "The heir's guardian governs as regent until the heir comes of age."), id.toString());
@@ -649,12 +683,15 @@ public final class GovernmentService implements PoliticalService {
         if(outcome!=ElectionState.RESOLVED){ElectionState phase=outcome;
             state.elections.put(id,new Election(value.id(),value.kingdom(),value.candidates(),value.electorate(),value.ballots(),phase,value.openedAt(),value.deadline(),value.graceUntil(),state.revision,null));return id.toString();}
         UUID winner=uniqueWinner(value).orElseThrow();Person elected=person(new Person(winner,Kind.PLAYER),value.kingdom(),null);Regency activeRegency=state.regencies.get(value.kingdom());
-        check(activeRegency==null||!activeRegency.active()||government.state()==State.INTERREGNUM,"politics.mcakingdoms.refusal.regency_preserves_successor");
+        check(!unexpired(activeRegency, now())||government.state()==State.INTERREGNUM,"politics.mcakingdoms.refusal.regency_preserves_successor");
         if(government.state()==State.INTERREGNUM){Map<String,Office> offices=new LinkedHashMap<>(government.offices());
             offices.put(LEADER,new Office(LEADER,definitions.get(LEADER,"office"),elected,null,actor.getUUID(),now()));
             state.governments.put(government.kingdom(),government(government,government.capital(),offices,Map.of(),null,state.revision));
-            Regency regency=state.regencies.get(government.kingdom());if(regency!=null&&regency.active())state.regencies.put(government.kingdom(),new Regency(regency.id(),regency.kingdom(),regency.regent(),regency.permissions(),regency.preservedSuccessor(),regency.appointedAt(),regency.expiresAt(),false,state.revision));
-        }else state.governments.put(government.kingdom(),government(government,government.capital(),government.offices(),government.mandates(),elected,state.revision));
+            if(activeRegency!=null&&activeRegency.active())state.regencies.put(government.kingdom(),new Regency(activeRegency.id(),activeRegency.kingdom(),activeRegency.regent(),activeRegency.permissions(),activeRegency.preservedSuccessor(),activeRegency.appointedAt(),activeRegency.expiresAt(),false,state.revision));
+        }else{
+            if(activeRegency!=null&&activeRegency.active()&&now()>=activeRegency.expiresAt())state.regencies.put(government.kingdom(),new Regency(activeRegency.id(),activeRegency.kingdom(),activeRegency.regent(),activeRegency.permissions(),activeRegency.preservedSuccessor(),activeRegency.appointedAt(),activeRegency.expiresAt(),false,state.revision));
+            state.governments.put(government.kingdom(),government(government,government.capital(),government.offices(),government.mandates(),elected,state.revision));
+        }
         state.electedMandates.put(government.kingdom(), winner);
         state.elections.put(id,new Election(value.id(),value.kingdom(),value.candidates(),value.electorate(),value.ballots(),ElectionState.RESOLVED,value.openedAt(),value.deadline(),value.graceUntil(),state.revision,winner));return id.toString();
     }
@@ -692,7 +729,7 @@ public final class GovernmentService implements PoliticalService {
         if (permitted(actor, g, permission)) return;
         check(g.state() == State.ACTIVE && g.offices().values().stream().anyMatch(o -> o.settlement() != null
                 && o.holder().equals(new Person(actor.getUUID(), Kind.PLAYER)) && definitions.available(o.definitionId())
-                && o.terms().permissions().contains(permission) && kingdoms.getSettlement(o.settlement()).map(v -> v.id().equals(settlement)).orElse(false)),
+                && o.terms().permissions().contains(permission) && kingdoms.getSettlement(o.settlement()).map(v -> v.id().equals(settlement) && v.kingdomId().toString().equals(g.kingdom())).orElse(false)),
                 Keyed.text("politics.mcakingdoms.refusal.scoped_permission", "This needs the %s responsibility for this settlement.", permission));
     }
     /** A settlement whose local government an operator released to Townstead takes no new local offices or recognitions here (spec 4.2). */
@@ -732,7 +769,7 @@ public final class GovernmentService implements PoliticalService {
         return candidate;
     }
     private Building building(ServerLevel level, BlockPos position, String kingdom) {
-        check(level.hasChunkAt(position), Keyed.text("politics.mcakingdoms.refusal.building_unloaded","The building's status is unknown because its location is not loaded."));
+        check(dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, position), Keyed.text("politics.mcakingdoms.refusal.building_unloaded","The building's status is unknown because its location is not loaded."));
         // Townstead's building query, or MCA's own building list without it; either way a probed capability.
         check(townstead().capabilities().contains(TownsteadCapability.READ_BUILDING), Keyed.text("politics.mcakingdoms.refusal.building_capability","Building records cannot be read on this server."));
         var evidence = townstead().buildingEvidenceAt(level, position).orElseThrow(() -> Keyed.refuse("politics.mcakingdoms.refusal.building_evidence","No building record was found at that position."));
@@ -979,7 +1016,7 @@ public final class GovernmentService implements PoliticalService {
             status = dev.otectus.mcakingdoms.api.politics.InstitutionView.Status.SUSPENDED;
         else if (!data.writable() || !definitions.available(recognition.definitionId()))
             status = dev.otectus.mcakingdoms.api.politics.InstitutionView.Status.DEFINITION_UNAVAILABLE;
-        else if (level == null || !level.hasChunkAt(position))
+        else if (level == null || !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, position))
             status = dev.otectus.mcakingdoms.api.politics.InstitutionView.Status.UNLOADED;
         else if (!townstead().capabilities().contains(TownsteadCapability.READ_BUILDING))
             status = dev.otectus.mcakingdoms.api.politics.InstitutionView.Status.PROVIDER_UNAVAILABLE;
@@ -1496,15 +1533,42 @@ public final class GovernmentService implements PoliticalService {
             boolean targetRecognition = data.records().recognitions.values().stream().anyMatch(r -> r.active() && kingdoms.getSettlement(r.building().settlement()).map(v -> v.id().equals(target)).orElse(false));
             if (sourceRecognition && targetRecognition) event.reject(Keyed.text("politics.mcakingdoms.refusal.merge.charters","Both settlements have active institution charters; suspend the source charters before merging."));
         }
-        if (!event.source().kingdomId().equals(event.destinationKingdom()) && data.records().recognitions.values().stream()
-                .anyMatch(r -> r.active() && kingdoms.getSettlement(r.building().settlement()).map(v -> v.id().equals(source)).orElse(false)))
-            event.reject(Keyed.text("politics.mcakingdoms.refusal.reassign.charters","This settlement has active institution charters; suspend them before changing its kingdom."));
+        if (!event.source().kingdomId().equals(event.destinationKingdom())) {
+            if (data.records().recognitions.values().stream()
+                    .anyMatch(r -> r.active() && kingdoms.getSettlement(r.building().settlement()).map(v -> v.id().equals(source)).orElse(false))) {
+                event.reject(Keyed.text("politics.mcakingdoms.refusal.reassign.charters","This settlement has active institution charters; suspend them before changing its kingdom."));
+                return;
+            }
+            if (data.records().governments.values().stream().flatMap(g -> g.offices().values().stream())
+                    .anyMatch(o -> o.settlement() != null && kingdoms.resolveSettlementId(o.settlement()).equals(source))) {
+                event.reject(Keyed.text("politics.mcakingdoms.refusal.reassign.offices","This settlement has occupied local offices; vacate them before changing its kingdom."));
+            }
+        }
     }
-    /** A government whose capital was the retired settlement gets the survivor as its capital, in memory; idempotent. */
+    /** A government whose capital or local offices point to a retired settlement follows the survivor, in memory; idempotent. */
     private void carryCapital(UUID source, UUID target) {
+        if (source.equals(target)) return;
         PoliticalSavedData.Records s = data.transaction(); boolean changed = false;
-        for (Government g : List.copyOf(s.governments.values())) if (g.capital().equals(source)) {
-            s.governments.put(g.kingdom(), government(g, target, g.offices(), g.mandates(), g.successor(), s.revision + 1)); changed = true;
+        for (Government g : List.copyOf(s.governments.values())) {
+            UUID nextCapital = g.capital().equals(source) ? target : g.capital();
+            Map<String, Office> nextOffices = new LinkedHashMap<>();
+            boolean officeChanged = false;
+            for (var entry : g.offices().entrySet()) {
+                Office o = entry.getValue();
+                if (o.settlement() != null && (o.settlement().equals(source) || kingdoms.resolveSettlementId(o.settlement()).equals(source))) {
+                    String newKey = officeKey(o.definitionId(), target);
+                    if (!g.offices().containsKey(newKey) && !nextOffices.containsKey(newKey)) {
+                        nextOffices.put(newKey, new Office(o.definitionId(), o.terms(), o.holder(), target, o.appointedBy(), o.appointedAt()));
+                        officeChanged = true;
+                        continue;
+                    }
+                }
+                nextOffices.put(entry.getKey(), o);
+            }
+            if (!nextCapital.equals(g.capital()) || officeChanged) {
+                s.governments.put(g.kingdom(), government(g, nextCapital, nextOffices, g.mandates(), g.successor(), s.revision + 1));
+                changed = true;
+            }
         }
         if (changed) { s.revision++; data.commit(s); }
     }
@@ -1532,6 +1596,15 @@ public final class GovernmentService implements PoliticalService {
                 .anyMatch(o -> o.holder().kind() == Kind.NPC && o.holder().id().equals(event.getEntity().getUUID()))) pendingDeaths.addLast(event);
     }
     @SubscribeEvent public void tick(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            tickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.GOVERNMENT, kdTimed);
+        }
+    }
+
+    private void tickTimed(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
         if (event.getServer() != server || event.phase != net.minecraftforge.event.TickEvent.Phase.END) return;
         if (server.getTickCount() % 20 == 0) maintainDeadlines();
         if (dev.otectus.mcakingdoms.compat.capitals.CapitalsBridge.installed()) dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.get(server).tick();

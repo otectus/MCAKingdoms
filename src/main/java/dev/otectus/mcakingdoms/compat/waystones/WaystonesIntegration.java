@@ -308,8 +308,7 @@ public final class WaystonesIntegration {
         BlockPos pos = access.pos(stone);
         if (impl.scanPending(level, pos)) return true;
         int radius = McaKingdomsConfig.POI_SEARCH_RADIUS.get();
-        boolean pois = level.getPoiManager().getInSquare(h -> h.is(net.minecraft.tags.PoiTypeTags.VILLAGE), pos, radius,
-                net.minecraft.world.entity.ai.village.poi.PoiManager.Occupancy.ANY).anyMatch(r -> level.hasChunk(r.getPos().getX() >> 4, r.getPos().getZ() >> 4));
+        boolean pois = !dev.otectus.mcakingdoms.settlement.LoadedPois.inSquare(level, h -> h.is(net.minecraft.tags.PoiTypeTags.VILLAGE), pos, radius).isEmpty();
         if (pois) impl.pointOfInterestChanged(level, pos);
         return pois;
     }
@@ -495,6 +494,15 @@ public final class WaystonesIntegration {
     /** Every few seconds: pending stones whose time ran out keep their own name; a few others are looked at again. */
     @SubscribeEvent
     public static void tick(TickEvent.ServerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            tickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.WAYSTONES, kdTimed);
+        }
+    }
+
+    private static void tickTimed(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || access == null || event.getServer().getTickCount() % PENDING_PERIOD != 7) return;
         MinecraftServer server = event.getServer();
         var data = WaystonesNamingData.get(server);
@@ -535,6 +543,15 @@ public final class WaystonesIntegration {
      */
     @SubscribeEvent
     public static void saved(LevelEvent.Save event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            savedTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.SAVE_HOOKS, kdTimed);
+        }
+    }
+
+    private static void savedTimed(LevelEvent.Save event) {
         if (access == null || !(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return;
         MinecraftServer server = level.getServer();
         var data = WaystonesNamingData.get(server);

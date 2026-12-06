@@ -18,6 +18,8 @@ import java.util.*;
 public final class CivilianContractService {
     /** Store health for server diagnostics. */
     public static dev.otectus.mcakingdoms.persistence.StoreStatus storeStatus(net.minecraft.server.MinecraftServer server) { return CivilianContractData.status(server); }
+    /** Capacity readings for server diagnostics. */
+    public static java.util.List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(net.minecraft.server.MinecraftServer server) { return CivilianContractData.capacity(server); }
 
     public static final String TOKEN_PREFIX = "r3:";
     private static final long OFFER_LIFETIME = 1_200L;

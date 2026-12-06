@@ -57,6 +57,7 @@ public final class RecruitTransferData extends dev.otectus.mcakingdoms.persisten
     }
     private Map<UUID, Transfer> transfers = new LinkedHashMap<>();
     private CompoundTag preserved;
+    private String diagnostic = "";
     public static RecruitTransferData get(MinecraftServer server) {
         if (!server.isSameThread()) throw new IllegalStateException("Transfer requires server thread");
         return server.overworld().getDataStorage().computeIfAbsent(RecruitTransferData::load, RecruitTransferData::new, NAME);
@@ -71,7 +72,11 @@ public final class RecruitTransferData extends dev.otectus.mcakingdoms.persisten
             Set<UUID> active = new HashSet<>();
             for (var value : values) if (value == null || data.transfers.putIfAbsent(value.id(), value) != null || !value.terminal() && !active.add(value.unit()))
                 throw new IllegalArgumentException("Duplicate transfer intent");
-        } catch (RuntimeException failure) { data.transfers.clear(); data.preserved = tag.copy(); }
+        } catch (RuntimeException failure) {
+            data.transfers.clear(); data.preserved = tag.copy();
+            data.diagnostic = NAME + ".dat is read-only: " + failure.getMessage();
+            com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}", data.diagnostic, failure);
+        }
         return data;
     }
     public boolean writable() { return preserved == null; }
@@ -81,7 +86,7 @@ public final class RecruitTransferData extends dev.otectus.mcakingdoms.persisten
         var data = get(server);
         return java.util.List.of(new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "transfers", data.transfers.size(), LIMIT, dev.otectus.mcakingdoms.persistence.Capacity.Relief.COMPACT_TRANSFERS));
     }
-    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) { var data = get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME, data.writable(), ""); }
+    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) { var data = get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME, data.writable(), data.diagnostic); }
     public boolean accountingSafe(UUID unit) { return writable() && transfers.values().stream().noneMatch(t -> t.unit().equals(unit) && !t.terminal() && t.accountingDiverged()); }
     /** Called before native accounting changes, including unrelated deaths and administrative recounts. */
     public void accountingChanging(MinecraftServer server, UUID owner, UUID expectedUnit) {

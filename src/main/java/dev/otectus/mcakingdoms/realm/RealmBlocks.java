@@ -50,13 +50,13 @@ public final class RealmBlocks {
     public enum Kind { STOREHOUSE, STRONGBOX, MARKET_STALL }
 
     public static final RegistryObject<Block> STOREHOUSE = BLOCKS.register("storehouse", () -> new StoreBlock(Kind.STOREHOUSE,
-            BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2.5F).sound(SoundType.WOOD)));
+            BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2.5F).sound(SoundType.WOOD).pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)));
     public static final RegistryObject<Block> STRONGBOX = BLOCKS.register("strongbox", () -> new StoreBlock(Kind.STRONGBOX,
-            BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(4.0F).sound(SoundType.METAL).requiresCorrectToolForDrops()));
+            BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(4.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)));
     public static final RegistryObject<Block> MARKET_STALL = BLOCKS.register("market_stall", () -> new StoreBlock(Kind.MARKET_STALL,
-            BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2.0F).sound(SoundType.WOOD).noOcclusion()));
+            BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2.0F).sound(SoundType.WOOD).noOcclusion().pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)));
     public static final RegistryObject<Block> DETENTION_CELL = BLOCKS.register("detention_cell", () -> new CellBlock(
-            BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(5.0F).sound(SoundType.STONE).requiresCorrectToolForDrops()));
+            BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(5.0F).sound(SoundType.STONE).requiresCorrectToolForDrops().pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)));
 
     public static final RegistryObject<Item> STOREHOUSE_ITEM = ITEMS.register("storehouse", () -> new BlockItem(STOREHOUSE.get(), new Item.Properties()));
     public static final RegistryObject<Item> STRONGBOX_ITEM = ITEMS.register("strongbox", () -> new BlockItem(STRONGBOX.get(), new Item.Properties()));
@@ -136,6 +136,15 @@ public final class RealmBlocks {
         }
 
         @Override
+        @SuppressWarnings("deprecation")
+        public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+            if (!state.is(newState.getBlock()) && level instanceof ServerLevel sl) {
+                CustodyService.anchorBroken(sl.getServer(), sl, pos);
+            }
+            super.onRemove(state, level, pos, newState, movedByPiston);
+        }
+
+        @Override
         public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
             if (level.isClientSide()) return InteractionResult.SUCCESS;
             if (!(player instanceof ServerPlayer sp) || hand != InteractionHand.MAIN_HAND) return InteractionResult.CONSUME;
@@ -179,6 +188,15 @@ public final class RealmBlocks {
     public static final class CellBlock extends Block {
         public CellBlock(Properties properties) {
             super(properties);
+        }
+
+        @Override
+        @SuppressWarnings("deprecation")
+        public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+            if (!state.is(newState.getBlock()) && level instanceof ServerLevel sl) {
+                JusticeService.cellBroken(sl.getServer(), sl, pos);
+            }
+            super.onRemove(state, level, pos, newState, movedByPiston);
         }
 
         @Override

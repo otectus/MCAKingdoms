@@ -16,7 +16,7 @@ import java.util.*;
  * Sparse discovery records. Existing globally published settlements stay public on first adoption. Visits are kept
  * apart from discovery, because a player may know of a settlement without ever having entered it.
  */
-public final class SettlementKnowledge extends SavedData {
+public final class SettlementKnowledge extends dev.otectus.mcakingdoms.persistence.DurableSavedData {
     public static final String NAME = "mcakingdoms_knowledge";
     private static final int LIMIT = 100_000;
     private final Set<UUID> legacyPublic = new HashSet<>();
@@ -47,9 +47,7 @@ public final class SettlementKnowledge extends SavedData {
         initialized = true;
         revision++;
         setDirty();
-        save(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
-                .resolve("data").resolve(NAME + ".dat").toFile());
-        if (isDirty()) {
+        if (!dev.otectus.mcakingdoms.persistence.DurableSave.now(server, this, NAME)) {
             // Startup policy: an unwritable discovery file never stops the server. Discovery becomes read-only, the
             // ledger and selectors show this diagnostic, and the file on disk is left exactly as it was found.
             CompoundTag snapshot = save(new CompoundTag());
@@ -70,6 +68,7 @@ public final class SettlementKnowledge extends SavedData {
         ids.addAll(discovered.getOrDefault(viewer.getUUID(), Set.of()));
         if (!writable()) ids.clear();
         return ids.stream().map(kingdoms::getSettlement).flatMap(Optional::stream)
+                .distinct()
                 .filter(s -> kingdom.isEmpty() || kingdom.get().equals(s.kingdomId()))
                 .sorted(Comparator.comparing(SettlementView::displayName).thenComparing(s -> s.id().toString()));
     }
@@ -129,7 +128,17 @@ public final class SettlementKnowledge extends SavedData {
         if (viewer.hasPermissions(2)) return true;
         UUID current = settlement;
         try {
-            current = dev.otectus.mcakingdoms.api.McaKingdomsApi.get(viewer.getServer()).resolveSettlementId(settlement);
+            var api = dev.otectus.mcakingdoms.api.McaKingdomsApi.get(viewer.getServer());
+            current = api.resolveSettlementId(settlement);
+            if (knows(viewer.getUUID(), current)) return true;
+            if (!writable()) return false;
+            for (UUID knownId : legacyPublic) {
+                if (api.resolveSettlementId(knownId).equals(current)) return true;
+            }
+            for (UUID knownId : discovered.getOrDefault(viewer.getUUID(), Set.of())) {
+                if (api.resolveSettlementId(knownId).equals(current)) return true;
+            }
+            return false;
         } catch (IllegalStateException unavailable) {
             // No live Kingdoms service (server starting or stopping): the stored id is all there is to compare.
         }
@@ -198,6 +207,7 @@ public final class SettlementKnowledge extends SavedData {
         ids.addAll(discovered.getOrDefault(viewer.getUUID(), Set.of()));
         if (!writable()) return 0;
         return ids.stream().map(kingdoms::getSettlement).flatMap(Optional::stream)
+                .distinct()
                 .filter(s -> s.kingdomId().equals(kingdom)).count();
     }
 
@@ -208,11 +218,18 @@ public final class SettlementKnowledge extends SavedData {
         Set<UUID> ids = new HashSet<>(legacyPublic);
         ids.addAll(discovered.getOrDefault(viewer.getUUID(), Set.of()));
         if (!writable()) return Optional.empty();
-        String slug = query.contains(":") ? dev.otectus.mcakingdoms.persistence.LegacyRename.rewrite(query)
-                : dev.otectus.mcakingdoms.api.McaKingdomsApi.MOD_ID + ":" + query.toLowerCase(Locale.ROOT);
+        String trimmed = query == null ? "" : query.trim();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        String normalizedSlugPath = dev.otectus.mcakingdoms.naming.VillageNameGenerator.normalize(trimmed);
+        String slug = lower.contains(":") ? dev.otectus.mcakingdoms.persistence.LegacyRename.rewrite(lower)
+                : dev.otectus.mcakingdoms.api.McaKingdomsApi.MOD_ID + ":" + normalizedSlugPath;
         List<SettlementView> matches = ids.stream().map(kingdoms::getSettlement).flatMap(Optional::stream)
-                .filter(s -> s.displayName().equalsIgnoreCase(query) || s.slug().toString().equals(slug)
-                        || s.aliases().contains(query) || s.aliases().contains(slug)).limit(2).toList();
+                .distinct()
+                .filter(s -> s.displayName().equalsIgnoreCase(trimmed) || s.slug().toString().equals(slug)
+                        || s.aliases().stream().anyMatch(a -> a.equalsIgnoreCase(trimmed)
+                                || a.equalsIgnoreCase(normalizedSlugPath)
+                                || dev.otectus.mcakingdoms.persistence.LegacyRename.rewrite(a.toLowerCase(Locale.ROOT)).equals(slug)))
+                .limit(2).toList();
         return matches.size() == 1 ? Optional.of(matches.get(0)) : Optional.empty();
     }
 
@@ -295,16 +312,6 @@ public final class SettlementKnowledge extends SavedData {
         ListTag list = new ListTag();
         values.stream().sorted().forEach(id -> { CompoundTag tag = new CompoundTag(); tag.putUUID("Id", id); list.add(tag); });
         return list;
-    }
-
-    @Override public void save(java.io.File destination) {
-        if (!isDirty()) return;
-        try {
-            dev.otectus.mcakingdoms.persistence.AtomicSavedDataWriter.write(destination, save(new CompoundTag()));
-            setDirty(false);
-        } catch (java.io.IOException failure) {
-            com.mojang.logging.LogUtils.getLogger().error("Could not save settlement discovery; data remains dirty", failure);
-        }
     }
 
     @Override public boolean isDirty() { return writable() && super.isDirty(); }

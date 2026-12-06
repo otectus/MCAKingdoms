@@ -48,6 +48,10 @@ public record NobleRank(ResourceLocation id, int tier, boolean landed, boolean c
         active = Map.copyOf(ranks);
     }
 
+    public static void clear() {
+        active = Map.of();
+    }
+
     /** For validation commands: parses a rank without installing it; throws with the reason when invalid. */
     public static NobleRank validate(ResourceLocation id, JsonElement json) {
         if (!json.isJsonObject()) throw new IllegalArgumentException("root must be a JSON object");

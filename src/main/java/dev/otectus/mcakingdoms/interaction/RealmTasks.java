@@ -68,6 +68,28 @@ public final class RealmTasks {
         return out;
     }
 
+    static List<Choice> ownStores(Context c, Economy.StoreKind kind) {
+        var out = new ArrayList<Choice>();
+        for (var st : state(c).stores.values())
+            if (c.player.getUUID().equals(st.owner) && !st.closed && st.kind == kind) out.add(choice(st.id.toString(), Component.literal(st.name).append(" — ").append(RealmText.label(st.kind)),
+                    r("store.detail", "%s of %s slots used", Stack.totalSlots(st.contents), st.slots)));
+        return out;
+    }
+
+    static List<Choice> purseDepositTargets(Context c) {
+        var out = new ArrayList<>(ownStores(c));
+        RealmService.settlementAt(c.player.serverLevel(), c.player.blockPosition()).ifPresent(v -> {
+            RealmState s = state(c);
+            for (var st : RealmService.settlementStores(s, v.id())) {
+                if (st.kind == Economy.StoreKind.TREASURY && out.stream().noneMatch(x -> x.value().equals(st.id.toString()))) {
+                    out.add(choice(st.id.toString(), Component.literal(st.name).append(" — ").append(RealmText.label(st.kind)),
+                            r("store.detail", "%s of %s slots used", Stack.totalSlots(st.contents), st.slots)));
+                }
+            }
+        });
+        return out;
+    }
+
     static List<Choice> ownStores(Context c) {
         var out = new ArrayList<Choice>();
         for (var st : state(c).stores.values())
@@ -99,12 +121,25 @@ public final class RealmTasks {
 
     static List<Choice> myBills(Context c) {
         var out = new ArrayList<Choice>();
+        out.add(choice("", r("bill.oldest", "Oldest bill first (or prepaid credit)"), Component.empty()));
         RealmState s = state(c);
+        String selectedTaxpayer = c.text("taxpayer");
         for (var a : s.assessments.values()) {
+            if (!selectedTaxpayer.isEmpty() && !selectedTaxpayer.equals(String.valueOf(a.taxpayer))) continue;
             var t = a.taxpayer == null ? null : s.taxpayers.get(a.taxpayer);
             if (t == null || !c.player.getUUID().equals(t.player) || a.outstanding() == 0) continue;
             out.add(choice(a.id.toString(), r("bill.label", "%s, period %s: %s owed", RealmText.label(a.basis), a.period + 1, a.outstanding()), r("bill.detail", "due %s", RealmText.day(a.dueAt))));
         }
+        return out;
+    }
+
+    static List<Choice> musterTargets(Context c) {
+        var out = new ArrayList<Choice>();
+        out.add(choice("", r("target.none", "None (defend home)"), Component.empty()));
+        UUID ownRealm = RealmService.settlementAt(c.player.serverLevel(), c.player.blockPosition())
+                .flatMap(v -> RealmService.realmOf(c.server(), v.id()))
+                .map(x -> x.id).orElse(null);
+        for (var choice : knownRealms(c)) if (ownRealm == null || !choice.value().equals(ownRealm.toString())) out.add(choice);
         return out;
     }
 
@@ -264,6 +299,30 @@ public final class RealmTasks {
             return Outcome.applied(r("done.withdrawn", "Taken out; it counts once your progress is saved."), op.toString());
         })));
 
+        add(new Task("economy.fund_purse", "Settlements", "Deposit from Numismatic purse",
+                "Move money from your carried Numismatic Overhaul purse into your registered strongbox, market stall, or this settlement's treasury. Confirmed when your progress is saved.",
+                false, true, List.of(pick("store", "Store", RealmTasks::purseDepositTargets), number("amount", "Amount", 1, Constraint.range(1, 1_000_000, "", 10))),
+                c -> c.text("store") + c.text("amount"), c -> guard(() -> {
+            var s = state(c);
+            var store = s.stores.get(c.uuid("store"));
+            if (store == null || store.closed) throw new Stores.Refusal("realm.mcakingdoms.store.closed", "This store is closed.");
+            if (!c.player.getUUID().equals(store.owner) && store.kind != Economy.StoreKind.TREASURY)
+                throw new Stores.Refusal("realm.mcakingdoms.block.not_owner", "Only its owner can put items in here.");
+            dev.otectus.mcakingdoms.realm.model.Currency currency = s.currencyOf(store.realm);
+            long scale = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.bronzePerMinorUnit(currency)
+                    .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.purse.unsupported", "This realm's currency does not use Numismatic Overhaul coins."));
+            long amount = c.number("amount");
+            long availMinor = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.minorBalance(c.player, currency);
+            if (amount > availMinor)
+                throw new Stores.Refusal("realm.mcakingdoms.purse.insufficient", "Your Numismatic purse only holds %s in this realm's currency.", availMinor);
+            List<Stack> coins = currency.breakdown(amount);
+            if (currency.value(coins) != amount)
+                throw new Stores.Refusal("realm.mcakingdoms.purse.unsupported", "This realm's currency does not use Numismatic Overhaul coins.");
+            String purpose = store.kind == Economy.StoreKind.TREASURY && !c.player.getUUID().equals(store.owner) ? "DONATION" : "DEPOSIT";
+            var op = CustodyService.depositFromCarriedAndPurse(c.player, store.id, List.of(), coins, Math.multiplyExact(amount, scale), purpose, null);
+            return Outcome.pending(r("done.funded_purse", "Transferred from purse; it counts once your progress is saved."), op.toString());
+        })));
+
         add(new Task("economy.designate", "Settlements", "Designate a storehouse",
                 "Set what the storehouse beside you keeps (granary, armoury, materials, relief). Officials with store authority only.",
                 false, true, List.of(pick("kind", "Use", c -> enums(new Economy.StoreKind[]{Economy.StoreKind.GENERAL, Economy.StoreKind.GRANARY, Economy.StoreKind.ARMORY, Economy.StoreKind.MATERIALS, Economy.StoreKind.RELIEF}))),
@@ -293,7 +352,7 @@ public final class RealmTasks {
         })));
         add(new Task("market.price", "Settlements", "Set a stall price",
                 "Set the price of one kind of goods in your market stall, in the realm's money per item (0 withdraws it from sale).",
-                false, true, List.of(pick("store", "Stall", c -> ownStores(c).stream().filter(x -> x.label().contains(RealmText.label(Economy.StoreKind.BUSINESS).getString())).toList()),
+                false, true, List.of(pick("store", "Stall", c -> ownStores(c, Economy.StoreKind.BUSINESS)),
                 pick("item", "Goods", c -> itemsIn(c, "store")).after("store"), number("price", "Price per item", 1, Constraint.range(0, 1_000_000, "", 2))),
                 c -> c.text("store") + c.text("item") + c.text("price"), c -> guard(() -> {
             MarketService.setPrice(c.player, c.uuid("store"), c.text("item"), c.number("price"));
@@ -333,7 +392,7 @@ public final class RealmTasks {
         add(new Task("taxes.pay", "Settlements", "Pay taxes",
                 "Pay from money you carry: oldest bill first, or the bill you choose; anything extra becomes prepaid credit. Confirmed when your progress is saved.",
                 false, true, List.of(pick("taxpayer", "Account", RealmTasks::myTaxpayers), number("amount", "Amount", 1, Constraint.range(1, 1_000_000, "", 1)),
-                new Field("bill", "Bill (optional)", "interaction.mcakingdoms.help.optional_multi", Kind.CHOICE, "", true, RealmTasks::myBills, "")),
+                new Field("bill", "Bill (optional)", "interaction.mcakingdoms.help.pick", Kind.CHOICE, "", true, RealmTasks::myBills, "").after("taxpayer")),
                 c -> c.text("taxpayer") + c.text("amount") + c.text("bill"), c -> guard(() -> {
             var t = state(c).taxpayers.get(c.uuid("taxpayer"));
             if (t == null || !c.player.getUUID().equals(t.player)) throw new Stores.Refusal("realm.mcakingdoms.fiscal.not_yours", "That account is not yours.");
@@ -350,7 +409,7 @@ public final class RealmTasks {
         });
         add(new Task("taxes.autopay", "Settlements", "Set up tax autopay",
                 "Let your realm draw your dues from your registered strongbox, up to a limit per period, even while you are offline. Nothing else of yours is ever touched.",
-                false, true, List.of(pick("taxpayer", "Account", RealmTasks::myTaxpayers), pick("purse", "Strongbox", c -> ownStores(c).stream().filter(x -> x.label().contains(RealmText.label(Economy.StoreKind.PURSE).getString())).toList()),
+                false, true, List.of(pick("taxpayer", "Account", RealmTasks::myTaxpayers), pick("purse", "Strongbox", c -> ownStores(c, Economy.StoreKind.PURSE)),
                 number("cap", "Most per period (0 turns it off)", 4, Constraint.range(0, 100_000, "", 4))), c -> c.text("taxpayer") + c.text("purse") + c.text("cap"), c -> guard(() -> {
             UUID taxpayer = c.uuid("taxpayer"), purse = c.uuid("purse");
             long cap = c.number("cap");
@@ -420,13 +479,23 @@ public final class RealmTasks {
             var s = state(c);
             var k = s.custody.values().stream().filter(x -> x.person.equals(c.player.getUUID()) && RealmService.active(x)).findFirst()
                     .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.custody.not_held", "You are not held."));
-            var treasury = RealmService.treasury(s, k.holderRealm).orElseThrow();
+            var treasury = RealmService.treasury(s, k.holderRealm)
+                    .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.treasury.none", "That realm has no registered treasury to receive payment."));
             var currency = s.currencyOf(k.holderRealm);
             List<Stack> carried = RealmItems.inventory(c.player.getInventory()).stream().filter(currency::isMoney).toList();
-            long owed = Math.max(1, k.caseId == null ? k.releaseAmount : Fiscal.outstanding(s, s.cases.get(k.caseId)));
-            var plan = currency.plan(carried, List.of(), owed).filter(p -> p.change().isEmpty())
-                    .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.fiscal.exact_coins", "Carry coins that make exactly %s (%s carried).", owed, currency.value(carried)));
-            var op = CustodyService.deposit(c.player, treasury.id, plan.paid(), "BAIL:" + k.id, k.id);
+            FiscalModel.Case bailCase = k.caseId == null ? null : s.cases.get(k.caseId);
+            long owed = Math.max(1, bailCase == null ? k.releaseAmount : Fiscal.outstanding(s, bailCase));
+            var exactPlan = currency.plan(carried, List.of(), owed).filter(p -> p.change().isEmpty());
+            UUID op;
+            if (exactPlan.isPresent()) {
+                op = CustodyService.deposit(c.player, treasury.id, exactPlan.get().paid(), "BAIL:" + k.id, k.id);
+            } else {
+                var hybrid = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planHybrid(c.player, currency, carried, owed)
+                        .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.fiscal.exact_coins", "Carry coins (or Numismatic purse balance) totaling %s (%s carried).",
+                                owed, currency.value(carried)));
+                op = CustodyService.depositFromCarriedAndPurse(c.player, treasury.id, hybrid.inventoryCoins(), hybrid.purseCoins(),
+                        hybrid.purseBronzeDelta(), "BAIL:" + k.id, k.id);
+            }
             return Outcome.pending(r("done.bail", "Payment handed over; you are released once your progress is saved."), op.toString());
         })));
 
@@ -521,7 +590,7 @@ public final class RealmTasks {
         add(new Task("realm.muster", "Conflict", "Muster an army",
                 "Raise soldiers from free adults of the settlement you stand in, equipped from its armoury; the civilian floor stays at work. Choose a target to march on, or none to defend.",
                 false, true, List.of(number("size", "Soldiers", 4, Constraint.range(1, 64, "", 4)),
-                new Field("target", "Target realm (optional)", "interaction.mcakingdoms.help.optional_multi", Kind.CHOICE, "", true, RealmTasks::knownRealms, ""),
+                new Field("target", "Target realm (optional)", "interaction.mcakingdoms.help.pick", Kind.CHOICE, "", true, RealmTasks::musterTargets, ""),
                 pick("goal", "War goal", c -> List.of(Choice.of("occupy", r("goal.occupy", "Occupy")), Choice.of("vassalize", r("goal.vassalize", "Impose a protection charter")), Choice.of("raid", r("goal.raid", "Raid supplies"))))),
                 c -> c.text("size") + c.text("target") + c.text("goal"), c -> guard(() -> {
             var realm = hereOrRefuse(c);

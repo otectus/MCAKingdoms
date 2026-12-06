@@ -28,6 +28,12 @@ public final class ProtectionState {
             return new Pact(id, protector, subordinate, beneficiary, duties, next, created, expires, noticeTicks, 0,
                     revision + 1, next.size() == 2 ? Phase.ACTIVE : Phase.PROPOSED, terms);
         }
+        public Pact terminate(long expected, long now) {
+            if (phase != Phase.PROPOSED || revision != expected || now >= expires)
+                throw new IllegalArgumentException("Proposal changed or is no longer open");
+            return new Pact(id, protector, subordinate, beneficiary, duties, signatures, created, expires, noticeTicks, 0,
+                    revision + 1, Phase.TERMINATED, terms);
+        }
         public Pact exit(long expected, long now) {
             if (revision != expected || !effective(now) || phase == Phase.EXIT_NOTICE) throw new IllegalArgumentException("Pact changed or inactive");
             return new Pact(id, protector, subordinate, beneficiary, duties, signatures, created, expires, noticeTicks,

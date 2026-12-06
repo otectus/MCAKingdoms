@@ -13,6 +13,8 @@ public final class RecruitsMixinPlugin implements IMixinConfigPlugin {
     @Override public String getRefMapperConfig() { return null; }
     @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         String simple = mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1);
+        // 0.4.1: Kingdoms' own hook on vanilla (saves that flush wait for the store writer) always applies.
+        if (simple.equals("FlushSaveMixin")) return true;
         // The Waystones edit observer: the tested 14.1.21 jar only (WaystonesGate).
         if (simple.startsWith("Waystones")) return WaystonesGate.applies();
         if (simple.startsWith("Lv")) {

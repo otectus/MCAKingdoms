@@ -65,4 +65,11 @@ class ProtectionStateTest {
         assertEquals(survivor, s.obligations.get(obligation.id()).beneficiary());
         assertEquals(pact.revision(), s.pacts.get(pact.id()).revision());
     }
+    @Test void proposedPactCanBeTerminatedByWithdrawalOrRejection() {
+        var proposed = proposal("a", "b");
+        var ended = proposed.terminate(1, 50);
+        assertEquals(Phase.TERMINATED, ended.phase());
+        assertEquals(2L, ended.revision());
+        assertThrows(IllegalArgumentException.class, () -> ended.sign("b", UUID.randomUUID(), 2, 60));
+    }
 }

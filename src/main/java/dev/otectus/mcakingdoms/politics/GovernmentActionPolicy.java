@@ -16,11 +16,13 @@ public final class GovernmentActionPolicy {
     public static final String LEADER = "mcakingdoms:leader";
     private static final String KEY = "politics.mcakingdoms.refusal.";
 
-    /** What an action names: an office key ({@code definition} or {@code definition@settlement}), or nothing in particular. */
-    public record Target(String office) {
-        public static final Target ANY = new Target(null);
-        public static Target office(String key) { return new Target(Objects.requireNonNull(key)); }
-        boolean any() { return office == null; }
+    /** What an action names: an office key ({@code definition} or {@code definition@settlement}), an optional petition definition, or nothing in particular. */
+    public record Target(String office, String petition) {
+        public static final Target ANY = new Target(null, null);
+        public Target(String office) { this(office, null); }
+        public static Target office(String key) { return new Target(Objects.requireNonNull(key), null); }
+        public static Target petition(String definitionId) { return new Target(null, Objects.requireNonNull(definitionId)); }
+        boolean any() { return office == null && petition == null; }
     }
 
     /**
@@ -94,9 +96,20 @@ public final class GovernmentActionPolicy {
             default -> { }
         }
         Permission permission = permission(action);
-        if (f.holds().test(permission)) return Optional.empty();
-        if (permission == Permission.RECOGNIZE && f.scopedRecognition() && g.state() == State.ACTIVE) return Optional.empty();
-        return Optional.of(permissionKey(permission));
+        if (!f.holds().test(permission)) {
+            if (permission == Permission.RECOGNIZE && f.scopedRecognition() && g.state() == State.ACTIVE) return Optional.empty();
+            return Optional.of(permissionKey(permission));
+        }
+        if (action == Action.APPROVE && target.petition() != null) {
+            Permission fulfillment = switch (target.petition()) {
+                case "mcakingdoms:institution_petition" -> Permission.RECOGNIZE;
+                case "mcakingdoms:honor_petition" -> Permission.HONOR;
+                case "mcakingdoms:introduction_petition" -> Permission.PROPOSE;
+                default -> null;
+            };
+            if (fulfillment != null && !f.holds().test(fulfillment)) return Optional.of(permissionKey(fulfillment));
+        }
+        return Optional.empty();
     }
 
     /** Throws the refusal for the mutation, with the same key a preview shows. */

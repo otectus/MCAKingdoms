@@ -77,24 +77,41 @@ public final class PoiClusterDetector implements SettlementDetector {
     public Stream<SettlementCandidate> detect(ServerLevel level, BlockPos center, int radiusChunks) {
         Settings settings = Settings.current();
         int scanRadius = Math.max(settings.searchRadius(), radiusChunks * 16);
-        // Horizontal distance only: a scan centred at sea level must still see a village on high ground.
-        List<Poi> pois = level.getPoiManager()
-                .getInSquare(holder -> holder.is(PoiTypeTags.VILLAGE), center, scanRadius, PoiManager.Occupancy.ANY)
+        // Horizontal distance only: a scan centred at sea level must still see a village on high ground. Loaded chunks only,
+        // and unloaded chunks are never read from disk (0.4.1, LoadedPois).
+        List<Poi> pois = LoadedPois.inSquare(level, holder -> holder.is(PoiTypeTags.VILLAGE), center, scanRadius).stream()
                 .filter(record -> withinHorizontally(center, record.getPos(), scanRadius))
-                .filter(record -> level.hasChunk(record.getPos().getX() >> 4, record.getPos().getZ() >> 4))
                 .map(record -> new Poi(record.getPos().immutable(),
                         record.getPoiType().is(PoiTypes.HOME) || record.getPoiType().is(PoiTypes.MEETING)))
                 .toList();
+        dev.otectus.mcakingdoms.perf.KingdomsTiming.count(dev.otectus.mcakingdoms.perf.KingdomsTiming.Counter.POI_RECORDS, pois.size());
         boolean resolve = McaKingdomsConfig.VILLAGE_IDENTITY.get() == McaKingdomsConfig.VillageIdentity.STRUCTURE;
         int margin = McaKingdomsConfig.STRUCTURE_MERGE_MARGIN.get();
         List<SettlementCandidate> candidates = new ArrayList<>();
         for (Cluster cluster : recognise(pois, settings,
-                (x, z) -> level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z))) {
+                (x, z) -> nonBlockingHeight(level, x, z, pois))) {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.count(dev.otectus.mcakingdoms.perf.KingdomsTiming.Counter.CLUSTERS, 1);
             Optional<VillageFootprint> village = resolve
-                    ? vote(cluster, pos -> footprints.at(level, pos, margin)) : Optional.empty();
+                    ? vote(cluster, pos -> { dev.otectus.mcakingdoms.perf.KingdomsTiming.count(dev.otectus.mcakingdoms.perf.KingdomsTiming.Counter.FOOTPRINT_QUERIES, 1); return footprints.at(level, pos, margin); }) : Optional.empty();
             candidates.add(candidate(level, cluster, village));
         }
         return candidates.stream();
+    }
+
+    private static int nonBlockingHeight(ServerLevel level, int x, int z, List<Poi> pois) {
+        var chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+        if (chunk != null) return chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x & 15, z & 15) + 1;
+        BlockPos nearest = null;
+        double bestDist = Double.MAX_VALUE;
+        for (Poi poi : pois) {
+            double d = Math.pow(poi.pos().getX() - x, 2) + Math.pow(poi.pos().getZ() - z, 2);
+            if (d < bestDist) { bestDist = d; nearest = poi.pos(); }
+        }
+        if (nearest != null) {
+            var memberChunk = level.getChunkSource().getChunkNow(nearest.getX() >> 4, nearest.getZ() >> 4);
+            if (memberChunk != null) return memberChunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, nearest.getX() & 15, nearest.getZ() & 15) + 1;
+        }
+        return level.getMaxBuildHeight();
     }
 
     /** The clusters that may stand for a settlement: enough points, a bed or bell, and near the surface. */
@@ -185,7 +202,44 @@ public final class PoiClusterDetector implements SettlementDetector {
         return clusters(positions, Function.identity(), linkDistance);
     }
 
+    /**
+     * The groups of items linked by horizontal distance at most {@code linkDistance}, transitively. Groups are listed in the
+     * order of their first item and keep the items' order. Items are bucketed into square cells as wide as the link
+     * distance, so each item is compared only with items of its own and the eight neighbouring cells (0.4.1); the groups
+     * are exactly those of comparing every pair ({@link #clustersByPairs}).
+     */
     static <T> List<List<T>> clusters(List<T> items, Function<T, BlockPos> position, int linkDistance) {
+        int n = items.size(); int[] parent = new int[n]; for (int i = 0; i < n; i++) parent[i] = i;
+        long limit = (long) linkDistance * linkDistance;
+        int cell = Math.max(1, linkDistance);
+        int[] xs = new int[n], zs = new int[n];
+        Map<Long, List<Integer>> cells = new HashMap<>();
+        for (int i = 0; i < n; i++) {
+            BlockPos pos = position.apply(items.get(i));
+            xs[i] = pos.getX();
+            zs[i] = pos.getZ();
+            cells.computeIfAbsent(cellKey(Math.floorDiv(xs[i], cell), Math.floorDiv(zs[i], cell)), ignored -> new ArrayList<>()).add(i);
+        }
+        long pairs = 0;
+        for (int i = 0; i < n; i++) {
+            int cx = Math.floorDiv(xs[i], cell), cz = Math.floorDiv(zs[i], cell);
+            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+                List<Integer> near = cells.get(cellKey(cx + dx, cz + dz));
+                if (near == null) continue;
+                for (int j : near) {
+                    if (j <= i) continue;
+                    pairs++;
+                    long ddx = xs[i] - xs[j], ddz = zs[i] - zs[j];
+                    if (ddx * ddx + ddz * ddz <= limit) { int p = find(parent, i), q = find(parent, j); if (p != q) parent[p] = q; }
+                }
+            }
+        }
+        dev.otectus.mcakingdoms.perf.KingdomsTiming.count(dev.otectus.mcakingdoms.perf.KingdomsTiming.Counter.CLUSTER_PAIRS, pairs);
+        return groups(items, parent);
+    }
+
+    /** The reference grouping: every pair compared (kept for equivalence tests). */
+    static <T> List<List<T>> clustersByPairs(List<T> items, Function<T, BlockPos> position, int linkDistance) {
         int n = items.size(); int[] parent = new int[n]; for (int i = 0; i < n; i++) parent[i] = i;
         long limit = (long) linkDistance * linkDistance;
         for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) {
@@ -193,9 +247,17 @@ public final class PoiClusterDetector implements SettlementDetector {
             long dx = a.getX() - b.getX(), dz = a.getZ() - b.getZ();
             if (dx * dx + dz * dz <= limit) { int p = find(parent, i), q = find(parent, j); if (p != q) parent[p] = q; }
         }
+        return groups(items, parent);
+    }
+
+    private static <T> List<List<T>> groups(List<T> items, int[] parent) {
         var groups = new java.util.LinkedHashMap<Integer, List<T>>();
-        for (int i = 0; i < n; i++) groups.computeIfAbsent(find(parent, i), ignored -> new ArrayList<>()).add(items.get(i));
+        for (int i = 0; i < items.size(); i++) groups.computeIfAbsent(find(parent, i), ignored -> new ArrayList<>()).add(items.get(i));
         return List.copyOf(groups.values());
+    }
+
+    private static long cellKey(int x, int z) {
+        return ((long) x << 32) ^ (z & 0xFFFFFFFFL);
     }
 
     private static int find(int[] parent, int i) { while (parent[i] != i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; }

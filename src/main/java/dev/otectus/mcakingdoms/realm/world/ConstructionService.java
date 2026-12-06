@@ -77,10 +77,11 @@ public final class ConstructionService {
             int dx = random.nextInt(-radius, radius + 1), dz = random.nextInt(-radius, radius + 1);
             if (dx * dx + dz * dz < 64) continue;
             int x = v.anchor().getX() + dx, z = v.anchor().getZ() + dz;
-            if (!level.hasChunk(x >> 4, z >> 4) || !level.hasChunk((x + plan.sizeX()) >> 4, (z + plan.sizeZ()) >> 4)) continue;
-            int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-            BlockPos origin = new BlockPos(x, y, z);
-            if (fits(level, origin, plan) && clearOfProjects(s, origin, plan)) return Optional.of(origin);
+            if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, x >> 4, z >> 4) || !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, (x + plan.sizeX()) >> 4, (z + plan.sizeZ()) >> 4)) continue;
+            Optional<BlockPos> safe = SafeGround.find(level, new BlockPos(x, v.anchor().getY(), z), 0);
+            if (safe.isEmpty()) continue;
+            BlockPos origin = safe.get();
+            if (fits(level, origin, plan) && clearOfProjects(s, level.dimension().location().toString(), origin, plan)) return Optional.of(origin);
         }
         return Optional.empty();
     }
@@ -88,15 +89,16 @@ public final class ConstructionService {
     static boolean fits(ServerLevel level, BlockPos origin, RealmDefinitions.Plan plan) {
         for (int x = 0; x < plan.sizeX(); x++) for (int z = 0; z < plan.sizeZ(); z++) {
             BlockPos base = origin.offset(x, -1, z);
-            if (!level.isLoaded(base) || !level.getBlockState(base).isSolid()) return false;
+            if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, base) || !level.getBlockState(base).isSolid()) return false;
             for (int y = 0; y < plan.sizeY(); y++) if (!replaceable(level.getBlockState(origin.offset(x, y, z)))) return false;
         }
         return true;
     }
 
-    static boolean clearOfProjects(RealmState s, BlockPos origin, RealmDefinitions.Plan plan) {
+    static boolean clearOfProjects(RealmState s, String dimension, BlockPos origin, RealmDefinitions.Plan plan) {
         for (Project other : s.projects.values()) {
             if (other.status == ProjectStatus.CANCELLED || other.status == ProjectStatus.PROPOSED) continue;
+            if (!dimension.equals(other.dimension)) continue;
             BlockPos o = BlockPos.of(other.origin);
             if (Math.abs(o.getX() - origin.getX()) < plan.sizeX() + 16 && Math.abs(o.getZ() - origin.getZ()) < plan.sizeZ() + 16) return false;
         }
@@ -186,18 +188,10 @@ public final class ConstructionService {
         for (var stage : def.stages()) for (var b : stage.blocks()) {
             if (b.block().equals("minecraft:air") || !RealmDefinitions.consumesItem(b.block())) continue;
             BlockPos at = origin.offset(b.x(), b.y(), b.z());
-            if (level.isLoaded(at) && !level.getBlockState(at).is(state(b.block()).getBlock())) Stack.merge(out, List.of(Stack.of(itemFor(b.block()), 1)));
+            if (dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, at) && !level.getBlockState(at).is(state(b.block()).getBlock()))
+                Stack.merge(out, List.of(RealmItems.stackOf(RealmDefinitions.itemFor(b.block()), 1)));
         }
         return out;
-    }
-
-    static String itemFor(String block) {
-        int bracket = block.indexOf('[');
-        String id = bracket < 0 ? block : block.substring(0, bracket);
-        if (id.endsWith("_wall_torch")) return "minecraft:torch";
-        if (id.equals("minecraft:wall_torch")) return "minecraft:torch";
-        if (id.equals("minecraft:water")) return "minecraft:water_bucket";
-        return id;
     }
 
     /** Offers a funded supply job for missing materials (once per project), so players can deliver real goods. */
@@ -227,7 +221,7 @@ public final class ConstructionService {
         BlockPos origin = BlockPos.of(p.origin);
         ChunkPos chunk = new ChunkPos(origin);
         level.getChunkSource().addRegionTicket(TICKET, chunk, 1, chunk);
-        if (!level.isLoaded(origin)) { p.nextStepAt = s.clock + 20; return; }
+        if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, origin)) { p.nextStepAt = s.clock + 20; return; }
         Economy.Store store = s.stores.get(p.store);
         if (store == null) { block(p, s, "realm.mcakingdoms.build.wait.materials"); fx.changed(); return; }
         int perStep = Math.max(2, p.builders.size() * 4);
@@ -246,7 +240,7 @@ public final class ConstructionService {
                 return;
             }
             if (!target.isAir() && RealmDefinitions.consumesItem(b.block())) {
-                Stack item = Stack.of(itemFor(b.block()), 1);
+                Stack item = RealmItems.stackOf(RealmDefinitions.itemFor(b.block()), 1);
                 var r = store.reservations.get(p.reservation);
                 if (r == null || Stack.count(r.goods, item) < 1 || Stack.count(store.contents, item) < 1) { block(p, s, "realm.mcakingdoms.build.wait.materials"); fx.changed(); return; }
                 Stores.takeReserved(store, p.reservation, List.of(item));
@@ -272,12 +266,13 @@ public final class ConstructionService {
         List<Long> functional = new ArrayList<>();
         List<String> ids = new ArrayList<>();
         for (var stage : def.stages()) for (var b : stage.blocks()) {
-            String id = itemFor(b.block());
             if (def.functional().stream().noneMatch(b.block()::startsWith)) continue;
             BlockPos at = origin.offset(b.x(), b.y(), b.z());
             if (!level.getBlockState(at).is(state(b.block()).getBlock())) { block(p, s, "realm.mcakingdoms.build.wait.validation"); p.status = ProjectStatus.SURVEYED; fx.changed(); return; }
+            int bracket = b.block().indexOf('[');
+            String blockId = bracket < 0 ? b.block() : b.block().substring(0, bracket);
             functional.add(at.asLong());
-            ids.add(id);
+            ids.add(blockId);
         }
         p.status = ProjectStatus.COMPLETE;
         for (UUID b : p.builders) { Person person = s.people.get(b); if (person != null && p.id.equals(person.lease)) { person.lease = null; person.leaseKind = ""; } }
@@ -360,12 +355,13 @@ public final class ConstructionService {
             ServerLevel level = TravelService.level(server, f.dimension);
             if (level == null) continue;
             BlockPos first = BlockPos.of(f.functionalBlocks.get(0));
-            if (!level.isLoaded(first)) continue;
+            if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, first)) continue;
             int missing = 0;
             for (int i = 0; i < f.functionalBlocks.size(); i++) {
                 BlockPos at = BlockPos.of(f.functionalBlocks.get(i));
                 String id = i < f.functionalIds.size() ? f.functionalIds.get(i) : "";
-                if (!String.valueOf(BuiltInRegistries.BLOCK.getKey(level.getBlockState(at).getBlock())).equals(id)) missing++;
+                String blockKey = String.valueOf(BuiltInRegistries.BLOCK.getKey(level.getBlockState(at).getBlock()));
+                if (!blockKey.equals(id) && !(id.equals("minecraft:water_bucket") && blockKey.equals("minecraft:water"))) missing++;
             }
             if (missing * 3 >= f.functionalBlocks.size()) {
                 f.damaged = true;
@@ -483,7 +479,7 @@ public final class ConstructionService {
             ServerLevel level = TravelService.level(server, e.dimension);
             if (level == null) continue;
             BlockPos site = BlockPos.of(e.site);
-            if (!level.isLoaded(site)) continue;
+            if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, site)) continue;
             var found = McaKingdomsApi.get(server).getSettlementAt(level, site);
             if (found.isEmpty()) {
                 fx.later(srv -> McaKingdomsApi.get(srv).discover(level, site, 2));

@@ -34,6 +34,10 @@ public final class MobilizationSavedData extends dev.otectus.mcakingdoms.persist
         JsonObject root=JsonParser.parseString(tag.getString("Payload")).getAsJsonObject();if(!root.has("revision")||!root.has("leases"))bad();
         result.state=JSON.fromJson(root,State.class);result.state.validate();}catch(RuntimeException failure){result.state=new State();result.preserved=tag.copy();result.diagnostic=failure.getMessage();}return result;}
     public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server){var data=get(server);return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME,data.writable(),data.diagnostic());}
+    public static java.util.List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(MinecraftServer server){
+        var s=get(server).state;
+        return java.util.List.of(new dev.otectus.mcakingdoms.persistence.Capacity(NAME,"leases",s.leases.size(),LIMIT,dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE));
+    }
     public boolean writable(){return preserved==null;}public String diagnostic(){return diagnostic;}public long revision(){return state.revision;}
     State snapshot(){return JSON.fromJson(JSON.toJson(state),State.class);}Collection<Lease> leases(){return state.leases.values();}
     Optional<Lease> lease(UUID id){return Optional.ofNullable(state.leases.get(id.toString()));}

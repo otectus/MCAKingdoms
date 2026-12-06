@@ -63,9 +63,20 @@ public final class TravelService {
 
     /** A world save confirms journeys and arrivals recorded before it. */
     public static void confirmAfterSave(RealmState s) {
+        confirmAfterSave(s, null);
+    }
+
+    /** A dimension save confirms journeys packed from that dimension and arrivals targeting it. */
+    public static void confirmAfterSave(RealmState s, String dimension) {
         for (var t : s.travel.values()) {
-            if (t.state.equals(PACKING)) t.state = PACKED;
-            else if (t.state.equals(ARRIVING)) t.state = DONE;
+            if (t.state.equals(PACKING)) {
+                var person = s.people.get(t.person);
+                String origin = person == null || person.lastDimension == null || person.lastDimension.isEmpty()
+                        ? t.dimension : person.lastDimension;
+                if (dimension == null || dimension.equals(origin)) t.state = PACKED;
+            } else if (t.state.equals(ARRIVING)) {
+                if (dimension == null || dimension.equals(t.dimension)) t.state = DONE;
+            }
         }
         s.travel.values().removeIf(t -> t.state.equals(DONE) || t.state.equals(CANCELLED));
     }
@@ -78,14 +89,18 @@ public final class TravelService {
         }
     }
 
-    /** Due arrivals whose destination is loaded (or briefly ticketed) materialize; reconciliations resolve. Returns changes. */
     public static boolean tick(MinecraftServer server, RealmState s) {
+        return tick(server, s, null);
+    }
+
+    /** Due arrivals whose destination is loaded (or briefly ticketed) materialize; reconciliations resolve. Returns changes. */
+    public static boolean tick(MinecraftServer server, RealmState s, Effects fx) {
         boolean changed = false;
         for (var t : new ArrayList<>(s.travel.values())) {
             switch (t.state) {
                 case RECONCILE_ORIGIN -> changed |= reconcile(server, s, t, true);
                 case RECONCILE_DESTINATION -> changed |= reconcile(server, s, t, false);
-                case PACKED -> { if (s.clock >= t.arriveAt) changed |= arrive(server, s, t); }
+                case PACKED -> { if (s.clock >= t.arriveAt) changed |= arrive(server, s, t, fx); }
                 default -> { }
             }
         }
@@ -128,7 +143,7 @@ public final class TravelService {
         return true;
     }
 
-    static boolean arrive(MinecraftServer server, RealmState s, Society.Travel t) {
+    static boolean arrive(MinecraftServer server, RealmState s, Society.Travel t, Effects fx) {
         ServerLevel level = level(server, t.dimension);
         if (level == null) return false;
         BlockPos target = BlockPos.of(t.destination);
@@ -142,17 +157,21 @@ public final class TravelService {
             return true;
         }
         try {
-            CompoundTag tag = TagParser.parseTag(t.entityNbt);
-            BlockPos ground = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, target);
-            Entity entity = EntityType.loadEntityRecursive(tag, level, e -> { e.moveTo(ground.getX() + 0.5, ground.getY(), ground.getZ() + 0.5, e.getYRot(), e.getXRot()); return e; });
-            if (entity == null || !entity.getUUID().equals(t.person)) {
+            TagParser.parseTag(t.entityNbt);
+            String dim = t.dimension;
+            UUID person = t.person;
+            String nbt = t.entityNbt;
+            long dest = t.destination;
+            if (fx != null) {
+                t.state = ARRIVING;
+                t.materializedAt = s.clock;
+                finish(s, t);
+                fx.later(srv -> spawnArrival(srv, dim, person, nbt, dest));
+                return true;
+            }
+            if (!spawnArrival(server, dim, person, nbt, dest)) {
                 t.reason = "the saved person could not be restored; kept for operator recovery";
                 return false;
-            }
-            if (!level.addFreshEntity(entity)) {
-                t.state = DONE;
-                finish(s, t);
-                return true;
             }
             t.state = ARRIVING;
             t.materializedAt = s.clock;
@@ -160,6 +179,25 @@ public final class TravelService {
             return true;
         } catch (Exception failure) {
             t.reason = "arrival failed: " + failure.getMessage();
+            return false;
+        }
+    }
+
+    private static boolean spawnArrival(MinecraftServer server, String dimension, UUID personId, String entityNbt, long destination) {
+        ServerLevel level = level(server, dimension);
+        if (level == null) return false;
+        if (level.getEntity(personId) != null) return true;
+        try {
+            CompoundTag tag = TagParser.parseTag(entityNbt);
+            BlockPos target = BlockPos.of(destination);
+            BlockPos ground = SafeGround.find(level, target, 4).orElse(null);
+            if (ground == null) return false;
+            Entity entity = EntityType.loadEntityRecursive(tag, level, e -> { e.moveTo(ground.getX() + 0.5, ground.getY(), ground.getZ() + 0.5, e.getYRot(), e.getXRot()); return e; });
+            if (entity == null || !entity.getUUID().equals(personId)) return false;
+            level.addFreshEntity(entity);
+            return true;
+        } catch (Exception failure) {
+            LogUtils.getLogger().warn("[MCA: Kingdoms] Arrival spawn failed for {}: {}", personId, failure.toString());
             return false;
         }
     }

@@ -1,4 +1,25 @@
 {
   "replace": false,
-  "values": ["minecraft:snowy_plains", "minecraft:ice_spikes", "minecraft:snowy_slopes", "minecraft:frozen_peaks", "minecraft:jagged_peaks", "minecraft:grove"]
+  "values": [
+    "minecraft:snowy_plains",
+    "minecraft:ice_spikes",
+    "minecraft:snowy_slopes",
+    "minecraft:frozen_peaks",
+    "minecraft:jagged_peaks",
+    "minecraft:grove",
+    {"id": "regions_unexplored:icy_heights", "required": false},
+    {"id": "regions_unexplored:frozen_tundra", "required": false},
+    {"id": "regions_unexplored:frozen_pine_taiga", "required": false},
+    {"id": "regions_unexplored:cold_boreal_taiga", "required": false},
+    {"id": "regions_unexplored:spires", "required": false},
+    {"id": "regions_unexplored:chalk_cliffs", "required": false},
+    {"id": "regions_unexplored:towering_cliffs", "required": false},
+    {"id": "regions_unexplored:prismachasm", "required": false},
+    {"id": "regions_unexplored:hyacinth_deeps", "required": false},
+    {"id": "traverse:snowy_coniferous_forest", "required": false},
+    {"id": "deeperdarker:deeplands", "required": false},
+    {"id": "deeperdarker:echoing_forest", "required": false},
+    {"id": "deeperdarker:overcast_columns", "required": false},
+    {"id": "deeperdarker:blooming_caverns", "required": false}
+  ]
 }

@@ -22,7 +22,7 @@ public record Capacity(String store, String collection, long used, long limit, R
         COMPACT_TRANSFERS,
         /** {@code /kingdoms maintenance compact opportunities} archives finished records and lapsed cooldowns. */
         COMPACT_OPPORTUNITIES,
-        /** New records are refused at the bound; docs/Capacity-and-Maintenance.md describes the offline procedure. */
+        /** New records are refused at the bound; docs/PACK_AUTHORS.md describes capacity & offline procedures. */
         OFFLINE_PROCEDURE,
         /** Evidence that must be kept (it stops a receipt or proof being used twice); the bound is the guarantee. */
         KEPT_AS_EVIDENCE
@@ -59,6 +59,15 @@ public record Capacity(String store, String collection, long used, long limit, R
                 dev.otectus.mcakingdoms.external.ExternalSettlementData::capacity,
                 dev.otectus.mcakingdoms.compat.livingvillages.LvBridgeSavedData::capacity,
                 dev.otectus.mcakingdoms.compat.townstead.TownsteadSavedData::capacity,
+                dev.otectus.mcakingdoms.core.KingdomsServiceImpl::capacity,
+                dev.otectus.mcakingdoms.factions.FactionsRuntime::capacity,
+                dev.otectus.mcakingdoms.factions.organization.OrganizationRuntime::capacity,
+                dev.otectus.mcakingdoms.compat.quests.receipts.QuestCompletionBridge::capacity,
+                dev.otectus.mcakingdoms.warfare.ControlSavedData::capacity,
+                dev.otectus.mcakingdoms.warfare.contracts.CivilianContractService::capacity,
+                dev.otectus.mcakingdoms.warfare.mobilization.MobilizationSavedData::capacity,
+                dev.otectus.mcakingdoms.worldcontext.WorldContextSavedData::capacity,
+                dev.otectus.mcakingdoms.compat.capitals.CapitalsSavedData::capacity,
                 dev.otectus.mcakingdoms.realm.RealmStore::capacity);
         List<Capacity> out = new ArrayList<>();
         for (var store : stores) {

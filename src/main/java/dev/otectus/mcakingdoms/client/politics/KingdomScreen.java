@@ -157,7 +157,16 @@ public final class KingdomScreen extends Screen {
         addRenderableWidget(BookButton.builder(label("next"), b -> { if (page != null && rowScroll + count < page.rows().size()) { rowScroll += count; rebuildWidgets(); } else { offset = page == null || page.rows().isEmpty() ? offset + 20 : page.offset() + page.rows().size(); rowScroll = 0; request(); } })
                 .bounds(listLeft() + listWidth() - pagerWidth, pagerY(), pagerWidth, 20).build()).active = pending == null && page != null && (rowScroll + count < page.rows().size() || page.hasMore());
         int footerWidth = (contentWidth() - 12) / 4;
-        var actions = addRenderableWidget(BookButton.builder(label("actions"), b -> { refreshOnReturn = true; InteractionClient.open(this, "", "Government", settlement.isEmpty() ? "" : InteractionClient.prefill("target", settlement)); })
+        var actions = addRenderableWidget(BookButton.builder(label("actions"), b -> {
+            refreshOnReturn = true;
+            var prefill = new com.google.gson.JsonObject();
+            if (!kingdom.isEmpty()) prefill.addProperty("kingdom", kingdom);
+            if (!settlement.isEmpty()) {
+                prefill.addProperty("target", settlement);
+                prefill.addProperty("settlement", settlement);
+            }
+            InteractionClient.open(this, "", "Government", prefill.size() == 0 ? "" : prefill.toString());
+        })
                 .bounds(contentLeft(), footerY(), footerWidth, 20).tooltip(Tooltip.create(t("actions.help", "Government tasks in Kingdom Tasks; each checks your responsibilities and ends on a review."))).build());
         actions.active = page != null && pending == null;
         var refresh = addRenderableWidget(BookButton.builder(label("refresh"), b -> request()).bounds(contentLeft() + footerWidth + 4, footerY(), footerWidth, 20).build());

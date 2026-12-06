@@ -35,7 +35,16 @@ public final class WorldContextEvents {
     }
     @SubscribeEvent public static void stopped(ServerStoppedEvent event){SERVICES.remove(event.getServer());WorldContextApi.detach(event.getServer());DAMAGE.clear();}
 
-    @SubscribeEvent public static void tick(TickEvent.PlayerTickEvent event){
+    @SubscribeEvent public static void tick(TickEvent.PlayerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            tickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.WORLD_CONTEXT, kdTimed);
+        }
+    }
+
+    private static void tickTimed(TickEvent.PlayerTickEvent event) {
         if(!WarfareConfig.enabled()||!WarfareConfig.WORLD_CONTEXT.get()||event.phase!=TickEvent.Phase.END||!(event.player instanceof ServerPlayer player)||player.tickCount%20!=0)return;
         WorldContextService service=SERVICES.get(player.getServer());if(service==null)return;
         service.discoverAuthoredNearby(player);service.progress(player);

@@ -93,7 +93,10 @@ public final class Economy {
         SEIZURE, SALE, WAGE, RELIEF, CONSTRUCTION, SABOTAGE, THEFT, CAPTURE, RANSOM, REWARD, APPROPRIATION, LOSS, SEED
     }
 
-    /** One accountable movement. Taxes, transfers, payroll, trade, gifts, fines, compensation and refunds stay apart. */
+    /**
+     * One accountable movement. Taxes, transfers, payroll, trade, gifts, fines, compensation and refunds stay apart. Never
+     * changed once recorded ({@link RealmState#record}): the store caches its encoding (0.4.1).
+     */
     public static final class LedgerEntry {
         public UUID id;
         public long tick;

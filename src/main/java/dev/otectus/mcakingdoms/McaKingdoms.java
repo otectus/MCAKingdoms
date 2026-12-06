@@ -9,6 +9,7 @@ import dev.otectus.mcakingdoms.core.KingdomsServiceImpl;
 import dev.otectus.mcakingdoms.data.DefinitionRegistry;
 import dev.otectus.mcakingdoms.integration.IntegrationBootstrap;
 import dev.otectus.mcakingdoms.integration.IntegrationConfig;
+import dev.otectus.mcakingdoms.perf.KingdomsTiming;
 import dev.otectus.mcakingdoms.presentation.Presentation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -55,6 +56,8 @@ public final class McaKingdoms {
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, dev.otectus.mcakingdoms.evolution.EvolutionConfig.SPEC, "mcakingdoms-evolution-common.toml");
         // 0.4.0 Living Realms: its own settings file, store, blocks and runtime.
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, dev.otectus.mcakingdoms.realm.RealmConfig.SPEC, "mcakingdoms-realms-common.toml");
+        // 0.4.1: opt-in timing of Kingdoms' own server work (off unless -Dmcakingdoms.perf=true or /kingdoms maintenance perf start).
+        MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.perf.PerfEvents.class);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.evolution.EvolutionRuntime.class);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.evolution.EvolutionCommands.class);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.evolution.ProtectionCommands.class);
@@ -143,6 +146,8 @@ public final class McaKingdoms {
         dev.otectus.mcakingdoms.persistence.LegacyRename.migrateSavedData(dataDirectory);
         dev.otectus.mcakingdoms.persistence.LegacyRename.writeReport(dataDirectory);
         dev.otectus.mcakingdoms.persistence.LegacyRename.requireMigrated();
+        // 0.4.1: from here on store files are written by the background store writer, in order per file.
+        dev.otectus.mcakingdoms.persistence.StoreWriter.start();
         if (McaKingdomsConfig.LEGACY_PROGRESS.get())
             dev.otectus.mcakingdoms.persistence.LegacyProgress.migrate(event.getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT));
         dev.otectus.mcakingdoms.evolution.drama.DramaRuntime.commitPending();
@@ -263,15 +268,20 @@ public final class McaKingdoms {
     @SubscribeEvent
     public void chunkLoaded(ChunkEvent.Load event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
-        RuntimeState runtime = RUNTIMES.get(level.getServer());
-        if (runtime != null) {
-            runtime.service().enqueueChunk(level, event.getChunk().getPos());
-            return;
-        }
-        Set<PendingChunk> pending = PENDING_CHUNKS.computeIfAbsent(
-                level.getServer(), ignored -> ConcurrentHashMap.newKeySet());
-        if (pending.size() < MAX_PENDING_CHUNKS) {
-            pending.add(new PendingChunk(level.dimension(), event.getChunk().getPos().toLong()));
+        long timed = KingdomsTiming.begin();
+        try {
+            RuntimeState runtime = RUNTIMES.get(level.getServer());
+            if (runtime != null) {
+                runtime.service().enqueueChunk(level, event.getChunk().getPos());
+                return;
+            }
+            Set<PendingChunk> pending = PENDING_CHUNKS.computeIfAbsent(
+                    level.getServer(), ignored -> ConcurrentHashMap.newKeySet());
+            if (pending.size() < MAX_PENDING_CHUNKS) {
+                pending.add(new PendingChunk(level.dimension(), event.getChunk().getPos().toLong()));
+            }
+        } finally {
+            KingdomsTiming.end(KingdomsTiming.Section.CHUNK_LOAD, timed);
         }
     }
 
@@ -292,19 +302,46 @@ public final class McaKingdoms {
     }
 
     private static void poiChanged(ServerLevel level, net.minecraft.core.BlockPos pos) {
-        RuntimeState runtime = RUNTIMES.get(level.getServer());
-        if (runtime != null) runtime.service().pointOfInterestChanged(level, pos);
+        long timed = KingdomsTiming.begin();
+        try {
+            RuntimeState runtime = RUNTIMES.get(level.getServer());
+            if (runtime != null) runtime.service().pointOfInterestChanged(level, pos);
+        } finally {
+            KingdomsTiming.end(KingdomsTiming.Section.POI_EVENT, timed);
+        }
     }
 
     @SubscribeEvent
     public void serverTick(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.START) {
+            // Outcomes of background store writes are applied on the server thread, once per tick (0.4.1).
+            dev.otectus.mcakingdoms.persistence.StoreWriter.drainCompletions();
+            return;
+        }
         if (event.phase != TickEvent.Phase.END) return;
-        dev.otectus.mcakingdoms.evolution.drama.DramaRuntime.tick(event.getServer());
-        RuntimeState runtime = RUNTIMES.get(event.getServer());
-        if (runtime == null) return;
-        runtime.service().tickDiscovery();
-        // A store that was read-only or could not be written when a settlement changed is retried once a minute.
-        if (event.getServer().getTickCount() % 1200 == 617) runtime.service().runIdentityOutbox(dev.otectus.mcakingdoms.core.KingdomsServiceImpl.IDENTITY_OUTBOX_BUDGET);
+        long timed = KingdomsTiming.begin();
+        try {
+            long drama = KingdomsTiming.begin();
+            try {
+                dev.otectus.mcakingdoms.evolution.drama.DramaRuntime.tick(event.getServer());
+            } finally {
+                KingdomsTiming.end(KingdomsTiming.Section.DRAMA, drama);
+            }
+            RuntimeState runtime = RUNTIMES.get(event.getServer());
+            if (runtime == null) return;
+            runtime.service().tickDiscovery();
+            // A store that was read-only or could not be written when a settlement changed is retried once a minute.
+            if (event.getServer().getTickCount() % 1200 == 617) {
+                long outbox = KingdomsTiming.begin();
+                try {
+                    runtime.service().runIdentityOutbox(dev.otectus.mcakingdoms.core.KingdomsServiceImpl.IDENTITY_OUTBOX_BUDGET);
+                } finally {
+                    KingdomsTiming.end(KingdomsTiming.Section.IDENTITY_OUTBOX, outbox);
+                }
+            }
+        } finally {
+            KingdomsTiming.end(KingdomsTiming.Section.SERVER_TICK, timed);
+        }
     }
 
     /**
@@ -353,8 +390,13 @@ public final class McaKingdoms {
                 || event.getEntity() instanceof Player) {
             return;
         }
-        RuntimeState runtime = RUNTIMES.get(level.getServer());
-        if (runtime != null) runtime.service().observeEntity(event.getEntity());
+        long timed = KingdomsTiming.begin();
+        try {
+            RuntimeState runtime = RUNTIMES.get(level.getServer());
+            if (runtime != null) runtime.service().observeEntity(event.getEntity());
+        } finally {
+            KingdomsTiming.end(KingdomsTiming.Section.ENTITY_JOIN, timed);
+        }
     }
 
     @SubscribeEvent
@@ -363,8 +405,14 @@ public final class McaKingdoms {
         if (!(entity.level() instanceof ServerLevel level) || entity instanceof Player) return;
         int interval = McaKingdomsConfig.CIVIC_EVIDENCE_INTERVAL.get();
         if (Math.floorMod(entity.tickCount + entity.getId(), interval) != 0) return;
-        RuntimeState runtime = RUNTIMES.get(level.getServer());
-        if (runtime != null) runtime.service().observeEntity(entity);
+        long timed = KingdomsTiming.begin();
+        try {
+            KingdomsTiming.count(KingdomsTiming.Counter.LIVING_SAMPLES, 1);
+            RuntimeState runtime = RUNTIMES.get(level.getServer());
+            if (runtime != null) runtime.service().observeEntity(entity);
+        } finally {
+            KingdomsTiming.end(KingdomsTiming.Section.LIVING_SAMPLE, timed);
+        }
     }
 
     /**
@@ -389,7 +437,10 @@ public final class McaKingdoms {
 
     @SubscribeEvent
     public void serverStopped(ServerStoppedEvent event) {
-        dev.otectus.mcakingdoms.evolution.drama.DramaRuntime.clear(event.getServer());
+        // The final save has been queued: every store write completes before the server is gone.
+        dev.otectus.mcakingdoms.persistence.StoreWriter.stop();
+        dev.otectus.mcakingdoms.citizen.NpcAdulthood.clear();
+        dev.otectus.mcakingdoms.evolution.drama.DramaRuntime.clear();
         dev.otectus.mcakingdoms.compat.crime.JurisdictionPolicyBridge.detach(event.getServer());
         dev.otectus.mcakingdoms.warfare.CampaignService.clear(event.getServer());
         dev.otectus.mcakingdoms.warfare.WarfareRuntime.clear(event.getServer());
@@ -420,6 +471,10 @@ public final class McaKingdoms {
         dev.otectus.mcakingdoms.factions.organization.OrganizationRuntime.clear();
         dev.otectus.mcakingdoms.compat.townstead.TownsteadMappings.INSTANCE.clearPending();
         dev.otectus.mcakingdoms.realm.RealmDefinitions.INSTANCE.clear();
+        dev.otectus.mcakingdoms.politics.dynasty.SuccessionLaw.clearCustom();
+        dev.otectus.mcakingdoms.politics.dynasty.NobleRank.clear();
+        dev.otectus.mcakingdoms.development.DevelopmentTemplate.clear();
+        dev.otectus.mcakingdoms.worldcontext.WorldContextDefinitions.clear();
         dev.otectus.mcakingdoms.data.ReloadReport.reset();
     }
 

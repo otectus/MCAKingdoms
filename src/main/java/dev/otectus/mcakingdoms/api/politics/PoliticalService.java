@@ -9,6 +9,8 @@ public interface PoliticalService {
     Politics.Page page(ServerPlayer viewer, UUID requestId, String kingdom, String tab, int offset);
     /** Durable, newest-first history. Implementations must filter every entry for the viewer. */
     default java.util.List<PoliticalFact> history(ServerPlayer viewer, int offset, int limit) { return java.util.List.of(); }
+    /** Durable, newest-first public facts for {@code kingdom}, for shared noticeboards. */
+    default java.util.List<PoliticalFact> publicHistory(String kingdom, int limit) { return java.util.List.of(); }
     /** Trusted server state read. This is not a player discovery or location grant. */
     default java.util.Optional<Politics.Government> government(String kingdom) { return java.util.Optional.empty(); }
     /** Actor-owned durable request recovery; mismatched actors receive no receipt. */

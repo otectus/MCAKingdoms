@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Durable records of Living Realms' cooperation with companion mods (docs/Living-Realms-Companion-Contracts.md). Each is
+ * Durable records of Living Realms' cooperation with companion mods (docs/COMPATIBILITY.md). Each is
  * keyed by an operation id so a retried or replayed step never repeats its effect, and each names its state so a restart
  * reconciles what was intended with what happened, before the simulation continues.
  */

@@ -29,6 +29,21 @@ public final class RealmItems {
                 stack.getMaxStackSize(), stack.isDamageableItem() ? stack.getMaxDamage() : 0);
     }
 
+    /** Creates a model stack with the registered item's real max stack size and durability when loaded. */
+    public static Stack stackOf(String id, long count) {
+        if (count <= 0) return Stack.of(id, count);
+        try {
+            var found = item(id);
+            if (found.isPresent()) {
+                ItemStack real = new ItemStack(found.get());
+                return new Stack(id, "", count, real.getMaxStackSize(), real.isDamageableItem() ? real.getMaxDamage() : 0);
+            }
+        } catch (Throwable ignored) {
+            // Registries may not be bootstrapped during pure unit tests.
+        }
+        return Stack.of(id, count);
+    }
+
     public static Optional<Item> item(String id) {
         ResourceLocation key = ResourceLocation.tryParse(id);
         if (key == null || !ForgeRegistries.ITEMS.containsKey(key)) return Optional.empty();
@@ -98,11 +113,10 @@ public final class RealmItems {
 
     /** Free room for {@code stacks} in the main inventory (all or nothing). */
     public static boolean fits(Inventory inventory, List<Stack> stacks) {
+        if (!representable(stacks)) return false;
         int free = 0;
         for (ItemStack s : inventory.items) if (s.isEmpty()) free++;
-        long needed = 0;
-        for (Stack s : stacks) needed += s.slots();
-        return needed <= free;
+        return stacks(stacks).size() <= free;
     }
 
     /** Adds stacks to the main inventory; the caller checked {@link #fits}. */

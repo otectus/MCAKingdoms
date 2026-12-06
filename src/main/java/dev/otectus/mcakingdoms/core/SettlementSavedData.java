@@ -64,6 +64,24 @@ final class SettlementSavedData extends dev.otectus.mcakingdoms.persistence.Dura
         return data;
     }
 
+    static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) {
+        java.nio.file.Path file = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+                .resolve("data").resolve(DATA_NAME + ".dat");
+        SettlementSavedData data = server.overworld().getDataStorage().computeIfAbsent(
+                SettlementSavedData::load,
+                () -> fresh(java.nio.file.Files.exists(file)),
+                DATA_NAME
+        );
+        return dev.otectus.mcakingdoms.persistence.StoreStatus.of(DATA_NAME, data.loadError == null, data.loadError == null ? "" : data.loadError);
+    }
+
+    static java.util.List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(MinecraftServer server) {
+        var data = get(server);
+        return java.util.List.of(new dev.otectus.mcakingdoms.persistence.Capacity(
+                DATA_NAME, "identity_outbox", data.outbox.size(), OUTBOX_LIMIT,
+                dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE));
+    }
+
     Collection<SettlementRecord> records() {
         return settlements.values();
     }

@@ -13,6 +13,7 @@ public final class ControlSavedData extends dev.otectus.mcakingdoms.persistence.
     private static final Gson JSON = new Gson();
     private ControlState state = new ControlState();
     private CompoundTag preserved;
+    private String diagnostic = "";
     public static ControlSavedData get(MinecraftServer server) {
         if (!server.isSameThread()) throw new IllegalStateException("Control requires server thread");
         return server.overworld().getDataStorage().computeIfAbsent(ControlSavedData::load, ControlSavedData::new, NAME);
@@ -29,12 +30,19 @@ public final class ControlSavedData extends dev.otectus.mcakingdoms.persistence.
             data.state.validate();
         } catch (RuntimeException failure) {
             data.state = new ControlState(); data.preserved = tag.copy();
-            com.mojang.logging.LogUtils.getLogger().warn("Political control data retained read-only", failure);
+            data.diagnostic = NAME + ".dat is read-only: " + failure.getMessage();
+            com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}", data.diagnostic, failure);
         }
         return data;
     }
     public boolean writable() { return preserved == null; }
-    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) { var data = get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME, data.writable(), ""); }
+    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) { var data = get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME, data.writable(), data.diagnostic); }
+    public static java.util.List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(MinecraftServer server) {
+        var s = get(server).state;
+        return java.util.List.of(
+                new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "mappings", s.mappings.size(), ControlState.LIMIT, dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE),
+                new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "bindings", s.bindings.size() + s.retired.size(), ControlState.LIMIT, dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE));
+    }
     /** Carries a merged settlement's binding history over to the survivor. */
     public static void settlementMerged(MinecraftServer server, java.util.UUID source, java.util.UUID target) {
         var data = get(server);

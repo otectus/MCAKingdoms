@@ -65,9 +65,10 @@ public final class Stores {
         return store.slots - Stack.totalSlots(store.contents);
     }
 
-    /** Whether {@code goods} fit (slot arithmetic after merging into existing partial stacks). */
+    /** Whether {@code goods} fit (slot arithmetic after merging into existing partial stacks and pending deposits). */
     public static boolean fits(Economy.Store store, List<Stack> goods) {
         List<Stack> after = Stack.copyAll(store.contents);
+        for (var u : store.unconfirmed.values()) if (u.direction.equals("DEPOSIT")) Stack.merge(after, u.goods);
         Stack.merge(after, goods);
         return Stack.totalSlots(after) <= store.slots;
     }
@@ -137,10 +138,12 @@ public final class Stores {
         var plan = currency.plan(payerCoins, payeeCoins, amount)
                 .orElseThrow(() -> new Refusal("realm.mcakingdoms.store.no_change", "Neither side holds coins that make %s exactly; add smaller coins.", amount));
         List<Stack> afterTo = Stack.copyAll(to.contents);
+        for (var u : to.unconfirmed.values()) if (u.direction.equals("DEPOSIT")) Stack.merge(afterTo, u.goods);
         Stack.merge(afterTo, plan.paid());
         Stack.remove(afterTo, plan.change());
         if (Stack.totalSlots(afterTo) > to.slots) throw new Refusal("realm.mcakingdoms.store.full", "The store is full: it holds %s slots.", to.slots);
         List<Stack> afterFrom = Stack.copyAll(from.contents);
+        for (var u : from.unconfirmed.values()) if (u.direction.equals("DEPOSIT")) Stack.merge(afterFrom, u.goods);
         Stack.remove(afterFrom, plan.paid());
         Stack.merge(afterFrom, plan.change());
         if (Stack.totalSlots(afterFrom) > from.slots) throw new Refusal("realm.mcakingdoms.store.full", "The store is full: it holds %s slots.", from.slots);
@@ -204,7 +207,10 @@ public final class Stores {
         if (u == null) return Optional.empty();
         if (u.direction.equals("DEPOSIT")) {
             if (present) {
-                Stack.merge(store.contents, u.goods); // slots were checked when the deposit was recorded
+                List<Stack> after = Stack.copyAll(store.contents);
+                Stack.merge(after, u.goods);
+                if (Stack.totalSlots(after) > store.slots) return Optional.empty();
+                Stack.merge(store.contents, u.goods);
             }
         } else if (!present) {
             Stack.merge(store.contents, u.goods);

@@ -89,6 +89,7 @@ final class CivilianContractData extends dev.otectus.mcakingdoms.persistence.Dur
 
     private Map<UUID, Contract> contracts = new LinkedHashMap<>();
     private CompoundTag preserved;
+    private String diagnostic = "";
 
     static CivilianContractData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(CivilianContractData::load,
@@ -122,12 +123,18 @@ final class CivilianContractData extends dev.otectus.mcakingdoms.persistence.Dur
             }
         } catch (RuntimeException failure) {
             data.contracts.clear(); data.preserved = tag.copy();
+            data.diagnostic = NAME + ".dat is read-only: " + failure.getMessage();
+            com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}", data.diagnostic, failure);
         }
         return data;
     }
 
     boolean writable() { return preserved == null; }
-    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) { var data = get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME, data.writable(), ""); }
+    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) { var data = get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME, data.writable(), data.diagnostic); }
+    static List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(MinecraftServer server) {
+        var data = get(server);
+        return List.of(new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "contracts", data.contracts.size(), CAPACITY, dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE));
+    }
     Optional<Contract> get(UUID id) { return Optional.ofNullable(contracts.get(id)); }
 
     Optional<Contract> active(UUID player, UUID settlement, CivilianContractKind kind, long now) {

@@ -25,6 +25,15 @@ public final class ServerPresentationEvents {
 
     @SubscribeEvent
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            onPlayerTickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.PRESENTATION, kdTimed);
+        }
+    }
+
+    private static void onPlayerTickTimed(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)
                 || player.tickCount % 10 != 0) {
             return;
@@ -123,6 +132,7 @@ public final class ServerPresentationEvents {
     public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         LAST_SENT.remove(event.getEntity().getUUID());
         NetworkHandler.forgetPlayer(event.getEntity().getUUID());
+        dev.otectus.mcakingdoms.compat.townstead.network.TownsteadCivicNetwork.forgetPlayer(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
@@ -133,6 +143,8 @@ public final class ServerPresentationEvents {
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         LAST_SENT.clear();
+        NetworkHandler.clear();
+        dev.otectus.mcakingdoms.compat.townstead.network.TownsteadCivicNetwork.clearServerState();
         dev.otectus.mcakingdoms.compat.maps.MapMarkers.clear();
     }
 }

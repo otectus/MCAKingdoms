@@ -130,8 +130,15 @@ public final class Fiscal {
                 t.closedAt = -1;
                 t.settlement = settlement;
                 Ordinance o = inForce(s, realm, s.clock).orElse(null);
-                long period = o == null ? t.nextPeriod : periodIndex(t, o, s.clock);
-                if (period > t.nextPeriod) t.nextPeriod = period;
+                if (o != null) {
+                    if (t.nextPeriodAt < 0) t.nextPeriodAt = Math.max(t.liableFrom, periodStart(t, o, t.nextPeriod));
+                    if (s.clock >= t.nextPeriodAt && o.personalPeriod > 0) {
+                        long skipped = (s.clock - t.nextPeriodAt) / o.personalPeriod;
+                        t.nextPeriodAt += skipped * o.personalPeriod;
+                    }
+                    long period = periodIndex(t, o, s.clock);
+                    if (period > t.nextPeriod) t.nextPeriod = period;
+                }
             }
             return t;
         }
@@ -147,6 +154,7 @@ public final class Fiscal {
         t.registeredAt = s.clock;
         t.liableFrom = Math.max(liableFrom, s.clock);
         t.nextPeriod = 0;
+        t.nextPeriodAt = t.liableFrom;
         s.taxpayers.put(t.id, t);
         return t;
     }
@@ -177,16 +185,17 @@ public final class Fiscal {
     public static Issued issueFixedDues(RealmState s, Taxpayer t, int budget) {
         List<Assessment> out = new ArrayList<>();
         List<Notice> notices = new ArrayList<>();
+        Basis basis = t.kind == TaxpayerKind.RESIDENT ? Basis.RESIDENCE_DUE : Basis.BUSINESS_LICENSE;
         for (int i = 0; i < budget; i++) {
             Ordinance anchor = inForce(s, t.realm, Math.max(t.liableFrom, s.clock)).orElse(null);
             if (anchor == null) break;
-            long start = periodStart(t, anchor, t.nextPeriod);
+            long start = t.nextPeriodAt >= 0 ? t.nextPeriodAt
+                    : Math.max(latestFixedPeriodEnd(s, t, basis), periodStart(t, anchor, t.nextPeriod));
             if (start > s.clock) break;
             if (t.closedAt >= 0 && start >= t.closedAt) break;
             Ordinance o = inForce(s, t.realm, start).orElse(anchor);
             long due = t.kind == TaxpayerKind.RESIDENT ? (o.liable.contains(Basis.RESIDENCE_DUE) ? o.residenceDue : 0)
                     : (o.liable.contains(Basis.BUSINESS_LICENSE) ? o.businessLicense : 0);
-            Basis basis = t.kind == TaxpayerKind.RESIDENT ? Basis.RESIDENCE_DUE : Basis.BUSINESS_LICENSE;
             boolean exempt = o.exemptTaxpayers.contains(t.id) || exempt(s, t, start);
             if (due > 0 && !exempt) {
                 var a = assess(s, t, basis, t.nextPeriod, o, due, start, start + o.personalPeriod, due, 0, 0, "");
@@ -196,9 +205,18 @@ public final class Fiscal {
                             Long.toString(a.principal), Long.toString(a.dueAt / RealmState.DAY + 1)));
                 }
             }
+            t.nextPeriodAt = start + o.personalPeriod;
             t.nextPeriod++;
         }
         return new Issued(out, notices);
+    }
+
+    private static long latestFixedPeriodEnd(RealmState s, Taxpayer t, Basis basis) {
+        long latestEnd = -1L;
+        for (Assessment a : s.assessments.values()) {
+            if (t.id.equals(a.taxpayer) && a.basis == basis && a.dueAt > latestEnd) latestEnd = a.dueAt;
+        }
+        return latestEnd;
     }
 
     public static boolean exempt(RealmState s, Taxpayer t, long tick) {
@@ -269,6 +287,7 @@ public final class Fiscal {
         r.note = note == null ? "" : note;
         s.receipts.put(id, r);
         boundReceipts(s);
+        boundReceipts(s);
         if (o == null || !o.liable.contains(Basis.BUSINESS_RECEIPTS) || o.exemptTaxpayers.contains(t.id)) return true;
         Accumulator acc = accumulator(s, businessKey(t, r.period));
         acc.numerator = Math.addExact(acc.numerator, Math.multiplyExact(amount, o.businessTaxBp));
@@ -293,6 +312,7 @@ public final class Fiscal {
         r.ref = ref;
         r.reversal = true;
         s.receipts.put(id, r);
+        boundReceipts(s);
         if (t != null && o != null && o.liable.contains(original.basis) && original.basis == Basis.BUSINESS_RECEIPTS) {
             Ordinance now = inForce(s, original.realm, s.clock).orElse(o);
             long period = Math.max(original.period, periodIndex(t, now, s.clock));
@@ -376,6 +396,7 @@ public final class Fiscal {
         r.tick = s.clock;
         r.ref = contract;
         s.receipts.put(id, r);
+        boundReceipts(s);
         Accumulator acc = accumulator(s, realm + "|trade");
         acc.numerator = Math.addExact(acc.numerator, Math.multiplyExact(proceeds, o.tradeTaxBp));
         long whole = acc.numerator / FiscalModel.BP;
@@ -520,23 +541,33 @@ public final class Fiscal {
         Case c = s.cases.values().stream().filter(x -> t.id.equals(x.taxpayer) && x.stage != Stage.RESOLVED).findFirst().orElse(null);
         if (c != null) {
             c.history.add(s.clock + " payment " + amount + " (" + source + ")");
-            if (c.installment != null) {
+            if (c.installment != null && !c.installment.defaulted) {
                 Installment i = c.installment;
-                long due = i.perPeriod;
-                if (amount >= due && i.paidPeriods < i.periods) { i.paidPeriods++; i.nextDueAt += i.interval; }
+                if (i.paidTotal == 0 && i.paidPeriods > 0) {
+                    i.paidTotal = Math.multiplyExact((long) i.paidPeriods, Math.max(1L, i.perPeriod));
+                }
+                i.paidTotal = Math.addExact(i.paidTotal, amount);
+                int covered = i.perPeriod <= 0 ? i.periods : (int) Math.min(i.periods, i.paidTotal / i.perPeriod);
+                if (covered > i.paidPeriods) {
+                    i.nextDueAt += Math.multiplyExact((long) (covered - i.paidPeriods), i.interval);
+                    i.paidPeriods = covered;
+                }
             }
         }
         return p;
     }
 
-    /** Accepts installment terms for a case; terms never erase principal. */
+    /** Accepts installment terms for a case; terms never erase principal or undo active enforcement/default. */
     public static Installment installments(RealmState s, Case c, int periods, long interval) {
         check(periods >= 2 && periods <= 12, "installments must span 2 to 12 periods");
+        check(c.installment == null || !c.installment.defaulted, "a defaulted installment plan cannot be replaced");
+        check(c.stage.ordinal() < Stage.SEIZURE.ordinal(), "installments are no longer open once enforcement warrants begin");
         long owed = outstanding(s, c);
         check(owed > 0, "nothing is owed");
         Installment i = new Installment();
         i.periods = periods;
         i.perPeriod = ceilDiv(owed, periods);
+        i.paidTotal = 0;
         i.startsAt = s.clock;
         i.nextDueAt = s.clock + interval;
         i.interval = interval;

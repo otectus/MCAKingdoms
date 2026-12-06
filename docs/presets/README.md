@@ -1,6 +1,6 @@
 # Configuration presets
 
-Two example configurations for modpacks. They are files to copy by hand: MCA: Kingdoms never applies them, never changes a value you set, and never opts a world into anything. Every key not listed in [Configuration](../Configuration.md) as changed here keeps its shipped default.
+Two example configurations for modpacks. They are files to copy by hand: MCA: Kingdoms never applies them, never changes a value you set, and never opts a world into anything. Every key not listed in [Configuration](../CONFIGURATION.md) as changed here keeps its shipped default. Also see [Pack Authors](../PACK_AUTHORS.md#configuration-presets).
 
 To use one: stop the server (or edit while it runs; Forge reloads a saved file), back up `config/`, then copy the preset's files over the matching files in `config/`. Forge refreshes the comment text on the next start; the values stay as copied. Check the result in **Server health** (Kingdom Tasks, operators) or `/kingdoms health`.
 

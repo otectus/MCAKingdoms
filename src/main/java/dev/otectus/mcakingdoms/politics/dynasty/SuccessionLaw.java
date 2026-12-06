@@ -97,6 +97,10 @@ public record SuccessionLaw(ResourceLocation id, Mode mode, String titleKey, boo
         custom = Map.copyOf(laws);
     }
 
+    public static void clearCustom() {
+        custom = Map.of();
+    }
+
     static boolean builtIn(ResourceLocation id) {
         return BUILT_IN.containsKey(id);
     }

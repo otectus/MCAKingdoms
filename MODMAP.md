@@ -49,10 +49,11 @@ dev.otectus.mcakingdoms.client.politics              1 file
 dev.otectus.mcakingdoms.client.rich                  2 files
 dev.otectus.mcakingdoms.client.townstead             1 file
 dev.otectus.mcakingdoms.command                      6 files
+dev.otectus.mcakingdoms.compat                       1 file
 dev.otectus.mcakingdoms.compat.capitals              5 files
 dev.otectus.mcakingdoms.compat.companions            1 file
 dev.otectus.mcakingdoms.compat.crime                 3 files
-dev.otectus.mcakingdoms.compat.currency              1 file
+dev.otectus.mcakingdoms.compat.currency              2 files
 dev.otectus.mcakingdoms.compat.livingvillages        23 files
 dev.otectus.mcakingdoms.compat.maps                  3 files
 dev.otectus.mcakingdoms.compat.mca                   4 files
@@ -89,17 +90,18 @@ dev.otectus.mcakingdoms.interaction                  37 files
 dev.otectus.mcakingdoms.item                         5 files
 dev.otectus.mcakingdoms.kingdom                      3 files
 dev.otectus.mcakingdoms.knowledge                    1 file
-dev.otectus.mcakingdoms.mixin                        24 files
+dev.otectus.mcakingdoms.mixin                        25 files
 dev.otectus.mcakingdoms.naming                       3 files
 dev.otectus.mcakingdoms.network                      11 files
-dev.otectus.mcakingdoms.persistence                  11 files
+dev.otectus.mcakingdoms.perf                         2 files
+dev.otectus.mcakingdoms.persistence                  12 files
 dev.otectus.mcakingdoms.politics                     11 files
 dev.otectus.mcakingdoms.politics.dynasty             12 files
 dev.otectus.mcakingdoms.presentation                 5 files
 dev.otectus.mcakingdoms.realm                        8 files
-dev.otectus.mcakingdoms.realm.model                  16 files
-dev.otectus.mcakingdoms.realm.world                  33 files
-dev.otectus.mcakingdoms.settlement                   4 files
+dev.otectus.mcakingdoms.realm.model                  17 files
+dev.otectus.mcakingdoms.realm.world                  34 files
+dev.otectus.mcakingdoms.settlement                   6 files
 dev.otectus.mcakingdoms.warfare                      11 files
 dev.otectus.mcakingdoms.warfare.contracts            4 files
 dev.otectus.mcakingdoms.warfare.mobilization         5 files
@@ -176,19 +178,26 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
 ## Current focus
+
+State on 2026-12-06: **0.4.2** (hardening & full Runecraft RPG compatibility) on `main`. Key additions:
+- Open lower-bound optional companion ranges (`mods.toml`), broadened Runic progression probes (`compat/progression/ProgressionBridge`), and updated companion tracking (`MCACorpses` revival in `PopulationService`, `util/EntityFilters` excluding `FakePlayer` & `MCAMobCompatibility` proxy/hostile NPCs).
+- `compat/currency/NumismaticPurseBridge` integrating Numismatic Overhaul Reforged / Reforged Again per-player purses (with dynamic bronze/silver/gold scaling for both bronze-standard and Runecraft's silver-standard coin ladders) across `CustodyService`, `FiscalService`, `MarketService`, `CrimeEnforcement`, and `RealmTasks` (`economy.fund_purse`), with unit tests (`NumismaticPurseBridgeTest`).
+- `WorldContainers` support for vanilla double chests (`ChestBlock.getContainer`) and `ForgeCapabilities.ITEM_HANDLER` (`Sophisticated Storage`) while skipping `Lootr` and locked `Locks Reforged` containers; `util/SafeGround` hazard/surface validation; underground/Deepslate/Nether/End survey scans (`ProductionService.SurveyScan`); and expanded Runecraft RPG biome tags, village structures, styles, and `morevillagers`/`villagersplus` production chains.
+- Persistence, Fiscal (`FiscalModel.Taxpayer.nextPeriodAt`), merge migration, War/Politics/Dynasty/Protection, UI/Ledger, and Network hardening plus regression test suites (`Update042PersistenceAndTimingTest`, `Update042RealmTest`).
 
 State on 2026-11-30: the **integration update requested as 0.3.2** (pasted handoff: settlement resolver, Waystones,
 Millénaire, MineColonies, Runecraft RPG compat) is folded into the unreleased **0.4.0** on `main`, uncommitted, by the
 user's decision. New: `api/external` (resolver SPI), `external/` (runtime, store `mcakingdoms_external_settlements.dat`,
 commands, helpers), `compat/millenaire`, `compat/minecolonies`, `compat/maps` (Moonlight markers), `advancement/`
 (`mcakingdoms:kingdoms_event`), `interaction/ExternalTasks`, `compat/waystones/WaystoneTravel` and the Waystones
-extensions; docs `docs/Other-Mods-Settlements.md`. Added later the same day on request: JourneyMap, Xaero's, Antique Atlas 4 (Surveyor,
+extensions; see `docs/COMPATIBILITY.md`. Added later the same day on request: JourneyMap, Xaero's, Antique Atlas 4 (Surveyor,
 under Connector), Towns and Towers and CTOV (`compat/maps`, `client/maps`, `libs/journeymap-api`, client runs via
 `build/v032-evidence/scripts/maps_client.py`). Plan, jar facts, lang and Book generators: `build/v032-evidence/`
 (`WORKPLAN.md`, `lang/`, `guide/`); the Millénaire jar the user supplied is `millenaire-9.1.1+mc1.20.1.jar` in the repo root.
 
-State on 2026-12-01: the **Living Realms companion contracts** (`docs/Living-Realms-Companion-Contracts.md`) are
+State on 2026-12-01: the **Living Realms companion contracts** (`docs/COMPATIBILITY.md`) are
 implemented. `compat/companions/CompanionContracts` installs each adapter at common setup and reports it in Server health.
 Custom Trade Currency: `compat/currency`, `realm/world/CurrencyResolver` (which also holds Numismatic Overhaul's coin ladder,
 `numismaticOverhaul()`). Townstead: `compat/townstead/TownsteadRealmBridge`,
@@ -204,14 +213,14 @@ compile jars live in `libs/companions` (`companionCompile`, SHA-pinned, never on
 State on 2026-11-17: **0.4.0 Living Realms** (handoff `MCAKingdoms_0.4.0_Living_Realms_Implementation_Handoff.md`) is
 implemented on `main`, uncommitted, on top of `204d8ce` (0.3.1). Package `realm/` (model, world services, runtime,
 blocks, commands, API in `api/realms`), tasks in `interaction/RealmTasks`, data under `data/mcakingdoms/mcakingdoms_realms/`,
-docs `docs/Living-Realms*.md` and the requirement ledger `docs/testing/0.4.0/README.md` (states plainly what is not
+docs `docs/LIVING_REALMS.md` and `MCAKingdoms_0.4.0_Living_Realms_Implementation_Handoff.md` (states plainly what is not
 done: fault matrix, soak and performance runs). Work plan and generators:
 `build/v040-evidence/` (`WORKPLAN.md`, `lang/`, `guide/`, `data/`, `assets/`). The 0.3.x notes below still apply.
 
 State on 2026-11-10. `main` at `5602f2c` holds the committed 0.3.0 work: the review findings (F01–F17, A01, A02;
-`docs/Completion-Ledger.md`), the audit handoff of 2026-10-27 (H01–H12, P01–P08, A dynasty, B heraldry and charters,
-C MCA Capitals read bridge, D development; `docs/audit-implementation-status.md`, `docs/testing/0.3.0/`) and the Recruits:
-Living Villages integration (`compat/livingvillages/`, the `Lv*` mixins, `docs/Living-Villages-Integration.md`). The
+historical `Completion-Ledger`), the audit handoff of 2026-10-27 (H01–H12, P01–P08, A dynasty, B heraldry and charters,
+C MCA Capitals read bridge, D development; `MCAKingdoms_Audit_and_Implementation_Handoff_2026-10-27.md`) and the Recruits:
+Living Villages integration (`compat/livingvillages/`, the `Lv*` mixins, `docs/COMPATIBILITY.md`). The
 local `release/0.3.0` branch is where 0.3.0 was developed. Nothing is published.
 
 Uncommitted on top of `5602f2c`:
@@ -220,17 +229,16 @@ Uncommitted on top of `5602f2c`:
   (backends `TownsteadBackends` → `v1/TownsteadV1Backend` | `TownsteadLegacyBackend`, `TownsteadEventBridge`,
   `TownsteadBuildingReconciler`, `TownsteadAuthority`, `TownsteadChronicleBridge`, `TownsteadMappings`,
   `TownsteadPresentation`, `TownsteadCommands`), `citizen/NpcAdulthood`, `interaction/TownsteadTasks`,
-  `libs/townstead-api/` (compile-only, SHA-pinned), `docs/Townstead-0.8.0-Integration.md` and
-  `docs/Townstead-Upstream-API-Proposal.md`. Evidence: `build/ts080-evidence/`.
+  `libs/townstead-api/` (compile-only, SHA-pinned), `docs/COMPATIBILITY.md`. Evidence: `build/ts080-evidence/`.
 - 0.3.1, the review brief of 2026-11-09 (`MCAKingdoms_Review_and_Implementation_Brief_2026-11-09.md`): AUD-01 to AUD-18,
-  WAY-01 Waystones names (`compat/waystones/`, `mixin/WaystonesEditMixin`, `docs/Waystones-Integration.md`) and UX-01.
+  WAY-01 Waystones names (`compat/waystones/`, `mixin/WaystonesEditMixin`, `docs/COMPATIBILITY.md`) and UX-01.
   Plan, verified provider contracts, language and Book tables and runtime evidence: `build/v031-evidence/`
-  (`WORKPLAN.md`, `lang/apply.py`, `guide/update.py`, `runtime/`, `logs/`). Record: `docs/testing/0.3.1/`.
+  (`WORKPLAN.md`, `lang/apply.py`, `guide/update.py`, `runtime/`, `logs/`).
 
 Companion publishing (MCA Quests 1.7.2, the MCA Reputation outbox handoff) waits for its owner. NeoForge is out of scope.
 
-The 0.2.0 manuscript interface (`docs/Book-Interface-Design.md`) and the usability record
-(`docs/Usability-Implementation-Record.md`) remain the design references for every screen.
+The 0.2.0 manuscript interface (`docs/KINGDOM_TASKS_AND_BOOKS.md`) and the usability plan
+(`MCAKingdoms_Usability_Implementation_Plan.md`) remain the design references for every screen.
 
 ## Roadmap
 
@@ -238,21 +246,20 @@ The 0.2.0 manuscript interface (`docs/Book-Interface-Design.md`) and the usabili
   validate the published tuple and update `tools/test/companions.json`.
 - [ ] After that, remove the runtime `ultima_kingdoms` aliases here and in the companions in one coordinated release. The
   on-disk migration (`persistence/LegacyRename`) stays.
-- [ ] Reference-aware compaction for the collections that still refuse at their bound (`docs/Capacity-and-Maintenance.md`).
+- [ ] Reference-aware compaction for the collections that still refuse at their bound (`docs/PACK_AUTHORS.md#capacity--compaction`).
 - [x] Key the remaining English result sentences produced inside the political, mobilization and campaign services (H03).
-- [ ] Delegated crown actions with MCA Capitals, once Capitals publishes a mutation API (`docs/Capitals-Upstream-API-Proposal.md`).
+- [ ] Delegated crown actions with MCA Capitals, once Capitals publishes a mutation API (`docs/COMPATIBILITY.md#mca-capitals`).
 - [ ] Townstead political delegation, shared renames, a heraldry provider, idempotent Chronicle events and order,
-  storage and career-reward transactions, once Townstead publishes those contracts (`docs/Townstead-Upstream-API-Proposal.md`).
+  storage and career-reward transactions, once Townstead publishes those contracts.
   Each stays unavailable until then.
 - [ ] Deferred from the audit handoff: JEI hand-off, Map Atlases link, physical caravans, inter-house mediation, the
-  optional funeral contract; human usability sessions and the D performance matrix (`docs/audit-implementation-status.md`).
-- [ ] Open from 0.3.1 (`docs/testing/0.3.1/README.md`, Not executed): sessions with real first-time players, the
+  optional funeral contract; human usability sessions and the D performance matrix.
+- [ ] Open from 0.3.1: sessions with real first-time players, the
   10/50/200-settlement performance matrix with queued scans and a large Waystones registry, and two-client runs of
   development, charters, dynasty and native Waystones screens.
 - [x] Waystones follow mode (0.4.0, requested as 0.3.2): on by default per that request, but only with positive
   provenance and observed edits (the 0.3.1 brief's 5.5 ownership rules); off with one setting.
-- [ ] Packaged runs with Millénaire, MineColonies, Moonlight/Map Atlases and the full Runecraft RPG pack (see
-  `docs/testing/0.4.0/README.md`, integrations section).
+- [ ] Packaged runs with Millénaire, MineColonies, Moonlight/Map Atlases and the full Runecraft RPG pack.
 
 ## Decisions
 
@@ -279,7 +286,7 @@ The 0.2.0 manuscript interface (`docs/Book-Interface-Design.md`) and the usabili
   store exists (F03; `requireMigrated`), and `world/data/mcakingdoms_migration_report.txt` records each step.
 - **Companions accept both ids** (Quests `KingdomIntegration`, Conversations `KingdomsIdentity`, Reputation's namespace
   gate, every `mods.toml`). Runtime aliases go only in a coordinated release after the companions are published and
-  upgrade-tested; on-disk migration support stays (`docs/Upgrade-and-Recovery.md`).
+  upgrade-tested; on-disk migration support stays (`docs/PACK_AUTHORS.md#upgrading--clean-removal`).
 - **Completion-receipt consumer.** Kingdoms polls as whatever `McaQuestsApi.institutionalCompletionConsumer()`
   names (fallback `mcakingdoms:regional_civic_network`), never its own spelling. Paid institutional work needs that
   method to name an `mcakingdoms` consumer: `QuestCompletionBridge.institutionalContract` probes methods only and
@@ -307,7 +314,7 @@ The 0.2.0 manuscript interface (`docs/Book-Interface-Design.md`) and the usabili
   refmap and no mixin targeting a Minecraft class.
 - **Petition honors** come from kingdom metadata `petition_honor` (default `mcakingdoms:open_bell`).
 - **Village identity is the structure start; reconciliation merges fragments** into the record holding it (D1–D6 in
-  `docs/MCAKingdoms-Village-Identity-Diagnosis-and-Plan.md`); compare stored settlement ids through `resolveSettlementId`.
+  the village-identity diagnosis); compare stored settlement ids through `resolveSettlementId`.
 - **Reload outcomes belong to one attempt** (`data/ReloadReport`). Six domains validate while the reload prepares, so a
   rejection there fails the whole reload; civic rules, world-context selectors, dynasty definitions (succession laws and
   court ranks) and development templates reject domain-locally at apply and keep their previous snapshot. `/kingdoms reload`, Reload server definitions and Server health all read the same attempt.
@@ -319,7 +326,7 @@ The 0.2.0 manuscript interface (`docs/Book-Interface-Design.md`) and the usabili
   `ActionRegistry.Outcome` (applied, pending, refused, unknown, read); `CHECK` asks the task's registered `Probe` and never
   runs the handler again (F07). Other channels on 2026-10-27: main 7 (ledger search and sort, kingdom gallery, gallery
   stale notices, political notices, office badges), `civic` 4 (read-only structured guild view), `politics` 4 (record
-  fields, header), `war_room` 4 (sections, per-link availability). Design note: `docs/Localized-Search-Design.md`.
+  fields, header), `war_room` 4 (sections, per-link availability).
 - **Feature checks before forms.** `interaction/TaskMeta` maps each task to the server features it needs (config switches,
   companion mods, capability probes); an unavailable task is listed and explained, never opened as a form. The War Room
   marks its links the same way. Owning services still decide every request. `TaskMeta.Intent` keeps cleanup reachable:
@@ -330,7 +337,7 @@ The 0.2.0 manuscript interface (`docs/Book-Interface-Design.md`) and the usabili
 - **Book resources are schema 2** (`guide/KingdomGuide`): typed blocks, legacy schema 1 adapted, lenient reading in game and
   strict reading in tests. Recipe blocks name a recipe id; `guide/GuideRecipe` builds the display from whichever
   `RecipeManager` it is given (the client's synchronized one in game, isolated managers in GameTests). Text may contain
-  `{key:tasks}` only. Format: `docs/Datapack-Reference.md#book-of-kingdoms-pages`.
+  `{key:tasks}` only. Format: `docs/PACK_AUTHORS.md#resource-pack-customization-assets`.
 - **Manuscript interfaces (2026-10-26).** All Kingdoms-owned screens reuse `client/book` (materials, layout,
   buttons, search, native cycle/slider presentation, confirmation and illumination). `RichPanel.manuscript()` and `MenuTextPanel.manuscript()` opt into dark ink;
   operational pages use bounded folios. Wide books show facing leaves; Tasks uses a folio with two start
@@ -338,7 +345,7 @@ The 0.2.0 manuscript interface (`docs/Book-Interface-Design.md`) and the usabili
   `BookIllustrations` routes separate cached frontispieces to the Book, Ledger and Tasks. The material atlas contains crimson/green/
   walnut bindings and high-contrast leather control states. Ledger kingdom-picker pages and draggable local settlement
   rows are client-only; server result pagination and filter authority remain separate.
-  `docs/Book-Interface-Design.md` records the interface inventory, asset provenance and acceptance evidence.
+  `docs/KINGDOM_TASKS_AND_BOOKS.md` documents the UI and controls.
 - **Rich panels** (`client/rich/RichPanel`, `Pieces`) render the Book, Guilds, Kingdom and War Room content with focusable
   link targets and a narration text for every piece. Client-only state (bookmarks, recents, favourites, last topic) lives
   in `config/mcakingdoms-client-state.json` (`client/ClientState`), never on the server.

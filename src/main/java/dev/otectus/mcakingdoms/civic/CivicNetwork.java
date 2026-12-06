@@ -37,7 +37,7 @@ public final class CivicNetwork {
                     var player = ctx.get().getSender(); if (player == null || q.index() < 0 || q.index() > 4096) return;
                     var throttle=q.action()==Action.READ?LAST:LAST_MUTATION;
                     int now = player.getServer().getTickCount(); var before = throttle.get(player.getUUID());
-                    if (before != null && now - before < 4) return;
+                    if (before != null && now >= before && now - before < 4) return;
                     throttle.put(player.getUUID(), now);
                     try {
                         var view = CivicViews.own(player, q.index());

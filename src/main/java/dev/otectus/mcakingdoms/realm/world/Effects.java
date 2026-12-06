@@ -13,10 +13,36 @@ import java.util.function.Consumer;
  */
 public final class Effects {
     private final List<Consumer<MinecraftServer>> after = new ArrayList<>();
+    private final List<Consumer<MinecraftServer>> polls = new ArrayList<>();
     private boolean changed;
 
     public void later(Consumer<MinecraftServer> effect) {
         after.add(effect);
+    }
+
+    /** World effects queued so far (for the opt-in timing's attribution of durable passes). */
+    public int pending() {
+        return after.size();
+    }
+
+    /**
+     * Work to do once the pass is over that depends on nothing the pass decided, such as reading a companion's receipts
+     * (which commit on their own). Unlike {@link #later} it does not make the pass durable; it runs after the pass whether
+     * or not the pass was written at once, and not at all when the pass was rolled back (0.4.1).
+     */
+    public void poll(Consumer<MinecraftServer> work) {
+        polls.add(work);
+    }
+
+    /** Runs the {@link #poll} work; a failure is logged and the next pass polls again. */
+    public void runPolls(MinecraftServer server) {
+        for (var work : polls) {
+            try {
+                work.accept(server);
+            } catch (RuntimeException failure) {
+                LogUtils.getLogger().error("[MCA: Kingdoms] A Living Realms poll failed; the next pass tries again", failure);
+            }
+        }
     }
 
     public void changed() {

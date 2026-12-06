@@ -453,6 +453,7 @@ public final class DynastyService {
             var yes = new TreeSet<>(k.confirmations()); var no = new TreeSet<>(k.objections());
             (approve ? yes : no).add(me);
             int needed = council.size() / 2 + 1;
+            long remaining = council.stream().filter(id -> !yes.contains(id) && !no.contains(id)).count();
             long now = now();
             if (approve && (op || yes.size() >= needed)) {
                 var confirmed = k.answers(yes, no, now, c.next().revision);
@@ -465,7 +466,7 @@ public final class DynastyService {
                 }
                 return Keyed.text(P + "result.confirmed", "The council confirmed %s as heir of %s.", name(k.heir().id()), kingdomName(kingdom));
             }
-            if (!approve && (op || no.size() >= needed)) {
+            if ((!approve && op) || no.size() >= needed || (yes.size() + remaining < needed)) {
                 c.next().cases.put(k.id(), k.answers(yes, no, now, c.next().revision).status(Status.BLOCKED_NEEDS_REVIEW, P + "outcome.council_rejected", now, c.next().revision));
                 c.after().add(() -> announce(kingdom, me, ActionRegistry.tr(P + "notice.rejected", "The council of %s did not confirm the heir; the succession waits for review.", kingdomName(kingdom)), "dynasty.review"));
                 return Keyed.text(P + "result.rejected", "The council did not confirm the heir; the succession waits for review.");
@@ -773,6 +774,16 @@ public final class DynastyService {
             return;
         }
         if (node.isPresent() && node.get().stage() == Lineage.Stage.ADULT) {
+            var law = SuccessionLaw.get(k.law()).orElse(null);
+            int needed = politics.council(k.kingdom()).size() / 2 + 1;
+            boolean needsCouncil = law != null && law.confirmation() == SuccessionLaw.Confirmation.COUNCIL && k.confirmations().size() < needed;
+            if (needsCouncil) {
+                if (update(k, x -> x.decided(Status.CLAIMS_PENDING, Pending.CONFIRMATION, k.heir(), x.candidates(), P + "outcome.awaiting_council", now, 0, x.revision()))) {
+                    Notify.players(server, politics.council(k.kingdom()), null, ActionRegistry.tr(P + "notice.confirm",
+                            "The law of %s names %s as heir; the council is asked to confirm.", kingdomName(k.kingdom()), name(k.heir().id())), "dynasty.confirm");
+                }
+                return;
+            }
             // Of age: an NPC heir is seated (ending the regency once); a player heir is asked first, like any player heir.
             if (k.heir().kind() == Kind.PLAYER) {
                 if (update(k, x -> x.pending(Pending.ACCEPTANCE, now + DynastyConfig.acceptanceTicks(), P + "outcome.offered", now, x.revision()))) offer(k.kingdom(), k.heir().id());

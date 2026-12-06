@@ -13,6 +13,7 @@ public final class EvolutionSavedData extends dev.otectus.mcakingdoms.persistenc
     static final Gson JSON = new Gson();
     private EvolutionState state = new EvolutionState();
     private CompoundTag preserved;
+    private String diagnostic = "";
     public static EvolutionSavedData get(MinecraftServer server) {
         if (!server.isSameThread()) throw new IllegalStateException("Evolution requires server thread");
         return server.overworld().getDataStorage().computeIfAbsent(EvolutionSavedData::load, EvolutionSavedData::new, NAME);
@@ -28,7 +29,11 @@ public final class EvolutionSavedData extends dev.otectus.mcakingdoms.persistenc
                     "scenarios", "cooldowns", "consumed", "digest", "subscriptions"})
                 if (!json.has(field)) throw new IllegalArgumentException("Missing evolution field");
             data.state = JSON.fromJson(json, EvolutionState.class); data.state.validate();
-        } catch (RuntimeException failure) { data.state = new EvolutionState(); data.preserved = tag.copy(); }
+        } catch (RuntimeException failure) {
+            data.state = new EvolutionState(); data.preserved = tag.copy();
+            data.diagnostic = NAME + ".dat is read-only: " + failure.getMessage();
+            com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}", data.diagnostic, failure);
+        }
         return data;
     }
     public boolean writable() { return preserved == null; }
@@ -40,7 +45,7 @@ public final class EvolutionSavedData extends dev.otectus.mcakingdoms.persistenc
                 new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "digest schedule", s.digest.size(), EvolutionState.CAPACITY, dev.otectus.mcakingdoms.persistence.Capacity.Relief.COMPACT_OPPORTUNITIES),
                 new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "used evidence", s.consumed.size(), EvolutionState.CAPACITY * 16L, dev.otectus.mcakingdoms.persistence.Capacity.Relief.KEPT_AS_EVIDENCE));
     }
-    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) { var data = get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME, data.writable(), ""); }
+    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) { var data = get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME, data.writable(), data.diagnostic); }
     /** Carries a merged settlement's region settings, scenarios and cooldowns over to the survivor. */
     public static void settlementMerged(MinecraftServer server, java.util.UUID source, java.util.UUID target) {
         var data = get(server);

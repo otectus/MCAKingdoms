@@ -3,6 +3,8 @@
   "kingdom": "mcakingdoms:anemosia",
   "priority": 105,
   "styles": [
-    "ivp:small_village_desert"
+    "ivp:small_village_desert",
+    "warped_villager_outpost:warped_villager_outpost",
+    "end_villager_outpost:end_villager_outpost"
   ]
 }

@@ -69,9 +69,12 @@ public final class HeraldryClient {
         @Override
         public void render(HeraldicBlockEntity heraldic, float partial, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
             ResourceLocation icon = heraldic.icon();
-            if (icon == null || !icon.getPath().matches("[a-z0-9_]{1,64}") || !(heraldic.getBlockState().getBlock() instanceof HeraldicBlock block)) return;
+            if (icon == null || !icon.getPath().matches("[a-z0-9_-]{1,64}") || !(heraldic.getBlockState().getBlock() instanceof HeraldicBlock block)) return;
             if (block.kind() == HeraldicBlock.Kind.NOTICEBOARD) return;
-            var texture = new ResourceLocation(icon.getNamespace(), "textures/gui/heraldry/" + icon.getPath() + ".png");
+            var candidate = new ResourceLocation(icon.getNamespace(), "textures/gui/heraldry/" + icon.getPath() + ".png");
+            var mc = net.minecraft.client.Minecraft.getInstance();
+            var texture = mc != null && mc.getResourceManager().getResource(candidate).isPresent()
+                    ? candidate : new ResourceLocation("mcakingdoms", "textures/gui/heraldry/external.png");
             var facing = heraldic.getBlockState().getValue(HorizontalDirectionalBlock.FACING);
             VertexConsumer consumer = buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
             pose.pushPose();

@@ -65,6 +65,30 @@
     {
       "id": "#towns_and_towers:town",
       "required": false
+    },
+    {
+      "id": "lios_outlandish_villages:hobbit_village",
+      "required": false
+    },
+    {
+      "id": "end_villager_outpost:end_villager_outpost",
+      "required": false
+    },
+    {
+      "id": "warped_villager_outpost:warped_villager_outpost",
+      "required": false
+    },
+    {
+      "id": "sky_village_islands:villages/witch_hat",
+      "required": false
+    },
+    {
+      "id": "sky_village_islands:villages/witch_hat_large",
+      "required": false
+    },
+    {
+      "id": "sky_village_islands:villages/witch_hat_small",
+      "required": false
     }
   ]
 }

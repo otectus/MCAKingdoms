@@ -1,0 +1,13 @@
+modLoader="javafml"
+loaderVersion="[47,48)"
+license="Benchmark harness only; never shipped"
+[[mods]]
+modId="kdbench"
+version="1"
+displayName="MCA: Kingdoms performance benchmark harness"
+[[dependencies.kdbench]]
+modId="mcakingdoms"
+mandatory=true
+versionRange="[0.4.0,)"
+ordering="AFTER"
+side="SERVER"

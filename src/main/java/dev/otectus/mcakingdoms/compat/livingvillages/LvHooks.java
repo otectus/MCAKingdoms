@@ -351,6 +351,15 @@ public final class LvHooks {
 
     @SubscribeEvent
     public static void serverTick(TickEvent.ServerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            serverTickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.LIVING_VILLAGES, kdTimed);
+        }
+    }
+
+    private static void serverTickTimed(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         LvRuntime.get(event.getServer()).ifPresent(rt -> {
             try { rt.tick(); } catch (RuntimeException | LinkageError failure) { failed("tick", failure); }
@@ -359,6 +368,15 @@ public final class LvHooks {
 
     @SubscribeEvent
     public static void levelSaved(LevelEvent.Save event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            levelSavedTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.SAVE_HOOKS, kdTimed);
+        }
+    }
+
+    private static void levelSavedTimed(LevelEvent.Save event) {
         if (!(event.getLevel() instanceof ServerLevel level) || !level.dimension().equals(Level.OVERWORLD)) return;
         LvRuntime.get(level.getServer()).ifPresent(rt -> {
             try { rt.saved(); } catch (RuntimeException | LinkageError failure) { failed("saved", failure); }
@@ -367,6 +385,15 @@ public final class LvHooks {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void entityJoined(EntityJoinLevelEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            entityJoinedTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.LIVING_VILLAGES, kdTimed);
+        }
+    }
+
+    private static void entityJoinedTimed(EntityJoinLevelEvent event) {
         if (event.isCanceled() || !(event.getLevel() instanceof ServerLevel level) || !(event.getEntity() instanceof LivingEntity)) return;
         runtime(level).ifPresent(rt -> {
             try { LvResidents.joined(rt, event.getEntity()); } catch (RuntimeException | LinkageError failure) { failed("joined", failure); }
@@ -375,6 +402,15 @@ public final class LvHooks {
 
     @SubscribeEvent
     public static void entityLeft(EntityLeaveLevelEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            entityLeftTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.LIVING_VILLAGES, kdTimed);
+        }
+    }
+
+    private static void entityLeftTimed(EntityLeaveLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level) || !(event.getEntity() instanceof LivingEntity)) return;
         runtime(level).ifPresent(rt -> {
             try { LvResidents.left(rt, event.getEntity()); } catch (RuntimeException | LinkageError failure) { failed("left", failure); }

@@ -50,83 +50,173 @@ public final class ProductionService {
      * bounded. Returns the site record to merge (or empty when the survey found nothing or could not run).
      */
     public static Optional<Site> survey(ServerLevel level, SettlementView v, SiteKind kind, RealmState s) {
-        int radius = Math.min(RealmConfig.get(RealmConfig.SURVEY_RADIUS, 48), Math.max(16, v.radius() + 8));
-        BlockPos anchor = v.anchor();
-        if (!level.isLoaded(anchor)) return Optional.empty();
-        List<Long> found = new ArrayList<>();
+        SurveyScan scan = SurveyScan.start(level, v, kind);
+        if (scan == null) return Optional.empty();
+        while (!scan.step(level, Integer.MAX_VALUE)) { }
+        return scan.finish(level, v, s);
+    }
+
+    /** Columns one settlement's turn may survey (0.4.1): a survey longer than this continues on the settlement's next turns. */
+    static final int SURVEY_COLUMNS_PER_TURN = 1_536;
+    /** Surveys in progress, by settlement and kind; lost at restart, which only restarts the survey. */
+    private static final java.util.Map<String, SurveyScan> SCANS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Forgets surveys in progress (server stop). */
+    public static void clearSurveys() {
+        SCANS.clear();
+    }
+
+    /**
+     * One settlement turn of a survey (0.4.1): scans up to {@code columns} columns in the same order as {@link #survey}.
+     * Empty while the survey continues; when it is complete, the site to merge (or empty, as {@link #survey} returns).
+     */
+    static Optional<Optional<Site>> surveyStep(ServerLevel level, SettlementView v, SiteKind kind, RealmState s, int columns) {
+        String key = v.id() + "|" + kind;
+        SurveyScan scan = SCANS.get(key);
+        if (scan == null || !scan.anchor.equals(v.anchor())) {
+            scan = SurveyScan.start(level, v, kind);
+            if (scan == null) { SCANS.remove(key); return Optional.of(Optional.empty()); }
+            SCANS.put(key, scan);
+        } else if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, scan.anchor)) {
+            SCANS.remove(key);
+            return Optional.of(Optional.empty());
+        }
+        if (!scan.step(level, columns)) return Optional.empty();
+        SCANS.remove(key);
+        return Optional.of(scan.finish(level, v, s));
+    }
+
+    /** A survey's progress: the next {@code dx} row, and what it found so far (the scan order is fixed: dx, then dz). */
+    static final class SurveyScan {
+        final SiteKind kind;
+        final BlockPos anchor;
+        final int radius;
+        int nextDx;
+        final List<Long> found = new ArrayList<>();
         String block = "";
-        int count = 0, mature = 0;
-        for (int dx = -radius; dx <= radius && found.size() < MAX_POSITIONS; dx += 1) {
-            for (int dz = -radius; dz <= radius && found.size() < MAX_POSITIONS; dz += 1) {
-                int x = anchor.getX() + dx, z = anchor.getZ() + dz;
-                if (!level.hasChunk(x >> 4, z >> 4)) continue;
-                int top = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
-                switch (kind) {
-                    case FARM -> {
-                        for (int y = top; y >= top - 3; y--) {
-                            BlockPos p = new BlockPos(x, y, z);
-                            BlockState st = level.getBlockState(p);
-                            if (st.getBlock() instanceof CropBlock crop && level.getBlockState(p.below()).is(Blocks.FARMLAND)) {
-                                found.add(p.asLong()); count++;
-                                if (crop.isMaxAge(st)) mature++;
-                                block = key(st.getBlock());
-                                break;
+        int count, mature;
+
+        private SurveyScan(SiteKind kind, BlockPos anchor, int radius) {
+            this.kind = kind;
+            this.anchor = anchor;
+            this.radius = radius;
+            this.nextDx = -radius;
+        }
+
+        static SurveyScan start(ServerLevel level, SettlementView v, SiteKind kind) {
+            int radius = Math.min(RealmConfig.get(RealmConfig.SURVEY_RADIUS, 48), Math.max(16, v.radius() + 8));
+            BlockPos anchor = v.anchor();
+            if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, anchor)) return null;
+            return new SurveyScan(kind, anchor, radius);
+        }
+
+        /** Scans whole rows until about {@code columns} columns are done; true when the survey is complete. */
+        boolean step(ServerLevel level, int columns) {
+            int budget = columns;
+            while (nextDx <= radius && found.size() < MAX_POSITIONS && budget > 0) {
+                int dx = nextDx++;
+                for (int dz = -radius; dz <= radius && found.size() < MAX_POSITIONS; dz += 1) {
+                    budget--;
+                    int x = anchor.getX() + dx, z = anchor.getZ() + dz;
+                    if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, x >> 4, z >> 4)) continue;
+                    int top = level.dimensionType().hasCeiling()
+                            ? Math.min(level.dimensionType().logicalHeight() - 4, anchor.getY() + 16)
+                            : level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
+                    SurveyScan scan = this;
+                    switch (kind) {
+                        case FARM -> {
+                            for (int y = top; y >= Math.max(level.getMinBuildHeight() + 1, top - 6); y--) {
+                                BlockPos p = new BlockPos(x, y, z);
+                                BlockState st = level.getBlockState(p);
+                                if (st.getBlock() instanceof CropBlock crop && level.getBlockState(p.below()).is(Blocks.FARMLAND)) {
+                                    scan.found.add(p.asLong()); scan.count++;
+                                    if (crop.isMaxAge(st)) scan.mature++;
+                                    scan.block = key(st.getBlock());
+                                    break;
+                                }
                             }
                         }
-                    }
-                    case GROVE -> {
-                        for (int y = top; y >= top - 12; y--) {
-                            BlockPos p = new BlockPos(x, y, z);
-                            BlockState st = level.getBlockState(p);
-                            if (st.is(BlockTags.LOGS) && isNatural(level, p)) { found.add(p.asLong()); count++; block = key(st.getBlock()); }
-                            if (found.size() >= MAX_POSITIONS) break;
+                        case GROVE -> {
+                            for (int y = top; y >= Math.max(level.getMinBuildHeight(), top - 12); y--) {
+                                BlockPos p = new BlockPos(x, y, z);
+                                BlockState st = level.getBlockState(p);
+                                if ((st.is(BlockTags.LOGS) || st.is(BlockTags.WART_BLOCKS)
+                                        || st.is(Blocks.NETHER_WART_BLOCK) || st.is(Blocks.WARPED_WART_BLOCK)) && isNatural(level, p)) {
+                                    scan.found.add(p.asLong()); scan.count++; scan.block = key(st.getBlock());
+                                }
+                                if (scan.found.size() >= MAX_POSITIONS) break;
+                            }
                         }
-                    }
-                    case QUARRY -> {
-                        BlockPos p = new BlockPos(x, top - 1, z);
-                        BlockState st = level.getBlockState(p);
-                        if ((st.is(Blocks.STONE) || st.is(Blocks.ANDESITE) || st.is(Blocks.DIORITE) || st.is(Blocks.GRANITE)) && (dx * dx + dz * dz) > 64) {
-                            found.add(p.asLong()); count++; block = key(st.getBlock());
+                        case QUARRY -> {
+                            if (dx * dx + dz * dz <= 64) break;
+                            int depth = level.dimensionType().hasCeiling() ? 16 : 2;
+                            for (int y = top - 1; y >= Math.max(level.getMinBuildHeight(), top - depth); y--) {
+                                BlockPos p = new BlockPos(x, y, z);
+                                BlockState st = level.getBlockState(p);
+                                if (isQuarryRock(st)) {
+                                    scan.found.add(p.asLong()); scan.count++; scan.block = key(st.getBlock());
+                                    break;
+                                }
+                                if (st.blocksMotion()) break;
+                            }
                         }
-                    }
-                    case MINE -> {
-                        for (int y = top - 2; y >= Math.max(level.getMinBuildHeight(), top - 24); y--) {
-                            BlockPos p = new BlockPos(x, y, z);
-                            BlockState st = level.getBlockState(p);
-                            if (st.is(net.minecraftforge.common.Tags.Blocks.ORES)) { found.add(p.asLong()); count++; block = key(st.getBlock()); if (found.size() >= MAX_POSITIONS) break; }
+                        case MINE -> {
+                            for (int y = top - 2; y >= Math.max(level.getMinBuildHeight(), top - 24); y--) {
+                                BlockPos p = new BlockPos(x, y, z);
+                                BlockState st = level.getBlockState(p);
+                                if (st.is(net.minecraftforge.common.Tags.Blocks.ORES)) { scan.found.add(p.asLong()); scan.count++; scan.block = key(st.getBlock()); if (scan.found.size() >= MAX_POSITIONS) break; }
+                            }
                         }
+                        case FISHERY, WELL -> {
+                            BlockPos p = new BlockPos(x, top - 1, z);
+                            var fluid = level.getFluidState(p);
+                            if (fluid.is(Fluids.WATER) && fluid.isSource()) { scan.found.add(p.asLong()); scan.count++; scan.block = "minecraft:water"; }
+                        }
+                        case PASTURE -> { }
                     }
-                    case FISHERY, WELL -> {
-                        BlockPos p = new BlockPos(x, top - 1, z);
-                        var fluid = level.getFluidState(p);
-                        if (fluid.is(Fluids.WATER) && fluid.isSource()) { found.add(p.asLong()); count++; block = "minecraft:water"; }
-                    }
-                    case PASTURE -> { }
                 }
             }
+            return nextDx > radius || found.size() >= MAX_POSITIONS;
         }
-        if (kind == SiteKind.PASTURE) {
-            var box = new net.minecraft.world.phys.AABB(anchor).inflate(radius, 16, radius);
-            count = level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, box, a -> !a.isBaby()).size();
-            if (count > 0) found.add(anchor.asLong());
+
+        private static boolean isQuarryRock(BlockState st) {
+            return st.is(Blocks.STONE) || st.is(Blocks.ANDESITE) || st.is(Blocks.DIORITE) || st.is(Blocks.GRANITE)
+                    || st.is(Blocks.DEEPSLATE) || st.is(Blocks.COBBLED_DEEPSLATE) || st.is(Blocks.TUFF)
+                    || st.is(Blocks.BLACKSTONE) || st.is(Blocks.BASALT) || st.is(Blocks.SMOOTH_BASALT)
+                    || st.is(Blocks.END_STONE) || st.is(Blocks.NETHERRACK)
+                    || st.is(BlockTags.BASE_STONE_OVERWORLD) || st.is(BlockTags.BASE_STONE_NETHER);
         }
-        if (kind == SiteKind.FISHERY && count < 20) return Optional.empty();
-        if (kind == SiteKind.WELL && count < 1) return Optional.empty();
-        if (count == 0) return Optional.empty();
-        Site site = new Site();
-        site.id = RealmState.stableId("site", v.id().toString(), kind.name());
-        site.settlement = v.id();
-        site.kind = kind;
-        site.dimension = level.dimension().location().toString();
-        site.center = anchor.asLong();
-        site.capacity = kind == SiteKind.FISHERY || kind == SiteKind.WELL ? Math.min(count / 4, 64) : count;
-        site.remaining = kind == SiteKind.FARM ? mature : site.capacity;
-        site.positions = found;
-        site.block = block;
-        site.lastSurvey = s.clock;
-        site.growthReadyAt = kind == SiteKind.FARM && mature < count ? s.clock + RealmState.DAY : s.clock;
-        site.fingerprint = found.hashCode();
-        return Optional.of(site);
+
+        Optional<Site> finish(ServerLevel level, SettlementView v, RealmState s) {
+            SiteKind kind = this.kind;
+            BlockPos anchor = this.anchor;
+            int radius = this.radius;
+            List<Long> found = this.found;
+            String block = this.block;
+            int count = this.count, mature = this.mature;
+            if (kind == SiteKind.PASTURE) {
+                var box = new net.minecraft.world.phys.AABB(anchor).inflate(radius, 16, radius);
+                count = level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, box, a -> !a.isBaby()).size();
+                if (count > 0) found.add(anchor.asLong());
+            }
+            if (kind == SiteKind.FISHERY && count < 20) return Optional.empty();
+            if (kind == SiteKind.WELL && count < 1) return Optional.empty();
+            if (count == 0) return Optional.empty();
+            Site site = new Site();
+            site.id = RealmState.stableId("site", v.id().toString(), kind.name());
+            site.settlement = v.id();
+            site.kind = kind;
+            site.dimension = level.dimension().location().toString();
+            site.center = anchor.asLong();
+            site.capacity = kind == SiteKind.FISHERY || kind == SiteKind.WELL ? Math.min(count / 4, 64) : count;
+            site.remaining = kind == SiteKind.FARM ? mature : site.capacity;
+            site.positions = found;
+            site.block = block;
+            site.lastSurvey = s.clock;
+            site.growthReadyAt = kind == SiteKind.FARM && mature < count ? s.clock + RealmState.DAY : s.clock;
+            site.fingerprint = found.hashCode();
+            return Optional.of(site);
+        }
     }
 
     static String key(Block block) {
@@ -161,22 +251,52 @@ public final class ProductionService {
 
     // ---- world journal -------------------------------------------------------------------------------------------------
 
-    /** Applies journaled edits of a chunk that is now loaded; a changed block is skipped (the world wins). */
-    public static boolean applyJournal(ServerLevel level, RealmState s, long chunkKey) {
-        String dim = level.dimension().location().toString();
+    /**
+     * Applies the journaled edits of chunks that loaded, by dimension id, in the order they were journaled; an edit whose
+     * chunk is no longer loaded waits, and a changed block is skipped (the world wins). One pass over the owed edits.
+     */
+    public static boolean applyJournal(MinecraftServer server, RealmState s, Map<String, it.unimi.dsi.fastutil.longs.LongSet> loadedChunks) {
+        return applyJournal(server, s, loadedChunks, null);
+    }
+
+    /**
+     * Applies the journaled edits of chunks that loaded, by dimension id, in the order they were journaled; an edit whose
+     * chunk is no longer loaded waits, and a changed block is skipped (the world wins). When {@code fx} is provided, world
+     * mutations are queued until the pass commits durably to disk.
+     */
+    public static boolean applyJournal(MinecraftServer server, RealmState s, Map<String, it.unimi.dsi.fastutil.longs.LongSet> loadedChunks, Effects fx) {
         boolean changed = false;
+        Map<String, ServerLevel> levels = new HashMap<>();
+        dev.otectus.mcakingdoms.perf.KingdomsTiming.count(dev.otectus.mcakingdoms.perf.KingdomsTiming.Counter.JOURNAL_EDITS_EXAMINED, s.worldEdits.size());
         for (var it = s.worldEdits.values().iterator(); it.hasNext(); ) {
             WorldEdit e = it.next();
-            if (!e.dimension.equals(dim)) continue;
+            var chunks = loadedChunks.get(e.dimension);
+            if (chunks == null || !chunks.contains(net.minecraft.world.level.ChunkPos.asLong(BlockPos.getX(e.pos) >> 4, BlockPos.getZ(e.pos) >> 4))) continue;
+            ServerLevel level = levels.computeIfAbsent(e.dimension, d -> TravelService.level(server, d));
             BlockPos pos = BlockPos.of(e.pos);
-            if (net.minecraft.world.level.ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4) != chunkKey || !level.isLoaded(pos)) continue;
+            if (level == null || !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, pos)) continue;
             BlockState now = level.getBlockState(pos);
-            if (key(now.getBlock()).equals(e.expected)) apply(level, pos, now, e.replacement);
-            else {
+            if (key(now.getBlock()).equals(e.expected)) {
+                if (fx != null) {
+                    String expected = e.expected;
+                    String dim = e.dimension;
+                    String replacement = e.replacement;
+                    fx.later(srv -> {
+                        ServerLevel targetLevel = TravelService.level(srv, dim);
+                        if (targetLevel != null && dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(targetLevel, pos)) {
+                            BlockState current = targetLevel.getBlockState(pos);
+                            if (key(current.getBlock()).equals(expected)) apply(targetLevel, pos, current, replacement);
+                        }
+                    });
+                } else {
+                    apply(level, pos, now, e.replacement);
+                }
+            } else {
                 Site site = s.sites.get(e.site);
                 if (site != null) site.positions.remove((Long) e.pos);
             }
             it.remove();
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.count(dev.otectus.mcakingdoms.perf.KingdomsTiming.Counter.JOURNAL_EDITS_APPLIED, 1);
             changed = true;
         }
         return changed;
@@ -317,23 +437,34 @@ public final class ProductionService {
         List<Economy.Store> stores = new ArrayList<>(RealmService.settlementStores(s, o.settlement));
         stores.sort(Comparator.comparingInt(st -> st.kind == chain.store() ? 0 : 1));
         if (stores.isEmpty()) return "realm.mcakingdoms.production.wait.no_store";
-        // Gather inputs, fuel and tools from the stores (exact stacks).
+        // Gather inputs, fuel and tools from the stores (exact stacks) using virtual stock per store.
+        Map<UUID, List<Stack>> virtualAvailable = new HashMap<>();
         Map<Economy.Store, List<Stack>> take = new LinkedHashMap<>();
         for (var ing : concat(chain.inputs(), chain.fuel())) {
             boolean ok = false;
             for (Economy.Store st : stores) {
-                var found = pick(Stores.available(st), ing, ing.count());
-                if (found.isPresent()) { take.computeIfAbsent(st, k -> new ArrayList<>()).addAll(found.get()); ok = true; break; }
+                List<Stack> avail = virtualAvailable.computeIfAbsent(st.id, k -> Stores.available(st));
+                var found = pick(avail, ing, ing.count());
+                if (found.isPresent()) {
+                    Stack.remove(avail, found.get());
+                    take.computeIfAbsent(st, k -> new ArrayList<>()).addAll(found.get());
+                    ok = true;
+                    break;
+                }
             }
             if (!ok) return "realm.mcakingdoms.production.wait.inputs";
         }
-        Map<Economy.Store, Stack> tools = new LinkedHashMap<>();
+        record ToolPick(Economy.Store store, Stack tool, int wear) {}
+        List<ToolPick> tools = new ArrayList<>();
         for (var tool : chain.tools()) {
             boolean ok = false;
             for (Economy.Store st : stores) {
-                for (Stack candidate : Stores.available(st)) {
+                List<Stack> avail = virtualAvailable.computeIfAbsent(st.id, k -> Stores.available(st));
+                for (Stack candidate : avail) {
                     if (!tool.matches(candidate.item, tag -> inTag(candidate.item, tag))) continue;
-                    tools.put(st, candidate.withCount(1));
+                    Stack one = candidate.withCount(1);
+                    Stack.remove(avail, List.of(one));
+                    tools.add(new ToolPick(st, one, tool.wear()));
                     ok = true;
                     break;
                 }
@@ -348,13 +479,13 @@ public final class ProductionService {
         List<Stack> seedOut = new ArrayList<>();
         for (var out : chain.outputs()) {
             long n = Math.max(out.reserve() ? out.count() : 1, (long) out.count() * productivity / 100);
-            Stack st = Stack.of(out.item(), n);
+            Stack st = RealmItems.stackOf(out.item(), n);
             outputs.add(st);
             if (out.reserve()) seedOut.add(st);
         }
         List<Stack> remainders = new ArrayList<>();
         for (var list : take.values()) for (Stack st : list) {
-            if (st.item.endsWith("_bucket") && !st.item.equals("minecraft:bucket")) Stack.merge(remainders, List.of(Stack.of("minecraft:bucket", st.count)));
+            if (st.item.endsWith("_bucket") && !st.item.equals("minecraft:bucket")) Stack.merge(remainders, List.of(RealmItems.stackOf("minecraft:bucket", st.count)));
         }
         Economy.Store target = stores.get(0);
         List<Stack> arriving = new ArrayList<>(outputs);
@@ -362,7 +493,7 @@ public final class ProductionService {
         // Simulate the whole cycle on copies before touching anything (all-or-nothing within the commit).
         if (!fitsAfter(target, take.getOrDefault(target, List.of()), arriving)) return "realm.mcakingdoms.production.wait.store_full";
         for (var e : take.entrySet()) Stores.take(e.getKey(), e.getValue());
-        for (var e : tools.entrySet()) wear(e.getKey(), e.getValue(), chain.tools().get(0).wear());
+        for (ToolPick picked : tools) wear(picked.store(), picked.tool(), picked.wear());
         Stores.put(target, arriving);
         // Workers hold this order's lease while it runs; skill grows only from verified work.
         for (Person p : crew) {
@@ -389,6 +520,7 @@ public final class ProductionService {
 
     static boolean fitsAfter(Economy.Store store, List<Stack> removed, List<Stack> added) {
         List<Stack> after = Stack.copyAll(store.contents);
+        for (var u : store.unconfirmed.values()) if (u.direction.equals("DEPOSIT")) Stack.merge(after, u.goods);
         Stack.remove(after, removed);
         Stack.merge(after, added);
         return Stack.totalSlots(after) <= store.slots;
@@ -436,7 +568,7 @@ public final class ProductionService {
             };
             if (replacement.isEmpty()) continue;
             BlockPos p = BlockPos.of(pos);
-            if (level != null && level.isLoaded(p)) {
+            if (level != null && dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, p)) {
                 String expected = site.block;
                 String rep = replacement;
                 fx.later(srv -> {
@@ -489,12 +621,15 @@ public final class ProductionService {
     /** Due surveys: one kind per settlement per pass, only while the settlement is loaded. */
     static void surveys(MinecraftServer server, RealmState s, SettlementView v) {
         ServerLevel level = server.getLevel(v.dimension());
-        if (level == null || !level.isLoaded(v.anchor())) return;
+        if (level == null || !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, v.anchor())) return;
         long since = s.cursors.getOrDefault("survey|" + v.id(), -RealmState.DAY);
         if (s.clock - since < RealmState.DAY / 2) return;
         int next = (int) (s.cursors.getOrDefault("survey.kind|" + v.id(), 0L) % SiteKind.values().length);
         SiteKind kind = SiteKind.values()[next];
-        survey(level, v, kind, s).ifPresent(site -> mergeSurvey(s, site));
+        // 0.4.1: a survey spans as many of the settlement's turns as it needs, a bounded number of columns each.
+        var outcome = surveyStep(level, v, kind, s, SURVEY_COLUMNS_PER_TURN);
+        if (outcome.isEmpty()) return;
+        outcome.get().ifPresent(site -> mergeSurvey(s, site));
         s.cursors.put("survey.kind|" + v.id(), (long) next + 1);
         if (next == SiteKind.values().length - 1) s.cursors.put("survey|" + v.id(), s.clock);
     }

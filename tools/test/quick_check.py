@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The one-command local check (H04): build and unit tests (including API isolation and the add-on example), resource
 validation, and the release-artifact check. It needs only Java 17, Python 3 and the checked-in Gradle wrapper. GameTests
-(python3 tools/test/run_gametests.py) and the packaged and client suites are separate, longer runs; see docs/Testing.md.
+(python3 tools/test/run_gametests.py) and the packaged and client suites are separate, longer runs; see MODMAP.md.
 Run: python3 -I tools/test/quick_check.py"""
 import pathlib, subprocess, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))

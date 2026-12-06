@@ -72,7 +72,7 @@ final class Construction {
         Blocker changed = null;
         for (int i = 0; i < journal.size() && budget[0] > 0; i++) {
             var x = journal.get(i);
-            if (x.session().equals(session) || !x.stage().unsettled() || level.isOutsideBuildHeight(x.pos()) || !level.hasChunkAt(x.pos())) continue;
+            if (x.session().equals(session) || !x.stage().unsettled() || level.isOutsideBuildHeight(x.pos()) || !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, x.pos())) continue;
             budget[0]--;
             if (x.stage().restoring()) {
                 journal.set(i, x.at(PlotSurvey.matchesAfter(level, x) ? Stage.VERIFIED : Stage.REVERTED, session));
@@ -110,7 +110,7 @@ final class Construction {
             if (x.stage() != Stage.INTENT) continue;
             // In-flight evidence (AUD-03/05): this work announced the cell and the world holds exactly its block, so an
             // earlier pass placed it and its record did not reach disk. It is this work's, and counts once.
-            if (!level.isOutsideBuildHeight(x.pos()) && level.hasChunkAt(x.pos()) && PlotSurvey.matchesAfter(level, x)) {
+            if (!level.isOutsideBuildHeight(x.pos()) && dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, x.pos()) && PlotSurvey.matchesAfter(level, x)) {
                 journal.set(i, x.at(Stage.APPLIED, session));
                 owned.add(x.pos());
                 continue;
@@ -137,6 +137,11 @@ final class Construction {
                 boolean untouched = PlotSurvey.unchanged(level, x);
                 journal.set(i, x.at(Stage.PLANNED, session));
                 return stop(p, State.REPAIR_NEEDED, new Blocker(untouched ? Cause.REFUSED : Cause.CHANGED, x.pos(), ""), journal, now, next.revision);
+            }
+            if (shaped.getBlock() instanceof dev.otectus.mcakingdoms.heraldry.HeraldicBlock
+                    && level.getBlockEntity(x.pos()) instanceof dev.otectus.mcakingdoms.heraldry.HeraldicBlockEntity heraldic
+                    && dev.otectus.mcakingdoms.heraldry.HeraldryConfig.enabled()) {
+                heraldic.bind(settlement.kingdomId().toString());
             }
             journal.set(i, x.at(Stage.APPLIED, session));
             owned.add(x.pos());
@@ -179,7 +184,7 @@ final class Construction {
     private Optional<Blocker> check(ServerLevel level, DevelopmentTemplate template, Placement x, Set<BlockPos> cells, Set<BlockPos> owned, SettlementView settlement,
                                     Records next, PlotSurvey.Buildings buildings, net.minecraft.world.entity.Entity builder) {
         // The block, and every neighbour its shape and updates read, must already be loaded: construction never loads a chunk.
-        if (level.isOutsideBuildHeight(x.pos()) || !level.hasChunksAt(x.pos().offset(-2, 0, -2), x.pos().offset(2, 0, 2))) return Optional.of(new Blocker(Cause.UNLOADED, x.pos(), ""));
+        if (level.isOutsideBuildHeight(x.pos()) || !PlotSurvey.readyBox(level, x.pos().offset(-2, 0, -2), x.pos().offset(2, 0, 2))) return Optional.of(new Blocker(Cause.UNLOADED, x.pos(), ""));
         // Never build into someone standing there: wait for them to step away.
         if (!level.getEntitiesOfClass(LivingEntity.class, new AABB(x.pos())).isEmpty()) return Optional.of(new Blocker(Cause.OCCUPIED, x.pos(), "entity"));
         if (!PlotSurvey.unchanged(level, x)) {
@@ -210,7 +215,7 @@ final class Construction {
         Blocker changed = null;
         for (int i = 0; i < journal.size(); i++) {
             var x = journal.get(i);
-            if (!x.session().equals(session) || !level.hasChunkAt(x.pos())) continue;
+            if (!x.session().equals(session) || !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, x.pos())) continue;
             switch (x.stage()) {
                 case APPLIED, SAVED -> {
                     if (PlotSurvey.matchesAfter(level, x)) journal.set(i, x.at(x.stage() == Stage.APPLIED ? Stage.SAVED : Stage.VERIFIED, session));
@@ -244,7 +249,7 @@ final class Construction {
     /** Whether a rollback has a cell it could restore now: placed, not kept for good, in a loaded chunk. */
     static boolean rollbackCanAdvance(Project p, ServerLevel level) {
         var kept = finallyKept(p);
-        return p.journal().stream().anyMatch(x -> x.placed() && !kept.contains(x.pos()) && !level.isOutsideBuildHeight(x.pos()) && level.hasChunkAt(x.pos()));
+        return p.journal().stream().anyMatch(x -> x.placed() && !kept.contains(x.pos()) && !level.isOutsideBuildHeight(x.pos()) && dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, x.pos()));
     }
 
     /** What one rollback pass did: cells restored, cells kept with why (changed, protected, invalid original), and cells still to do. */
@@ -265,7 +270,7 @@ final class Construction {
             var x = journal.get(i);
             if (x.stage() == Stage.INTENT) { journal.set(i, x.at(Stage.PLANNED, session)); continue; }
             if (!x.placed()) continue;
-            if (level.isOutsideBuildHeight(x.pos()) || !level.hasChunkAt(x.pos())) { pending++; kept.add(new Blocker(Cause.UNLOADED, x.pos(), "")); continue; }
+            if (level.isOutsideBuildHeight(x.pos()) || !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, x.pos())) { pending++; kept.add(new Blocker(Cause.UNLOADED, x.pos(), "")); continue; }
             if (restored >= budget) { pending++; continue; }
             if (!PlotSurvey.matchesAfter(level, x)) { kept.add(new Blocker(Cause.CHANGED, x.pos(), net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(level.getBlockState(x.pos())))); continue; }
             var before = PlotSurvey.state(level, x.before());

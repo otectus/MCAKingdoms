@@ -3,7 +3,9 @@
   "category": "food",
   "professions": [
     "minecraft:farmer",
-    "minecraft:none"
+    "minecraft:none",
+    "morevillagers:florist",
+    "villagersplus:horticulturist"
   ],
   "workers": 1,
   "cycle_ticks": 12000,

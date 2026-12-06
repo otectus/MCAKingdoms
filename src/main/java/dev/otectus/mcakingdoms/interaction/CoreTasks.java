@@ -21,8 +21,7 @@ public final class CoreTasks {
     private static Component poiCount(Context c){
         int radius=dev.otectus.mcakingdoms.config.McaKingdomsConfig.POI_SEARCH_RADIUS.get(),needed=dev.otectus.mcakingdoms.config.McaKingdomsConfig.POI_MINIMUM_COUNT.get();
         var level=c.player.serverLevel();var center=c.player.blockPosition();
-        long found=level.getPoiManager().getInSquare(h->h.is(net.minecraft.tags.PoiTypeTags.VILLAGE),center,radius,net.minecraft.world.entity.ai.village.poi.PoiManager.Occupancy.ANY)
-                .filter(r->level.hasChunk(r.getPos().getX()>>4,r.getPos().getZ()>>4)).limit(256).count();
+        long found=Math.min(256,dev.otectus.mcakingdoms.settlement.LoadedPois.inSquare(level,h->h.is(net.minecraft.tags.PoiTypeTags.VILLAGE),center,radius).size());
         boolean bedOrBell=dev.otectus.mcakingdoms.config.McaKingdomsConfig.POI_REQUIRE_HOME_OR_MEETING.get();
         return bedOrBell?t("scan.count_home","Within %s blocks: %s village bed(s), bell(s) or workstation(s); a settlement needs at least %s close together, including a bed or a bell.",radius,found,needed)
                 :t("scan.count","Within %s blocks: %s village bed(s), bell(s) or workstation(s); a settlement needs at least %s close together.",radius,found,needed);

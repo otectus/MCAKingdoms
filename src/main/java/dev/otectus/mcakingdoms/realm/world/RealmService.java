@@ -60,7 +60,8 @@ public final class RealmService {
         }
         var politics = politics(server);
         boolean newWorld = s.cursors.getOrDefault("newWorld", 0L) == 1L;
-        int done = store(server).commit(server, "enroll", st -> {
+        // Enrolment creates records only (nothing outside the model follows it): written soon, with others (0.4.1).
+        int done = store(server).commitSoon(server, "enroll", st -> {
             int n = 0;
             for (SettlementView v : pending) {
                 if (st.enrollment.containsKey(v.id()) && st.enrollment.get(v.id()).version >= ENROLLMENT_VERSION) continue;
@@ -529,7 +530,14 @@ public final class RealmService {
         RealmState s = store.read();
         boolean touches = s.sovereignty.containsKey(source) || s.life.containsKey(source)
                 || s.stores.values().stream().anyMatch(x -> source.equals(x.settlement))
-                || s.people.values().stream().anyMatch(p -> source.equals(p.settlement));
+                || s.people.values().stream().anyMatch(p -> source.equals(p.settlement))
+                || s.routes.values().stream().anyMatch(x -> source.equals(x.from) || source.equals(x.to))
+                || s.contracts.values().stream().anyMatch(x -> source.equals(x.sellerSettlement) || source.equals(x.buyerSettlement))
+                || s.expeditions.values().stream().anyMatch(x -> source.equals(x.from) || source.equals(x.founded))
+                || s.relief.values().stream().anyMatch(x -> source.equals(x.settlement))
+                || s.workerJobs.values().stream().anyMatch(x -> source.equals(x.settlement))
+                || s.governedClaims.values().stream().anyMatch(x -> source.equals(x.settlement))
+                || s.travel.values().stream().anyMatch(x -> x.reason != null && (x.reason.equals("emigration:" + source) || x.reason.equals("return:" + source) || x.reason.equals("resettle:" + source)));
         if (!touches) return true;
         try {
             store.commit(server, "merge", st -> {
@@ -543,13 +551,27 @@ public final class RealmService {
                 st.enrollment.remove(source);
                 Society.Life old = st.life.remove(source);
                 if (old != null && !st.life.containsKey(target)) { old.settlement = target; st.life.put(target, old); }
-                for (var x : st.stores.values()) if (source.equals(x.settlement)) { x.settlement = target; if (targetRealm != null && x.ownerKind == Economy.OwnerKind.REALM) { x.realm = targetRealm; x.owner = targetRealm; } }
+                for (var x : st.stores.values()) if (source.equals(x.settlement)) {
+                    boolean foreignTreasury = x.kind == Economy.StoreKind.TREASURY && targetRealm != null && x.realm != null && !x.realm.equals(targetRealm);
+                    if (foreignTreasury) continue;
+                    x.settlement = target;
+                    if (targetRealm != null && x.ownerKind == Economy.OwnerKind.REALM) { x.realm = targetRealm; x.owner = targetRealm; }
+                }
                 for (var p : st.people.values()) if (source.equals(p.settlement)) p.settlement = target;
                 for (var x : st.sites.values()) if (source.equals(x.settlement)) x.settlement = target;
                 for (var x : st.orders.values()) if (source.equals(x.settlement)) x.settlement = target;
                 for (var x : st.facilities.values()) if (source.equals(x.settlement)) x.settlement = target;
                 for (var x : st.projects.values()) if (source.equals(x.settlement)) x.settlement = target;
                 for (var x : st.caravans.values()) { if (source.equals(x.fromSettlement)) x.fromSettlement = target; if (source.equals(x.toSettlement)) x.toSettlement = target; }
+                for (var x : st.routes.values()) { if (source.equals(x.from)) x.from = target; if (source.equals(x.to)) x.to = target; }
+                for (var x : st.contracts.values()) { if (source.equals(x.sellerSettlement)) x.sellerSettlement = target; if (source.equals(x.buyerSettlement)) x.buyerSettlement = target; }
+                for (var x : st.expeditions.values()) { if (source.equals(x.from)) x.from = target; if (source.equals(x.founded)) x.founded = target; }
+                for (var x : st.relief.values()) if (source.equals(x.settlement)) x.settlement = target;
+                for (var x : st.workerJobs.values()) if (source.equals(x.settlement)) x.settlement = target;
+                for (var x : st.governedClaims.values()) if (source.equals(x.settlement)) x.settlement = target;
+                for (var x : st.travel.values()) if (x.reason != null && (x.reason.equals("emigration:" + source) || x.reason.equals("return:" + source) || x.reason.equals("resettle:" + source))) {
+                    x.reason = x.reason.substring(0, x.reason.indexOf(':') + 1) + target;
+                }
                 for (var x : st.taxpayers.values()) if (source.equals(x.settlement)) x.settlement = target;
                 for (var x : st.cells.values()) if (source.equals(x.settlement)) x.settlement = target;
                 for (var x : st.custody.values()) if (source.equals(x.homeSettlement)) x.homeSettlement = target;

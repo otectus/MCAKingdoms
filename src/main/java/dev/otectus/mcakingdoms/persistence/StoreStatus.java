@@ -43,6 +43,7 @@ public record StoreStatus(String name, boolean writable, String diagnostic) {
                 dev.otectus.mcakingdoms.compat.townstead.TownsteadSavedData::status,
                 dev.otectus.mcakingdoms.compat.waystones.WaystonesNamingData::status,
                 dev.otectus.mcakingdoms.external.ExternalSettlementData::status,
+                dev.otectus.mcakingdoms.core.KingdomsServiceImpl::storeStatus,
                 dev.otectus.mcakingdoms.realm.RealmStore::status);
         List<StoreStatus> out = new ArrayList<>();
         for (var store : stores) {

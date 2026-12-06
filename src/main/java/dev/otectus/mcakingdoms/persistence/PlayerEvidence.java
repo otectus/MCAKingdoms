@@ -103,9 +103,14 @@ public final class PlayerEvidence {
         return all.contains(operation.toString(), Tag.TAG_COMPOUND) ? Optional.of(all.getCompound(operation.toString()).copy()) : Optional.empty();
     }
 
+    /** Whether {@code needed} more markers fit; checked before an operation changes anything. */
+    public static boolean room(Player player, int needed) {
+        return persisted(player).getCompound(KEY).size() + Math.max(0, needed) <= LIMIT;
+    }
+
     /** Whether another marker fits; checked before an operation changes anything. */
     public static boolean room(Player player) {
-        return persisted(player).getCompound(KEY).size() < LIMIT;
+        return room(player, 1);
     }
 
     /** Adds a marker in memory; it reaches disk with the player's next save, together with the inventory. */
@@ -163,12 +168,30 @@ public final class PlayerEvidence {
 
     @SubscribeEvent
     public static void levelSaved(LevelEvent.Save event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            levelSavedTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.SAVE_HOOKS, kdTimed);
+        }
+    }
+
+    private static void levelSavedTimed(LevelEvent.Save event) {
         if (event.getLevel() instanceof ServerLevel level && level.dimension() == Level.OVERWORLD && !AWAITING_LEVEL_DATA.isEmpty()) overworldSaved = true;
     }
 
     /** The tick that saved the Overworld has also written level.dat by its end. */
     @SubscribeEvent
     public static void tick(TickEvent.ServerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            tickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.PLAYER_EVIDENCE, kdTimed);
+        }
+    }
+
+    private static void tickTimed(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !overworldSaved) return;
         overworldSaved = false;
         for (UUID id : List.copyOf(AWAITING_LEVEL_DATA)) {

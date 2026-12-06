@@ -79,12 +79,28 @@ public final class RealmDefinitions extends SimplePreparableReloadListener<Realm
 
     public record Custom(ResourceLocation id, String kind, int intervalDays, List<Stack> consumes, int satisfaction, String newsKey) { }
 
+    public record PopulationRule(int adultNutrition, int childNutrition, int immigrantsPerTenDays) {
+        public static final PopulationRule DEFAULT = new PopulationRule(6, 3, 2);
+    }
+
     public record Snapshot(Map<ResourceLocation, Chain> chains, Map<ResourceLocation, Plan> plans, Map<ResourceLocation, Preset> presets,
                            Map<ResourceLocation, Seed> seeds, Map<String, Long> values, Map<ResourceLocation, Doctrine> rulerDoctrines,
                            Map<ResourceLocation, Doctrine> militaryDoctrines, Map<ResourceLocation, MissionDef> missions,
                            Map<ResourceLocation, JobTemplate> jobs, Map<ResourceLocation, CharterTemplate> charters, Map<ResourceLocation, Custom> customs,
-                           Map<Polity.Role, Authority.RoleTerms> roles, Map<String, Integer> counts) {
-        public static final Snapshot EMPTY = new Snapshot(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+                           Map<Polity.Role, Authority.RoleTerms> roles, Map<String, Integer> counts, Map<ResourceLocation, PopulationRule> populationRules) {
+        public Snapshot(Map<ResourceLocation, Chain> chains, Map<ResourceLocation, Plan> plans, Map<ResourceLocation, Preset> presets,
+                        Map<ResourceLocation, Seed> seeds, Map<String, Long> values, Map<ResourceLocation, Doctrine> rulerDoctrines,
+                        Map<ResourceLocation, Doctrine> militaryDoctrines, Map<ResourceLocation, MissionDef> missions,
+                        Map<ResourceLocation, JobTemplate> jobs, Map<ResourceLocation, CharterTemplate> charters, Map<ResourceLocation, Custom> customs,
+                        Map<Polity.Role, Authority.RoleTerms> roles, Map<String, Integer> counts) {
+            this(chains, plans, presets, seeds, values, rulerDoctrines, militaryDoctrines, missions, jobs, charters, customs, roles, counts, Map.of());
+        }
+
+        public PopulationRule populationRule() {
+            return populationRules.isEmpty() ? PopulationRule.DEFAULT : populationRules.values().iterator().next();
+        }
+
+        public static final Snapshot EMPTY = new Snapshot(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
     }
 
     record Prepared(Map<String, Map<ResourceLocation, JsonElement>> files, List<String> problems) { }
@@ -158,6 +174,7 @@ public final class RealmDefinitions extends SimplePreparableReloadListener<Realm
         Map<ResourceLocation, CharterTemplate> charters = new LinkedHashMap<>();
         Map<ResourceLocation, Custom> customs = new LinkedHashMap<>();
         Map<Polity.Role, Authority.RoleTerms> roles = new EnumMap<>(Polity.Role.class);
+        Map<ResourceLocation, PopulationRule> populationRules = new LinkedHashMap<>();
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (var family : files.entrySet()) {
             for (var entry : family.getValue().entrySet()) {
@@ -181,7 +198,11 @@ public final class RealmDefinitions extends SimplePreparableReloadListener<Realm
                         case "domain_quest_templates" -> jobs.put(id, job(id, json));
                         case "vassal_charters" -> charters.put(id, charter(id, json));
                         case "local_customs" -> customs.put(id, custom(id, json));
-                        default -> { } // evidence_types, favor_types, population_rules: documented descriptive families, validated for shape only
+                        case "population_rules" -> populationRules.put(id, new PopulationRule(
+                                integer(json, "adult_nutrition", 6, 0, 100),
+                                integer(json, "child_nutrition", 3, 0, 100),
+                                integer(json, "immigrants_per_ten_days", 2, 0, 64)));
+                        default -> { } // evidence_types, favor_types: documented descriptive families, validated for shape only
                     }
                 } catch (RuntimeException invalid) {
                     problems.add(file + ": " + DefinitionProblems.top(invalid));
@@ -200,7 +221,7 @@ public final class RealmDefinitions extends SimplePreparableReloadListener<Realm
             if (previous != null) problems.add("realm seeds " + previous + " and " + seed.id() + " both select settlement '" + s + "'");
         }
         return new Snapshot(Map.copyOf(chains), Map.copyOf(plans), Map.copyOf(presets), Map.copyOf(seeds), Map.copyOf(values), Map.copyOf(rulers),
-                Map.copyOf(military), Map.copyOf(missions), Map.copyOf(jobs), Map.copyOf(charters), Map.copyOf(customs), Map.copyOf(roles), Map.copyOf(counts));
+                Map.copyOf(military), Map.copyOf(missions), Map.copyOf(jobs), Map.copyOf(charters), Map.copyOf(customs), Map.copyOf(roles), Map.copyOf(counts), Map.copyOf(populationRules));
     }
 
     // ---- parsers ------------------------------------------------------------------------------------------------------
@@ -271,11 +292,12 @@ public final class RealmDefinitions extends SimplePreparableReloadListener<Realm
         return !block.contains("half=upper") && !block.contains("part=head");
     }
 
-    static String itemFor(String block) {
+    public static String itemFor(String block) {
         int bracket = block.indexOf('[');
         String id = bracket < 0 ? block : block.substring(0, bracket);
+        if (id.equals("minecraft:wall_torch")) return "minecraft:torch";
+        if (id.endsWith("_wall_torch")) return id.substring(0, id.length() - "_wall_torch".length()) + "_torch";
         return switch (id) {
-            case "minecraft:wall_torch" -> "minecraft:torch";
             case "minecraft:farmland" -> "minecraft:dirt";
             case "minecraft:water" -> "minecraft:water_bucket";
             case "minecraft:wheat" -> "minecraft:wheat_seeds";
@@ -392,7 +414,7 @@ public final class RealmDefinitions extends SimplePreparableReloadListener<Realm
         for (JsonElement e : json.getAsJsonArray(key)) {
             JsonObject o = e.getAsJsonObject();
             String item = rl(o.get("item").getAsString(), key + ".item").toString();
-            out.add(Stack.of(item, lng(o, "count", 1, 1, 100_000)));
+            out.add(dev.otectus.mcakingdoms.realm.world.RealmItems.stackOf(item, lng(o, "count", 1, 1, 100_000)));
         }
         return out;
     }

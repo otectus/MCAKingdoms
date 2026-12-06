@@ -192,6 +192,12 @@ public final class NetworkHandler {
         LAST_GALLERY_REQUEST.remove(playerId);
     }
 
+    public static void clear() {
+        LAST_LEDGER_REQUEST.clear();
+        LAST_RETRY_RESPONSE.clear();
+        LAST_GALLERY_REQUEST.clear();
+    }
+
     /** Public kingdom definitions plus this viewer's own count of known settlements per kingdom. Read-only. */
     public static GuideKingdomsPacket gallery(ServerPlayer player, long requestId) {
         KingdomsService service = McaKingdomsApi.get(player.getServer());
@@ -210,7 +216,7 @@ public final class NetworkHandler {
         if (player == null) return;
         int now = player.getServer().getTickCount();
         Integer previous = LAST_GALLERY_REQUEST.get(player.getUUID());
-        if (previous != null && now - previous < 20) return;
+        if (previous != null && now >= previous && now - previous < 20) return;
         LAST_GALLERY_REQUEST.put(player.getUUID(), now);
         try {
             CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), gallery(player, packet.requestId()));
@@ -240,25 +246,27 @@ public final class NetworkHandler {
         }
         final Optional<ResourceLocation> filter = kingdom;
 
+        var knowledge = dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.get(player.getServer());
+        var external = dev.otectus.mcakingdoms.external.ExternalSettlementData.get(player.getServer());
+        long revision = service.revision() + knowledge.revision() + external.revision();
+
         Integer previous = LAST_LEDGER_REQUEST.get(player.getUUID());
-        if (previous != null && now - previous < REQUEST_COOLDOWN_TICKS) {
+        if (previous != null && now >= previous && now - previous < REQUEST_COOLDOWN_TICKS) {
             int retryAfter = REQUEST_COOLDOWN_TICKS - (now - previous);
             Integer lastRetry = LAST_RETRY_RESPONSE.get(player.getUUID());
             if (lastRetry == null || lastRetry != now) {
                 LAST_RETRY_RESPONSE.put(player.getUUID(), now);
                 CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
-                        new LedgerPagePacket(packet.requestId(), service.revision(), packet.kingdomId(), offset,
+                        new LedgerPagePacket(packet.requestId(), revision, packet.kingdomId(), offset,
                                 false, retryAfter, List.of(), List.of(), "", packet.query(), packet.sort(), 0, ""));
             }
             return;
         }
         LAST_LEDGER_REQUEST.put(player.getUUID(), now);
 
-        var knowledge = dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.get(player.getServer());
-        var external = dev.otectus.mcakingdoms.external.ExternalSettlementData.get(player.getServer());
         dev.otectus.mcakingdoms.external.Settlements.resolve(player.serverLevel(), player.blockPosition())
                 .ifPresent(s -> dev.otectus.mcakingdoms.external.Settlements.discover(player, s));
-        long revision = service.revision() + knowledge.revision() + external.revision();
+        revision = service.revision() + knowledge.revision() + external.revision();
         boolean revisionReset = packet.expectedRegistryRevision() != 0
                 && packet.expectedRegistryRevision() != revision;
         int actualOffset = revisionReset ? 0 : offset;

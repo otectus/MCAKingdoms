@@ -42,6 +42,7 @@ public final class CapitalsSavedData extends dev.otectus.mcakingdoms.persistence
     private long revision;
     private boolean readOnly;
     private CompoundTag preserved;
+    private String diagnostic = "";
 
     public static CapitalsSavedData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(CapitalsSavedData::load, CapitalsSavedData::new, NAME);
@@ -49,12 +50,23 @@ public final class CapitalsSavedData extends dev.otectus.mcakingdoms.persistence
 
     public static StoreStatus status(MinecraftServer server) {
         var data = get(server);
-        return StoreStatus.of(NAME, data.writable(), "");
+        return StoreStatus.of(NAME, data.writable(), data.diagnostic);
+    }
+
+    public static List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(MinecraftServer server) {
+        var data = get(server);
+        return List.of(new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "bindings", data.bindings.size(), CAPACITY,
+                dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE));
     }
 
     static CapitalsSavedData load(CompoundTag tag) {
         var data = new CapitalsSavedData();
-        if (tag.getInt("Schema") > SCHEMA) { data.readOnly = true; data.preserved = tag.copy(); return data; }
+        if (tag.getInt("Schema") > SCHEMA) {
+            data.readOnly = true; data.preserved = tag.copy();
+            data.diagnostic = NAME + ".dat was written by a newer MCA: Kingdoms (schema " + tag.getInt("Schema") + "); it is kept read-only and unchanged";
+            com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}", data.diagnostic);
+            return data;
+        }
         data.revision = tag.getLong("Revision");
         for (Tag entry : tag.getList("Bindings", Tag.TAG_COMPOUND)) {
             CompoundTag b = (CompoundTag) entry;
@@ -64,7 +76,10 @@ public final class CapitalsSavedData extends dev.otectus.mcakingdoms.persistence
                         b.hasUUID("DecidedBy") ? b.getUUID("DecidedBy") : null, b.getLong("At"));
                 data.bindings.put(binding.capital(), binding);
             } catch (IllegalArgumentException | NullPointerException damaged) {
-                data.readOnly = true; data.preserved = tag.copy(); data.bindings.clear(); return data;
+                data.readOnly = true; data.preserved = tag.copy(); data.bindings.clear();
+                data.diagnostic = NAME + ".dat could not be read (" + damaged.getMessage() + "); it is kept read-only and unchanged";
+                com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}", data.diagnostic, damaged);
+                return data;
             }
         }
         return data;

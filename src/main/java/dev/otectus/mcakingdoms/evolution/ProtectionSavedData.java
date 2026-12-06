@@ -12,6 +12,7 @@ public final class ProtectionSavedData extends dev.otectus.mcakingdoms.persisten
     static final Gson JSON = new Gson();
     private ProtectionState state = new ProtectionState();
     private CompoundTag preserved;
+    private String diagnostic = "";
     public static ProtectionSavedData get(MinecraftServer server) {
         if (!server.isSameThread()) throw new IllegalStateException("Protection requires server thread");
         return server.overworld().getDataStorage().computeIfAbsent(ProtectionSavedData::load, ProtectionSavedData::new, NAME);
@@ -25,11 +26,15 @@ public final class ProtectionSavedData extends dev.otectus.mcakingdoms.persisten
             for (String field : new String[]{"revision", "clock", "pacts", "obligations", "receipts"})
                 if (!json.has(field)) throw new IllegalArgumentException("Missing protection field");
             data.state = JSON.fromJson(json, ProtectionState.class); data.state.validate();
-        } catch (RuntimeException failure) { data.state = new ProtectionState(); data.preserved = tag.copy(); }
+        } catch (RuntimeException failure) {
+            data.state = new ProtectionState(); data.preserved = tag.copy();
+            data.diagnostic = NAME + ".dat is read-only: " + failure.getMessage();
+            com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}", data.diagnostic, failure);
+        }
         return data;
     }
     public boolean writable() { return preserved == null; }
-    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) { var data = get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME, data.writable(), ""); }
+    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) { var data = get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME, data.writable(), data.diagnostic); }
     /** Carries pacts and obligations that benefit a merged settlement over to the survivor. */
     public static void settlementMerged(MinecraftServer server, java.util.UUID source, java.util.UUID target) {
         var data = get(server);

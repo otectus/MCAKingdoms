@@ -68,14 +68,19 @@ public final class EvolutionService {
     }
     public String subscribe(ServerPlayer player, boolean enabled) {
         actor(player); var s = data.snapshot();
-        if (enabled) { s.subscriptions.add(player.getUUID()); s.digest.putIfAbsent(player.getUUID(), now(s)); }
-        else s.subscriptions.remove(player.getUUID());
+        if (enabled) {
+            if (!s.subscriptions.contains(player.getUUID()) && s.subscriptions.size() >= EvolutionState.CAPACITY
+                    || !s.digest.containsKey(player.getUUID()) && s.digest.size() >= EvolutionState.CAPACITY) {
+                throw Keyed.refuse("evolution.mcakingdoms.world.capacity", "The world opportunity store is full; archive finished opportunities first.");
+            }
+            s.subscriptions.add(player.getUUID()); s.digest.putIfAbsent(player.getUUID(), now(s));
+        } else s.subscriptions.remove(player.getUUID());
         commit(s); return enabled ? Keyed.text("evolution.mcakingdoms.world.digest.enabled","Your personal political digest is on.") : Keyed.text("evolution.mcakingdoms.world.digest.disabled","Your personal political digest is off.");
     }
     public String familyIntroduction(ServerPlayer player) {
         actor(player); var s = data.snapshot();
         var marriage = dev.otectus.mcakingdoms.compat.mca.McaFamilyEvidence.marriage(server, player.getUUID())
-                .orElseThrow(() -> new IllegalArgumentException("A reciprocal native marriage record is required; unavailable family records create no assumptions"));
+                .orElseThrow(() -> Keyed.refuse("evolution.mcakingdoms.world.marriage_required","A reciprocal native marriage record is required; unavailable family records create no assumptions."));
         net.minecraft.world.entity.Entity spouse = null;
         for (var level : server.getAllLevels()) { spouse = level.getEntity(marriage.second()); if (spouse != null) break; }
         if (spouse == null) throw Keyed.refuse("evolution.mcakingdoms.world.spouse_unloaded","Visit while your spouse is loaded, so their civic introduction can be verified; no area was loaded.");
@@ -84,13 +89,15 @@ public final class EvolutionService {
         var other = kingdoms.getResidence(spouse).orElseThrow(() -> Keyed.refuse("evolution.mcakingdoms.world.spouse_no_residence","Your spouse has no verified civic residence."));
         String counterpart = other.kingdomId().toString();
         if (own.kingdomId().equals(other.kingdomId()) || !SettlementKnowledge.get(server).visible(player, other.id())
-                || KingdomsPoliticsApi.get(server).government(counterpart).isEmpty()) throw new IllegalArgumentException("A known counterpart government is required");
+                || KingdomsPoliticsApi.get(server).government(counterpart).isEmpty()) throw Keyed.refuse("evolution.mcakingdoms.world.counterpart_government","A known counterpart government is required.");
         if (!s.enabled || !eligible(s, own.id())) throw Keyed.refuse("evolution.mcakingdoms.world.enable_first","Turn on world evolution for this world and this settlement first.");
         String templateId = "mcakingdoms:family_introduction";
         var terms = EvolutionDefinitions.INSTANCE.snapshot().get(templateId); if (terms == null) throw Keyed.refuse("evolution.mcakingdoms.world.family_definition","The family introduction is not defined by the loaded data packs.");
         String key = player.getUUID() + ":family"; long now = now(s);
         if (s.cooldowns.getOrDefault(key, 0L) > now || activeCount(s) >= EvolutionConfig.CONCURRENT.get())
             throw Keyed.refuse("evolution.mcakingdoms.world.family_cooldown","A family introduction happened recently, or the world evolution budget is used up; try again later.");
+        if (s.scenarios.size() >= EvolutionState.CAPACITY || (!s.cooldowns.containsKey(key) && s.cooldowns.size() >= EvolutionState.CAPACITY))
+            throw Keyed.refuse("evolution.mcakingdoms.world.capacity","The world opportunity store is full; archive finished opportunities first.");
         UUID id = UUID.randomUUID();
         var e = new Scenario(id, templateId, terms, own.id(), null, own.kingdomId().toString(),
                 new Evidence("mca:family", marriage.second() + "|" + counterpart, "RECIPROCAL_MARRIAGE", now,
@@ -391,6 +398,9 @@ public final class EvolutionService {
             if (cause == null) continue;
             String causeKey = "cause:" + dev.otectus.mcakingdoms.politics.GovernmentService.hash(item.getKey() + ":" + cause.key());
             if (s.consumed.contains(causeKey)) continue;
+            if (s.scenarios.size() >= EvolutionState.CAPACITY
+                    || (!s.cooldowns.containsKey(key) && s.cooldowns.size() >= EvolutionState.CAPACITY)
+                    || s.consumed.size() >= EvolutionState.CAPACITY * 16) continue;
             String seed = key + ":" + now; UUID id = UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8));
             var event = new Scenario(id, item.getKey(), terms, settlement, terms.trigger() == Trigger.INTERREGNUM || institution == null ? null : institution.id(),
                     place.kingdomId().toString(), cause, null, now, Math.addExact(now, terms.duration()), 1, Phase.OPEN, Map.of(), null, "");

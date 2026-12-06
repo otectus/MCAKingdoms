@@ -4,7 +4,9 @@
   "professions": [
     "minecraft:toolsmith",
     "minecraft:armorer",
-    "minecraft:weaponsmith"
+    "minecraft:weaponsmith",
+    "morevillagers:engineer",
+    "villagersplus:alchemist"
   ],
   "workers": 1,
   "cycle_ticks": 8000,

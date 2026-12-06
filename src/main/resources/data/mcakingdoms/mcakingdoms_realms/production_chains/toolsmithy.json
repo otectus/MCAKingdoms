@@ -2,7 +2,8 @@
   "schema": 1,
   "category": "tools",
   "professions": [
-    "minecraft:toolsmith"
+    "minecraft:toolsmith",
+    "morevillagers:engineer"
   ],
   "workers": 1,
   "cycle_ticks": 12000,

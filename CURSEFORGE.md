@@ -48,7 +48,7 @@ The core is durable village and civic identity. Kingdom standing, governments, g
 
 MCA Reborn is optional. MCA: Kingdoms works as a standalone settlement system when MCA is absent.
 
-The dependency metadata accepts MCA Reborn `7.6` up to but not including `8.0`. Runtime validation used MCA Reborn `7.6.26+1.20.1`, `7.7.1-beta.5+1.20.1` and `7.7.1-beta.6+1.20.1` with Architectury API `9.2.14`; other versions in that range have not been validated. With MCA, MCA: Kingdoms recognizes MCA villages and records an MCA villager's civic origin and residence from positive home evidence.
+The optional dependency metadata accepts MCA Reborn `7.6` and later. Runtime validation used MCA Reborn `7.6.26+1.20.1`, `7.7.1-beta.5+1.20.1`, `7.7.1-beta.6+1.20.1`, and `7.7.2+1.20.1` (with Architectury API `9.2.14` when required by older MCA builds); newer 7.x builds are capability-probed and fail closed per capability. With MCA, MCA: Kingdoms recognizes MCA villages and records an MCA villager's civic origin and residence from positive home evidence.
 
 MCA: Kingdoms civic identity is stored separately from MCA identity. The integration does not overwrite a villager's personal name, family relationships, home, genetics, personality, dialogue state, or relationship values. A resident can remain the same MCA character while their settlement is renamed or administered through MCA: Kingdoms.
 
@@ -56,15 +56,15 @@ MCA: Kingdoms civic identity is stored separately from MCA identity. The integra
 
 All optional:
 
-- Townstead `0.7.6`, `0.8.0` or `0.8.1` (validated). With 0.8.x, realms read its villagers' needs, feed the hungry from their stores and pause its schedules for villagers on realm duty.
+- Townstead `0.7.6`, `0.8.0` or `0.8.1` (validated, open upper bound). With 0.8.x, realms read its villagers' needs, feed the hungry from their stores and pause its schedules for villagers on realm duty.
 - Recruits `1.15.2` for military actions and for lending soldiers to realm armies; Recruits `1.16` adds a Governor that hires and is funded for the realm. Other Recruits versions run with these integrations unavailable.
-- Villager Workers `2.1` to run realm production with your own workers.
-- MCA Quests for guild jobs and commissions; `1.9.1` puts realm jobs in your quest journal. Paid workshop jobs also need a Quests build with the MCA: Kingdoms institutional contract; Server health shows whether yours has it.
-- MCA Reputation `0.6.1` or later for live standing synchronization.
-- MCA: Crime for paid workshop jobs; `0.8.2` lets its guards arrest for unpaid realm taxes.
-- MCA Conversations for kingdom-gated topics; `1.8.4` adds petitions, audiences, favours and realm work in conversation.
+- Villager Workers `2.1.x` to run realm production with your own workers.
+- MCA Quests `1.6.5+` for guild jobs and commissions; `1.9.1+` (`1.9.2` supported) puts realm jobs in your quest journal. Paid workshop jobs also need a Quests build with the MCA: Kingdoms institutional contract; Server health shows whether yours has it.
+- MCA Reputation `0.6.1+` (`0.6.5` supported) for live standing synchronization.
+- MCA: Crime for paid workshop jobs; `0.8.2+` (`0.9.0` supported) lets its guards arrest for unpaid realm taxes.
+- MCA Conversations for kingdom-gated topics; `1.8.4+` (`1.8.6` supported) adds petitions, audiences, favours and realm work in conversation.
 - Custom Trade Currency `0.8.1` for realm treasuries in its coins.
-- Numismatic Overhaul Reforged Again `2.0.1` (or Reforged) for realm treasuries in its gold, silver and bronze coins.
+- Numismatic Overhaul Reforged Again `2.0.1+` (or `2.0.2+`) for realm treasuries in its gold, silver and bronze coins **and** per-player Numismatic purses with automatic coin scaling.
 
 The README's compatibility table separates the accepted range, the validated jar and the public source. With MCA Capitals installed, each kingdom whose village is a governing Capitals capital has its crown governed by Capitals, while its civic offices, agreements and guilds continue here; Capitals is only read.
 
@@ -84,5 +84,12 @@ MCA: Kingdoms is All Rights Reserved.
 - Vassal charters with tribute and protection, armies of real villagers, uprisings, and covert operations.
 - Battles and other major events start only when a player of one side is near, and then see their result through.
 - Villagers never die of hunger or thirst from shortages.
-- Works with Recruits, Villager Workers, MCA Quests, MCA: Crime, MCA Conversations, Townstead and Custom Trade Currency when they are installed, and without them when they are not.
+- Works with Recruits, Villager Workers, MCA Quests, MCA: Crime, MCA Conversations, Townstead, Custom Trade Currency, and Numismatic Overhaul when they are installed, and without them when they are not.
+
+## New in 0.4.2
+
+- Open lower-bound companion compatibility for newer MCA companion updates (MCA Quests `1.9.2`, MCA: Crime `0.9.0`, MCA Conversations `1.8.6`, MCA Reputation `0.6.5`) and broadened Runic progression probes.
+- Direct **Numismatic Overhaul purse** spending and deposits (with automatic bronze/silver/gold scaling across taxes, bail, markets, strongboxes, and seizures, plus the *Fund strongbox or treasury from purse* task).
+- Full modded pack support: `MCACorpses` villager revival, `MCAMobCompatibility` / `FakePlayer` filtering, double chests & `Sophisticated Storage` (`Lootr` & `Locks Reforged` safely skipped), safe placement checks, underground/Nether/End resource scans, and expanded biome/village/workstation datapacks (`Regions Unexplored`, `Traverse`, `Ars Nouveau`, `JNE`, `Deeper and Darker`, `Lio's Outlandish Villages`, `More Villagers`, `VillagersPlus`).
+- Reliability & UI fixes across background saving, tax reopen windows, settlement merges, war casualties, politics/dynasty/protection checks, Kingdom Tasks choice prompts, and the Village Ledger.
 

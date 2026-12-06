@@ -151,6 +151,11 @@ public final class SurveyorLandmarks {
         return Set.copyOf(PUT.getOrDefault(player, Map.of()).keySet());
     }
 
+    /** Forgets what was put for one player (logout); Surveyor keeps its own saved landmarks. */
+    public static void forget(UUID player) {
+        PUT.remove(player);
+    }
+
     /** Forgets what was put (server stop); Surveyor keeps its own saved landmarks, which are rewritten as needed. */
     public static void clear() {
         PUT.clear();

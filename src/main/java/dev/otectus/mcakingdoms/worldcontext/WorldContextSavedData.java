@@ -99,6 +99,16 @@ public final class WorldContextSavedData extends dev.otectus.mcakingdoms.persist
         return result;
     }
     public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server){var data=get(server);return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME,data.writable(),data.diagnostic());}
+    public static List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(MinecraftServer server){
+        var s=get(server).state;
+        return List.of(
+                new dev.otectus.mcakingdoms.persistence.Capacity(NAME,"sites",s.sites.size(),SITE_LIMIT,dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE),
+                new dev.otectus.mcakingdoms.persistence.Capacity(NAME,"routes",s.routes.size(),ROUTE_LIMIT,dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE),
+                new dev.otectus.mcakingdoms.persistence.Capacity(NAME,"journeys",s.journeys.size(),JOURNEY_LIMIT,dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE),
+                new dev.otectus.mcakingdoms.persistence.Capacity(NAME,"resources",s.resources.size(),SITE_LIMIT,dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE),
+                new dev.otectus.mcakingdoms.persistence.Capacity(NAME,"encounters",s.encounters.size(),RECEIPT_LIMIT,dev.otectus.mcakingdoms.persistence.Capacity.Relief.RETENTION),
+                new dev.otectus.mcakingdoms.persistence.Capacity(NAME,"credited_entities",s.creditedEntities.size(),RECEIPT_LIMIT,dev.otectus.mcakingdoms.persistence.Capacity.Relief.KEPT_AS_EVIDENCE));
+    }
     public boolean writable(){return preserved==null;} public String diagnostic(){return diagnostic;} public long revision(){return state.revision;}
     /** Carries routes that start or end at a merged settlement over to the survivor. */
     public static void settlementMerged(MinecraftServer server,UUID source,UUID target){

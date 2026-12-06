@@ -5,7 +5,10 @@
     "minecraft:toolsmith",
     "minecraft:armorer",
     "minecraft:weaponsmith",
-    "minecraft:mason"
+    "minecraft:mason",
+    "morevillagers:miner",
+    "morevillagers:engineer",
+    "villagersplus:miner"
   ],
   "workers": 2,
   "cycle_ticks": 12000,

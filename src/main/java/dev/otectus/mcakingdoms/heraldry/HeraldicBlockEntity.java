@@ -37,7 +37,7 @@ public final class HeraldicBlockEntity extends BlockEntity {
     public ResourceLocation icon() { return icon.isEmpty() ? null : ResourceLocation.tryParse(icon); }
 
     /** Binds this object to {@code kingdom} (server only) and loads its hints from the server's definitions. */
-    void bind(String kingdom) {
+    public void bind(String kingdom) {
         this.kingdom = kingdom == null ? "" : kingdom;
         refresh();
     }
@@ -88,7 +88,9 @@ public final class HeraldicBlockEntity extends BlockEntity {
         secondary = hints.contains("Secondary") ? hints.getInt("Secondary") & 0xFFFFFF : secondary;
         String sigil = hints.getString("Icon");
         // Only a sigil under textures/gui/heraldry/ is ever drawn; anything else is ignored rather than trusted.
-        icon = ResourceLocation.tryParse(sigil) == null ? "" : sigil;
+        ResourceLocation parsedSigil = ResourceLocation.tryParse(sigil);
+        icon = parsedSigil != null && parsedSigil.getPath().startsWith("textures/gui/heraldry/")
+                && parsedSigil.getPath().endsWith(".png") && !parsedSigil.getPath().contains("..") ? sigil : "";
         revision = hints.getLong("Revision");
         historical = hints.getBoolean("Historical");
         if (level != null && level.isClientSide()) requestModelDataUpdate();

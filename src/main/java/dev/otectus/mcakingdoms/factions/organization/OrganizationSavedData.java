@@ -177,6 +177,17 @@ final class OrganizationSavedData extends dev.otectus.mcakingdoms.persistence.Du
     private CompoundTag retainedRaw;
     private String diagnostic = "";
 
+    static List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(MinecraftServer server) {
+        var r = get(server).records;
+        return List.of(
+                new dev.otectus.mcakingdoms.persistence.Capacity(DATA_NAME, "memberships", r.memberships.size(), MAX_MEMBERSHIPS, dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE),
+                new dev.otectus.mcakingdoms.persistence.Capacity(DATA_NAME, "receipts", r.receipts.size(), MAX_RECEIPTS, dev.otectus.mcakingdoms.persistence.Capacity.Relief.RETENTION),
+                new dev.otectus.mcakingdoms.persistence.Capacity(DATA_NAME, "history", r.history.size(), 8_192, dev.otectus.mcakingdoms.persistence.Capacity.Relief.RETENTION),
+                new dev.otectus.mcakingdoms.persistence.Capacity(DATA_NAME, "lifecycles", r.lifecycles.size(), 128, dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE),
+                new dev.otectus.mcakingdoms.persistence.Capacity(DATA_NAME, "redirects", r.redirects.size(), 128, dev.otectus.mcakingdoms.persistence.Capacity.Relief.KEPT_AS_EVIDENCE),
+                new dev.otectus.mcakingdoms.persistence.Capacity(DATA_NAME, "merges", r.merges.size(), 512, dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE));
+    }
+
     static OrganizationSavedData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(
                 OrganizationSavedData::load, OrganizationSavedData::new, DATA_NAME);

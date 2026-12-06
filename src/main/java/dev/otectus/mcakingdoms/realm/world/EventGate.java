@@ -28,6 +28,11 @@ public final class EventGate {
     }
 
     private static final TicketType<ChunkPos> TICKET = TicketType.create("mcakingdoms_event", Comparator.comparingLong(ChunkPos::toLong));
+    private static final Map<UUID, Long> LAST_AFFILIATED_SEEN = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static void clear() {
+        LAST_AFFILIATED_SEEN.clear();
+    }
 
     public static MajorEvent prepare(RealmState s, EventClass kind, UUID sponsor, Collection<UUID> parties, String objective, String dimension, BlockPos center,
                                      int radius, Collection<String> allowed, String consequence, UUID ref, String refKind) {
@@ -110,27 +115,60 @@ public final class EventGate {
         return out;
     }
 
-    /** Admits waiting events whose footprint has an eligible affiliated player; expires stale ones. */
+    /** Admits waiting events whose footprint has an eligible affiliated player; expires stale ones and releases idle tickets. */
     static void pass(MinecraftServer server, RealmState s, Effects fx) {
         List<Admission.Candidate> candidates = null;
+        int radius = RealmConfig.get(RealmConfig.EVENT_RADIUS, Admission.DEFAULT_RADIUS);
+        long ticketTicks = RealmConfig.get(RealmConfig.EVENT_TICKET_MINUTES, 12) * 1200L;
         for (MajorEvent e : s.events.values()) {
-            if (e.status != EventStatus.WAITING) continue;
-            if (s.clock - e.createdAt > 14 * RealmState.DAY) {
-                e.status = EventStatus.CANCELLED;
-                e.outcome = "realm.mcakingdoms.event.outcome.lapsed";
+            if (e.status == EventStatus.WAITING) {
+                if (s.clock - e.createdAt > 14 * RealmState.DAY) {
+                    e.status = EventStatus.CANCELLED;
+                    e.outcome = "realm.mcakingdoms.event.outcome.lapsed";
+                    LAST_AFFILIATED_SEEN.remove(e.id);
+                    fx.changed();
+                    continue;
+                }
+                if (candidates == null) candidates = candidates(server);
+                BlockPos c = BlockPos.of(e.center);
+                var found = Admission.eligible(candidates, new Admission.Footprint(e.dimension, c.getX(), c.getY(), c.getZ(), radius), e.parties, allies(s, e));
+                if (found.isEmpty()) continue;
+                admit(s, e, found.get());
+                LAST_AFFILIATED_SEEN.put(e.id, s.clock);
                 fx.changed();
-                continue;
+                UUID id = e.id;
+                fx.later(srv -> hold(srv, RealmService.state(srv).events.get(id)));
+            } else if (e.status == EventStatus.ADMITTED) {
+                if (e.deadline > 0 && s.clock >= e.deadline && isOrphanedOrNativeSiege(s, e)) {
+                    resolve(s, e, "realm.mcakingdoms.event.outcome.lapsed", fx);
+                    LAST_AFFILIATED_SEEN.remove(e.id);
+                    continue;
+                }
+                if (!e.ticketHeld) continue;
+                if (candidates == null) candidates = candidates(server);
+                BlockPos c = BlockPos.of(e.center);
+                var found = Admission.eligible(candidates, new Admission.Footprint(e.dimension, c.getX(), c.getY(), c.getZ(), radius), e.parties, allies(s, e));
+                if (found.isPresent()) {
+                    LAST_AFFILIATED_SEEN.put(e.id, s.clock);
+                } else {
+                    long lastSeen = Math.max(e.admittedAt, LAST_AFFILIATED_SEEN.getOrDefault(e.id, e.admittedAt));
+                    if (s.clock - lastSeen >= ticketTicks) {
+                        e.ticketHeld = false;
+                        fx.changed();
+                        UUID id = e.id;
+                        fx.later(srv -> release(srv, RealmService.state(srv).events.get(id)));
+                    }
+                }
             }
-            if (candidates == null) candidates = candidates(server);
-            BlockPos c = BlockPos.of(e.center);
-            int radius = RealmConfig.get(RealmConfig.EVENT_RADIUS, Admission.DEFAULT_RADIUS);
-            var found = Admission.eligible(candidates, new Admission.Footprint(e.dimension, c.getX(), c.getY(), c.getZ(), radius), e.parties, allies(s, e));
-            if (found.isEmpty()) continue;
-            admit(s, e, found.get());
-            fx.changed();
-            UUID id = e.id;
-            fx.later(srv -> hold(srv, RealmService.state(srv).events.get(id)));
         }
+    }
+
+    private static boolean isOrphanedOrNativeSiege(RealmState s, MajorEvent e) {
+        if ("recruits_campaign".equals(e.refKind)) return true;
+        boolean armyRef = s.armies.values().stream().anyMatch(a -> e.id.equals(a.event) && a.status != ArmyStatus.DISBANDED);
+        boolean uprisingRef = s.uprisings.values().stream().anyMatch(u -> e.id.equals(u.event) && !"RESOLVED".equals(u.status) && !"CONCEDED".equals(u.status));
+        boolean missionRef = s.missions.values().stream().anyMatch(m -> e.id.equals(m.event) && m.stage.ordinal() < MissionStage.RESOLVED.ordinal());
+        return !armyRef && !uprisingRef && !missionRef;
     }
 
     static void admit(RealmState s, MajorEvent e, Admission.Eligible who) {
@@ -167,6 +205,7 @@ public final class EventGate {
     }
 
     public static void release(MinecraftServer server, MajorEvent e) {
+        if (e == null) return;
         ServerLevel level = TravelService.level(server, e.dimension);
         if (level == null) return;
         ChunkPos chunk = new ChunkPos(BlockPos.of(e.center));
@@ -185,6 +224,7 @@ public final class EventGate {
         e.outcome = outcome;
         e.resolvedAt = s.clock;
         e.ticketHeld = false;
+        LAST_AFFILIATED_SEEN.remove(e.id);
         fx.changed();
         fx.later(srv -> release(srv, e));
         s.news(e.sponsor, outcome, Conflict.Visibility.REALM, "resolved|" + e.id, objective(e));

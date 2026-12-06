@@ -172,7 +172,10 @@ public final class InteractionNetwork {
             }else if(q.operation().equals("NEXT")){
                 if(s.field>=s.task.fields().size())throw fail("apply.review","Review the task before applying.");var f=s.task.fields().get(s.field);
                 if(f.kind()==Kind.MULTI){if(s.multi.isEmpty()&&!f.optional())throw fail("multi.empty","Select at least one choice.");s.values.put(f.key(),String.join(",",s.multi));s.multi.clear();s.drafts.remove(f.key());s.field++;s.page=0;s.search="";}
-                else if(f.kind()==Kind.CHOICE)throw fail("choice.named","Choose a named entry.");
+                else if(f.kind()==Kind.CHOICE){
+                    if(!f.optional())throw fail("choice.named","Choose a named entry.");
+                    s.values.put(f.key(),"");s.selected.remove(f.key());s.current.remove(f.key());s.field++;s.page=0;s.search="";
+                }
                 else{
                     // A refused entry keeps the typed draft on the same field; nothing earlier or later is erased.
                     s.problem=entryProblem(s,f,q.value(),s.context(p));
@@ -329,13 +332,28 @@ public final class InteractionNetwork {
             s.values.put(f.key(),wanted);s.selected.put(f.key(),found.get());s.field++;s.page=0;s.search="";
         }
     }
+    private static List<Choice> choicesFor(Field f,Context c){
+        var base=f.options().apply(c);
+        if(f.kind()!=Kind.CHOICE||!f.optional()||base.stream().anyMatch(o->o.value().isEmpty()))return base;
+        var out=new ArrayList<Choice>(base.size()+1);
+        out.add(Choice.of("",msg("optional.skip","Leave blank (skip)"),msg("optional.skip.detail","Continue without choosing an entry here.")));
+        out.addAll(base);
+        return out;
+    }
     private static void validate(ServerPlayer p,Session s){
         var values=new LinkedHashMap<String,String>();var selected=new LinkedHashMap<String,Choice>();
         for(var f:s.task.fields()){
             var c=new Context(p,values,selected);String value=s.values.getOrDefault(f.key(),"");
-            if(f.kind()==Kind.CHOICE){var found=f.options().apply(c).stream().filter(o->o.value().equals(value)).findFirst().orElseThrow(()->fail("validate.gone","A selected person or record is no longer available."));
-                if(found.metadata().containsKey(ActionRegistry.UNAVAILABLE))throw fail("validate.unavailable","%s can no longer be chosen: %s",found.shown(),found.shownDetail());
-                if(!found.equals(s.selected.get(f.key())))throw fail("validate.changed","A selected record changed. Open the task again to review it.");selected.put(f.key(),found);
+            if(f.kind()==Kind.CHOICE){
+                if(f.optional()&&value.isEmpty()){
+                    var chosen=s.selected.get(f.key());
+                    if(chosen!=null&&chosen.value().isEmpty())selected.put(f.key(),chosen);
+                    else selected.remove(f.key());
+                }else{
+                    var found=choicesFor(f,c).stream().filter(o->o.value().equals(value)).findFirst().orElseThrow(()->fail("validate.gone","A selected person or record is no longer available."));
+                    if(found.metadata().containsKey(ActionRegistry.UNAVAILABLE))throw fail("validate.unavailable","%s can no longer be chosen: %s",found.shown(),found.shownDetail());
+                    if(!found.equals(s.selected.get(f.key())))throw fail("validate.changed","A selected record changed. Open the task again to review it.");selected.put(f.key(),found);
+                }
             }else if(f.kind()==Kind.MULTI){var permitted=f.options().apply(c).stream().filter(o->!o.metadata().containsKey(ActionRegistry.UNAVAILABLE)).map(Choice::value).toList();for(String v:value.isEmpty()&&f.optional()?new String[0]:value.split(","))if(!permitted.contains(v))throw fail("validate.choice","An available choice changed.");}
             else if(f.kind()==Kind.NUMBER&&f.bounds()!=null&&!(f.optional()&&value.isBlank())){
                 try{f.constraint(c).check(Long.parseLong(value));}catch(NumberFormatException invalid){throw fail("error.number","Enter a whole number, using digits only.");}
@@ -400,7 +418,7 @@ public final class InteractionNetwork {
             var offered=f.options().apply(c).stream().map(Choice::value).toList();
             for(String v:s.drafts.remove(f.key()).split(","))if(offered.contains(v))s.multi.add(v);
         }
-        s.candidates=List.copyOf(f.options().apply(c));var options=new ArrayList<Option>();var tokens=SearchText.tokens(s.search);
+        s.candidates=List.copyOf(choicesFor(f,c));var options=new ArrayList<Option>();var tokens=SearchText.tokens(s.search);
         // Rank title (label) matches before detail matches; ties keep the provider's order. Only listed records are searched.
         var ranked=new ArrayList<int[]>();
         for(int i=0;i<s.candidates.size();i++){var option=s.candidates.get(i);

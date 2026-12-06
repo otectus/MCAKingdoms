@@ -76,7 +76,7 @@ public final class ResidenceRegistration {
         if (bed == null) return new Evidence(Check.NO_BED, Optional.empty(), Optional.empty(), Optional.empty(), "bed");
         if (player.isRespawnForced()) return new Evidence(Check.COMMAND_SPAWN, Optional.empty(), Optional.of(bed), Optional.of(dimension), "bed");
         ServerLevel level = player.getServer().getLevel(dimension);
-        if (level == null || !level.hasChunkAt(bed))
+        if (level == null || !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, bed))
             return new Evidence(Check.BED_UNLOADED, Optional.empty(), Optional.of(bed), Optional.of(dimension), "bed");
         if (!(level.getBlockState(bed).getBlock() instanceof BedBlock))
             return new Evidence(Check.BED_MISSING, Optional.empty(), Optional.of(bed), Optional.of(dimension), "bed");

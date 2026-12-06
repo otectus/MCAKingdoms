@@ -11,7 +11,7 @@ import java.util.*;
  * A read-only, capability-checked view of MCA Capitals (C1). Capitals publishes no API for other mods, so this reads
  * the public accessors of its capital records by name, after checking that every one it needs exists with the expected
  * type; anything else makes the bridge {@link Availability#UNSUPPORTED} with the reason, never an error. It never
- * writes: Capitals has no public operation to delegate to (docs/Capitals-Interoperability.md), so every crown action of
+ * writes: Capitals has no public operation to delegate to (docs/COMPATIBILITY.md), so every crown action of
  * a kingdom Capitals governs stays with Capitals. Nothing of Capitals is loaded unless the mod is installed.
  */
 public final class CapitalsBridge {

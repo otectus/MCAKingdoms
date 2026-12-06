@@ -57,11 +57,23 @@ public final class RealmPetitions {
         p.kind = kind;
         p.text = text == null ? "" : text;
         p.filedAt = s.clock;
+        enforcePetitionCapacity(s, p.id);
         s.petitions.put(p.id, p);
-        while (s.petitions.size() > 2_000) s.petitions.remove(s.petitions.keySet().iterator().next());
         if (!RealmService.npcRuled(server, realm)) return p;
         decide(server, s, realm, p, player);
         return p;
+    }
+
+    static void enforcePetitionCapacity(RealmState s, UUID incomingId) {
+        if (s.petitions.containsKey(incomingId) || s.petitions.size() < 2_000) return;
+        var oldestClosed = s.petitions.entrySet().stream()
+                .filter(e -> e.getValue().status != PetitionStatus.OPEN)
+                .map(Map.Entry::getKey)
+                .findFirst().orElse(null);
+        if (oldestClosed == null) {
+            throw new Stores.Refusal("realm.mcakingdoms.petition.capacity", "The court's petition docket is full.");
+        }
+        s.petitions.remove(oldestClosed);
     }
 
     static void decide(MinecraftServer server, RealmState s, Polity.Realm realm, Petition p, ServerPlayer player) {

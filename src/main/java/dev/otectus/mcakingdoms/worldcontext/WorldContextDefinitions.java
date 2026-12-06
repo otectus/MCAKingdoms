@@ -29,6 +29,8 @@ public final class WorldContextDefinitions extends SimpleJsonResourceReloadListe
     }
     public static Snapshot get() { return current; }
 
+    public static void clear() { current = new Snapshot(Map.of(), Map.of()); }
+
     @Override protected Map<ResourceLocation, JsonElement> prepare(ResourceManager manager, ProfilerFiller profiler) {
         Map<ResourceLocation, JsonElement> found = new LinkedHashMap<>();
         List<String> problems = new ArrayList<>();

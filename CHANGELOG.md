@@ -1,5 +1,112 @@
 # Changelog
 
+## 0.4.2 — 2026-12-06 (hardening & Runecraft RPG compatibility)
+
+Fixes bugs, edge cases, and UI/network inconsistencies across all systems while broadening compatibility with the
+Runecraft RPG modpack and newer optional companion releases. Saves, config schemas, and the `dev.otectus.mcakingdoms.api.*`
+surface remain backwards-compatible with `0.4.1` (protocol bumped cleanly alongside updated companion/locale keys).
+
+### Runecraft RPG & Companion Compatibility
+
+- **Open optional companion ranges:** Changed upper-bounded metadata ranges in `mods.toml` (`mca`, `townstead`,
+  `recruits`, `workers`, `mcaquests`) to lower-bound-only (`[7.6,)`, `[0.7.6,)`, `[1.15.2,)`, `[2.1.0,)`, `[1.6.5,)`)
+  so newer companion updates such as MCA Quests `1.9.2`, MCA: Crime `0.9.0`, MCA Conversations `1.8.6`, and MCA
+  Reputation `0.6.5` launch without Forge metadata blocks while every adapter continues to probe API members safely and
+  fail closed.
+- **Runic progression probes:** Broadened reflective member/class probes in `ProgressionBridge` for newer Runic Skills,
+  Runic Gods, and Runic Races builds alongside Runecraft RPG pack versions.
+- **Numismatic Overhaul purse integration (`compat/currency/NumismaticPurseBridge`):** Player tax payments, strongbox
+  deposits, market stall purchases, bail, debt seizures, and the new Kingdom Task *Fund strongbox or treasury from
+  purse* (`economy.fund_purse`) now spend seamlessly from carried coin stacks first and the Numismatic Overhaul purse
+  second—with dynamic bronze/silver/gold scaling so both bronze-standard (`1:100:10000`) and Runecraft's
+  silver-standard (`silver_coin = 1, gold_coin = 100`) coin ladders convert accurately without overdrafts, rolling back
+  inventory changes if a purse debit fails.
+- **`MCACorpses` revival & entity filtering (`util/EntityFilters`):** Villager revival via `MCACorpses` transitions
+  `DECEASED` residents back to `RESIDENT` with fresh sightings/census reconciliation, while Forge `FakePlayer` instances
+  and `MCAMobCompatibility` proxy/hostile entities are excluded from citizen tracking and `nearby_npc` pickers.
+- **Containers & world custody (`realm/world/WorldContainers`):** Supports vanilla double chests (`ChestBlock.getContainer`)
+  and `ForgeCapabilities.ITEM_HANDLER` containers (such as Sophisticated Storage barrels/chests) while skipping Lootr
+  per-player containers and locked `Locks Reforged` chests cleanly.
+- **Safe placement & expanded worldgen datapacks (`util/SafeGround`, `data/mcakingdoms/`):** Spawning immigrants,
+  returning travel parties, construction plot surveys, and prison exits verify solid ground and exclude lava, fire,
+  magma, sweet berry bushes, cactus, and powder snow. Cavern/subterranean resource surveys scan beneath ceilings for
+  Deepslate, Tuff, Blackstone, Basalt, End Stone, and Nether wart blocks; bundled biome tags, village structure tags,
+  structure styles, and workstation production chains now cover `Regions Unexplored`, `Traverse`, `Ars Nouveau`,
+  `JNE`, `Deeper and Darker`, `Lio's Outlandish Villages`, `More Villagers`, `VillagersPlus`, and modded sky/end/warped
+  outposts.
+
+### Hardening & Bug Fixes
+
+- **Persistence & timing:** `StoreWriter` delivers inline fallback completions cleanly after server stop;
+  `DurableSavedData` tracks submitted vs. durable generations so stale async write failures cannot re-dirty newer saves;
+  `RealmStore` captures rollback points prior to mutating `applied`; `KingdomsTiming.bucketCeiling` saturates to
+  `Long.MAX_VALUE` without 64-bit sign overflow; `SuccessionLaw`, `NobleRank`, `DevelopmentTemplate`, and
+  `WorldContextDefinitions` caches clear cleanly on server stop.
+- **Economy & taxation:** `FiscalModel.Taxpayer` records `nextPeriodAt` so reopening a closed stall or residence resumes
+  future billing cleanly without double-charging missed closed periods or shedding prior arrears; `CustodyService`
+  withdrawals respect exact change/capacity and `MarketService` refunds partial failed purchases atomically.
+- **Merges, war & politics:** `RealmService` migrates all 14 settlement-referenced sub-collections during settlement
+  merges (including transfers, petitions, mind records, convoys, and expeditions); `WarService` records defeat
+  casualties reliably; `GovernmentService` migrates capital and local office scopes across settlement merges, expires
+  stale regencies safely, rejects invalid `REMOVE_OFFICE`/self-protectorate/even-council-tie states, and aligns
+  petition approval permissions (`HONOR`/`PROPOSE`/`RECOGNIZE`); `ProtectionService` enforces a 24,000-tick proposal
+  window with explicit `reject` and `withdraw` support.
+- **Client UI, interactions & networking:** `InteractionNetwork` preserves optional `Kind.CHOICE` steps with skip
+  support; `RealmTasks` scopes own-store/bill/muster targets accurately; `VillageLedgerScreen` fixes kingdom picker
+  alignment, pagination, and click debounce; `HeraldryRenderer` falls back cleanly on missing external crests;
+  `ClientState` falls back to non-atomic moves when filesystems reject atomic replace; packet handlers guard negative
+  deltas, clean up per-player caches on disconnect, and keep rate limits side-effect free; `RealmViews` sends structured
+  `Component` translations rather than server-rendered strings.
+
+## 0.4.1 — 2026-12-04 (server performance)
+
+Kingdoms now does much less of its work on the server thread, and none of its file writing. Nothing changes in
+gameplay, saves, data packs or the add-on API; worlds from 0.4.0 load as they are.
+
+- **No more lag spikes from saving.** Kingdoms' saved data is written in the background. Before, each world save could
+  stop the server for hundreds of milliseconds while Kingdoms wrote its files, and longer on busy disks.
+- **MCA: Crime no longer makes Kingdoms rewrite its records every second.** With MCA: Crime installed, Living Realms
+  wrote its whole records file once a second whether anything had changed or not. This was the largest cost found.
+- **Exploring, building and big old worlds are cheaper:** village discovery never reads unloaded chunks from disk,
+  harvests owed to unloaded farms are applied without re-checking every chunk, resource surveys are spread over several
+  turns, and long histories (ledger, owed world edits) are not re-encoded on every save.
+- **No more freezes while chunks load:** discovery, resource surveys, harvests and construction no longer wait for a
+  chunk that is still loading or generating (a "loaded" check in Minecraft is true before the chunk is ready); that
+  work now happens once the chunk is ready.
+- **Fixed:** a Living Realms change whose save failed after it had been prepared was kept instead of undone.
+- **Fixed:** a villager dying during an uprising (or another major event without a sponsor) was not recorded, and the
+  Living Realms death handling paused for five minutes.
+- Operators can measure Kingdoms' own share of each tick with `/kingdoms maintenance perf start|report|stop`
+  (off by default), and `/kingdoms realm status` shows writes waiting for the disk.
+
+### Details
+
+- **Background store writer** (`persistence/StoreWriter`): one thread writes every store file, in order per file; a
+  waiting write is replaced by a newer one of the same file. Periodic saves return at once and re-mark the store dirty if
+  the write fails. Commits that promise "on disk when this returns" still wait, behind any earlier write of their file.
+  Saves that flush (`/save-all flush`, backup mods, the stop save) wait for every queued write (`FlushSaveMixin`), so
+  backups hold current files. See [Save durability](docs/PACK_AUTHORS.md#save-durability-capacity-and-upgrades).
+- **Living Realms scheduler:** a pass that changes the world queues its write; its world effects run once that write (or
+  a later one) is on disk, usually a tick or two later. A failed write with nothing newer queued undoes the passes since
+  the last save and drops their effects, as before. MCA: Crime receipts are read after every pass without forcing a write.
+  Enrolment writes within 30 seconds instead of at once. Ledger entries and owed world edits are encoded once and reused
+  (byte-for-byte the same file).
+- **Rollback fix:** `RealmStore` captured its rollback point after encoding, so a write that failed after encoding kept
+  the unsaved change in memory. It now restores the state from before the change.
+- **World edits** owed to unloaded chunks are matched per dimension (the same X/Z in another dimension no longer applies
+  them) and visited once per pass instead of once per loaded chunk per dimension.
+- **Discovery:** village points of interest are read from loaded chunks only (`PoiManager.getInSquare` read unloaded
+  columns from the region files and kept them in memory); clustering compares neighbours only (same groups); delayed
+  rescans are kept by due time and wait for room instead of being dropped when the scan queue is full.
+- **Site surveys** run at most 1,536 columns per settlement turn and find what a one-turn survey finds.
+- **Chunks still loading:** `Level.hasChunk`/`isLoaded` are true once a chunk is scheduled to become full, and a read
+  then parks the server thread until loading or generation finishes (seconds in new terrain). Automatic paths
+  (discovery queue, POI reads, the structure detector, surveys, the world-edit journal and harvests, construction steps,
+  immigration, Villager Workers jobs, justice cells, container custody) now use `settlement/LoadedChunks`
+  (`getChunkNow`); a chunk still loading is re-queued or kept pending, never dropped.
+- **Opt-in timing** (`perf/KingdomsTiming`, `-Dmcakingdoms.perf=true`): per-tick totals without double counting,
+  per-section figures and work counters. Benchmark harness and fixtures: `tools/perf/` (`bench.py`, `report.py`).
+
 ## 0.4.0 — 2026-12-01 (Living Realms)
 
 Settlements become living realms: rulers who govern on their own, people who need food and water, real production and
@@ -17,7 +124,7 @@ trade, published taxes with lawful collection, vassal charters, armies, a gate f
 ### Added
 
 - **Realms** with stable identities: settlements under an existing kingdom government join that kingdom's realm, and
-  others become independent realms (`docs/Living-Realms.md`). Native courts follow MCA family succession, with
+  others become independent realms ([Living Realms](docs/LIVING_REALMS.md)). Native courts follow MCA family succession, with
   regencies for captive rulers. NPC rulers plan and publish their reasons.
 - **Custody and money**: storehouses, strongboxes and market stalls hold exact items as mediated custody. Player moves
   use the 0.3.1 save-confirmed evidence protocol. Payments use exact change from a frozen currency descriptor (emeralds by
@@ -46,7 +153,7 @@ trade, published taxes with lawful collection, vassal charters, armies, a gate f
 
 Each companion is optional, and each falls back to Kingdoms' own equivalent when it is absent or older. Server health
 and `/kingdoms realm status` list the contract found for each. Details in
-[companion contracts](docs/Living-Realms-Companion-Contracts.md).
+[companion compatibility](docs/COMPATIBILITY.md).
 
 - **Custom Trade Currency 0.8.1**: new realms keep their treasuries in CTC's coins. A changed coin ladder becomes a new
   currency for new realms; existing realms keep theirs, so held coins never change value.
@@ -82,7 +189,8 @@ and `/kingdoms realm status` list the contract found for each. Details in
 ### Other mods' settlements, Waystones, maps and quest packs
 
 The integration update requested as 0.3.2 ships in this release. Every part is optional; details in
-[Other mods' settlements](docs/Other-Mods-Settlements.md) and [Waystones](docs/Waystones-Integration.md).
+[Compatibility](docs/COMPATIBILITY.md#currency-quests-crime-conversations--external-settlements) and
+[Waystones & Balm](docs/COMPATIBILITY.md#waystones--balm).
 
 - **One settlement resolver** (`api.external`: `ExternalSettlementsApi`, `ExternalSettlementProvider`,
   `ExternalSettlement`, `ResolvedSettlement`): MCA: Kingdoms' own settlement first, then other mods' by provider priority.
@@ -115,7 +223,7 @@ The integration update requested as 0.3.2 ships in this release. Every part is o
 - **Runic progression**: requirements on Runic Skills, Runic Gods and Runic Races now accept the Runecraft RPG pack's
   versions (2.4.2, 0.3.0, 1.7.3), each bound member checked against the installed jar.
 - **Configuration**: section `compat` of `mcakingdoms-integrations-common.toml`, a master switch per integration plus its
-  settings ([reference](docs/Configuration.md#section-compat-040)). New store `mcakingdoms_external_settlements.dat`.
+  settings ([reference](docs/CONFIGURATION.md#compat--subsections-29-keys--live)). New store `mcakingdoms_external_settlements.dat`.
 - **Operators**: `/kingdoms external status|list`, Server health lines for each provider, the culture mapping and
   skipped recognitions, and the Waystones settings in effect.
 
@@ -135,8 +243,7 @@ The integration update requested as 0.3.2 ships in this release. Every part is o
 
 Recovery, lifecycle and interaction repairs from the 9 November 2026 review (AUD-01 to AUD-18), settlement names for
 Waystones (WAY-01) and a clearer first session (UX-01). Update clients and servers together. Upgrade and downgrade steps
-are in [Upgrade and recovery](docs/Upgrade-and-Recovery.md#upgrading-from-030-to-031); what was tested, and what was not,
-is in [Testing 0.3.1](docs/testing/0.3.1/README.md).
+are in [Upgrade and recovery](docs/PACK_AUTHORS.md#upgrading--clean-removal); historical `0.3.1` test notes were recorded in `docs/testing/0.3.1/README.md`.
 
 ### Waystones
 
@@ -152,7 +259,7 @@ is in [Testing 0.3.1](docs/testing/0.3.1/README.md).
   names are settled from what Waystones saved, never renumbered or applied twice.
 - Kingdom Tasks *Why this waystone has its name* and *Name this waystone after the settlement*; Server health and
   `/kingdoms waystones status`; `/kingdoms waystones backfill [apply]` for existing worlds, which never touches a named
-  stone. A Book topic in English, Spanish and Chinese. See [Waystones integration](docs/Waystones-Integration.md).
+  stone. A Book topic in English, Spanish and Chinese. See [Waystones integration](docs/COMPATIBILITY.md#waystones--balm).
 
 ### Durability and recovery
 
@@ -229,13 +336,13 @@ is in [Testing 0.3.1](docs/testing/0.3.1/README.md).
 Reliability, recovery and documentation repairs from the 27 October 2026 review, plus two approved additions: verified
 player residence registration, and optional political notices with office badges. Clients and servers must update
 together: the main network channel is now protocol 7. Upgrade, downgrade and recovery steps are in
-[Upgrade and recovery](docs/Upgrade-and-Recovery.md). Every finding's disposition and tests are in the
-[completion ledger](docs/Completion-Ledger.md).
+[Upgrade and recovery](docs/PACK_AUTHORS.md#upgrading--clean-removal). Historical finding dispositions were logged in
+`docs/Completion-Ledger.md`.
 
 ### Dynasty, heraldry, MCA Capitals and development (audit handoff)
 
 Everything here is off or inert on upgraded worlds until a leader, official or operator chooses it; see
-[Migrating to 0.3.0](docs/migration-0.3.0.md) and the [audit implementation status](docs/audit-implementation-status.md).
+[Upgrading](docs/PACK_AUTHORS.md#upgrading--clean-removal) and historical `docs/audit-implementation-status.md`.
 
 - **Laws of succession** (new Succession tab on the Kingdom page, *Adopt a law of succession*). Every government
   starts with **Manual only**, the 0.2.0 behaviour. The other laws: the named heir, then children, grandchildren and
@@ -272,7 +379,7 @@ Everything here is off or inert on upgraded worlds until a leader, official or o
 
 Optional, and active only with Recruits 1.15.2 and the audited Recruits: Living Villages 1.1.0 jar (checked by SHA-256).
 Without it, or with another build, nothing changes and saved bridge records stay read-only. See
-[Living Villages integration](docs/Living-Villages-Integration.md).
+[Living Villages integration](docs/COMPATIBILITY.md#recruits--recruits-living-villages).
 
 - **One settlement per village**: existing worlds are imported in bounded, resumable batches. A village inside an
   existing settlement is that settlement, keeping its id, name, kingdom and history; two possible settlements wait for an
@@ -303,7 +410,7 @@ Without it, or with another build, nothing changes and saved bridge records stay
 
 Optional. Townstead 0.8.0 is read through its public `api.v1`; Townstead 0.7.6 keeps working through its older facade,
 and nothing changes without Townstead. Townstead is never written. See
-[Townstead 0.8.0 integration](docs/Townstead-0.8.0-Integration.md).
+[Townstead integration](docs/COMPATIBILITY.md#townstead-076-080-081).
 
 - **One backend per session**, chosen at start (`v1`, `legacy`, `mca` or `none`), with every capability probed member by
   member and reported with its state and reason (`/kingdoms compat townstead status`, Server health). A capability
@@ -410,13 +517,13 @@ and nothing changes without Townstead. Townstead is never written. See
   with what relieves it. Finished recruit transfers and opportunities can be archived to
   `<world>/mcakingdoms_archive/` with `/kingdoms maintenance compact transfers|opportunities`, a dry run until
   `apply`. Archives are written before anything leaves the store. Used evidence is never compacted, and nothing is
-  deleted automatically. See [Capacity and record maintenance](docs/Capacity-and-Maintenance.md).
+  deleted automatically. See [Capacity and record maintenance](docs/PACK_AUTHORS.md#capacity--compaction).
 - **MCA Quests contract**: Server health reports whether paid workshop jobs can complete: `available`,
   `legacy_consumer_contract`, `foreign_consumer_namespace` or `missing_institutional_methods`. A provider without the
   `mcakingdoms` institutional consumer is refused before any offer, not after payment.
 - New settings: `civicIdentity.playerRegistration`, `civicIdentity.residenceMoveCooldown`, `politics.politicalNotices` and
   `politics.officeBadges` (common); `politics.notices`, `politics.officeBadges` and `politics.officeBadgeDistance` (client).
-  See the [configuration reference](docs/Configuration.md).
+  See the [configuration reference](docs/CONFIGURATION.md).
 
 ### Compatibility and tooling
 
@@ -443,14 +550,12 @@ and nothing changes without Townstead. Townstead is never written. See
 
 ### Documentation
 
-- New: [completion ledger](docs/Completion-Ledger.md), [capacity and record maintenance](docs/Capacity-and-Maintenance.md),
-  and the [upgrade and recovery runbook](docs/Upgrade-and-Recovery.md). The runbook covers runtime old-name aliases
-  versus on-disk migration.
-- New: [Living Villages integration](docs/Living-Villages-Integration.md), and the `[livingVillages]` settings in the
+- New: historical `docs/Completion-Ledger.md`, [capacity and record maintenance](docs/PACK_AUTHORS.md#capacity--compaction),
+  and the [upgrade and recovery guide](docs/PACK_AUTHORS.md#upgrading--clean-removal).
+- New: [Living Villages integration](docs/COMPATIBILITY.md#recruits--recruits-living-villages), and the `[livingVillages]` settings in the
   configuration reference.
-- New: [Townstead 0.8.0 integration](docs/Townstead-0.8.0-Integration.md) (ownership, tested tuples, operator recovery,
-  API limits) and the [Townstead upstream API proposal](docs/Townstead-Upstream-API-Proposal.md); the Townstead settings
-  and mapping formats in the configuration and datapack references.
+- New: [Townstead integration](docs/COMPATIBILITY.md#townstead-076-080-081) (ownership, tested tuples, operator recovery,
+  API limits) and the Townstead settings and mapping formats in [Configuration](docs/CONFIGURATION.md) and [Pack Authors](docs/PACK_AUTHORS.md).
 - README, CurseForge text, configuration reference, compatibility table and MODMAP updated together. Historical reviews
   and audits are labelled as such.
 
@@ -462,14 +567,14 @@ and nothing changes without Townstead. Townstead is never written. See
 - MCA Capitals is read only: delegating crown actions to Capitals waits for a public mutation API.
 - Townstead: political delegation, a shared rename, a heraldry provider, actorless or idempotent Chronicle events, and
   procurement, storage or career-reward transactions all wait for Townstead contracts (see the
-  [upstream proposal](docs/Townstead-Upstream-API-Proposal.md)). Until then conflicts are resolved by operator decisions
+  upstream Townstead contracts). Until then conflicts are resolved by operator decisions
   on the MCA: Kingdoms side, names are shown side by side, and no reward or payment comes from Townstead data.
 - Living Villages: Overworld only, as the provider. Its live battle does not survive a restart (the war continues as an
   abstract siege). Resident protection needs the production runtime. Living Villages 1.1.0 has no adoption API and no
   food shortage, so adoption creates the provider record directly and supplies are its currency and materials. Its own
   map markers still go to every player, and road grading between its own buildings is not checked.
 - Not included: a JEI recipe hand-off, a Map Atlases link, physical caravans, inter-house mediation and the optional
-  funeral contract (reasons in the [audit implementation status](docs/audit-implementation-status.md)).
+  funeral contract (recorded historically in `docs/audit-implementation-status.md`).
 
 ## 0.2.0 — unreleased
 
@@ -515,13 +620,13 @@ Guilds, government pages and War Room, including both usability implementation p
 - Both item icons are angled closed books with visible parchment edges: a crimson chronicle with a gold crown and
   red bookmark, and a green ledger with a brass compass and leather strap. The transparent sprites stay at Minecraft's
   native 16-pixel item resolution.
-- Shared components, asset provenance and runtime evidence: [Book interface design](docs/Book-Interface-Design.md).
+- Shared components, asset provenance and runtime evidence (see `Book-Interface-Design` archive notes).
 
 ### Usability
 
 Two usability passes: U1–U11 (2026-10-23/24) and the visual guidebook plan UX-01–UX-12
 ([MCAKingdoms_Usability_Implementation_Plan.md](MCAKingdoms_Usability_Implementation_Plan.md), 2026-10-26). Per-package
-record and validation in [docs/Usability-Implementation-Record.md](docs/Usability-Implementation-Record.md).
+record and validation archived in `docs/Usability-Implementation-Record.md`.
 
 **Players: the Book, Kingdom Tasks and the screens (2026-10-26)**
 
@@ -604,9 +709,9 @@ record and validation in [docs/Usability-Implementation-Record.md](docs/Usabilit
 **Modpack creators, datapack authors and addon developers**
 
 - README: first-session route, guides by audience, one compatibility table, an upgrade runbook. New
-  [configuration reference](docs/Configuration.md) with peaceful and warfare [presets](docs/presets/README.md),
-  [datapack reference](docs/Datapack-Reference.md) with a tested [example pack](examples/datapack/README.md) and
-  invalid variants, [addon API guide](docs/Addon-API.md) with an [example](examples/addon/README.md) compiled by
+  [configuration reference](docs/CONFIGURATION.md) with peaceful and warfare [presets](docs/presets/README.md),
+  [datapack reference](docs/PACK_AUTHORS.md) with a tested [example pack](examples/datapack/README.md) and
+  invalid variants, [addon API guide](docs/PACK_AUTHORS.md#addon-java-api-mcakingdoms-version-apijar) with an [example](examples/addon/README.md) compiled by
   `check`, and `KingdomsService` contracts in Javadoc.
 
 **Fixed**
@@ -629,7 +734,7 @@ record and validation in [docs/Usability-Implementation-Record.md](docs/Usabilit
 - Network protocols: main channel 6, `interactions` 4, `civic` 4, `politics` 4, `war_room` 4. Client and server must
   run this build. The `civic` channel is read-only; guild actions go through Kingdom Tasks.
 - Book of Kingdoms resource packs in the old format (schema 1, `body` paragraphs) still load. Schema 2 adds typed
-  blocks; the [datapack reference](docs/Datapack-Reference.md#book-of-kingdoms-pages) documents both.
+  blocks; the [pack author reference](docs/PACK_AUTHORS.md#resource-pack-customization-assets) documents both.
 - `mcakingdoms-client.toml` gains `onboarding.showIntro`, `tasks.openTo` and `guide.reducedMotion`; bookmarks,
   favourites and recent topics and tasks are kept in `config/mcakingdoms-client-state.json` on each client.
 - Saves, data pack schema 1, server config keys and values, and public API signatures are unchanged (the API gained
@@ -637,8 +742,8 @@ record and validation in [docs/Usability-Implementation-Record.md](docs/Usabilit
 
 ## 0.1.1
 
-Implementation of the findings in [docs/MCAKingdoms-Audit.md](docs/MCAKingdoms-Audit.md), and of the
-2026-10-01 review ([REVIEW.md](REVIEW.md), [remediation plan](docs/MCAKingdoms-Review-Remediation-Plan.md)).
+Implementation of findings from historical audit notes (`MCAKingdoms-Audit`), and of the
+2026-10-01 review ([REVIEW.md](REVIEW.md), historical remediation plan).
 
 ### Renamed
 
@@ -666,7 +771,7 @@ Implementation of the findings in [docs/MCAKingdoms-Audit.md](docs/MCAKingdoms-A
   also reach records that do not fit on the current screen. The entry banner uses the vanilla
   advancement-toast texture and unscaled text, retaining heraldry, timing, position and visit rules.
   Existing actions, translations and server protocols are preserved. See the
-  [GUI audit](docs/MCAKingdoms-GUI-Audit.md) for the inventory and validation.
+  [Kingdom Tasks, Books, and Blocks](docs/KINGDOM_TASKS_AND_BOOKS.md) and historical GUI audit notes.
 
 - The optional companion ranges in `gradle.properties` are lower bounds only: `mcaquests [1.6.5,)`,
   `mcacrime [0.7.5,)`, `mcareputation [0.6.0,)`, and Townstead `[0.7.6,0.9)` to match MCA: Quests
@@ -770,7 +875,7 @@ Implementation of the findings in [docs/MCAKingdoms-Audit.md](docs/MCAKingdoms-A
 
 ### Compatibility
 
-- Checked against the current companion trees. MCA Quests 1.7.0 and MCA Conversations 1.8.0 ship their R1–R3 provider halves natively. After the rename, every reflective binding in both directions matches again with the companion versions named under "Renamed". The old private provider patches moved from `pack/r1`–`r3/providers` to [docs/history/provider-patches](docs/history/provider-patches/README.md).
+- Checked against the current companion trees. MCA Quests 1.7.0 and MCA Conversations 1.8.0 ship their R1–R3 provider halves natively. After the rename, every reflective binding in both directions matches again with the companion versions named under "Renamed". The old private provider patches were archived from `pack/r1`–`r3/providers` under `docs/history/provider-patches`.
 - MCA Crime 0.7.5 now ships the workshop-legality (`InstitutionalServiceApi`) and jurisdiction (`JurisdictionPolicyApi`) providers. Without them, workshop commissions and native law enforcement stayed unavailable.
 - MCA: Quests 1.7.1 compares an accepted quest's settlement through `resolveSettlementId` when this mod provides it, so
   a merge that retires the quest giver's settlement no longer fails a kingdom-bound quest on its own.

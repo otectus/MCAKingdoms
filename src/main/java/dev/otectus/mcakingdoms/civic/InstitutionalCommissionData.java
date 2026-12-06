@@ -32,6 +32,7 @@ final class InstitutionalCommissionData extends dev.otectus.mcakingdoms.persiste
     /** Changes whenever one of this player's own contracts changes; another player's offers leave it alone (F15). */
     long fingerprint(UUID player){return contracts.values().stream().filter(c->c.player().equals(player)).toList().hashCode();}
     private CompoundTag preserved;
+    private String diagnostic="";
     static InstitutionalCommissionData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(InstitutionalCommissionData::load,InstitutionalCommissionData::new,NAME);
     }
@@ -42,12 +43,16 @@ final class InstitutionalCommissionData extends dev.otectus.mcakingdoms.persiste
             var values=JSON.fromJson(tag.getString("Contracts"),Contract[].class);
             if(values==null||values.length>16384)throw new IllegalArgumentException("Commission capacity");
             for(var value:values)if(value==null||data.contracts.putIfAbsent(value.id(),value)!=null)throw new IllegalArgumentException("Duplicate contract");
-        } catch(RuntimeException failure) { data.contracts.clear();data.preserved=tag.copy(); }
+        } catch(RuntimeException failure) {
+            data.contracts.clear();data.preserved=tag.copy();
+            data.diagnostic=NAME+".dat is read-only: "+failure.getMessage();
+            com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}",data.diagnostic,failure);
+        }
         return data;
     }
     boolean writable() { return preserved==null; }
     int size() { return contracts.size(); }
-    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(net.minecraft.server.MinecraftServer server) { var data=get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME,data.writable(),""); }
+    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(net.minecraft.server.MinecraftServer server) { var data=get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME,data.writable(),data.diagnostic); }
     Optional<Contract> get(UUID id) { return Optional.ofNullable(contracts.get(id)); }
     List<Contract> own(UUID player) { return contracts.values().stream().filter(c->c.player().equals(player)).toList(); }
     List<dev.otectus.mcakingdoms.api.factions.organization.OrganizationObligation> obligations(String organization) {

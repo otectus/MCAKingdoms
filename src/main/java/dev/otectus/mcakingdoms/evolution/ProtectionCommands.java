@@ -28,9 +28,18 @@ public final class ProtectionCommands {
         for (String verb : List.of("sign", "exit")) root.then(Commands.literal(verb).then(dev.otectus.mcakingdoms.interaction.NamedTargets.argument("pact","pact")
                 .then(Commands.argument("kingdom", StringArgumentType.word()).then(Commands.argument("revision", LongArgumentType.longArg(1)).executes(c -> run(c, () -> {
                     var service = new ProtectionService(c.getSource().getServer()); var p = c.getSource().getPlayerOrException();
-                    return verb.equals("sign") ? service.sign(p, dev.otectus.mcakingdoms.interaction.NamedTargets.uuid(c,"pact","pact"), StringArgumentType.getString(c, "kingdom"), LongArgumentType.getLong(c, "revision"))
-                            : service.exit(p, dev.otectus.mcakingdoms.interaction.NamedTargets.uuid(c,"pact","pact"), StringArgumentType.getString(c, "kingdom"), LongArgumentType.getLong(c, "revision"));
+                    UUID pactId = dev.otectus.mcakingdoms.interaction.NamedTargets.uuid(c, "pact", "pact");
+                    long rev = LongArgumentType.getLong(c, "revision");
+                    return verb.equals("sign") ? service.sign(p, pactId, StringArgumentType.getString(c, "kingdom"), rev)
+                            : service.exit(p, pactId, StringArgumentType.getString(c, "kingdom"), rev);
                 }))))));
+        for (String verb : List.of("reject", "withdraw")) root.then(Commands.literal(verb).then(dev.otectus.mcakingdoms.interaction.NamedTargets.argument("pact","pact")
+                .then(Commands.argument("revision", LongArgumentType.longArg(1)).executes(c -> run(c, () -> {
+                    var service = new ProtectionService(c.getSource().getServer()); var p = c.getSource().getPlayerOrException();
+                    UUID pactId = dev.otectus.mcakingdoms.interaction.NamedTargets.uuid(c, "pact", "pact");
+                    long rev = LongArgumentType.getLong(c, "revision");
+                    return verb.equals("reject") ? service.reject(p, pactId, rev) : service.withdraw(p, pactId, rev);
+                })))));
         root.then(Commands.literal("request").then(dev.otectus.mcakingdoms.interaction.NamedTargets.argument("pact","pact").then(Commands.argument("duty", StringArgumentType.word())
                 .then(Commands.argument("revision", LongArgumentType.longArg(1)).executes(c -> run(c, () -> new ProtectionService(c.getSource().getServer()).request(c.getSource().getPlayerOrException(),
                         dev.otectus.mcakingdoms.interaction.NamedTargets.uuid(c,"pact","pact"), ProtectionState.Duty.valueOf(StringArgumentType.getString(c, "duty").toUpperCase(Locale.ROOT)), LongArgumentType.getLong(c, "revision"))))))));

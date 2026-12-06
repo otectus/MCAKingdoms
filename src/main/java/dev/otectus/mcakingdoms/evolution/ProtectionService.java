@@ -16,6 +16,7 @@ public final class ProtectionService {
     public record PactView(UUID id,String protector,String subordinate,UUID beneficiary,Set<Duty> duties,Phase phase,
                            long revision,long expires,long noticeTicks,long exitAt,String terms,boolean settlementVisible) {}
     public record ObligationView(UUID id,UUID pact,Duty duty,UUID beneficiary,Status status,long revision,long deadline,String explanation) {}
+    private static final long PROPOSAL_WINDOW_TICKS = 24_000L;
     private final MinecraftServer server;
     private final ProtectionSavedData data;
     public ProtectionService(MinecraftServer server) { this.server = server; data = ProtectionSavedData.get(server); }
@@ -48,6 +49,7 @@ public final class ProtectionService {
     public String propose(ServerPlayer player, String protector, String subordinate, UUID beneficiary,
                           Set<Duty> duties, long duration, long notice, String terms) {
         authority(player, protector, Politics.Permission.PROPOSE); provider();
+        if (protector.equals(subordinate)) throw Keyed.refuse("evolution.mcakingdoms.protection.self","A kingdom cannot be its own protector.");
         if (duration < 24000 || duration > 24_000_000) throw Keyed.refuse("evolution.mcakingdoms.protection.duration","The duration must be between 24,000 and 24,000,000 game ticks (1 to 1,000 game days).");
         var government = politics().government(subordinate).orElseThrow(() -> Keyed.refuse("evolution.mcakingdoms.protection.subordinate_missing","The protected kingdom has no government."));
         if (government.state() != Politics.State.ACTIVE) throw Keyed.refuse("evolution.mcakingdoms.protection.subordinate_inactive","The protected kingdom's government is not active.");
@@ -55,8 +57,11 @@ public final class ProtectionService {
         if (!Set.of(protector, subordinate).contains(settlement.kingdomId().toString())
                 || !SettlementKnowledge.get(server).visible(player, beneficiary)) throw Keyed.refuse("evolution.mcakingdoms.protection.beneficiary_rule","Choose a settlement you know that belongs to one of the two signing kingdoms.");
         var s = data.snapshot(); long now = now(s);
-        if (s.pacts.values().stream().anyMatch(p -> p.subordinate().equals(subordinate) && (p.effective(now) || p.phase() == Phase.PROPOSED && p.expires() > now)))
-            throw Keyed.refuse("evolution.mcakingdoms.protection.already_protected","That kingdom already has a protector or a pending proposal.");
+        if (s.pacts.values().stream().anyMatch(p -> p.subordinate().equals(subordinate) && p.effective(now)))
+            throw Keyed.refuse("evolution.mcakingdoms.protection.already_protected","That kingdom already has an active protector.");
+        if (s.pacts.values().stream().anyMatch(p -> p.protector().equals(protector) && p.subordinate().equals(subordinate)
+                && p.phase() == Phase.PROPOSED && Math.min(p.expires(), p.created() + PROPOSAL_WINDOW_TICKS) > now))
+            throw Keyed.refuse("evolution.mcakingdoms.protection.already_proposed","You already have a pending protectorate proposal with that kingdom.");
         var p = new Pact(UUID.randomUUID(), protector, subordinate, beneficiary, duties, Map.of(), now, now + duration, notice, 0, 1, Phase.PROPOSED, terms);
         s.pacts.put(p.id(), p); commit(s);
         for (String kingdom : List.of(protector, subordinate)) dev.otectus.mcakingdoms.interaction.Notify.government(server, kingdom, player.getUUID(), net.minecraft.network.chat.Component.translatableWithFallback("notice.mcakingdoms.protectorate_proposed", "A protectorate was proposed between %s and %s; both governments must sign.", dev.otectus.mcakingdoms.interaction.Names.kingdom(server, protector), dev.otectus.mcakingdoms.interaction.Names.kingdom(server, subordinate)), "protection.inspect");
@@ -64,6 +69,8 @@ public final class ProtectionService {
     }
     public String sign(ServerPlayer player, UUID id, String kingdom, long revision) {
         authority(player, kingdom, Politics.Permission.RATIFY); provider(); var s = data.snapshot(); var p = pact(s, id);
+        if (now(s) >= Math.min(p.expires(), p.created() + PROPOSAL_WINDOW_TICKS))
+            throw Keyed.refuse("evolution.mcakingdoms.protection.proposal_expired","That protectorate proposal expired before both governments signed.");
         var signed = p.sign(kingdom, player.getUUID(), revision, now(s));
         for (var signature : signed.signatures().entrySet()) {
             var actor = server.getPlayerList().getPlayer(signature.getValue());
@@ -72,6 +79,18 @@ public final class ProtectionService {
         }
         s.pacts.put(id, signed); s.hierarchy(now(s)); commit(s);
         return signed.phase() == Phase.ACTIVE ? Keyed.text("evolution.mcakingdoms.protection.active","The protectorate is active. Only the listed voluntary duties apply; offices, laws and ownership stay as they are.") : Keyed.text("evolution.mcakingdoms.protection.signed","Signature recorded; waiting for the other government.");
+    }
+    public String reject(ServerPlayer player, UUID id, long revision) {
+        var s = data.snapshot(); var p = pact(s, id);
+        authority(player, p.subordinate(), Politics.Permission.RATIFY);
+        s.pacts.put(id, p.terminate(revision, now(s))); commit(s);
+        return Keyed.text("evolution.mcakingdoms.protection.rejected", "Protectorate proposal rejected.");
+    }
+    public String withdraw(ServerPlayer player, UUID id, long revision) {
+        var s = data.snapshot(); var p = pact(s, id);
+        authority(player, p.protector(), Politics.Permission.PROPOSE);
+        s.pacts.put(id, p.terminate(revision, now(s))); commit(s);
+        return Keyed.text("evolution.mcakingdoms.protection.withdrawn", "Protectorate proposal withdrawn.");
     }
     public String exit(ServerPlayer player, UUID id, String kingdom, long revision) {
         authority(player, kingdom, Politics.Permission.RATIFY); var s = data.snapshot(); var p = pact(s, id);
@@ -110,6 +129,7 @@ public final class ProtectionService {
     public String refuse(ServerPlayer player, UUID id, long revision, String reason) {
         var s = data.snapshot(); var o = s.obligations.get(id); if (o == null) throw Keyed.refuse("evolution.mcakingdoms.protection.obligation_unavailable","That obligation is not available.");
         var p = pact(s, o.pact()); authority(player, p.subordinate(), Politics.Permission.REVIEW);
+        if (o.status() != Status.OPEN || !p.effective(now(s)) || now(s) >= o.deadline()) throw Keyed.refuse("evolution.mcakingdoms.protection.obligation_inactive","That obligation is no longer active.");
         if (reason.isBlank()) throw Keyed.refuse("evolution.mcakingdoms.protection.explain_refusal","Explain the refusal.");
         s.obligations.put(id, o.finish(Status.REFUSED, player.getUUID(), "", reason, revision)); commit(s);
         dev.otectus.mcakingdoms.factions.Consequences.standing(server, player.getUUID(), p.protector(), dev.otectus.mcakingdoms.factions.Consequences.OBLIGATION_REFUSED, UUID.nameUUIDFromBytes(("refused:" + id).getBytes(java.nio.charset.StandardCharsets.UTF_8)), "Refused a protectorate obligation");

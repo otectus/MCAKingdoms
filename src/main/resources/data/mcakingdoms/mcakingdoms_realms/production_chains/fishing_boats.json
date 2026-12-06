@@ -3,7 +3,9 @@
   "category": "food",
   "professions": [
     "minecraft:fisherman",
-    "minecraft:none"
+    "minecraft:none",
+    "morevillagers:oceanographer",
+    "villagersplus:oceanographer"
   ],
   "workers": 1,
   "cycle_ticks": 12000,

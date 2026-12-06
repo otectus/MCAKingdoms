@@ -65,6 +65,10 @@ public final class TownsteadCivicNetwork {
         return id;
     }
 
+    public static void forgetPlayer(UUID playerId) {
+        LAST_REQUEST.remove(playerId);
+    }
+
     public static void clearServerState() {
         LAST_REQUEST.clear();
     }
@@ -73,8 +77,9 @@ public final class TownsteadCivicNetwork {
         if (player == null || !TownsteadIntegrationConfig.ENABLE_BLUEPRINT_HEADER.get()
                 || !player.level().dimension().location().equals(packet.dimension())) return;
         int now = player.getServer().getTickCount();
-        Integer previous = LAST_REQUEST.put(player.getUUID(), now);
-        if (previous != null && now - previous < 10) return;
+        Integer previous = LAST_REQUEST.get(player.getUUID());
+        if (previous != null && now >= previous && now - previous < 10) return;
+        LAST_REQUEST.put(player.getUUID(), now);
         KingdomsService kingdoms;
         try {
             kingdoms = McaKingdomsApi.get(player.getServer());

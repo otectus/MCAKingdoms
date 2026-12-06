@@ -63,24 +63,72 @@ public final class MarketService {
         Currency currency = state.currencyOf(store.realm);
         List<Stack> carried = new ArrayList<>();
         for (Stack st : RealmItems.inventory(buyer.getInventory())) if (currency.isMoney(st)) carried.add(st);
-        var plan = currency.plan(carried, Stores.available(store).stream().filter(currency::isMoney).toList(), total)
-                .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.market.cannot_pay", "You cannot pay %s exactly, and the till cannot give change.", total));
+        var plan = currency.plan(carried, Stores.available(store).stream().filter(currency::isMoney).toList(), total).orElse(null);
+        List<Stack> invPaid;
+        List<Stack> allPaid;
+        List<Stack> change;
+        long purseBronzeDelta;
+        if (plan != null) {
+            invPaid = plan.paid();
+            allPaid = plan.paid();
+            change = plan.change();
+            purseBronzeDelta = 0L;
+        } else {
+            var hybrid = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planHybrid(buyer, currency, carried, total)
+                    .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.market.cannot_pay", "You cannot pay %s exactly, and the till cannot give change.", total));
+            invPaid = hybrid.inventoryCoins();
+            allPaid = hybrid.allCoins();
+            change = List.of();
+            purseBronzeDelta = hybrid.purseBronzeDelta();
+        }
         List<Stack> toBuyer = new ArrayList<>(List.of(goods));
-        Stack.merge(toBuyer, plan.change());
+        Stack.merge(toBuyer, change);
         if (!Stack.contains(Stores.available(store), toBuyer))
             throw new Stores.Refusal("realm.mcakingdoms.market.cannot_pay", "You cannot pay %s exactly, and the till cannot give change.", total);
+        if (!RealmItems.representable(toBuyer)) throw new Stores.Refusal("realm.mcakingdoms.custody.unrepresentable", "Some of these items belong to a mod that is no longer installed; they stay in custody.");
         if (!RealmItems.fits(buyer.getInventory(), toBuyer)) throw new Stores.Refusal("realm.mcakingdoms.custody.no_room", "Make room in your inventory first.");
-        if (!PlayerEvidence.room(buyer)) throw new Stores.Refusal("realm.mcakingdoms.custody.too_many_pending", "You have too many transfers waiting for your next save; wait a moment.");
+        if (!PlayerEvidence.room(buyer, 2)) throw new Stores.Refusal("realm.mcakingdoms.custody.too_many_pending", "You have too many transfers waiting for your next save; wait a moment.");
+        if (!invPaid.isEmpty() && !Stack.contains(RealmItems.inventory(buyer.getInventory()), invPaid))
+            throw new Stores.Refusal("realm.mcakingdoms.custody.not_carried", "You are not carrying those items.");
+        if (purseBronzeDelta > 0 && dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.balance(buyer).orElse(0L) < purseBronzeDelta)
+            throw new Stores.Refusal("realm.mcakingdoms.purse.insufficient", "Your Numismatic purse does not hold enough coins.");
         UUID sale = UUID.randomUUID(), out = RealmState.stableId("sale-goods", sale.toString());
         RealmService.store(server).commit(server, "sale", s -> {
             Economy.Store st = s.stores.get(storeId);
             Stores.withdrawPending(st, out, buyer.getUUID(), toBuyer, s.clock, "SALE_GOODS:" + sale, sale);
             // The till receives the coins on confirmation; the change left it with the goods above.
-            Stores.depositPending(st, sale, buyer.getUUID(), plan.paid(), s.clock, "SALE:" + total, sale);
+            Stores.depositPending(st, sale, buyer.getUUID(), allPaid, s.clock, "SALE:" + total, sale);
             return null;
         });
-        RealmItems.remove(buyer.getInventory(), plan.paid());
-        RealmItems.add(buyer.getInventory(), toBuyer);
+        if (!invPaid.isEmpty() && !RealmItems.remove(buyer.getInventory(), invPaid)) {
+            RealmService.store(server).commit(server, "sale-undo", s -> {
+                Economy.Store st = s.stores.get(storeId);
+                if (st != null) { Stores.settle(st, out, false); st.unconfirmed.remove(sale); }
+                return null;
+            });
+            throw new Stores.Refusal("realm.mcakingdoms.custody.not_carried", "You are not carrying those items.");
+        }
+        if (purseBronzeDelta > 0 && !dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.modify(buyer, -purseBronzeDelta)) {
+            if (!invPaid.isEmpty()) RealmItems.add(buyer.getInventory(), invPaid);
+            RealmService.store(server).commit(server, "sale-undo", s -> {
+                Economy.Store st = s.stores.get(storeId);
+                if (st != null) { Stores.settle(st, out, false); st.unconfirmed.remove(sale); }
+                return null;
+            });
+            throw new Stores.Refusal("realm.mcakingdoms.purse.insufficient", "Your Numismatic purse does not hold enough coins.");
+        }
+        try {
+            RealmItems.add(buyer.getInventory(), toBuyer);
+        } catch (RuntimeException failure) {
+            if (purseBronzeDelta > 0) dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.modify(buyer, purseBronzeDelta);
+            if (!invPaid.isEmpty()) RealmItems.add(buyer.getInventory(), invPaid);
+            RealmService.store(server).commit(server, "sale-undo", s -> {
+                Economy.Store st = s.stores.get(storeId);
+                if (st != null) { Stores.settle(st, out, false); st.unconfirmed.remove(sale); }
+                return null;
+            });
+            throw failure;
+        }
         CompoundTag detail = new CompoundTag();
         detail.putString("Kind", "realm_sale");
         PlayerEvidence.mark(buyer, sale, detail);

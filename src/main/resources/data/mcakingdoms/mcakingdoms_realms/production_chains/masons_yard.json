@@ -2,7 +2,9 @@
   "schema": 1,
   "category": "stone",
   "professions": [
-    "minecraft:mason"
+    "minecraft:mason",
+    "morevillagers:miner",
+    "villagersplus:miner"
   ],
   "workers": 1,
   "cycle_ticks": 12000,
@@ -10,7 +12,7 @@
   "priority": 45,
   "inputs": [
     {
-      "item": "minecraft:cobblestone",
+      "tag": "minecraft:stone_crafting_materials",
       "count": 4
     }
   ],

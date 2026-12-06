@@ -17,6 +17,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class OrganizationRuntime {
     /** Store health for server diagnostics. */
     public static dev.otectus.mcakingdoms.persistence.StoreStatus storeStatus(net.minecraft.server.MinecraftServer server) { return OrganizationSavedData.status(server); }
+    /** Capacity readings for server diagnostics. */
+    public static java.util.List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(net.minecraft.server.MinecraftServer server) { return OrganizationSavedData.capacity(server); }
 
     private static final OrganizationDefinitions DEFINITIONS = new OrganizationDefinitions();
     private static final Map<MinecraftServer, OrganizationServiceImpl> SERVICES =

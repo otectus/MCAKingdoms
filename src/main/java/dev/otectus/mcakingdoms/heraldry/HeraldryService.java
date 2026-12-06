@@ -26,10 +26,8 @@ public final class HeraldryService {
                 .filter(d -> d.kind() == DocumentLedger.Kind.PROCLAMATION && d.state() == DocumentLedger.State.ISSUED).limit(3).toList();
         for (var document : proclamations)
             lines.add(ActionRegistry.tr("heraldry.mcakingdoms.noticeboard.proclamation", "Day %s: %s", document.issuedAt() / 24000 + 1, Component.literal(document.title())));
-        // Public records only: the viewer's own private records are not pinned to a public board.
-        var facts = KingdomsPoliticsApi.get(server).history(viewer, 0, 50).stream()
-                .filter(f -> f.kingdom().equals(kingdom) && f.visibility() == PoliticalFact.Visibility.PUBLIC)
-                .sorted((a, b) -> Long.compare(b.gameTime(), a.gameTime())).limit(3).toList();
+        // Public records only: query the kingdom's own public history rather than slicing the global buffer.
+        var facts = KingdomsPoliticsApi.get(server).publicHistory(kingdom, 3);
         for (var fact : facts)
             lines.add(ActionRegistry.tr("heraldry.mcakingdoms.noticeboard.fact", "Day %s: %s", fact.gameTime() / 24000 + 1,
                     Component.translatableWithFallback("politics.mcakingdoms.fact." + fact.type().name().toLowerCase(Locale.ROOT), fact.summary())));

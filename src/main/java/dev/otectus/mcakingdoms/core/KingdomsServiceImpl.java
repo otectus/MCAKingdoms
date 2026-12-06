@@ -86,6 +86,16 @@ public final class KingdomsServiceImpl implements KingdomsService {
     /** Pending identity operations retried per pass (start-up, then once a minute). */
     public static final int IDENTITY_OUTBOX_BUDGET = 32;
 
+    /** Store health for server diagnostics. */
+    public static dev.otectus.mcakingdoms.persistence.StoreStatus storeStatus(MinecraftServer server) {
+        return SettlementSavedData.status(server);
+    }
+
+    /** Capacity readings for server diagnostics. */
+    public static List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(MinecraftServer server) {
+        return SettlementSavedData.capacity(server);
+    }
+
     private boolean validatingMutation;
     private final MinecraftServer server;
     private final DefinitionRegistry definitions;
@@ -96,6 +106,8 @@ public final class KingdomsServiceImpl implements KingdomsService {
     private final Map<ResourceLocation, SettlementDetector> detectors = new LinkedHashMap<>();
     private final Map<ResourceLocation, KingdomResolver> resolvers = new LinkedHashMap<>();
     private final Map<ResourceLocation, CivicEvidenceProvider> evidenceProviders = new LinkedHashMap<>();
+    /** The registered providers in order, replaced on every (un)registration so sampling never copies the map (0.4.1). */
+    private volatile List<CivicEvidenceProvider> evidenceProviderList = List.of();
     private final Map<ResourceLocation, VillageFootprintSource> footprintSources = new LinkedHashMap<>();
     private final VillageFootprints footprints = new VillageFootprints(() -> Map.copyOf(footprintSources));
     /** Per external-reference namespace: the references that still exist in a level, when the provider can say. */
@@ -611,7 +623,7 @@ public final class KingdomsServiceImpl implements KingdomsService {
         return (int) data.records().stream()
                 .filter(record -> record.dimension.equals(level.dimension()) && !record.hasStrongStructureIdentities())
                 .filter(record -> Math.abs(record.anchor.getX() - center.getX()) <= reach && Math.abs(record.anchor.getZ() - center.getZ()) <= reach)
-                .filter(record -> level.hasChunk(record.anchor.getX() >> 4, record.anchor.getZ() >> 4))
+                .filter(record -> dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, record.anchor.getX() >> 4, record.anchor.getZ() >> 4))
                 .count();
     }
 
@@ -683,7 +695,7 @@ public final class KingdomsServiceImpl implements KingdomsService {
                 ? old.originSettlement() : Optional.of(settlement.id());
         Optional<ResourceLocation> originKingdom = old.originKingdom().isPresent()
                 ? old.originKingdom() : Optional.of(settlement.kingdomId());
-        long gameTime = entity.level().getGameTime();
+        long gameTime = server.overworld().getGameTime();
         CivicIdentitySnapshot updated = new CivicIdentitySnapshot(originSettlement, originKingdom,
                 Optional.of(settlement.id()), Optional.of(settlement.kingdomId()), source,
                 gameTime);
@@ -710,7 +722,12 @@ public final class KingdomsServiceImpl implements KingdomsService {
     @Override
     public Registration registerCivicEvidenceProvider(ResourceLocation owner, CivicEvidenceProvider provider) {
         requireServerThread();
-        return register(evidenceProviders, owner, provider, "civic evidence provider");
+        Registration registration = register(evidenceProviders, owner, provider, "civic evidence provider");
+        evidenceProviderList = List.copyOf(evidenceProviders.values());
+        return () -> {
+            registration.close();
+            evidenceProviderList = List.copyOf(evidenceProviders.values());
+        };
     }
 
     @Override
@@ -732,6 +749,7 @@ public final class KingdomsServiceImpl implements KingdomsService {
     }
 
     public void enqueueChunk(ServerLevel level, ChunkPos chunkPos) {
+        dev.otectus.mcakingdoms.perf.KingdomsTiming.count(dev.otectus.mcakingdoms.perf.KingdomsTiming.Counter.CHUNKS_OFFERED, 1);
         discovery.offer(level.dimension(), chunkPos.toLong(), false);
     }
 
@@ -809,21 +827,62 @@ public final class KingdomsServiceImpl implements KingdomsService {
 
     public void tickDiscovery() {
         requireServerThread();
-        stepStartupReconciliation();
-        discovery.release(server.overworld().getGameTime());
-        if (server.getTickCount() % 20 == 3) sweep();
+        long timed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            stepStartupReconciliation();
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.DISCOVERY_STARTUP, timed);
+        }
+        timed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            discovery.release(server.overworld().getGameTime());
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.DISCOVERY_RELEASE, timed);
+        }
+        if (server.getTickCount() % 20 == 3) {
+            timed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+            try {
+                sweep();
+            } finally {
+                dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.DISCOVERY_SWEEP, timed);
+            }
+        }
         int budget = McaKingdomsConfig.CHUNK_SCANS_PER_TICK.get();
-        for (int i = 0; i < budget; i++) {
+        int scanned = 0;
+        int maxPolls = budget * 4;
+        List<DiscoveryQueue.Entry> deferred = new ArrayList<>();
+        for (int i = 0; i < maxPolls && scanned < budget; i++) {
             var queued = discovery.poll();
-            if (queued.isEmpty()) return;
+            if (queued.isEmpty()) break;
             ServerLevel level = server.getLevel(queued.get().dimension());
             int x = ChunkPos.getX(queued.get().chunk());
             int z = ChunkPos.getZ(queued.get().chunk());
-            if (level == null || !level.hasChunk(x, z)) continue;
+            if (level == null || !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, x, z)) {
+                // Buffer scheduled-but-unready chunks outside this loop so they do not star-spin on the same tick.
+                if (level != null && dev.otectus.mcakingdoms.settlement.LoadedChunks.scheduled(level, x, z)) deferred.add(queued.get());
+                dev.otectus.mcakingdoms.perf.KingdomsTiming.count(dev.otectus.mcakingdoms.perf.KingdomsTiming.Counter.DISCOVERY_SKIPPED_UNLOADED, 1);
+                continue;
+            }
+            scanned++;
             BlockPos center = new BlockPos((x << 4) + 8, level.getSeaLevel(), (z << 4) + 8);
-            discover(level, center, 0);
-            if (reconciling()) reconcileChunk(level, new ChunkPos(x, z));
+            timed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+            try {
+                dev.otectus.mcakingdoms.perf.KingdomsTiming.count(dev.otectus.mcakingdoms.perf.KingdomsTiming.Counter.DISCOVERY_SCANS, 1);
+                discover(level, center, 0);
+            } finally {
+                dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.DISCOVERY_SCAN, timed);
+            }
+            if (reconciling()) {
+                timed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+                try {
+                    reconcileChunk(level, new ChunkPos(x, z));
+                } finally {
+                    dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.DISCOVERY_RECONCILE, timed);
+                }
+            }
         }
+        long gameTime = server.overworld().getGameTime();
+        for (var d : deferred) discovery.delay(d.dimension(), d.chunk(), gameTime + 5);
     }
 
     /** Discovery queue figures for Server health: queued, delayed, and offers postponed while full since start. */
@@ -900,7 +959,7 @@ public final class KingdomsServiceImpl implements KingdomsService {
                 .filter(record -> record.dimension.equals(level.dimension()) && !record.hasStrongStructureIdentities())
                 .filter(record -> Math.abs(record.anchor.getX() - center.getX()) <= reach
                         && Math.abs(record.anchor.getZ() - center.getZ()) <= reach)
-                .filter(record -> level.hasChunk(record.anchor.getX() >> 4, record.anchor.getZ() >> 4))
+                .filter(record -> dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, record.anchor.getX() >> 4, record.anchor.getZ() >> 4))
                 .toList();
         SettlementReconciler.Report report = reconcileRecords(level, nearby);
         LOGGER.info(report.summary("command near " + center.getX() + ", " + center.getZ()));
@@ -934,7 +993,9 @@ public final class KingdomsServiceImpl implements KingdomsService {
 
     public void observeEntity(Entity entity) {
         requireEntity(entity);
-        for (CivicEvidenceProvider provider : List.copyOf(evidenceProviders.values())) {
+        if (dev.otectus.mcakingdoms.compat.EntityFilters.isExcluded(entity)) return;
+        for (CivicEvidenceProvider provider : evidenceProviderList) {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.count(dev.otectus.mcakingdoms.perf.KingdomsTiming.Counter.PROVIDER_PROBES, 1);
             Optional<CivicIdentityHint> hint = provider.observe(entity);
             if (hint.isPresent()) {
                 applyHint(entity, hint.get());
@@ -947,9 +1008,10 @@ public final class KingdomsServiceImpl implements KingdomsService {
                 .ifPresent(id -> setResidence(entity, id, CivicIdentitySource.AUTOMATIC));
     }
 
-    /** Only villager-like NPCs acquire residence from position alone; hostile mobs and animals never do. */
+    /** Only villager-like NPCs acquire residence from position alone; hostile mobs, animals and combat proxies never do. */
     static boolean civicResident(Entity entity) {
-        return entity instanceof net.minecraft.world.entity.npc.Villager || entity.getType().is(CIVIC_RESIDENTS);
+        return !dev.otectus.mcakingdoms.compat.EntityFilters.isExcluded(entity)
+                && (entity instanceof net.minecraft.world.entity.npc.Villager || entity.getType().is(CIVIC_RESIDENTS));
     }
 
     /**
@@ -963,7 +1025,7 @@ public final class KingdomsServiceImpl implements KingdomsService {
     /** What civic evidence providers say about this entity now, read-only; empty when none speaks for it. */
     public Optional<CivicIdentityHint> providerEvidence(Entity entity) {
         requireEntity(entity);
-        for (CivicEvidenceProvider provider : List.copyOf(evidenceProviders.values())) {
+        for (CivicEvidenceProvider provider : evidenceProviderList) {
             try {
                 Optional<CivicIdentityHint> hint = provider.observe(entity);
                 if (hint.isPresent()) return hint;
@@ -1050,7 +1112,7 @@ public final class KingdomsServiceImpl implements KingdomsService {
         boolean residenceChanged = !residenceSettlement.equals(old.residenceSettlement());
         CivicIdentitySnapshot updated = new CivicIdentitySnapshot(
                 originSettlement, originKingdom, residenceSettlement, residenceKingdom,
-                hint.source(), residenceChanged ? entity.level().getGameTime() : old.lastResidenceChange());
+                hint.source(), residenceChanged ? server.overworld().getGameTime() : old.lastResidenceChange());
         if (updated.equals(old)) return;
         civicStore.write(entity, updated);
         if (residenceChanged) {

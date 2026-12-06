@@ -89,7 +89,7 @@ public final class RealmState {
     public LinkedHashMap<UUID, Conflict.Mind> minds = new LinkedHashMap<>();
     public LinkedHashMap<UUID, Conflict.Uprising> uprisings = new LinkedHashMap<>();
     public List<Conflict.News> news = new ArrayList<>();
-    /** Companion cooperation (docs/Living-Realms-Companion-Contracts.md), keyed by operation for idempotency. */
+    /** Companion cooperation (docs/COMPATIBILITY.md), keyed by operation for idempotency. */
     public LinkedHashMap<String, Companions.ReliefServe> relief = new LinkedHashMap<>();
     public LinkedHashMap<UUID, Companions.ScheduleHold> scheduleHolds = new LinkedHashMap<>();
     public LinkedHashMap<String, Long> companionCounters = new LinkedHashMap<>();
@@ -109,7 +109,8 @@ public final class RealmState {
     public static final int LEDGER = 20_000, NEWS = 2_000, NOTICES = 8_000, APPLIED = 20_000, RECEIPTS = 40_000, KNOWLEDGE = 4_000,
             EDITS = 50_000, PEOPLE = 50_000, BREACHES = 4_000, CORRECTIONS = 1_000;
 
-    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().serializeSpecialFloatingPointValues().create();
+    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().serializeSpecialFloatingPointValues()
+            .registerTypeAdapterFactory(new RecordEncodingCache()).create();
 
     public String toJson() {
         return GSON.toJson(this);

@@ -55,6 +55,7 @@ public final class CustodyService {
                         if (saved && !present) continue;
                         Stores.settle(store, u.operation, present).ifPresent(done -> {
                             if (present) applyPurpose(server, st, store, done);
+                            else rollbackPurpose(st, store, done);
                             settled.add(done.operation);
                         });
                     }
@@ -66,6 +67,19 @@ public final class CustodyService {
             return;
         }
         for (UUID op : settled) PlayerEvidence.clear(player, op);
+        JusticeService.flushExits(server, RealmService.state(server));
+    }
+
+    /** Undoes model side-effects of an unconfirmed withdrawal whose inventory delivery never reached disk. */
+    private static void rollbackPurpose(RealmState s, Store store, Economy.Unconfirmed u) {
+        if ("DEPOSIT".equals(u.direction) || u.purpose == null) return;
+        if (u.purpose.startsWith("REWARD:") && u.ref != null) {
+            Society.Job job = s.jobs.get(u.ref);
+            if (job != null) {
+                long value = s.currencyOf(store.realm).value(u.goods);
+                job.rewardPaid = Math.max(0, job.rewardPaid - value);
+            }
+        }
     }
 
     /** The effect of a confirmed deposit, by purpose (inside the settling commit). */
@@ -104,21 +118,41 @@ public final class CustodyService {
      * the inventory changes in the same tick with its marker. Returns the operation id.
      */
     public static UUID deposit(ServerPlayer player, UUID storeId, List<Stack> goods, String purpose, UUID ref) {
+        return depositFromCarriedAndPurse(player, storeId, goods, List.of(), 0L, purpose, ref);
+    }
+
+    /**
+     * Deposits carried {@code invCoins} plus optional Numismatic Overhaul purse {@code purseCoins} ({@code purseBronzeDelta}
+     * raw bronze units) into {@code storeId}, rolling back cleanly on any failure and binding confirmation to player save.
+     */
+    public static UUID depositFromCarriedAndPurse(ServerPlayer player, UUID storeId, List<Stack> invCoins, List<Stack> purseCoins,
+                                                  long purseBronzeDelta, String purpose, UUID ref) {
         MinecraftServer server = player.getServer();
-        if (goods.isEmpty() || Stack.totalCount(goods) <= 0) throw new Stores.Refusal("realm.mcakingdoms.custody.nothing", "Nothing to hand over.");
+        List<Stack> allGoods = new ArrayList<>();
+        Stack.merge(allGoods, invCoins);
+        Stack.merge(allGoods, purseCoins);
+        if (allGoods.isEmpty() || Stack.totalCount(allGoods) <= 0) throw new Stores.Refusal("realm.mcakingdoms.custody.nothing", "Nothing to hand over.");
         if (!PlayerEvidence.room(player)) throw new Stores.Refusal("realm.mcakingdoms.custody.too_many_pending", "You have too many transfers waiting for your next save; wait a moment.");
-        if (!Stack.contains(RealmItems.inventory(player.getInventory()), goods)) throw new Stores.Refusal("realm.mcakingdoms.custody.not_carried", "You are not carrying those items.");
+        if (!invCoins.isEmpty() && !Stack.contains(RealmItems.inventory(player.getInventory()), invCoins))
+            throw new Stores.Refusal("realm.mcakingdoms.custody.not_carried", "You are not carrying those items.");
+        if (purseBronzeDelta > 0 && dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.balance(player).orElse(0L) < purseBronzeDelta)
+            throw new Stores.Refusal("realm.mcakingdoms.purse.insufficient", "Your Numismatic purse does not hold enough coins.");
         UUID op = UUID.randomUUID();
         RealmService.store(server).commit(server, "deposit", st -> {
             Store store = st.stores.get(storeId);
             if (store == null || store.closed) throw new Stores.Refusal("realm.mcakingdoms.store.closed", "This store is closed.");
-            Stores.depositPending(store, op, player.getUUID(), goods, st.clock, purpose, ref);
+            Stores.depositPending(store, op, player.getUUID(), allGoods, st.clock, purpose, ref);
             return null;
         });
-        // Same tick: the inventory change and its marker, saved together with the player.
-        if (!RealmItems.remove(player.getInventory(), goods)) {
+        // Same tick: inventory and purse capability changes and marker save together with the player.
+        if (!invCoins.isEmpty() && !RealmItems.remove(player.getInventory(), invCoins)) {
             RealmService.store(server).commit(server, "deposit-undo", st -> { var store = st.stores.get(storeId); if (store != null) store.unconfirmed.remove(op); return null; });
             throw new Stores.Refusal("realm.mcakingdoms.custody.not_carried", "You are not carrying those items.");
+        }
+        if (purseBronzeDelta > 0 && !dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.modify(player, -purseBronzeDelta)) {
+            if (!invCoins.isEmpty()) RealmItems.add(player.getInventory(), invCoins);
+            RealmService.store(server).commit(server, "deposit-undo", st -> { var store = st.stores.get(storeId); if (store != null) store.unconfirmed.remove(op); return null; });
+            throw new Stores.Refusal("realm.mcakingdoms.purse.insufficient", "Your Numismatic purse does not hold enough coins.");
         }
         CompoundTag detail = new CompoundTag();
         detail.putString("Kind", "realm_deposit");
@@ -131,8 +165,8 @@ public final class CustodyService {
     public static UUID withdraw(ServerPlayer player, UUID storeId, List<Stack> goods, String purpose, UUID ref) {
         MinecraftServer server = player.getServer();
         if (!PlayerEvidence.room(player)) throw new Stores.Refusal("realm.mcakingdoms.custody.too_many_pending", "You have too many transfers waiting for your next save; wait a moment.");
-        if (!RealmItems.fits(player.getInventory(), goods)) throw new Stores.Refusal("realm.mcakingdoms.custody.no_room", "Make room in your inventory first.");
         if (!RealmItems.representable(goods)) throw new Stores.Refusal("realm.mcakingdoms.custody.unrepresentable", "Some of these items belong to a mod that is no longer installed; they stay in custody.");
+        if (!RealmItems.fits(player.getInventory(), goods)) throw new Stores.Refusal("realm.mcakingdoms.custody.no_room", "Make room in your inventory first.");
         UUID op = UUID.randomUUID();
         RealmService.store(server).commit(server, "withdraw", st -> {
             Store store = st.stores.get(storeId);
@@ -141,7 +175,16 @@ public final class CustodyService {
             st.record(store.realm, LedgerKind.WITHDRAWAL, store.kind.name().toLowerCase(Locale.ROOT), "player:" + player.getUUID(), goods, st.currencyOf(store.realm).value(goods), "", op, purpose);
             return null;
         });
-        RealmItems.add(player.getInventory(), goods);
+        try {
+            RealmItems.add(player.getInventory(), goods);
+        } catch (RuntimeException failure) {
+            RealmService.store(server).commit(server, "withdraw-undo", st -> {
+                Store store = st.stores.get(storeId);
+                if (store != null) Stores.settle(store, op, false);
+                return null;
+            });
+            throw failure;
+        }
         CompoundTag detail = new CompoundTag();
         detail.putString("Kind", "realm_withdrawal");
         detail.putUUID("Store", storeId);

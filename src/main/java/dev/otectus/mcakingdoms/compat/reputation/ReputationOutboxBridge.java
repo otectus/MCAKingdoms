@@ -108,7 +108,16 @@ final class ReputationOutboxBridge {
             payload.put("reason",reason);return captureResult.getMethod(factory,Map.class).invoke(null,Map.copyOf(payload));
         }
 
-        @SubscribeEvent public void tick(TickEvent.ServerTickEvent event){
+        @SubscribeEvent public void tick(TickEvent.ServerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            tickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.REPUTATION_OUTBOX, kdTimed);
+        }
+    }
+
+    private void tickTimed(TickEvent.ServerTickEvent event) {
             if(event.phase!=TickEvent.Phase.END||event.getServer()!=server||epoch==null||FactionConfig.SYNC_MODE.get()==FactionConfig.SyncMode.OFF)return;
             try{if(Boolean.TRUE.equals(flush.invoke(null,server)))pollOnce();}
             catch(ReflectiveOperationException|RuntimeException exception){LOGGER.error("Durable reputation poll failed",exception);}
@@ -159,8 +168,7 @@ final class ReputationOutboxBridge {
          *
          * <p>Faction standing is deliberately not re-derived from standingBaselines(server). A baseline is
          * a player's cumulative local score, which already includes every contribution applied before the
-         * gap, so importing it would credit those twice (docs/MCAKingdoms-Factions-Integration-Audit-and-Roadmap.md,
-         * "Enable new effects gradually"). The explicit legacy migration stays the tool for a deliberate
+         * gap, so importing it would credit those twice (docs/COMPATIBILITY.md). The explicit legacy migration stays the tool for a deliberate
          * re-import.
          */
         void recoverFromGap(boolean shadowMode)throws ReflectiveOperationException{

@@ -44,7 +44,8 @@ public final class PopulationService {
 
     /** Called from the entity sampler: records an MCA villager (or vanilla villager) as last seen. */
     public static void observe(LivingEntity entity) {
-        if (!(entity.level() instanceof ServerLevel level) || !(entity instanceof Villager)) return;
+        if (dev.otectus.mcakingdoms.compat.EntityFilters.isExcluded(entity)
+                || !(entity.level() instanceof ServerLevel level) || !(entity instanceof Villager)) return;
         MinecraftServer server = level.getServer();
         var settlement = McaKingdomsApi.get(server).getResidence(entity).or(() -> McaKingdomsApi.get(server).getSettlementAt(level, entity.blockPosition()));
         String profession = BuiltInRegistries.VILLAGER_PROFESSION.getKey(((Villager) entity).getVillagerData().getProfession()).toString();
@@ -59,6 +60,7 @@ public final class PopulationService {
         if (buffer == null || buffer.isEmpty()) return;
         List<Sighting> batch = new ArrayList<>(buffer.values());
         buffer.clear();
+        dev.otectus.mcakingdoms.perf.KingdomsTiming.count(dev.otectus.mcakingdoms.perf.KingdomsTiming.Counter.SIGHTINGS_APPLIED, batch.size());
         for (Sighting sight : batch) {
             Person p = s.people.get(sight.id());
             if (p == null) {
@@ -72,6 +74,10 @@ public final class PopulationService {
             p.name = sight.name();
             p.adult = sight.adult();
             p.profession = sight.profession();
+            if (p.status == PersonStatus.DECEASED) {
+                // Revived (e.g. MCA / MCACorpses Staff of Life) and seen alive again.
+                p.status = PersonStatus.RESIDENT;
+            }
             if (sight.settlement() != null && p.status == PersonStatus.RESIDENT) p.settlement = McaKingdomsApi.get(server).resolveSettlementId(sight.settlement());
             p.lastSeen = sight.seenAt();
             p.lastDimension = sight.dimension();
@@ -107,7 +113,8 @@ public final class PopulationService {
                         s.news(s.sovereignty.get(v.id()), "realm.mcakingdoms.news.birth", Conflict.Visibility.PUBLIC, "birth|" + resident, p.name.isEmpty() ? "?" : p.name, v.displayName());
                     }
                     s.people.put(resident, p);
-                } else if (p.status == PersonStatus.EMIGRATED || p.status == PersonStatus.MISSING) {
+                } else if (p.status == PersonStatus.EMIGRATED || p.status == PersonStatus.MISSING
+                        || (p.status == PersonStatus.DECEASED && !McaFamilyEvidence.record(server, resident).map(McaFamilyEvidence.FamilyRecord::deceased).orElse(false))) {
                     p.status = PersonStatus.RESIDENT;
                     p.settlement = v.id();
                 }
@@ -133,9 +140,10 @@ public final class PopulationService {
         life.lastPopulationSurvey = s.clock;
     }
 
-    /** Nutrition one resident needs per day (adults 6, children 3: roughly one loaf of bread and a carrot). */
+    /** Nutrition residents need per day, configured by {@code population_rules} (defaults: adults 6, children 3). */
     public static int dailyNutrition(Life life) {
-        return life.adults * 6 + life.children * 3;
+        var rule = dev.otectus.mcakingdoms.realm.RealmDefinitions.active().populationRule();
+        return life.adults * rule.adultNutrition() + life.children * rule.childNutrition();
     }
 
     /**
@@ -238,10 +246,10 @@ public final class PopulationService {
         long have = Stack.countItem(Stores.available(store), "minecraft:water_bucket");
         long use = Math.min(have, buckets);
         if (use <= 0) return 0;
-        Stores.take(store, List.of(Stack.of("minecraft:water_bucket", use)));
+        Stores.take(store, List.of(RealmItems.stackOf("minecraft:water_bucket", use)));
         // The bucket is a recipe remainder: it stays in custody.
-        try { Stores.put(store, List.of(Stack.of("minecraft:bucket", use))); } catch (Stores.Refusal full) { /* a full store loses no water; buckets remain counted below */ }
-        s.record(realm, Economy.LedgerKind.CONSUMPTION, "settlement stores", "residents' water", List.of(Stack.of("minecraft:water_bucket", use)), 0, "", settlement, "water; buckets returned");
+        try { Stores.put(store, List.of(RealmItems.stackOf("minecraft:bucket", use))); } catch (Stores.Refusal full) { /* a full store loses no water; buckets remain counted below */ }
+        s.record(realm, Economy.LedgerKind.CONSUMPTION, "settlement stores", "residents' water", List.of(RealmItems.stackOf("minecraft:water_bucket", use)), 0, "", settlement, "water; buckets returned");
         return (int) use;
     }
 
@@ -355,7 +363,8 @@ public final class PopulationService {
      * immigrant arrives at its anchor (loaded chunks only), with provenance recorded. A devastated town is never refilled.
      */
     static boolean immigrationDue(RealmState s, Life life, UUID settlement) {
-        int budget = RealmConfig.get(RealmConfig.IMMIGRANTS_PER_TEN_DAYS, 2);
+        int budget = Math.min(RealmConfig.get(RealmConfig.IMMIGRANTS_PER_TEN_DAYS, 2),
+                dev.otectus.mcakingdoms.realm.RealmDefinitions.active().populationRule().immigrantsPerTenDays());
         if (budget <= 0) return false;
         if (s.clock >= life.immigrationBudgetResetAt) { life.immigrationBudget = budget; life.immigrationBudgetResetAt = s.clock + 10 * RealmState.DAY; }
         if (life.immigrationBudget <= 0 || life.beds <= life.residents || life.residents < 3) return false;
@@ -365,7 +374,7 @@ public final class PopulationService {
 
     /** Spawns one generated immigrant (an MCA villager when MCA is installed) at a loaded settlement anchor. */
     static Optional<UUID> spawnImmigrant(ServerLevel level, BlockPos anchor) {
-        if (!level.hasChunkAt(anchor)) return Optional.empty();
+        if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, anchor)) return Optional.empty();
         var types = List.of("mca:male_villager", "mca:female_villager");
         var random = level.getRandom();
         net.minecraft.world.entity.EntityType<?> type = null;
@@ -373,7 +382,9 @@ public final class PopulationService {
         var key = net.minecraft.resources.ResourceLocation.tryParse(pick);
         if (key != null && net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.containsKey(key)) type = net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getValue(key);
         if (type == null) type = net.minecraft.world.entity.EntityType.VILLAGER;
-        BlockPos at = level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, anchor.offset(random.nextInt(7) - 3, 0, random.nextInt(7) - 3));
+        Optional<BlockPos> safe = SafeGround.find(level, anchor.offset(random.nextInt(7) - 3, 0, random.nextInt(7) - 3), 4);
+        if (safe.isEmpty()) return Optional.empty();
+        BlockPos at = safe.get();
         var entity = type.create(level);
         if (!(entity instanceof Mob mob)) return Optional.empty();
         mob.moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, random.nextFloat() * 360F, 0);

@@ -13,6 +13,7 @@ public final class DramaSavedData extends dev.otectus.mcakingdoms.persistence.Du
     static final Gson JSON = new Gson();
     private DramaState state = new DramaState();
     private CompoundTag preserved;
+    private String diagnostic = "";
     public static DramaSavedData get(MinecraftServer server) {
         if (!server.isSameThread()) throw new IllegalStateException("Drama requires server thread");
         return server.overworld().getDataStorage().computeIfAbsent(DramaSavedData::load, DramaSavedData::new, NAME);
@@ -25,11 +26,15 @@ public final class DramaSavedData extends dev.otectus.mcakingdoms.persistence.Du
             var json = JsonParser.parseString(tag.getString("Payload")).getAsJsonObject();
             for (String field : new String[]{"revision", "cursor", "dramas", "receipts"}) if (!json.has(field)) throw new IllegalArgumentException("Missing drama field");
             data.state = JSON.fromJson(json, DramaState.class); data.state.validate();
-        } catch (RuntimeException failure) { data.state = new DramaState(); data.preserved = tag.copy(); }
+        } catch (RuntimeException failure) {
+            data.state = new DramaState(); data.preserved = tag.copy();
+            data.diagnostic = NAME + ".dat is read-only: " + failure.getMessage();
+            com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}", data.diagnostic, failure);
+        }
         return data;
     }
     public boolean writable() { return preserved == null; }
-    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) { var data = get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME, data.writable(), ""); }
+    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) { var data = get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME, data.writable(), data.diagnostic); }
     /** Carries dramas set in a merged settlement over to the survivor. */
     public static void settlementMerged(MinecraftServer server, java.util.UUID source, java.util.UUID target) {
         var data = get(server);

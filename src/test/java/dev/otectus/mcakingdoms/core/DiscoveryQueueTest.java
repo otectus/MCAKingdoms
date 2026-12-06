@@ -82,4 +82,44 @@ class DiscoveryQueueTest {
         assertTrue(none.isEmpty());
         assertFalse(queue.delay(QUIET, DiscoveryQueue.DELAYED_LIMIT, 0), "the delayed rescans grew past their bound");
     }
+
+    /** 0.4.1: rescans are released by due time, earliest first, and those not yet due are left alone. */
+    @Test void delayedRescansAreReleasedByDueTime() {
+        var queue = new DiscoveryQueue();
+        for (long chunk = 0; chunk < 1000; chunk++) queue.delay(BUSY, chunk, 10_000 + chunk);
+        queue.delay(QUIET, 1, 50);
+        queue.delay(QUIET, 2, 40);
+        assertEquals(2, queue.release(60), "only the two due rescans may be released");
+        assertEquals(1000, queue.delayedSize());
+        // Each release goes to the front of its queue: the later-due rescan was released last, so it is first.
+        assertEquals(1L, queue.poll().orElseThrow().chunk());
+        assertEquals(2L, queue.poll().orElseThrow().chunk());
+        assertEquals(1000, queue.release(20_000));
+        assertEquals(0, queue.delayedSize());
+    }
+
+    /** 0.4.1: a due rescan that meets a full queue waits for room instead of being dropped, and is not counted as postponed. */
+    @Test void aDueRescanWaitsForRoomInAFullQueue() {
+        var queue = new DiscoveryQueue();
+        for (long chunk = 0; chunk < DiscoveryQueue.LIMIT; chunk++) queue.offer(BUSY, chunk, false);
+        queue.delay(QUIET, 77, 10);
+        queue.delay(BUSY, 5, 10);
+        assertEquals(0, queue.release(10), "a rescan was released into a full queue");
+        assertTrue(queue.waiting(QUIET, 77), "the rescan was dropped");
+        assertEquals(0, queue.postponed());
+        queue.poll();
+        assertEquals(2, queue.release(11), "the rescans did not move once there was room");
+        assertEquals(0, queue.delayedSize());
+        assertTrue(queue.waiting(QUIET, 77));
+        assertTrue(queue.waiting(BUSY, 5));
+    }
+
+    /** 0.4.1: a rescan of a chunk that is already queued moves it to the front even while the queue is full. */
+    @Test void aQueuedChunkStillMovesToTheFrontWhileFull() {
+        var queue = new DiscoveryQueue();
+        for (long chunk = 0; chunk < DiscoveryQueue.LIMIT; chunk++) queue.offer(BUSY, chunk, false);
+        queue.delay(BUSY, 9_000, 1);
+        assertEquals(1, queue.release(1));
+        assertEquals(9_000L, queue.poll().orElseThrow().chunk());
+    }
 }

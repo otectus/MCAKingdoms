@@ -365,13 +365,21 @@ public final class DevelopmentService {
                         c.next().projects.put(projectId, p.with(next, P + "reason.resumed", now, c.next().revision));
                         return reply(Keyed.text(P + "result.repaired", "%s was surveyed again and continues.", templateTitle(template)), projectId);
                     }
-                    var survey = resurvey(p, c.next(), p.approver() == null ? actor.getUUID() : p.approver());
+                    var survey = resurvey(p, c.next(), actor.getUUID());
                     if (!survey.clear()) {
                         c.next().projects.put(projectId, p.blocked(p.state(), DevelopmentText.blocker(survey.blockers().get(0)), survey.blockers(), now, c.next().revision));
                         return reply(Keyed.text(P + "result.still_blocked", "%s still cannot be built: %s", templateTitle(template), Keyed.component(DevelopmentText.blocker(survey.blockers().get(0)))), projectId);
                     }
                     var journal = p.journal().stream().anyMatch(x -> x.stage() != Stage.PLANNED) ? p.journal() : survey.plan();
-                    c.next().projects.put(projectId, p.journal(journal, next, P + "reason.resumed", now, c.next().revision));
+                    var repaired = p.journal(journal, next, P + "reason.resumed", now, c.next().revision);
+                    if (p.approver() != null) {
+                        repaired = new Project(repaired.id(), repaired.settlement(), repaired.kingdom(), repaired.template(),
+                                repaired.state(), repaired.reasonKey(), repaired.proposer(), actor.getUUID(), actor.hasPermissions(2),
+                                repaired.dimension(), repaired.origin(), repaired.demand(), repaired.contributions(), repaired.journal(),
+                                repaired.pausedFrom(), repaired.createdAt(), repaired.updatedAt(), repaired.revision(), repaired.kind(),
+                                repaired.blockers(), repaired.completion());
+                    }
+                    c.next().projects.put(projectId, repaired);
                     return reply(Keyed.text(P + "result.repaired", "%s was surveyed again and continues.", templateTitle(template)), projectId);
                 }
             }
@@ -424,7 +432,7 @@ public final class DevelopmentService {
             }
             BlockPos bed = actor.getRespawnPosition();
             var level = server.getLevel(actor.getRespawnDimension());
-            Keyed.require(bed != null && level != null && level.hasChunkAt(bed) && level.getBlockState(bed).getBlock() instanceof BedBlock,
+            Keyed.require(bed != null && level != null && dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, bed) && level.getBlockState(bed).getBlock() instanceof BedBlock,
                     P + "refusal.no_bed", "Sleep in your bed first, and stand near it: the protected home is around the bed you last slept in.");
             Keyed.require(c.next().homes.size() < DevelopmentSavedData.HOMES || c.next().homes.containsKey(actor.getUUID()), P + "refusal.homes_full", "The protected-home register is full on this server.");
             c.next().homes.put(actor.getUUID(), new Home(actor.getUUID(), actor.getRespawnDimension().location().toString(), bed, DevelopmentMode.homeRadius()));

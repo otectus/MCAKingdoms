@@ -1,6 +1,6 @@
 # Example data pack: the Harbor League
 
-A small, working data pack that adds one of each common MCA: Kingdoms definition beside the built-in ones. The unit tests load it with the real loaders on every build (`ExamplePack*Test`), so it stays in step with this version. The fields are explained in the [datapack reference](../../docs/Datapack-Reference.md).
+A small, working data pack that adds one of each common MCA: Kingdoms definition beside the built-in ones. The unit tests load it with the real loaders on every build (`ExamplePack*Test`), so it stays in step with this version. The fields are explained in the [datapack reference](../../docs/PACK_AUTHORS.md).
 
 ## What it adds
 
@@ -43,4 +43,4 @@ Removing the pack later does not rewrite saves. A settlement already assigned to
 
 ## Invalid variants
 
-The folders in [`invalid/`](invalid) each break one file of the example. Copy a folder's `data` over the example pack's and reload to see the diagnostic; `expected.txt` names the loader domain and the text the report must contain, and the [troubleshooting table](../../docs/Datapack-Reference.md#troubleshooting-exercise) shows the full messages. Restore the example's original file afterwards.
+The folders in [`invalid/`](invalid) each break one file of the example. Copy a folder's `data` over the example pack's and reload to see the diagnostic; `expected.txt` names the loader domain and the text the report must contain, and the [troubleshooting table](../../docs/PACK_AUTHORS.md) shows the full messages. Restore the example's original file afterwards.

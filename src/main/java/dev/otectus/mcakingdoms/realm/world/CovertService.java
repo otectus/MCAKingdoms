@@ -93,8 +93,7 @@ public final class CovertService {
             if (prof.equals("guard") || prof.equals("archer")) guards++;
         }
         int approx = guards == 0 ? 0 : guards <= 3 ? 3 : guards <= 8 ? 8 : 15;
-        List<Knowledge> out = new ArrayList<>();
-        out.add(RealmService.store(server).commit(server, "scout", s -> {
+        return RealmService.store(server).commit(server, "scout", s -> {
             List<Knowledge> found = new ArrayList<>();
             var r = s.realms.get(realm.id);
             found.add(learn(s, "court", realm.id, realm.id, "realm.mcakingdoms.knowledge.court", Confidence.CONFIRMED, "observation", reportTo, player.getUUID(), false,
@@ -115,9 +114,8 @@ public final class CovertService {
                     found.add(learn(s, "caravan", v.fromRealm, v.id, "realm.mcakingdoms.knowledge.caravan", Confidence.CONFIRMED, "observation", reportTo, player.getUUID(), true,
                             Optional.ofNullable(s.realms.get(v.fromRealm)).map(x -> x.name).orElse("?")));
             }
-            return found.get(0);
-        }));
-        return out;
+            return found;
+        });
     }
 
     // ---- missions -----------------------------------------------------------------------------------------------------
@@ -275,8 +273,12 @@ public final class CovertService {
                 case CARGO_THEFT -> {
                     var v = s.caravans.get(m.target.id);
                     if (v == null || v.cargo.isEmpty()) throw new Stores.Refusal("realm.mcakingdoms.covert.no_target", "The target no longer exists.");
+                    if (!dev.otectus.mcakingdoms.persistence.PlayerEvidence.room(player))
+                        throw new Stores.Refusal("realm.mcakingdoms.custody.too_many_pending", "You have too many transfers waiting for your next save; wait a moment.");
                     long free = player.getInventory().items.stream().filter(net.minecraft.world.item.ItemStack::isEmpty).count();
                     List<Stack> taken = TradeService.steal(s, v, free);
+                    if (!taken.isEmpty() && (!RealmItems.representable(taken) || !RealmItems.fits(player.getInventory(), taken)))
+                        throw new Stores.Refusal("realm.mcakingdoms.custody.no_room", "Make room in your inventory first.");
                     Economy.Store pocket = pocket(s, m, player.getUUID());
                     Stores.put(pocket, taken);
                     m.carried = Stack.copyAll(taken);
@@ -368,6 +370,10 @@ public final class CovertService {
             if (m.stage.ordinal() >= MissionStage.RESOLVED.ordinal() || !m.operatives.contains(victim)) continue;
             m.stage = MissionStage.FAILED;
             m.outcome = "realm.mcakingdoms.covert.outcome.operative_fell";
+            if (m.event != null) {
+                MajorEvent e = s.events.get(m.event);
+                if (e != null) EventGate.resolve(s, e, m.outcome, fx);
+            }
             if (m.custody != null) { var k = s.custody.get(m.custody); if (k != null && k.status == Justice.CustodyStatus.ESCORTED) JusticeService.escaped(s, k, "escort fell"); }
             fx.changed();
         }
@@ -382,7 +388,16 @@ public final class CovertService {
             if (m.stage.ordinal() >= MissionStage.RESOLVED.ordinal()) continue;
             UUID op = m.operatives.stream().findFirst().orElse(null);
             ServerPlayer operative = op == null ? null : server.getPlayerList().getPlayer(op);
-            if (s.clock > m.deadline && m.stage != MissionStage.EXTRACTING) { m.stage = MissionStage.FAILED; m.outcome = "realm.mcakingdoms.covert.outcome.timed_out"; fx.changed(); continue; }
+            if (s.clock > m.deadline && m.stage != MissionStage.EXTRACTING) {
+                m.stage = MissionStage.FAILED;
+                m.outcome = "realm.mcakingdoms.covert.outcome.timed_out";
+                if (m.event != null) {
+                    MajorEvent e = s.events.get(m.event);
+                    if (e != null) EventGate.resolve(s, e, m.outcome, fx);
+                }
+                fx.changed();
+                continue;
+            }
             if (operative == null) continue;
             if (m.type == MissionType.ASSASSINATION && m.stage == MissionStage.TRAVELING) {
                 Entity target = operative.serverLevel().getEntity(m.target.id);
@@ -418,31 +433,49 @@ public final class CovertService {
 
     public static void abort(ServerPlayer player, UUID missionId) {
         MinecraftServer server = player.getServer();
-        RealmService.store(server).commit(server, "mission-abort", s -> {
+        MajorEvent releaseEvent = RealmService.store(server).commit(server, "mission-abort", s -> {
             Mission m = s.missions.get(missionId);
             if (m == null || !m.operatives.contains(player.getUUID())) throw new Stores.Refusal("realm.mcakingdoms.covert.not_yours", "That mission is not yours or has ended.");
             if (m.stage.ordinal() >= MissionStage.RESOLVED.ordinal()) return null;
             m.stage = MissionStage.ABORTED;
             m.outcome = "realm.mcakingdoms.covert.outcome.aborted";
             if (m.custody != null) { var k = s.custody.get(m.custody); if (k != null && k.status == Justice.CustodyStatus.ESCORTED) JusticeService.escaped(s, k, "operative let them go"); }
+            if (m.event != null) {
+                MajorEvent e = s.events.get(m.event);
+                if (e != null && e.status == EventStatus.ADMITTED) {
+                    e.status = EventStatus.RESOLVED;
+                    e.outcome = m.outcome;
+                    e.resolvedAt = s.clock;
+                    e.ticketHeld = false;
+                    return e;
+                }
+            }
             return null;
         });
+        if (releaseEvent != null) EventGate.release(server, releaseEvent);
     }
 
-    static void custodyLost(RealmState s, Custody k) {
+    static void custodyLost(RealmState s, Custody k, Effects fx) {
         if (k.mission == null) return;
         Mission m = s.missions.get(k.mission);
-        if (m != null && m.stage.ordinal() < MissionStage.RESOLVED.ordinal()) { m.stage = MissionStage.FAILED; m.outcome = "realm.mcakingdoms.covert.outcome.lost_custody"; }
+        if (m != null && m.stage.ordinal() < MissionStage.RESOLVED.ordinal()) {
+            m.stage = MissionStage.FAILED;
+            m.outcome = "realm.mcakingdoms.covert.outcome.lost_custody";
+            if (m.event != null) {
+                MajorEvent e = s.events.get(m.event);
+                if (e != null) EventGate.resolve(s, e, m.outcome, fx);
+            }
+        }
     }
 
-    static void custodyDelivered(RealmState s, Custody k) {
+    static void custodyDelivered(RealmState s, Custody k, Effects fx) {
         if (k.mission == null) return;
         Mission m = s.missions.get(k.mission);
         if (m == null || m.stage.ordinal() >= MissionStage.RESOLVED.ordinal()) return;
         m.stage = MissionStage.RESOLVED;
         m.outcome = m.type == MissionType.RESCUE ? "realm.mcakingdoms.covert.outcome.rescued" : "realm.mcakingdoms.covert.outcome.detained";
         MajorEvent e = m.event == null ? null : s.events.get(m.event);
-        if (e != null && e.status == EventStatus.ADMITTED) { e.status = EventStatus.RESOLVED; e.outcome = m.outcome; e.resolvedAt = s.clock; }
+        if (e != null) EventGate.resolve(s, e, m.outcome, fx);
         for (var j : s.jobs.values()) if (j.kind == Society.JobKind.RESCUE && k.id.equals(j.ref) && j.status == Society.JobStatus.ACCEPTED) { j.status = Society.JobStatus.COMPLETED; j.delivered = 1; }
         if (m.type == MissionType.RESCUE) s.news(k.homeRealm, "realm.mcakingdoms.news.rescued", Visibility.PUBLIC, "rescued|" + k.id, k.name);
     }

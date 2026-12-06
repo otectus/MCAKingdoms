@@ -225,6 +225,15 @@ public final class WarfareRuntime {
     }
     private static ControlState increment(ControlState state) { state.revision = Math.addExact(state.revision, 1); return state; }
     @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            tickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.WARFARE, kdTimed);
+        }
+    }
+
+    private static void tickTimed(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END && WarfareConfig.enabled()
                 && event.getServer().getTickCount() % WarfareConfig.INTERVAL.get() == 0) {
             get(event.getServer()).reconcile();

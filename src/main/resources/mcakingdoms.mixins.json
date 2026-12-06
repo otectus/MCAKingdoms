@@ -24,7 +24,8 @@
     "LvLecternMixin",
     "LvLivestockMixin",
     "LvFoundingMixin",
-    "WaystonesEditMixin"
+    "WaystonesEditMixin",
+    "FlushSaveMixin"
   ],
   "injectors": {
     "defaultRequire": 1

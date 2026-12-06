@@ -1,6 +1,6 @@
 # Addon example
 
-A minimal Forge addon that uses the MCA: Kingdoms API and still runs without MCA: Kingdoms. It is not shipped or packaged: `./gradlew check` compiles it (`compileAddonExampleJava`) against the API jar and Forge only, the same classpath an addon has, so the example and the API contract it shows cannot drift apart. The [addon API guide](../../docs/Addon-API.md) explains each point.
+A minimal Forge addon that uses the MCA: Kingdoms API and still runs without MCA: Kingdoms. It is not shipped or packaged: `./gradlew check` compiles it (`compileAddonExampleJava`) against the API jar and Forge only, the same classpath an addon has, so the example and the API contract it shows cannot drift apart. The [addon API guide](../../docs/PACK_AUTHORS.md#addon-java-api-mcakingdoms-version-apijar) explains each point.
 
 | File | Shows |
 | --- | --- |

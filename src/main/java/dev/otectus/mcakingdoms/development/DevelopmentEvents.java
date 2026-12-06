@@ -45,6 +45,15 @@ public final class DevelopmentEvents {
     /** Runs every second; with development off it only moves obligations already recorded (pausing construction, rollbacks). */
     @SubscribeEvent
     public static void tick(TickEvent.ServerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            tickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.DEVELOPMENT, kdTimed);
+        }
+    }
+
+    private static void tickTimed(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.getServer().getTickCount() % DevelopmentService.PERIOD != 11) return;
         try { DevelopmentService.get(event.getServer()).maintain(); }
         catch (RuntimeException failure) { LogUtils.getLogger().error("[MCA: Kingdoms] Development maintenance failed; it is retried", failure); }
@@ -53,6 +62,15 @@ public final class DevelopmentEvents {
     /** A world save wrote the chunks: construction this run placed there and the save holds is verified (AUD-03). */
     @SubscribeEvent
     public static void levelSaved(net.minecraftforge.event.level.LevelEvent.Save event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            levelSavedTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.SAVE_HOOKS, kdTimed);
+        }
+    }
+
+    private static void levelSavedTimed(net.minecraftforge.event.level.LevelEvent.Save event) {
         if (!(event.getLevel() instanceof net.minecraft.server.level.ServerLevel level)) return;
         try { DevelopmentService.get(level.getServer()).worldSaved(level); }
         catch (RuntimeException failure) { LogUtils.getLogger().error("[MCA: Kingdoms] Verifying construction after a save failed; it is retried at the next save", failure); }

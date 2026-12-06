@@ -64,6 +64,15 @@ public final class MapPoints {
 
     @SubscribeEvent
     public static void tick(TickEvent.PlayerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            tickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.MAP_POINTS, kdTimed);
+        }
+    }
+
+    private static void tickTimed(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player) || player.tickCount % PERIOD != 37) return;
         refresh(player, false);
     }
@@ -94,10 +103,12 @@ public final class MapPoints {
     @SubscribeEvent
     public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         SENT.remove(event.getEntity().getUUID());
+        SurveyorLandmarks.forget(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
     public static void stopped(ServerStoppedEvent event) {
         SENT.clear();
+        SurveyorLandmarks.clear();
     }
 }

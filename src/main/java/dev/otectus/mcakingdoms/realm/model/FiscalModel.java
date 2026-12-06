@@ -81,6 +81,8 @@ public final class FiscalModel {
         public long closedAt = -1;
         /** Next personal period index whose fixed dues are not yet assessed. */
         public long nextPeriod;
+        /** Start tick of the next fixed-dues period (-1 for pre-0.4.2 legacy records). */
+        public long nextPeriodAt = -1;
         public UUID purse;
         /** Most autopay may draw per personal period (0: autopay off). */
         public long autopayCap;
@@ -165,6 +167,7 @@ public final class FiscalModel {
 
     public static final class Installment {
         public long perPeriod;
+        public long paidTotal;
         public long startsAt;
         public int periods;
         public int paidPeriods;

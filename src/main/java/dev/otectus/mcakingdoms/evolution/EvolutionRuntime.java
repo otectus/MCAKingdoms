@@ -20,6 +20,15 @@ public final class EvolutionRuntime {
         return EvolutionSavedData.get(server).snapshot().scenarios.values().stream().filter(EvolutionState.Scenario::pending).count();
     }
     @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            tickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.EVOLUTION, kdTimed);
+        }
+    }
+
+    private static void tickTimed(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.getServer().getTickCount() % 200 != 0) return;
         var service = get(event.getServer());
         service.observePresence();

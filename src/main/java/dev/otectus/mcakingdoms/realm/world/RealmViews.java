@@ -45,9 +45,14 @@ public final class RealmViews {
         out.add(t("realm.mcakingdoms.view.realm.ruler", "Ruler: %s%s.", ruler.map(p -> p.name).orElse("—"),
                 r.court.regent == null ? "" : " (regent " + r.court.regent.name + ")"));
         if (!r.court.officials.isEmpty()) {
-            List<String> names = new ArrayList<>();
-            r.court.officials.forEach((role, p) -> names.add(RealmText.label(role).getString() + ": " + p.name));
-            out.add(t("realm.mcakingdoms.view.realm.officials", "Officials: %s.", String.join("; ", names)));
+            MutableComponent names = Component.empty();
+            boolean first = true;
+            for (var entry : r.court.officials.entrySet()) {
+                if (!first) names.append("; ");
+                first = false;
+                names.append(RealmText.label(entry.getKey())).append(": " + entry.getValue().name);
+            }
+            out.add(t("realm.mcakingdoms.view.realm.officials", "Officials: %s.", names));
         }
         if (r.liege != null) out.add(t("realm.mcakingdoms.view.realm.liege", "Vassal of %s under a charter.", Optional.ofNullable(s.realms.get(r.liege)).map(x -> x.name).orElse("?")));
         List<UUID> vassals = Vassalage.vassals(s, r.id);
@@ -132,7 +137,8 @@ public final class RealmViews {
             for (var a : s.assessments.values()) {
                 if (!tp.id.equals(a.taxpayer) || a.outstanding() == 0) continue;
                 out.add(t("realm.mcakingdoms.view.taxes.bill", "  • %s, period %s: %s due %s (principal %s, fines %s, paid %s)%s.", RealmText.label(a.basis), a.period + 1, a.outstanding(),
-                        RealmText.day(a.dueAt), a.principal, a.fines, a.paid, a.status == FiscalModel.AssessmentStatus.APPEALED ? " — under appeal" : ""));
+                        RealmText.day(a.dueAt), a.principal, a.fines, a.paid,
+                        a.status == FiscalModel.AssessmentStatus.APPEALED ? t("realm.mcakingdoms.view.taxes.appealed", " — under appeal") : Component.empty()));
             }
             long credit = s.credits.getOrDefault(tp.id, 0L);
             if (credit > 0) out.add(t("realm.mcakingdoms.view.taxes.credit", "  Prepaid credit: %s.", credit));
@@ -141,7 +147,8 @@ public final class RealmViews {
             if (!viewer.getUUID().equals(c.player) || c.stage == FiscalModel.Stage.RESOLVED) continue;
             out.add(t("realm.mcakingdoms.view.taxes.case", "Collection case: %s since %s. %s", RealmText.label(c.stage), RealmText.day(c.stageSince), stageHelp(c.stage)));
             if (c.installment != null) out.add(t("realm.mcakingdoms.view.taxes.installments", "  Installments: %s of %s paid, %s each, next by %s%s.",
-                    c.installment.paidPeriods, c.installment.periods, c.installment.perPeriod, RealmText.day(c.installment.nextDueAt), c.installment.defaulted ? " (defaulted)" : ""));
+                    c.installment.paidPeriods, c.installment.periods, c.installment.perPeriod, RealmText.day(c.installment.nextDueAt),
+                    c.installment.defaulted ? t("realm.mcakingdoms.view.taxes.defaulted", " (defaulted)") : Component.empty()));
         }
         for (var o : s.outlaws.values()) if (viewer.getUUID().equals(o.player) && o.status == Justice.OutlawStatus.ACTIVE)
             out.add(t("realm.mcakingdoms.view.taxes.outlaw", "You are an outlaw in %s (scoped to that realm). Paying or settling your case clears it.", Optional.ofNullable(s.realms.get(o.realm)).map(r -> r.name).orElse("?")).copy().withStyle(ChatFormatting.RED));
@@ -152,7 +159,7 @@ public final class RealmViews {
         if (unread > 0) {
             out.add(heading(t("realm.mcakingdoms.view.taxes.notices", "Notices")));
             s.notices.values().stream().filter(n -> viewer.getUUID().equals(n.player)).sorted(Comparator.comparingLong((FiscalModel.Notice n) -> n.tick).reversed()).limit(8)
-                    .forEach(n -> out.add(Component.literal(RealmText.day(n.tick).getString() + ": ").append(FiscalService.notice(s, n))));
+                    .forEach(n -> out.add(RealmText.day(n.tick).copy().append(": ").append(FiscalService.notice(s, n))));
         }
         return out;
     }
@@ -201,7 +208,7 @@ public final class RealmViews {
                 case REALM -> n.realm != null && mine.contains(n.realm);
                 case PRIVATE -> n.audience.contains(viewer.getUUID());
             };
-            if (visible) out.add(Component.literal(RealmText.day(n.tick).getString() + ": ").append(RealmText.stored(n.key, n.args)));
+            if (visible) out.add(RealmText.day(n.tick).copy().append(": ").append(RealmText.stored(n.key, n.args)));
         }
         if (out.isEmpty()) out.add(t("realm.mcakingdoms.view.news.none", "No news you can read yet."));
         return out;
@@ -227,6 +234,9 @@ public final class RealmViews {
         out.add(Component.literal("Taxpayers " + s.taxpayers.size() + ", open cases " + s.cases.values().stream().filter(c -> c.stage != FiscalModel.Stage.RESOLVED).count()
                 + ", warrants " + s.warrants.size() + ", custody " + s.custody.size() + ", charters " + s.charters.size() + ", missions " + s.missions.size()));
         out.add(Component.literal("Currency: " + CurrencyResolver.resolve().reason() + "; scheduler pass " + RealmRuntime.lastPassMicros() + " µs (worst " + RealmRuntime.worstPassMicros() + " µs)"));
+        // 0.4.1: store files are written in the background; a pass's world effects wait for its write.
+        out.add(Component.literal("Store writes queued " + dev.otectus.mcakingdoms.persistence.StoreWriter.pending() + "; scheduler effects waiting for their write "
+                + store.waitingEffects() + (store.waitingEffects() > 0 ? " (oldest " + store.oldestWaitMillis() + " ms)" : "")));
         out.addAll(dev.otectus.mcakingdoms.compat.companions.CompanionContracts.health(server));
         RealmRuntime.failures().forEach((k, v) -> out.add(Component.literal("Paused subsystem " + k + ": " + v).withStyle(ChatFormatting.RED)));
         return out;

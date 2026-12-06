@@ -60,7 +60,7 @@ public final class PlotSurvey {
         for (var block : template.blocks()) cells.add(origin.offset(block.offset()));
         for (var block : template.blocks()) {
             BlockPos pos = origin.offset(block.offset());
-            BlockState now = level.isOutsideBuildHeight(pos) || !level.hasChunkAt(pos) ? Blocks.AIR.defaultBlockState() : level.getBlockState(pos);
+            BlockState now = level.isOutsideBuildHeight(pos) || !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, pos) ? Blocks.AIR.defaultBlockState() : level.getBlockState(pos);
             cell(level, template, pos, now, block.state(), cells, settlement, homes, buildings, blockers);
             plan.add(new Placement(pos, BlockStateParser.serialize(now), BlockStateParser.serialize(block.state()), Stage.PLANNED, ""));
         }
@@ -87,7 +87,7 @@ public final class PlotSurvey {
         for (var x : project.journal()) {
             if (owned(level, x)) { owned.add(x.pos()); continue; }
             if (x.stage() == Stage.RESTORED) continue;
-            if (level.isOutsideBuildHeight(x.pos()) || !level.hasChunkAt(x.pos())) { blockers.add(new Blocker(Cause.UNLOADED, x.pos(), "")); continue; }
+            if (level.isOutsideBuildHeight(x.pos()) || !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, x.pos())) { blockers.add(new Blocker(Cause.UNLOADED, x.pos(), "")); continue; }
             BlockState now = level.getBlockState(x.pos());
             var before = state(level, x.before());
             var after = state(level, x.after());
@@ -124,7 +124,7 @@ public final class PlotSurvey {
      * (AUD-03), and it is still exactly that block. A matching block anywhere else is not this work's.
      */
     static boolean owned(ServerLevel level, Placement placement) {
-        if (!(placement.placed() || placement.stage() == Stage.INTENT) || level.isOutsideBuildHeight(placement.pos()) || !level.hasChunkAt(placement.pos())) return false;
+        if (!(placement.placed() || placement.stage() == Stage.INTENT) || level.isOutsideBuildHeight(placement.pos()) || !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, placement.pos())) return false;
         var after = state(level, placement.after());
         return after.isPresent() && BlockStates.same(level.getBlockState(placement.pos()), after.get());
     }
@@ -152,7 +152,7 @@ public final class PlotSurvey {
                      Collection<Home> homes, Buildings buildings, Set<Blocker> blockers) {
         String dimension = level.dimension().location().toString();
         if (!level.getWorldBorder().isWithinBounds(pos) || level.isOutsideBuildHeight(pos)) { blockers.add(new Blocker(Cause.BORDER, pos, "")); return; }
-        if (!level.hasChunkAt(pos)) { blockers.add(new Blocker(Cause.UNLOADED, pos, "")); return; }
+        if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, pos)) { blockers.add(new Blocker(Cause.UNLOADED, pos, "")); return; }
         if (!settlement.bounds().contains(pos)) blockers.add(new Blocker(Cause.OUTSIDE, pos, settlement.displayName()));
         for (var home : homes)
             if (home.dimension().equals(dimension) && home.pos().closerThan(pos, home.radius() + 0.5)) { blockers.add(new Blocker(Cause.HOME, pos, "")); break; }
@@ -172,7 +172,7 @@ public final class PlotSurvey {
     /** The plot block and its one-block margin: storage, homes, fields, doors, redstone and points of interest stay untouched. */
     static void margin(ServerLevel level, BlockPos pos, Set<BlockPos> exempt, Set<Blocker> blockers) {
         // Nothing here may load a chunk: a margin or point-of-interest range reaching into an unloaded chunk refuses the plot instead.
-        if (!level.hasChunksAt(pos.offset(-2, 0, -2), pos.offset(2, 0, 2))) { blockers.add(new Blocker(Cause.UNLOADED, pos, "")); return; }
+        if (!readyBox(level, pos.offset(-2, 0, -2), pos.offset(2, 0, 2))) { blockers.add(new Blocker(Cause.UNLOADED, pos, "")); return; }
         for (BlockPos near : BlockPos.betweenClosed(pos.offset(-1, -1, -1), pos.offset(1, 1, 1))) {
             if (exempt.contains(near)) continue;
             BlockState state = level.getBlockState(near);
@@ -183,8 +183,19 @@ public final class PlotSurvey {
             else if (state.isSignalSource() || state.is(Blocks.REDSTONE_WIRE) || state.is(Blocks.REPEATER) || state.is(Blocks.COMPARATOR) || state.is(Blocks.PISTON) || state.is(Blocks.STICKY_PISTON))
                 blockers.add(new Blocker(Cause.REDSTONE, pos, ""));
         }
-        if (level.getPoiManager().getInRange(type -> true, pos, 2, PoiManager.Occupancy.ANY).findAny().isPresent())
+        if (dev.otectus.mcakingdoms.settlement.LoadedPois.inSquare(level, type -> true, pos, 2).stream().anyMatch(r -> r.getPos().distSqr(pos) <= 4))
             blockers.add(new Blocker(Cause.POI, pos, ""));
+    }
+
+    static boolean readyBox(ServerLevel level, BlockPos min, BlockPos max) {
+        int minCx = min.getX() >> 4, maxCx = max.getX() >> 4;
+        int minCz = min.getZ() >> 4, maxCz = max.getZ() >> 4;
+        for (int cx = minCx; cx <= maxCx; cx++) {
+            for (int cz = minCz; cz <= maxCz; cz++) {
+                if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, cx, cz)) return false;
+            }
+        }
+        return true;
     }
 
     /** Each placement offered to every protection and claim mod as the approving official's block placement. */

@@ -75,6 +75,42 @@ class ModsTomlRangesTest {
                 + "an audited version at runtime inside the integration instead.");
     }
 
+    @Test
+    void everyOptionalDependencyHasOpenUpperBound() throws IOException {
+        Properties properties = new Properties();
+        try (Reader reader = Files.newBufferedReader(Path.of("gradle.properties"), StandardCharsets.UTF_8)) {
+            properties.load(reader);
+        }
+        String toml = Files.readString(Path.of("src/main/resources/META-INF/mods.toml"), StandardCharsets.UTF_8);
+
+        List<String> bounded = new ArrayList<>();
+        for (String chunk : toml.split("\\[\\[")) {
+            if (!chunk.startsWith("dependencies.")) {
+                continue;
+            }
+            String modId = null;
+            String range = null;
+            boolean mandatory = true;
+            Matcher field = FIELD.matcher(chunk.substring(chunk.indexOf("]]") + 2));
+            while (field.find()) {
+                switch (field.group(1)) {
+                    case "modId" -> modId = field.group(2).trim();
+                    case "mandatory" -> mandatory = Boolean.parseBoolean(field.group(2).trim());
+                    case "versionRange" -> range = expand(field.group(2).trim(), properties);
+                    default -> { }
+                }
+            }
+            if (modId == null || mandatory) {
+                continue;
+            }
+            if (range == null || !range.endsWith(",)")) {
+                bounded.add(modId + " " + range);
+            }
+        }
+
+        assertEquals(List.of(), bounded, "Optional dependencies must have an open upper bound (ending in ',)').");
+    }
+
     /**
      * MCA: Kingdoms consumes every family companion, so it loads after each of them. A companion that
      * declared this mod AFTER as well would form a cycle Forge refuses to sort, and neither mod would

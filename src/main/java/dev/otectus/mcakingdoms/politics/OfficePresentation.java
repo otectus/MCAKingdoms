@@ -231,6 +231,15 @@ public final class OfficePresentation {
 
     @SubscribeEvent
     public void tick(TickEvent.ServerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            tickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.OFFICE_PRESENTATION, kdTimed);
+        }
+    }
+
+    private void tickTimed(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.getServer() != server || queued.isEmpty()) return;
         int now = server.getTickCount();
         for (var iterator = queued.entrySet().iterator(); iterator.hasNext(); ) {

@@ -144,26 +144,53 @@ public final class JobService {
     public static int claim(ServerPlayer player) {
         MinecraftServer server = player.getServer();
         RealmState s = RealmService.state(server);
+        record Claimed(UUID op, UUID storeId, List<Stack> coins, long owed) {}
         int paid = 0;
-        for (Job j : new ArrayList<>(s.jobs.values())) {
-            if (!player.getUUID().equals(j.player) || j.status != JobStatus.COMPLETED || j.reward <= j.rewardPaid || j.kind == JobKind.WORK_OFF_TAX) continue;
-            Economy.Store treasury = s.stores.get(j.rewardStore);
-            if (treasury == null) continue;
-            Currency currency = s.currencyOf(j.realm);
-            long owed = j.reward - j.rewardPaid;
-            List<Stack> coins = currency.plan(Stores.available(treasury).stream().filter(currency::isMoney).toList(), List.of(), owed).filter(p -> p.change().isEmpty())
-                    .map(Currency.Plan::paid).orElse(List.of());
-            if (coins.isEmpty() || !RealmItems.fits(player.getInventory(), coins)) continue;
-            UUID jobId = j.id;
-            RealmService.store(server).commit(server, "reward", st -> {
+        for (Job candidate : new ArrayList<>(s.jobs.values())) {
+            if (!player.getUUID().equals(candidate.player) || candidate.status != JobStatus.COMPLETED
+                    || candidate.reward <= candidate.rewardPaid || candidate.kind == JobKind.WORK_OFF_TAX) continue;
+            if (!dev.otectus.mcakingdoms.persistence.PlayerEvidence.room(player)) break;
+            UUID jobId = candidate.id;
+            Claimed claimed = RealmService.store(server).commit(server, "reward", st -> {
                 Job job = st.jobs.get(jobId);
+                if (job == null || !player.getUUID().equals(job.player) || job.status != JobStatus.COMPLETED
+                        || job.reward <= job.rewardPaid || job.kind == JobKind.WORK_OFF_TAX) return null;
                 Economy.Store tr = st.stores.get(job.rewardStore);
+                if (tr == null) return null;
+                Currency currency = st.currencyOf(job.realm);
+                long owed = job.reward - job.rewardPaid;
+                long reservedByJob = job.rewardReservation == null ? 0
+                        : Optional.ofNullable(tr.reservations.get(job.rewardReservation)).map(r -> r.money).orElse(0L);
+                if (Stores.availableMoney(tr, currency) + reservedByJob < owed) return null;
+                List<Stack> coins = currency.plan(Stores.available(tr).stream().filter(currency::isMoney).toList(), List.of(), owed)
+                        .filter(p -> p.change().isEmpty()).map(Currency.Plan::paid).orElse(List.of());
+                if (coins.isEmpty() || !RealmItems.representable(coins) || !RealmItems.fits(player.getInventory(), coins)) return null;
                 if (job.rewardReservation != null) Stores.release(tr, job.rewardReservation);
+                UUID op = UUID.randomUUID();
+                Stores.withdrawPending(tr, op, player.getUUID(), coins, st.clock, "REWARD:" + jobId, jobId);
                 job.rewardPaid = job.reward;
+                st.record(job.realm, Economy.LedgerKind.WITHDRAWAL, tr.kind.name().toLowerCase(Locale.ROOT), "player:" + player.getUUID(),
+                        coins, currency.value(coins), currency.id, op, "REWARD:" + jobId);
                 st.record(job.realm, Economy.LedgerKind.REWARD, "treasury", "player:" + player.getUUID(), coins, owed, currency.id, job.id, "job reward");
-                return null;
+                return new Claimed(op, tr.id, coins, owed);
             });
-            CustodyService.withdraw(player, treasury.id, coins, "REWARD:" + jobId, jobId);
+            if (claimed == null) continue;
+            try {
+                RealmItems.add(player.getInventory(), claimed.coins());
+            } catch (RuntimeException failure) {
+                RealmService.store(server).commit(server, "reward-undo", st -> {
+                    Economy.Store tr = st.stores.get(claimed.storeId());
+                    if (tr != null) Stores.settle(tr, claimed.op(), false);
+                    Job job = st.jobs.get(jobId);
+                    if (job != null) job.rewardPaid = Math.max(0, job.rewardPaid - claimed.owed());
+                    return null;
+                });
+                throw failure;
+            }
+            net.minecraft.nbt.CompoundTag detail = new net.minecraft.nbt.CompoundTag();
+            detail.putString("Kind", "realm_withdrawal");
+            detail.putUUID("Store", claimed.storeId());
+            dev.otectus.mcakingdoms.persistence.PlayerEvidence.mark(player, claimed.op(), detail);
             paid++;
         }
         return paid;

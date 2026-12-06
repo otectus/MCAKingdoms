@@ -191,21 +191,29 @@ public final class VillageLedgerScreen extends Screen {
         next.active = !loading && page != null && page.settlements().size() > PAGE_SIZE;
     }
 
+    private int firstKingdomRowTop() {
+        return panelTop() + 64 + (externalsPossible() ? ROW_HEIGHT : 0);
+    }
+
+    private int kingdomPickerRows() {
+        int navigationY = panelBottom() - 54;
+        return Math.max(1, (navigationY - 6 - firstKingdomRowTop()) / ROW_HEIGHT);
+    }
+
     private void initKingdoms(int left, int top, int bottom, int w) {
         int x = left + 34, rowWidth = w - 24;
         var all = addRenderableWidget(BookButton.builder(l("all", "All kingdoms"), b -> chooseKingdom(Optional.empty())).bounds(x, top + 40, rowWidth, 20).build());
         all.active = filter.isPresent();
         all.selected(filter.isEmpty());
         int navigationY = bottom - 54;
-        int firstRow = top + 64;
         if (externalsPossible()) {
             var other = addRenderableWidget(BookButton.builder(l("external.filter", "Other peoples' settlements"), b -> chooseKingdom(Optional.of(dev.otectus.mcakingdoms.network.NetworkHandler.EXTERNAL_FILTER)))
-                    .bounds(x, firstRow, rowWidth, 20).tooltip(Tooltip.create(l("external.filter.help", "Millénaire villages and MineColonies colonies you have found. Their own mods govern them."))).build());
+                    .bounds(x, top + 64, rowWidth, 20).tooltip(Tooltip.create(l("external.filter.help", "Millénaire villages and MineColonies colonies you have found. Their own mods govern them."))).build());
             other.active = !externalFilter();
             other.selected(externalFilter());
-            firstRow += ROW_HEIGHT;
         }
-        int rows = Math.max(1, (navigationY - 6 - firstRow) / ROW_HEIGHT);
+        int firstRow = firstKingdomRowTop();
+        int rows = kingdomPickerRows();
         int pages = Math.max(1, (kingdoms.size() + rows - 1) / rows);
         kingdomPage = Math.max(0, Math.min(kingdomPage, pages - 1));
         int start = kingdomPage * rows;
@@ -459,7 +467,7 @@ public final class VillageLedgerScreen extends Screen {
     @Override public void tick() {
         super.tick();
         if (search != null && listing()) search.tick();
-        if (debounce > 0 && --debounce == 0 && !loading) request(0);
+        if (!loading && debounce > 0 && --debounce == 0) request(0);
         if (!loading) return;
         if (retryTicks > 0) {
             retryTicks--;
@@ -517,8 +525,9 @@ public final class VillageLedgerScreen extends Screen {
         } else if (book.spread()) BookSkin.title(graphics, font, l("notes.title", "Field notes"), book.leafX(true), top + 12, book.leafWidth());
         if (view == View.KINGDOMS) {
             paperTitle(graphics, font, l("picker.title", "Choose a kingdom"), pageCenter(), top + 28, right - left - 24);
-            for (int i = 0; i < pickerRows.size(); i++) HeraldryRenderer.renderInBook(graphics, pickerRows.get(i).heraldryIcon(), left + 13, top + 66 + i * ROW_HEIGHT, 16);
-            int rows = Math.max(1, (bottom - 60 - (top + 64)) / ROW_HEIGHT);
+            int iconTop = firstKingdomRowTop() + 2;
+            for (int i = 0; i < pickerRows.size(); i++) HeraldryRenderer.renderInBook(graphics, pickerRows.get(i).heraldryIcon(), left + 13, iconTop + i * ROW_HEIGHT, 16);
+            int rows = kingdomPickerRows();
             int pages = Math.max(1, (kingdoms.size() + rows - 1) / rows);
             paperTitle(graphics, font, l("picker.page", "Page %s of %s · %s kingdoms", kingdomPage + 1, pages, kingdoms.size()), pageCenter(), bottom - 48,
                     right - left - 32 - 2 * sideWidth(right - left - 20));
@@ -734,8 +743,7 @@ public final class VillageLedgerScreen extends Screen {
     }
 
     private void setKingdomPage(int requestedPage, int direction) {
-        int navigationY = panelBottom() - 54;
-        int rows = Math.max(1, (navigationY - 6 - (panelTop() + 64)) / ROW_HEIGHT);
+        int rows = kingdomPickerRows();
         int pages = Math.max(1, (kingdoms.size() + rows - 1) / rows);
         int next = Math.max(0, Math.min(pages - 1, requestedPage));
         if (next != kingdomPage) {

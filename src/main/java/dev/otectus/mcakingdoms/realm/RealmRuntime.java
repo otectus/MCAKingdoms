@@ -2,6 +2,7 @@ package dev.otectus.mcakingdoms.realm;
 
 import com.mojang.logging.LogUtils;
 import dev.otectus.mcakingdoms.api.McaKingdomsApi;
+import dev.otectus.mcakingdoms.perf.KingdomsTiming;
 import dev.otectus.mcakingdoms.realm.model.RealmState;
 import dev.otectus.mcakingdoms.realm.model.Society;
 import dev.otectus.mcakingdoms.realm.world.*;
@@ -37,7 +38,10 @@ public final class RealmRuntime {
     private RealmRuntime() {
     }
 
-    private static final Map<MinecraftServer, Set<Long>> LOADED_CHUNKS = new ConcurrentHashMap<>();
+    /** Chunks loaded since the last journal step, by dimension id (0.4.1: the same X/Z in two dimensions are two chunks). */
+    private static final Map<MinecraftServer, Map<String, Set<Long>>> LOADED_CHUNKS = new ConcurrentHashMap<>();
+    /** The chunks the running pass took from {@link #LOADED_CHUNKS}; offered again if that pass is rolled back. */
+    private static final Map<MinecraftServer, Map<String, Set<Long>>> JOURNAL_IN_FLIGHT = new ConcurrentHashMap<>();
     private static final Map<String, Long> PAUSED = new ConcurrentHashMap<>();
     private static final Map<String, String> FAILURES = new ConcurrentHashMap<>();
     private static volatile long lastPassNanos, worstPassNanos;
@@ -78,38 +82,93 @@ public final class RealmRuntime {
         started = true;
     }
 
+    /** Before the final save, while the levels are loaded: queued pass writes finish and their world effects run (0.4.1). */
+    @SubscribeEvent
+    public static void stopping(net.minecraftforge.event.server.ServerStoppingEvent event) {
+        if (!started) return;
+        try {
+            RealmStore store = RealmStore.get(event.getServer());
+            if (store.writable()) store.settle(event.getServer(), true);
+        } catch (RuntimeException failure) {
+            LogUtils.getLogger().error("[MCA: Kingdoms] Living Realms could not finish its queued writes before stopping", failure);
+        }
+    }
+
     @SubscribeEvent
     public static void stopped(ServerStoppedEvent event) {
         PopulationService.clear(event.getServer());
+        ProductionService.clearSurveys();
         dev.otectus.mcakingdoms.api.realms.KingdomsRealmsApi.detach(event.getServer());
         JusticeService.clear();
+        EventGate.clear();
+        FiscalService.clearAmbient();
         TownsteadCooperation.clear();
         LOADED_CHUNKS.remove(event.getServer());
+        JOURNAL_IN_FLIGHT.remove(event.getServer());
         started = false;
     }
 
     @SubscribeEvent
     public static void tick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !started) return;
-        MinecraftServer server = event.getServer();
+        long timed = KingdomsTiming.begin();
+        try {
+            tick(event.getServer());
+        } finally {
+            KingdomsTiming.end(KingdomsTiming.Section.REALM_TICK, timed);
+        }
+    }
+
+    private static void tick(MinecraftServer server) {
         RealmStore store;
         try { store = RealmStore.get(server); } catch (RuntimeException notReady) { return; }
         if (!store.writable()) return;
-        store.tickClock();
+        // 0.4.1: world effects of earlier passes run as soon as their pass is on disk (written in the background), and
+        // records-only changes are written within a short while.
+        store.runConfirmedEffects(server);
+        store.writeIfDue(server);
+        long clock = KingdomsTiming.begin();
+        try {
+            store.tickClock();
+        } finally {
+            KingdomsTiming.end(KingdomsTiming.Section.REALM_CLOCK, clock);
+        }
         int interval = RealmConfig.get(RealmConfig.SCHEDULER_INTERVAL, 20);
         if (server.getTickCount() % interval != 3) return;
         if (server.getTickCount() % 100 == 3 && RealmConfig.enabled()) {
+            long enroll = KingdomsTiming.begin();
             try { RealmService.enroll(server, RealmConfig.get(RealmConfig.ENROLLMENT_BATCH, 4)); }
             catch (RuntimeException failure) { fail("enrollment", failure); }
+            finally { KingdomsTiming.end(KingdomsTiming.Section.REALM_ENROLL, enroll); }
         }
         long start = System.nanoTime();
         try {
-            Effects fx = store.pass(server, s -> pass(server, s));
-            fx.run(server);
+            long timed = KingdomsTiming.begin();
+            Effects fx;
+            try {
+                KingdomsTiming.count(KingdomsTiming.Counter.REALM_PASSES, 1);
+                fx = store.schedulerPass(server, s -> pass(server, s));
+                JOURNAL_IN_FLIGHT.remove(server);
+            } catch (RuntimeException rolledBack) {
+                // The journal edits of chunks this pass took are owed again: their chunks are still loaded or will load again.
+                var taken = JOURNAL_IN_FLIGHT.remove(server);
+                if (taken != null) taken.forEach((dimension, chunks) -> loadedChunks(server, dimension).addAll(chunks));
+                throw rolledBack;
+            } finally {
+                KingdomsTiming.end(KingdomsTiming.Section.REALM_PASS, timed);
+            }
+            // The pass's world effects wait for its write (runConfirmedEffects); its polls do not.
+            fx.runPolls(server);
+            store.runConfirmedEffects(server);
         } catch (RuntimeException failure) {
             // The pass was rolled back; the failing subsystem was paused inside pass().
         }
-        publishNews(server, store.read());
+        long news = KingdomsTiming.begin();
+        try {
+            publishNews(server, store.read());
+        } finally {
+            KingdomsTiming.end(KingdomsTiming.Section.REALM_NEWS, news);
+        }
         lastPassNanos = System.nanoTime() - start;
         worstPassNanos = Math.max(worstPassNanos, lastPassNanos);
     }
@@ -146,23 +205,33 @@ public final class RealmRuntime {
 
     interface Step { void run(); }
 
+    /** The effects of the pass being run, for the opt-in timing's attribution of durable passes. */
+    private static final ThreadLocal<Effects> PASS_EFFECTS = new ThreadLocal<>();
+
     static void step(String system, Step step) {
         if (paused(system)) return;
+        long timed = KingdomsTiming.begin();
+        Effects fx = PASS_EFFECTS.get();
+        int before = fx == null ? 0 : fx.pending();
         try {
             step.run();
         } catch (RuntimeException failure) {
             fail(system, failure);
             throw failure;
+        } finally {
+            KingdomsTiming.end(KingdomsTiming.Section.step(system), timed);
+            if (fx != null && fx.pending() > before && KingdomsTiming.enabled()) KingdomsTiming.note("effects from step " + system);
         }
     }
 
     /** One scheduler pass inside one commit. Systems that are switched off still allow settlement of what exists. */
     static Effects pass(MinecraftServer server, RealmState s) {
         Effects fx = new Effects();
+        PASS_EFFECTS.set(fx);
         boolean on = RealmConfig.enabled();
         step("people", () -> PopulationAccess.sightings(server, s));
-        // An arrival adds the entity to the world inside the pass, so a pass that moved anyone is written at once.
-        step("travel", () -> { if (TravelService.tick(server, s)) { fx.changed(); fx.later(srv -> { }); } });
+        // An arrival queues entity creation into fx so nothing enters the world if the disk write fails.
+        step("travel", () -> { if (TravelService.tick(server, s, fx)) fx.changed(); });
         step("journal", () -> journals(server, s, fx));
         if (on) step("settlements", () -> settlements(server, s, fx));
         if (on && RealmConfig.get(RealmConfig.PRODUCTION, true)) step("production", () -> ProductionAccess.run(server, s, fx));
@@ -188,6 +257,7 @@ public final class RealmRuntime {
         long cursor = s.cursors.getOrDefault("settlements", 0L);
         var kingdoms = McaKingdomsApi.get(server);
         for (int i = 0; i < Math.min(budget, ids.size()); i++) {
+            KingdomsTiming.count(KingdomsTiming.Counter.SETTLEMENTS_EXAMINED, 1);
             UUID id = ids.get((int) ((cursor + i) % ids.size()));
             var view = kingdoms.getSettlement(id).orElse(null);
             var life = s.life.get(id);
@@ -197,46 +267,112 @@ public final class RealmRuntime {
         s.cursors.put("settlements", (cursor + budget) % Math.max(1, ids.size()));
     }
 
+    /**
+     * Applies the world edits owed to chunks loaded since the last pass (0.4.1): the loaded chunks are kept per dimension and
+     * the owed edits are visited once, instead of every edit for every loaded chunk in every dimension. An edit applies when
+     * its own dimension's chunk loaded and is still loaded; edits of a chunk that unloaded again wait for its next load.
+     */
     static void journals(MinecraftServer server, RealmState s, Effects fx) {
-        Set<Long> loaded = LOADED_CHUNKS.get(server);
-        if (loaded == null || loaded.isEmpty() || s.worldEdits.isEmpty()) { if (loaded != null) loaded.clear(); return; }
-        List<Long> batch = new ArrayList<>(loaded);
-        loaded.clear();
-        for (ServerLevel level : server.getAllLevels())
-            for (long chunk : batch) if (ProductionAccess.journal(level, s, chunk)) fx.changed();
+        Map<String, Set<Long>> loaded = LOADED_CHUNKS.get(server);
+        if (loaded == null) return;
+        if (s.worldEdits.isEmpty()) { loaded.clear(); return; }
+        Map<String, it.unimi.dsi.fastutil.longs.LongSet> batch = new HashMap<>();
+        Map<String, Set<Long>> taken = new HashMap<>();
+        int chunks = 0;
+        for (var entry : loaded.entrySet()) {
+            Set<Long> pending = entry.getValue();
+            if (pending.isEmpty()) continue;
+            var id = net.minecraft.resources.ResourceLocation.tryParse(entry.getKey());
+            ServerLevel level = id == null ? null : server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, id));
+            List<Long> drained = new ArrayList<>();
+            for (long chunk : pending) {
+                int x = net.minecraft.world.level.ChunkPos.getX(chunk), z = net.minecraft.world.level.ChunkPos.getZ(chunk);
+                // A chunk still loading stays pending for a later pass (never waited for); an unloaded one is dropped,
+                // and its next load offers it again.
+                if (level != null && !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, x, z)
+                        && dev.otectus.mcakingdoms.settlement.LoadedChunks.scheduled(level, x, z)) continue;
+                drained.add(chunk);
+            }
+            pending.removeAll(drained);
+            if (drained.isEmpty()) continue;
+            batch.put(entry.getKey(), new it.unimi.dsi.fastutil.longs.LongOpenHashSet(drained));
+            taken.put(entry.getKey(), new HashSet<>(drained));
+            chunks += drained.size();
+        }
+        if (batch.isEmpty()) return;
+        JOURNAL_IN_FLIGHT.put(server, taken);
+        KingdomsTiming.count(KingdomsTiming.Counter.JOURNAL_CHUNKS, chunks);
+        if (ProductionAccess.journal(server, s, batch, fx)) fx.changed();
+    }
+
+    private static Set<Long> loadedChunks(MinecraftServer server, String dimension) {
+        return LOADED_CHUNKS.computeIfAbsent(server, k -> new ConcurrentHashMap<>()).computeIfAbsent(dimension, k -> ConcurrentHashMap.newKeySet());
     }
 
     // ---- world hooks --------------------------------------------------------------------------------------------------
 
     @SubscribeEvent
     public static void chunkLoaded(ChunkEvent.Load event) {
-        if (event.getLevel() instanceof ServerLevel level)
-            LOADED_CHUNKS.computeIfAbsent(level.getServer(), k -> ConcurrentHashMap.newKeySet()).add(event.getChunk().getPos().toLong());
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        long timed = KingdomsTiming.begin();
+        try {
+            loadedChunks(level.getServer(), level.dimension().location().toString()).add(event.getChunk().getPos().toLong());
+        } finally {
+            KingdomsTiming.end(KingdomsTiming.Section.CHUNK_LOAD, timed);
+        }
     }
 
-    /** A completed Overworld save confirms journeys and arrivals recorded before it. */
+    /** A completed dimension save confirms journeys packed from that dimension and arrivals targeting it. */
     @SubscribeEvent
     public static void saved(LevelEvent.Save event) {
-        if (!(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD || !started) return;
-        MinecraftServer server = level.getServer();
+        if (!(event.getLevel() instanceof ServerLevel level) || !started) return;
+        long timed = KingdomsTiming.begin();
+        try {
+            saved(level.getServer(), level.dimension().location().toString());
+        } finally {
+            KingdomsTiming.end(KingdomsTiming.Section.REALM_SAVE_HOOK, timed);
+        }
+    }
+
+    private static void saved(MinecraftServer server, String dimension) {
         RealmStore store = RealmStore.get(server);
         if (!store.writable() || store.read().travel.isEmpty()) return;
-        boolean pending = store.read().travel.values().stream().anyMatch(t -> t.state.equals(TravelService.PACKING) || t.state.equals(TravelService.ARRIVING));
+        boolean pending = store.read().travel.values().stream().anyMatch(t -> {
+            if (t.state.equals(TravelService.ARRIVING)) return dimension.equals(t.dimension);
+            if (!t.state.equals(TravelService.PACKING)) return false;
+            var person = store.read().people.get(t.person);
+            String origin = person == null || person.lastDimension == null || person.lastDimension.isEmpty()
+                    ? t.dimension : person.lastDimension;
+            return dimension.equals(origin);
+        });
         if (!pending) return;
-        try { store.commit(server, "travel-saved", s -> { TravelService.confirmAfterSave(s); return null; }); }
+        try { store.commitSoon(server, "travel-saved", s -> { TravelService.confirmAfterSave(s, dimension); return null; }); }
         catch (RuntimeException failure) { fail("travel", failure); }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void hurt(LivingHurtEvent event) {
-        if (PopulationService.protect(event.getEntity(), event.getSource())) event.setCanceled(true);
+        long timed = KingdomsTiming.begin();
+        try {
+            if (PopulationService.protect(event.getEntity(), event.getSource())) event.setCanceled(true);
+        } finally {
+            KingdomsTiming.end(KingdomsTiming.Section.REALM_HURT, timed);
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void died(LivingDeathEvent event) {
         LivingEntity entity = event.getEntity();
         if (!(entity.level() instanceof ServerLevel level) || event.isCanceled() || !started) return;
-        MinecraftServer server = level.getServer();
+        long timed = KingdomsTiming.begin();
+        try {
+            died(event, entity, level.getServer());
+        } finally {
+            KingdomsTiming.end(KingdomsTiming.Section.REALM_DEATH, timed);
+        }
+    }
+
+    private static void died(LivingDeathEvent event, LivingEntity entity, MinecraftServer server) {
         RealmStore store = RealmStore.get(server);
         if (!store.writable()) return;
         RealmState state = store.read();
@@ -265,7 +401,13 @@ public final class RealmRuntime {
     public static void livingTick(LivingEvent.LivingTickEvent event) {
         LivingEntity entity = event.getEntity();
         if (!(entity instanceof Villager) || entity.level().isClientSide() || Math.floorMod(entity.tickCount + entity.getId(), 200) != 0) return;
-        PopulationService.observe(entity);
+        long timed = KingdomsTiming.begin();
+        try {
+            KingdomsTiming.count(KingdomsTiming.Counter.POPULATION_SIGHTINGS, 1);
+            PopulationService.observe(entity);
+        } finally {
+            KingdomsTiming.end(KingdomsTiming.Section.POPULATION_OBSERVE, timed);
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -297,7 +439,7 @@ public final class RealmRuntime {
     static final class PopulationAccess { static void sightings(MinecraftServer server, RealmState s) { WorldAccess.sightings(server, s); } }
     static final class ProductionAccess {
         static void run(MinecraftServer server, RealmState s, Effects fx) { WorldAccess.production(server, s, fx); }
-        static boolean journal(ServerLevel level, RealmState s, long chunk) { return ProductionService.applyJournal(level, s, chunk); }
+        static boolean journal(MinecraftServer server, RealmState s, Map<String, it.unimi.dsi.fastutil.longs.LongSet> chunks, Effects fx) { return ProductionService.applyJournal(server, s, chunks, fx); }
     }
     static final class TradeAccess { static void pass(MinecraftServer server, RealmState s, Effects fx) { WorldAccess.trade(server, s, fx); } }
     static final class DiplomacyAccess { static void pass(MinecraftServer server, RealmState s, Effects fx) { WorldAccess.diplomacy(server, s, fx); } }

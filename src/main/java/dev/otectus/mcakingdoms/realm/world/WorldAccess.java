@@ -58,11 +58,14 @@ public final class WorldAccess {
         }
         if (PopulationService.immigrationDue(s, life, v.id())) {
             ServerLevel level = server.getLevel(v.dimension());
-            if (level != null && level.isLoaded(v.anchor())) {
-                life.immigrationBudget--;
-                life.immigrated++;
+            if (level != null && dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, v.anchor())) {
                 UUID settlement = v.id();
                 fx.later(srv -> PopulationService.spawnImmigrant(level, v.anchor()).ifPresent(id -> RealmService.store(srv).stage(st -> {
+                    var lf = st.life.get(settlement);
+                    if (lf != null) {
+                        lf.immigrationBudget = Math.max(0, lf.immigrationBudget - 1);
+                        lf.immigrated++;
+                    }
                     var p = new Society.Person();
                     p.id = id;
                     p.settlement = settlement;

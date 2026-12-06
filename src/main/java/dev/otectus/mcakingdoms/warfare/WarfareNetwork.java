@@ -57,7 +57,7 @@ public final class WarfareNetwork {
         CHANNEL.messageBuilder(Request.class,0,NetworkDirection.PLAY_TO_SERVER)
                 .encoder((q,b)->{b.writeUUID(q.request());b.writeUUID(q.settlement());}).decoder(b->new Request(b.readUUID(),b.readUUID()))
                 .consumerMainThread((q,ctx)->{var player=ctx.get().getSender();if(player==null)return;int now=player.getServer().getTickCount();Integer prior=LAST.get(player.getUUID());
-                    if(prior!=null&&now-prior<10)return;LAST.put(player.getUUID(),now);try{Snapshot snapshot=build(player,q);CHANNEL.send(PacketDistributor.PLAYER.with(()->player),snapshot);}
+                    if(prior!=null&&now>=prior&&now-prior<10)return;LAST.put(player.getUUID(),now);try{Snapshot snapshot=build(player,q);CHANNEL.send(PacketDistributor.PLAYER.with(()->player),snapshot);}
                     catch(IllegalArgumentException|IllegalStateException ignored){}}).add();
         CHANNEL.messageBuilder(Snapshot.class,1,NetworkDirection.PLAY_TO_CLIENT).encoder(WarfareNetwork::encode).decoder(WarfareNetwork::decode)
                 .consumerMainThread((reply,ctx)->receiver.accept(reply)).add();net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(WarfareNetworkCleanup.class);

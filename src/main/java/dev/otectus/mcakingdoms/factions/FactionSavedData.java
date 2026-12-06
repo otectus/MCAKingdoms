@@ -20,7 +20,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-final class FactionSavedData extends SavedData {
+final class FactionSavedData extends dev.otectus.mcakingdoms.persistence.DurableSavedData {
     static final String DATA_NAME = "mcakingdoms_factions";
     static final int SCHEMA = 1;
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -37,10 +37,14 @@ final class FactionSavedData extends SavedData {
     private final Set<String> migrationMarkers = new java.util.LinkedHashSet<>();
     private final List<Runnable> durableListeners = new ArrayList<>();
     private Map<String, SourceCursor> durableCursors = Map.of();
+    private Map<String, SourceCursor> lastEncodedCursors;
+    private final java.util.TreeMap<Long, Map<String, SourceCursor>> inFlightCursors = new java.util.TreeMap<>();
+    private long confirmedGeneration;
     private long revision;
     private long ignoredConsumed;
     private boolean readOnly;
     private CompoundTag retainedRaw;
+    private String diagnostic = "";
 
     static FactionSavedData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(
@@ -52,7 +56,17 @@ final class FactionSavedData extends SavedData {
     }
 
     public static dev.otectus.mcakingdoms.persistence.StoreStatus status(net.minecraft.server.MinecraftServer server) {
-        return dev.otectus.mcakingdoms.persistence.StoreStatus.of(DATA_NAME, get(server).writable(), "");
+        var data = get(server);
+        return dev.otectus.mcakingdoms.persistence.StoreStatus.of(DATA_NAME, data.writable(), data.diagnostic);
+    }
+
+    static List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(MinecraftServer server, int pendingLimit) {
+        var data = get(server);
+        return List.of(
+                new dev.otectus.mcakingdoms.persistence.Capacity(DATA_NAME, "pending_reputation_changes", data.pending.size(),
+                        Math.max(1, pendingLimit), dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE),
+                new dev.otectus.mcakingdoms.persistence.Capacity(DATA_NAME, "ignored_receipts", data.ignoredReceipts.size(),
+                        256, dev.otectus.mcakingdoms.persistence.Capacity.Relief.RETENTION));
     }
 
     long revision() {
@@ -244,15 +258,42 @@ final class FactionSavedData extends SavedData {
         ListTag shadowTags=new ListTag();shadow.values().forEach(value->shadowTags.add(value.save()));tag.put("Shadow",shadowTags);
         ListTag migrations=new ListTag();migrationMarkers.forEach(value->migrations.add(net.minecraft.nbt.StringTag.valueOf(value)));
         tag.put("Migrations",migrations);
+        lastEncodedCursors = Map.copyOf(sourceCursors);
         return tag;
     }
 
     @Override
-    public void save(File file) {
+    protected void submitted(long generation) {
+        if (lastEncodedCursors != null && generation > confirmedGeneration) inFlightCursors.put(generation, lastEncodedCursors);
+    }
+
+    @Override
+    protected void written(dev.otectus.mcakingdoms.persistence.StoreWriter.Result result) {
+        long generation = result.generation();
+        if (result.ok()) {
+            Map<String, SourceCursor> cursors = inFlightCursors.get(generation);
+            if (cursors == null) cursors = lastEncodedCursors;
+            if (generation >= confirmedGeneration && cursors != null) {
+                confirmedGeneration = generation;
+                durableCursors = cursors;
+            }
+            inFlightCursors.headMap(generation, true).clear();
+            List.copyOf(durableListeners).forEach(listener -> {
+                try { listener.run(); } catch (RuntimeException exception) {
+                    LOGGER.error("Faction durable-save listener failed", exception);
+                }
+            });
+            return;
+        }
+        inFlightCursors.headMap(generation, true).clear();
+    }
+
+    void saveNow(File file) {
         if (!isDirty()) return;
         try {
             DurableSavedDataIO.write(file, save(new CompoundTag()));
             durableCursors = Map.copyOf(sourceCursors);
+            markDurable();
             setDirty(false);
             List.copyOf(durableListeners).forEach(listener -> {
                 try { listener.run(); } catch (RuntimeException exception) {
@@ -270,6 +311,7 @@ final class FactionSavedData extends SavedData {
         int schema = tag.contains("Schema") ? tag.getInt("Schema") : 1;
         if (schema > SCHEMA) {
             data.readOnly=true;data.retainedRaw=tag.copy();
+            data.diagnostic = DATA_NAME + ".dat was written by a newer MCA: Kingdoms (schema " + schema + "); it is kept read-only and unchanged";
             LOGGER.error("Faction data schema {} is newer than supported schema {}; preserving it read-only",schema,SCHEMA);
             return data;
         }

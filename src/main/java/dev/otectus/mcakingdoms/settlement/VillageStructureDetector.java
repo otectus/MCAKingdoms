@@ -29,9 +29,11 @@ public final class VillageStructureDetector implements SettlementDetector {
         Registry<Structure> structures = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
         for (int chunkX = centerChunkX - radiusChunks; chunkX <= centerChunkX + radiusChunks; chunkX++) {
             for (int chunkZ = centerChunkZ - radiusChunks; chunkZ <= centerChunkZ + radiusChunks; chunkZ++) {
-                if (!level.hasChunk(chunkX, chunkZ)) continue;
+                // Loaded chunks only, never waiting for one that is still loading (0.4.1).
+                var chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
+                if (chunk == null) continue;
                 for (Map.Entry<Structure, net.minecraft.world.level.levelgen.structure.StructureStart> entry
-                        : level.getChunk(chunkX, chunkZ).getAllStarts().entrySet()) {
+                        : chunk.getAllStarts().entrySet()) {
                     if (!entry.getValue().isValid() || !VillageFootprints.village(structures, entry.getKey())) {
                         continue;
                     }

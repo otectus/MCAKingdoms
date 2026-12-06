@@ -139,14 +139,14 @@ public final class EvolutionState {
     public void validate() {
         if (revision < 0 || clock < 0 || nextEvaluation < 0 || lastEvaluation < 0 || cursor < 0 || eligible == null || activeRegions == null || scenarios == null
                 || cooldowns == null || consumed == null || digest == null || subscriptions == null
-                || eligible.size() > 256 || activeRegions.size() > 256 || scenarios.size() > CAPACITY || cooldowns.size() > CAPACITY
+                || eligible.size() > 256 || (paused != null && paused.size() > CAPACITY) || activeRegions.size() > 256 || scenarios.size() > CAPACITY || cooldowns.size() > CAPACITY
                 || consumed.size() > CAPACITY * 16 || digest.size() > CAPACITY || subscriptions.size() > CAPACITY)
             throw new IllegalArgumentException("Evolution save limits exceeded");
         scenarios.forEach((id, value) -> { if (value == null || !id.equals(value.id())) throw new IllegalArgumentException("Scenario identity mismatch"); });
         cooldowns.forEach((key, value) -> { text(key, 256); if (value == null || value < 0) throw new IllegalArgumentException("Invalid cooldown"); });
         consumed.forEach(s -> text(s, 512));
         digest.forEach((id, time) -> { Objects.requireNonNull(id); if (time == null || time < 0) throw new IllegalArgumentException("Invalid digest cursor"); });
-        eligible.forEach(Objects::requireNonNull); activeRegions.forEach(Objects::requireNonNull); subscriptions.forEach(Objects::requireNonNull);
+        eligible.forEach(Objects::requireNonNull); if (paused != null) paused.forEach(Objects::requireNonNull); activeRegions.forEach(Objects::requireNonNull); subscriptions.forEach(Objects::requireNonNull);
     }
     static void text(String value, int max) {
         if (value == null || value.length() > max || value.chars().anyMatch(Character::isISOControl))

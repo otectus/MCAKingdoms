@@ -60,6 +60,10 @@ public final class FiscalEnforcementBridge {
         throw new NoSuchMethodException(name);
     }
 
+    static Method method(String name, Class<?>... parameters) throws ReflectiveOperationException {
+        return api().getMethod(name, parameters);
+    }
+
     static Object key(ResourceLocation dimension, int village) throws ReflectiveOperationException {
         Constructor<?> c = Class.forName("dev.otectus.mcacrime.api.model.CrimeCommunityKey").getConstructor(ResourceLocation.class, int.class);
         return c.newInstance(dimension, village);
@@ -88,11 +92,11 @@ public final class FiscalEnforcementBridge {
                     var dimension = (ResourceLocation) value(key, "dimension");
                     int village = (int) value(key, "villageId");
                     return lawful.test(warrant, dimension, village);
-                } catch (ReflectiveOperationException failure) {
+                } catch (ReflectiveOperationException | LinkageError | RuntimeException failure) {
                     return false;
                 }
             };
-            method("registerAuthority").invoke(null, server, AUTHORITY, predicate);
+            method("registerAuthority", MinecraftServer.class, String.class, BiPredicate.class).invoke(null, server, AUTHORITY, predicate);
             return true;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException failure) {
             failed(failure);
@@ -102,7 +106,7 @@ public final class FiscalEnforcementBridge {
 
     public static void unregister(MinecraftServer server) {
         if (!available()) return;
-        try { method("unregisterAuthority").invoke(null, server, AUTHORITY); }
+        try { method("unregisterAuthority", MinecraftServer.class, String.class).invoke(null, server, AUTHORITY); }
         catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) { }
     }
 
@@ -120,21 +124,23 @@ public final class FiscalEnforcementBridge {
             List<Object> keys = new ArrayList<>();
             for (Community c : communities) keys.add(key(c.dimension(), c.village()));
             Class<?> requestType = Class.forName(API + "$WarrantRequest");
-            Object request = requestType.getConstructors()[0].newInstance(operation, AUTHORITY, warrant, realm, caseId, subject, subjectName,
+            Constructor<?> requestCtor = requestType.getConstructor(UUID.class, String.class, UUID.class, UUID.class, UUID.class,
+                    UUID.class, String.class, List.class, String.class, String.class, long.class, long.class, boolean.class);
+            Object request = requestCtor.newInstance(operation, AUTHORITY, warrant, realm, caseId, subject, subjectName,
                     keys, authorityName, basis, expiresAtGameTime, custodyTicks, seizureAllowed);
-            return result(method("request").invoke(null, server, request));
+            return result(method("request", MinecraftServer.class, requestType).invoke(null, server, request));
         } catch (ReflectiveOperationException | LinkageError | RuntimeException failure) {
             return failed(failure);
         }
     }
 
     public static Result cancel(MinecraftServer server, UUID operation, UUID warrant, String reason) {
-        try { return result(method("cancel").invoke(null, server, operation, AUTHORITY, warrant, reason)); }
+        try { return result(method("cancel", MinecraftServer.class, UUID.class, String.class, UUID.class, String.class).invoke(null, server, operation, AUTHORITY, warrant, reason)); }
         catch (ReflectiveOperationException | LinkageError | RuntimeException failure) { return failed(failure); }
     }
 
     public static Result release(MinecraftServer server, UUID operation, UUID warrant, String reason) {
-        try { return result(method("release").invoke(null, server, operation, AUTHORITY, warrant, reason)); }
+        try { return result(method("release", MinecraftServer.class, UUID.class, String.class, UUID.class, String.class).invoke(null, server, operation, AUTHORITY, warrant, reason)); }
         catch (ReflectiveOperationException | LinkageError | RuntimeException failure) { return failed(failure); }
     }
 
@@ -143,7 +149,7 @@ public final class FiscalEnforcementBridge {
     public static Optional<List<String>> lookup(MinecraftServer server, UUID warrant) {
         try {
             List<String> out = new ArrayList<>();
-            for (Object view : (List<Object>) method("lookup").invoke(null, server, AUTHORITY, warrant)) out.add(String.valueOf(value(view, "state")));
+            for (Object view : (List<Object>) method("lookup", MinecraftServer.class, String.class, UUID.class).invoke(null, server, AUTHORITY, warrant)) out.add(String.valueOf(value(view, "state")));
             return Optional.of(out);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException failure) {
             return Optional.empty();
@@ -154,7 +160,7 @@ public final class FiscalEnforcementBridge {
     public static List<Receipt> receipts(MinecraftServer server, long after, int limit) {
         List<Receipt> out = new ArrayList<>();
         try {
-            for (Object r : (List<Object>) method("receipts").invoke(null, server, AUTHORITY, after, limit)) {
+            for (Object r : (List<Object>) method("receipts", MinecraftServer.class, String.class, long.class, int.class).invoke(null, server, AUTHORITY, after, limit)) {
                 Optional<UUID> decree = (Optional<UUID>) value(r, "decree");
                 out.add(new Receipt((long) value(r, "sequence"), String.valueOf(value(r, "kind")), (UUID) value(r, "warrant"),
                         (UUID) value(r, "operation"), decree.orElse(null), (UUID) value(r, "subject"), String.valueOf(value(r, "community")),

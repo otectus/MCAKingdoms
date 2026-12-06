@@ -34,7 +34,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Realm production executed by real Villager Workers (docs/Living-Realms-Companion-Contracts.md, Workers). A realm
+ * Realm production executed by real Villager Workers (docs/COMPATIBILITY.md, Workers). A realm
  * official assigns one of their own workers, a work area and the area holding its goods to a production chain of the
  * settlement. From then on that worker is the order's only executor: Kingdoms runs no cycle of its own for it, stocks
  * the chain's inputs into the custody area's containers from the settlement's stores, and collects the chain's outputs
@@ -191,7 +191,7 @@ public final class WorkerJobs {
         });
         // The provider's own assignment and craft order follow the durable record (a refusal here is reported, not undone).
         p.assign(level, workerId, areaId);
-        if (area.kind() == WorkerPort.AreaKind.WORKSHOP && !chain.outputs().isEmpty()) {
+        if ((area.kind() == WorkerPort.AreaKind.WORKSHOP || area.kind() == WorkerPort.AreaKind.KITCHEN) && !chain.outputs().isEmpty()) {
             var output = ResourceLocation.tryParse(chain.outputs().get(0).item());
             Optional<UUID> order = output == null ? Optional.empty() : p.addCraftOrder(level, areaId, output, "mcakingdoms:" + job.id);
             if (order.isPresent()) {
@@ -295,7 +295,7 @@ public final class WorkerJobs {
             String cursor = "workers|" + j.id;
             if (s.clock - s.cursors.getOrDefault(cursor, -INTERVAL) < INTERVAL) continue;
             ServerLevel level = TravelService.level(server, j.dimension);
-            if (level == null || !level.isLoaded(BlockPos.of(j.anchor))) continue;
+            if (level == null || !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, BlockPos.of(j.anchor))) continue;
             s.cursors.put(cursor, s.clock);
             var custody = port.area(level, j.custodyArea);
             if (custody.isEmpty()) continue;
@@ -483,6 +483,15 @@ public final class WorkerJobs {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void saved(LevelEvent.Save event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            savedTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.SAVE_HOOKS, kdTimed);
+        }
+    }
+
+    private static void savedTimed(LevelEvent.Save event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         MinecraftServer server = level.getServer();
         dev.otectus.mcakingdoms.realm.RealmStore store;
@@ -490,7 +499,7 @@ public final class WorkerJobs {
         if (!store.writable()) return;
         String dim = level.dimension().location().toString();
         if (store.read().custodyTransfers.values().stream().noneMatch(t -> t.state == TransferState.PENDING && t.dimension.equals(dim))) return;
-        try { store.commit(server, "custody-confirmed", s -> { confirm(s, dim); return null; }); }
+        try { store.commitSoon(server, "custody-confirmed", s -> { confirm(s, dim); return null; }); }
         catch (RuntimeException failure) { LogUtils.getLogger().warn("[MCA: Kingdoms] Worker custody could not be confirmed after a save ({}); the next save confirms it", failure.toString()); }
     }
 

@@ -178,7 +178,18 @@ public final class WarService {
     static void pass(MinecraftServer server, RealmState s, Effects fx) {
         if (!RealmConfig.get(RealmConfig.ARMIES, true)) return;
         for (Army a : new ArrayList<>(s.armies.values())) {
-            a.roster.removeIf(id -> { Person p = s.people.get(id); return p == null || p.status == PersonStatus.DECEASED || p.status == PersonStatus.CAPTIVE; });
+            for (var it = a.roster.iterator(); it.hasNext(); ) {
+                UUID id = it.next();
+                Person p = s.people.get(id);
+                if (p == null || p.status == PersonStatus.DECEASED || p.status == PersonStatus.CAPTIVE) {
+                    it.remove();
+                    if (p != null && p.status == PersonStatus.CAPTIVE && a.id.equals(p.lease)) {
+                        p.lease = null;
+                        p.leaseKind = "";
+                    }
+                    a.issued.remove(id);
+                }
+            }
             switch (a.status) {
                 case MUSTERING -> {
                     equip(server, s, a, fx);
@@ -186,6 +197,8 @@ public final class WarService {
                     if (a.blockers.isEmpty() || (a.issued.size() >= Math.max(1, a.roster.size() / 2) && !a.blockers.contains("realm.mcakingdoms.army.block.food"))) {
                         a.status = a.target == null ? ArmyStatus.READY : ArmyStatus.MARCHING;
                         fx.changed();
+                    } else if (s.clock - a.createdAt > 3 * RealmState.DAY) {
+                        demobilize(s, a, "realm.mcakingdoms.army.lapsed", fx);
                     }
                 }
                 case MARCHING -> {
@@ -318,8 +331,35 @@ public final class WarService {
             } else if (EventGate.allows(e, "occupy")) {
                 occupy(s, a, e);
             }
-            if (EventGate.allows(e, "damage_defenses")) {
+            if (RealmConfig.get(RealmConfig.PROPERTY_DAMAGE, true) && EventGate.allows(e, "damage_defenses")) {
                 for (Facility f : s.facilities.values()) if (a.target.equals(f.settlement) && f.function == FacilityFunction.DEFENSE && !f.damaged) { f.damaged = true; break; }
+            }
+            var doc = dev.otectus.mcakingdoms.realm.RealmDefinitions.active().militaryDoctrines().get(ResourceLocation.tryParse(a.doctrine));
+            if (RealmConfig.get(RealmConfig.CIVILIAN_CAPTURE, true) && doc != null && doc.captureCivilians() && !doc.spareCivilians()) {
+                var cell = JusticeService.freeCell(s, a.realm).orElse(null);
+                if (cell != null) {
+                    for (Person p : s.people.values()) {
+                        if (!a.target.equals(p.settlement) || !p.adult || p.status != PersonStatus.RESIDENT || PopulationService.isOfficial(s, p.id)) continue;
+                        if (JusticeService.detained(s, p.id)) continue;
+                        var k = JusticeService.capture(s, p.id, p.name, a.realm, defender, a.target, Justice.Basis.WAR_PRISONER, null, null, e.id);
+                        k.status = Justice.CustodyStatus.DETAINED;
+                        k.cell = cell.id;
+                        k.dimension = cell.dimension;
+                        k.pos = cell.pos;
+                        cell.occupant = p.id;
+                        BlockPos cellAt = BlockPos.of(cell.pos);
+                        UUID captiveId = p.id;
+                        String cellDim = cell.dimension;
+                        String srcDim = p.lastDimension;
+                        fx.later(srv -> {
+                            ServerLevel src = TravelService.level(srv, srcDim);
+                            ServerLevel dst = TravelService.level(srv, cellDim);
+                            Entity ent = src == null ? null : src.getEntity(captiveId);
+                            if (ent instanceof Mob m && dst != null) m.teleportTo(cellAt.getX() + 0.5, cellAt.getY(), cellAt.getZ() + 0.5);
+                        });
+                        break;
+                    }
+                }
             }
         }
         weariness(s, a.realm, e.tallies.getOrDefault("attacker_dead", 0));
@@ -394,7 +434,7 @@ public final class WarService {
         for (MajorEvent e : s.events.values()) {
             if (e.status != EventStatus.ADMITTED) continue;
             var p = s.people.get(dead);
-            if (p != null && p.settlement != null && e.parties.contains(s.sovereignty.get(p.settlement)) && !e.sponsor.equals(s.sovereignty.get(p.settlement)))
+            if (p != null && p.settlement != null && e.parties.contains(s.sovereignty.get(p.settlement)) && !java.util.Objects.equals(e.sponsor, s.sovereignty.get(p.settlement)))
                 e.tallies.merge("defender_dead", 1, Integer::sum);
         }
     }
@@ -425,15 +465,23 @@ public final class WarService {
             } else if (e instanceof Mob mob) {
                 // Home: return surviving equipment to the armoury and restore the soldier's trade.
                 List<Stack> back = new ArrayList<>();
+                List<Stack> issuedForSoldier = List.copyOf(a.issued.getOrDefault(soldier, List.of()));
                 for (EquipmentSlot slot : EquipmentSlot.values()) {
                     ItemStack item = mob.getItemBySlot(slot);
-                    if (!item.isEmpty() && a.issued.getOrDefault(soldier, List.of()).stream().anyMatch(k -> k.item.equals(String.valueOf(BuiltInRegistries.ITEM.getKey(item.getItem()))))) back.add(RealmItems.of(item));
+                    if (!item.isEmpty() && issuedForSoldier.stream().anyMatch(k -> k.item.equals(String.valueOf(BuiltInRegistries.ITEM.getKey(item.getItem()))))) back.add(RealmItems.of(item));
                 }
                 var armory = armory(s, a.home).orElse(null);
                 if (armory != null && !back.isEmpty() && Stores.fits(armory, back)) {
                     Stores.put(armory, back);
                     s.record(a.realm, Economy.LedgerKind.TRANSFER, "soldier:" + soldier, "armory", back, 0, "", a.id, "equipment returned");
-                    fx.later(srv -> { for (EquipmentSlot slot : EquipmentSlot.values()) if (!mob.getItemBySlot(slot).isEmpty()) mob.setItemSlot(slot, ItemStack.EMPTY); });
+                    fx.later(srv -> {
+                        for (EquipmentSlot slot : EquipmentSlot.values()) {
+                            ItemStack held = mob.getItemBySlot(slot);
+                            if (!held.isEmpty() && issuedForSoldier.stream().anyMatch(k -> k.item.equals(String.valueOf(BuiltInRegistries.ITEM.getKey(held.getItem()))))) {
+                                mob.setItemSlot(slot, ItemStack.EMPTY);
+                            }
+                        }
+                    });
                 }
                 String previous = a.previousProfession.getOrDefault(soldier, "minecraft:none");
                 fx.later(srv -> {

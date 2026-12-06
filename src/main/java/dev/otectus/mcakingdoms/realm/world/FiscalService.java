@@ -156,10 +156,34 @@ public final class FiscalService {
             // Lower stage (payment, installments, appeal) never re-runs past steps; warrants already issued stay valid until review.
             if (reached.ordinal() < c.stage.ordinal() && c.stage.ordinal() >= Stage.SEIZURE.ordinal() && reached.ordinal() < Stage.SEIZURE.ordinal()) {
                 for (UUID w : c.warrants) { Warrant warrant = s.warrants.get(w); if (warrant != null && warrant.status == WarrantStatus.ACTIVE) { warrant.status = WarrantStatus.REVOKED; warrant.reason = "case cured"; } }
+                if (reached.ordinal() < Stage.OUTLAW.ordinal()) {
+                    for (Outlaw o : s.outlaws.values()) {
+                        if (c.id.equals(o.caseId) && o.status == OutlawStatus.ACTIVE) { o.status = OutlawStatus.CLEARED; o.clearedAt = s.clock; }
+                    }
+                }
                 c.stage = reached;
                 c.stageSince = s.clock;
                 c.history.add(s.clock + " cured to " + reached);
                 fx.changed();
+                return;
+            }
+            if (c.stage.ordinal() >= Stage.ARREST_ELIGIBLE.ordinal()) {
+                boolean renewArrest = false;
+                for (UUID wId : c.warrants) {
+                    Warrant w = s.warrants.get(wId);
+                    if (w != null && w.kind == WarrantKind.ARREST && w.status == WarrantStatus.ACTIVE && s.clock >= w.expiresAt) {
+                        w.status = WarrantStatus.EXPIRED;
+                        w.reason = "expired";
+                        renewArrest = true;
+                        fx.changed();
+                    }
+                }
+                if (renewArrest && c.warrants.stream().map(s.warrants::get).noneMatch(w -> w != null && w.kind == WarrantKind.ARREST && w.status == WarrantStatus.ACTIVE)) {
+                    Warrant fresh = warrant(s, c, WarrantKind.ARREST, Fiscal.outstanding(s, c));
+                    CrimeEnforcement.adopt(s, fresh);
+                    Fiscal.notice(s, c.player, c.realm, "realm.mcakingdoms.notice.arrest_warrant", fresh.id, Long.toString(fresh.ceiling));
+                    fx.changed();
+                }
             }
             return;
         }
@@ -194,17 +218,19 @@ public final class FiscalService {
                 Fiscal.notice(s, c.player, c.realm, "realm.mcakingdoms.notice.arrest_warrant", w.id, Long.toString(owed));
             }
             case OUTLAW -> {
-                Outlaw o = new Outlaw();
-                o.id = UUID.randomUUID();
-                o.player = c.player;
-                o.realm = c.realm;
-                o.caseId = c.id;
-                o.since = s.clock;
-                o.reason = "realm.mcakingdoms.outlaw.reason.default";
-                o.decidedBy = collector(server, s, c.realm).orElse("magistrate");
-                s.outlaws.put(o.id, o);
-                Fiscal.notice(s, c.player, c.realm, "realm.mcakingdoms.notice.outlaw", o.id, Long.toString(owed));
-                s.news(c.realm, "realm.mcakingdoms.news.outlaw", Conflict.Visibility.REALM, "outlaw|" + o.id, RealmService.personNameFromState(s, c.player));
+                if (!JusticeService.outlaw(s, c.player, c.realm)) {
+                    Outlaw o = new Outlaw();
+                    o.id = UUID.randomUUID();
+                    o.player = c.player;
+                    o.realm = c.realm;
+                    o.caseId = c.id;
+                    o.since = s.clock;
+                    o.reason = "realm.mcakingdoms.outlaw.reason.default";
+                    o.decidedBy = collector(server, s, c.realm).orElse("magistrate");
+                    s.outlaws.put(o.id, o);
+                    Fiscal.notice(s, c.player, c.realm, "realm.mcakingdoms.notice.outlaw", o.id, Long.toString(owed));
+                    s.news(c.realm, "realm.mcakingdoms.news.outlaw", Conflict.Visibility.REALM, "outlaw|" + o.id, RealmService.personNameFromState(s, c.player));
+                }
             }
             default -> { }
         }
@@ -347,6 +373,14 @@ public final class FiscalService {
 
     // ---- notices ------------------------------------------------------------------------------------------------------
 
+    private static final Map<UUID, Long> LAST_AMBIENT = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Set<UUID> SEEN_AMBIENT = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    public static void clearAmbient() {
+        LAST_AMBIENT.clear();
+        SEEN_AMBIENT.clear();
+    }
+
     static void deliverNotices(MinecraftServer server, RealmState s, Effects fx) {
         for (Notice n : s.notices.values()) {
             if (n.delivered) continue;
@@ -358,6 +392,31 @@ public final class FiscalService {
             fx.changed();
             Component text = notice(s, n);
             fx.later(srv -> { var p = srv.getPlayerList().getPlayer(n.player); if (p != null) p.sendSystemMessage(text); });
+        }
+        if (!RealmConfig.get(RealmConfig.AMBIENT_NOTICES, true) || s.news.isEmpty()) return;
+        long cooldown = RealmConfig.get(RealmConfig.NOTICE_SECONDS, 30) * 20L;
+        Conflict.News latest = null;
+        for (int i = s.news.size() - 1; i >= 0 && i >= s.news.size() - 8; i--) {
+            Conflict.News n = s.news.get(i);
+            if (n.visibility == Conflict.Visibility.PUBLIC && s.clock - n.tick <= 200 && SEEN_AMBIENT.add(n.id)) {
+                latest = n;
+                break;
+            }
+        }
+        if (latest == null) return;
+        if (SEEN_AMBIENT.size() > 2048) SEEN_AMBIENT.clear();
+        Conflict.News event = latest;
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            long last = LAST_AMBIENT.getOrDefault(player.getUUID(), Long.MIN_VALUE / 2);
+            if (s.clock - last < cooldown) continue;
+            var standingIn = RealmService.realmAt(player.serverLevel(), player.blockPosition());
+            boolean relevant = (event.realm != null && standingIn.isPresent() && standingIn.get().id.equals(event.realm))
+                    || RealmService.residenceRealms(player).contains(event.realm);
+            if (!relevant) continue;
+            LAST_AMBIENT.put(player.getUUID(), s.clock);
+            Component msg = RealmText.day(event.tick).copy().append(": ")
+                    .append(RealmText.stored(event.key, event.args)).withStyle(ChatFormatting.GRAY);
+            fx.later(srv -> { var p = srv.getPlayerList().getPlayer(player.getUUID()); if (p != null) p.sendSystemMessage(msg); });
         }
     }
 
@@ -443,8 +502,14 @@ public final class FiscalService {
         Currency currency = s.currencyOf(t.realm);
         List<Stack> carried = new ArrayList<>();
         for (Stack st : RealmItems.inventory(player.getInventory())) if (currency.isMoney(st)) carried.add(st);
-        var plan = currency.plan(carried, List.of(), amount).filter(p -> p.change().isEmpty())
-                .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.fiscal.exact_coins", "Carry coins that make exactly %s (%s carried).", amount, currency.value(carried)));
-        return CustodyService.deposit(player, treasury.id, plan.paid(), "TAX:" + t.id, chosen);
+        var exactPlan = currency.plan(carried, List.of(), amount).filter(p -> p.change().isEmpty());
+        if (exactPlan.isPresent()) {
+            return CustodyService.deposit(player, treasury.id, exactPlan.get().paid(), "TAX:" + t.id, chosen);
+        }
+        var hybrid = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planHybrid(player, currency, carried, amount)
+                .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.fiscal.exact_coins", "Carry coins (or Numismatic purse balance) totaling %s (%s carried).",
+                        amount, currency.value(carried)));
+        return CustodyService.depositFromCarriedAndPurse(player, treasury.id, hybrid.inventoryCoins(), hybrid.purseCoins(),
+                hybrid.purseBronzeDelta(), "TAX:" + t.id, chosen);
     }
 }

@@ -10,7 +10,7 @@
   "priority": 60,
   "inputs": [
     {
-      "item": "minecraft:oak_log",
+      "tag": "minecraft:logs_that_burn",
       "count": 2
     }
   ],

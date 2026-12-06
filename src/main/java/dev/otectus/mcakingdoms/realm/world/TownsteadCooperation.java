@@ -27,7 +27,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Living Realms and Townstead (docs/Living-Realms-Companion-Contracts.md, Townstead), through Townstead's public api.v1
+ * Living Realms and Townstead (docs/COMPATIBILITY.md, Townstead), through Townstead's public api.v1
  * only. One owner for each concern, never two engines for one villager:
  *
  * <ul>

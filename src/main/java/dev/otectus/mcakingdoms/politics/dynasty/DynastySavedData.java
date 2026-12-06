@@ -160,6 +160,7 @@ public final class DynastySavedData extends dev.otectus.mcakingdoms.persistence.
     private Records records = new Records();
     private boolean readOnly;
     private CompoundTag preserved;
+    private String diagnostic = "";
 
     public static DynastySavedData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(DynastySavedData::load, DynastySavedData::new, NAME);
@@ -167,7 +168,7 @@ public final class DynastySavedData extends dev.otectus.mcakingdoms.persistence.
 
     public static StoreStatus status(MinecraftServer server) {
         var data = get(server);
-        return StoreStatus.of(NAME, data.writable(), "");
+        return StoreStatus.of(NAME, data.writable(), data.diagnostic);
     }
 
     public static List<Capacity> capacity(MinecraftServer server) {
@@ -210,6 +211,8 @@ public final class DynastySavedData extends dev.otectus.mcakingdoms.persistence.
         var data = new DynastySavedData();
         if (tag.getInt("Schema") > SCHEMA) {
             data.readOnly = true; data.preserved = tag.copy();
+            data.diagnostic = NAME + ".dat was written by a newer MCA: Kingdoms (schema " + tag.getInt("Schema") + "); it is kept read-only and unchanged";
+            com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}", data.diagnostic);
             return data;
         }
         try {
@@ -217,6 +220,7 @@ public final class DynastySavedData extends dev.otectus.mcakingdoms.persistence.
             data.records.validate();
         } catch (RuntimeException damaged) {
             data.readOnly = true; data.preserved = tag.copy(); data.records = new Records();
+            data.diagnostic = NAME + ".dat could not be read (" + damaged.getMessage() + "); it is kept read-only and unchanged";
             com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}.dat could not be read and is kept read-only and unchanged: {}", NAME, damaged.toString());
         }
         return data;

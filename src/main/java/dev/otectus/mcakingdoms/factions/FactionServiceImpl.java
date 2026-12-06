@@ -240,7 +240,7 @@ public final class FactionServiceImpl implements KingdomsFactionsService {
     public void flushDurable() {
         requireServerThread();
         if (data.isDirty()) {
-            data.save(server.getWorldPath(LevelResource.ROOT).resolve("data")
+            data.saveNow(server.getWorldPath(LevelResource.ROOT).resolve("data")
                     .resolve(FactionSavedData.DATA_NAME + ".dat").toFile());
         }
     }

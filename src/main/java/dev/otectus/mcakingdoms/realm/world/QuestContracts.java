@@ -26,7 +26,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Realm jobs as MCA: Quests contracts (docs/Living-Realms-Companion-Contracts.md, MCA Quests; Quests'
+ * Realm jobs as MCA: Quests contracts (docs/COMPATIBILITY.md, MCA Quests; Quests'
  * {@code ExternalContractApi} 1). A job with goods to deliver that a player accepts near one of its settlement's
  * villagers becomes one quest in their journal, bound to the job's id, with the job's goods as its objectives and its
  * treasury-reserved reward as a reward line. From then on MCA: Quests is the only way the goods are handed over: Kingdom
@@ -122,6 +122,15 @@ public final class QuestContracts {
 
     @SubscribeEvent
     public static void tick(TickEvent.ServerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            tickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.QUEST_CONTRACTS, kdTimed);
+        }
+    }
+
+    private static void tickTimed(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.getServer().getTickCount() % POLL != 41 || !RealmContractBridge.available()) return;
         MinecraftServer server = event.getServer();
         dev.otectus.mcakingdoms.realm.RealmStore store;
@@ -152,14 +161,14 @@ public final class QuestContracts {
             boolean credited = store.commit(server, "job-contract-delivery", s -> {
                 if (s.applied.containsKey(key)) return true;
                 Society.Job j = s.jobs.get(jobId);
-                Stack goods = Stack.of(d.item().toString(), d.count());
-                if (j == null) { s.applied.put(key, s.clock); return true; }
+                Stack goods = RealmItems.stackOf(d.item().toString(), d.count());
+                if (j == null) { s.markApplied(key); return true; }
                 Economy.Store to = JobService.destination(s, j).map(s.stores::get).filter(x -> Stores.fits(x, List.of(goods)))
                         .or(() -> RealmService.settlementStores(s, j.settlement).stream().filter(x -> Stores.fits(x, List.of(goods))).findFirst()).orElse(null);
                 if (to == null) return false; // stores full: the receipt waits in MCA: Quests until there is room
                 Stores.put(to, List.of(goods));
                 JobService.credited(s, j, to, List.of(goods), player.getUUID(), "job delivery (MCA: Quests receipt " + d.receiptId() + ")");
-                s.applied.put(key, s.clock);
+                s.markApplied(key);
                 return true;
             });
             if (credited) RealmContractBridge.acknowledgeDelivery(player, d.receiptId());
@@ -175,7 +184,7 @@ public final class QuestContracts {
                 if (s.applied.containsKey(key)) return null;
                 Society.Job j = s.jobs.get(jobId);
                 if (j != null && "ACTIVE".equals(j.questState)) j.questState = "COMPLETED";
-                s.applied.put(key, s.clock);
+                s.markApplied(key);
                 return null;
             });
             RealmContractBridge.acknowledgeCompletion(player, c.epoch(), c.receiptId());

@@ -107,7 +107,10 @@ public final class Society {
         public boolean depleted;
     }
 
-    /** A block change owed to the world for work done while its chunk was unloaded (applied before the chunk is used). */
+    /**
+     * A block change owed to the world for work done while its chunk was unloaded (applied before the chunk is used). Never
+     * changed once kept (it is applied or dropped whole): the store caches its encoding (0.4.1).
+     */
     public static final class WorldEdit {
         public UUID id;
         public UUID site;

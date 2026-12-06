@@ -30,6 +30,7 @@ public final class MaintenanceCommands {
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("kingdoms").then(Commands.literal("maintenance").requires(source -> source.hasPermission(2))
                 .then(Commands.literal("capacity").executes(MaintenanceCommands::capacity))
+                .then(Commands.literal("identity").executes(MaintenanceCommands::identity))
                 .then(Commands.literal("compact")
                         .then(Commands.literal("transfers").executes(c -> transfers(c, false))
                                 .then(Commands.literal("apply").executes(c -> transfers(c, true))))
@@ -44,6 +45,20 @@ public final class MaintenanceCommands {
         }
         source.sendSuccess(() -> t("capacity.note", "Near is 80% or more; full refuses new records. Run a compaction without apply first: it changes nothing."), false);
         return 1;
+    }
+
+    private static int identity(CommandContext<CommandSourceStack> context) {
+        var source = context.getSource();
+        var server = source.getServer();
+        if (!(dev.otectus.mcakingdoms.api.McaKingdomsApi.get(server) instanceof dev.otectus.mcakingdoms.core.KingdomsServiceImpl impl)) {
+            source.sendFailure(t("identity.unavailable", "Kingdoms service is not active."));
+            return 0;
+        }
+        int before = impl.pendingIdentityOperations().size();
+        int finished = impl.runIdentityOutbox(dev.otectus.mcakingdoms.core.KingdomsServiceImpl.IDENTITY_OUTBOX_BUDGET);
+        int remaining = impl.pendingIdentityOperations().size();
+        source.sendSuccess(() -> t("identity.result", "Identity outbox: %s pending before pass, %s finished, %s remaining.", before, finished, remaining), true);
+        return remaining == 0 ? 1 : 0;
     }
 
     public static Component line(Capacity capacity) {

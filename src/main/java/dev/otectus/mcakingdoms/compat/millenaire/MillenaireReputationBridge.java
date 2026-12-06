@@ -57,6 +57,15 @@ public final class MillenaireReputationBridge {
 
     @SubscribeEvent
     public static void tick(TickEvent.ServerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            tickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.MILLENAIRE, kdTimed);
+        }
+    }
+
+    private static void tickTimed(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.getServer().getTickCount() % PERIOD != 31) return;
         if (!Compat.on(Compat.MILLENAIRE_REPUTATION, false)) return;
         var provider = MillenaireProvider.instance();

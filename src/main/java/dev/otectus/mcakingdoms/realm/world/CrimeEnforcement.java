@@ -23,7 +23,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Fiscal arrest warrants enforced by MCA: Crime's guards (docs/Living-Realms-Companion-Contracts.md, MCA: Crime;
+ * Fiscal arrest warrants enforced by MCA: Crime's guards (docs/COMPATIBILITY.md, MCA: Crime;
  * Crime's {@code FiscalEnforcementApi} contract 1). With the contract present, a case reaching arrest still gets its
  * Kingdoms warrant record, but the warrant is executed by Crime: Kingdoms asks once (keyed by operation), Crime's guards
  * challenge, arrest and jail through Crime's own pipeline, and Kingdoms follows from Crime's committed receipts. Kingdoms
@@ -122,7 +122,9 @@ public final class CrimeEnforcement {
             }
             fx.later(srv -> act(srv, id, action, request));
         }
-        fx.later(CrimeEnforcement::receipts);
+        // Reading Crime's receipts depends on nothing this pass decided and commits on its own, so it must not make every
+        // pass durable (0.4.1: it forced a full write of the realm records every second while MCA: Crime was installed).
+        fx.poll(CrimeEnforcement::receipts);
     }
 
     record Request(List<FiscalEnforcementBridge.Community> communities, long expiresAt, long custodyTicks, String realmName) { }
@@ -288,10 +290,16 @@ public final class CrimeEnforcement {
         if (owed <= 0) return;
         var currency = s.currencyOf(w.realm);
         List<Stack> carried = RealmItems.inventory(player.getInventory()).stream().filter(currency::isMoney).toList();
-        Optional<List<Stack>> take = currency.plan(carried, List.of(), owed).map(p -> p.paid())
-                .or(() -> Optional.of(carried).filter(l -> currency.value(l) <= owed && !l.isEmpty()));
-        if (take.isEmpty() || take.get().isEmpty()) return;
+        var hybrid = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planSeizure(player, currency, carried, owed);
         try {
+            if (hybrid.isPresent()) {
+                CustodyService.depositFromCarriedAndPurse(player, treasury.id, hybrid.get().inventoryCoins(),
+                        hybrid.get().purseCoins(), hybrid.get().purseBronzeDelta(), "SEIZURE:" + c.taxpayer, c.id);
+                return;
+            }
+            Optional<List<Stack>> take = currency.plan(carried, List.of(), owed).map(p -> p.paid())
+                    .or(() -> Optional.of(carried).filter(l -> currency.value(l) <= owed && !l.isEmpty()));
+            if (take.isEmpty() || take.get().isEmpty()) return;
             CustodyService.deposit(player, treasury.id, take.get(), "SEIZURE:" + c.taxpayer, c.id);
         } catch (Stores.Refusal refused) {
             LogUtils.getLogger().info("[MCA: Kingdoms] Seizure from {} on warrant {} refused: {}", player.getGameProfile().getName(), warrantId, refused.getMessage());

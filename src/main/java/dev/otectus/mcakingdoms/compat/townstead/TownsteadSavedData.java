@@ -59,13 +59,15 @@ public final class TownsteadSavedData extends dev.otectus.mcakingdoms.persistenc
     private long revision;
     private boolean readOnly;
     private CompoundTag preserved;
+    private String diagnostic = "";
 
     public static TownsteadSavedData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(TownsteadSavedData::load, TownsteadSavedData::new, NAME);
     }
 
     public static StoreStatus status(MinecraftServer server) {
-        return StoreStatus.of(NAME, get(server).writable(), "");
+        var data = get(server);
+        return StoreStatus.of(NAME, data.writable(), data.diagnostic);
     }
 
     public static List<Capacity> capacity(MinecraftServer server) {
@@ -76,7 +78,12 @@ public final class TownsteadSavedData extends dev.otectus.mcakingdoms.persistenc
 
     static TownsteadSavedData load(CompoundTag tag) {
         var data = new TownsteadSavedData();
-        if (tag.getInt("Schema") > SCHEMA) { data.readOnly = true; data.preserved = tag.copy(); return data; }
+        if (tag.getInt("Schema") > SCHEMA) {
+            data.readOnly = true; data.preserved = tag.copy();
+            data.diagnostic = NAME + ".dat was written by a newer MCA: Kingdoms (schema " + tag.getInt("Schema") + "); it is kept read-only and unchanged";
+            com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}", data.diagnostic);
+            return data;
+        }
         data.revision = tag.getLong("Revision");
         try {
             for (Tag entry : tag.getList("Decisions", Tag.TAG_COMPOUND)) {
@@ -95,6 +102,8 @@ public final class TownsteadSavedData extends dev.otectus.mcakingdoms.persistenc
             data.preserved = tag.copy();
             data.decisions.clear();
             data.baselines.clear();
+            data.diagnostic = NAME + ".dat could not be read (" + damaged.getMessage() + "); it is kept read-only and unchanged";
+            com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}", data.diagnostic, damaged);
         }
         return data;
     }

@@ -18,7 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Political conversation with a realm's people (docs/Living-Realms-Companion-Contracts.md, MCA Conversations): the
+ * Political conversation with a realm's people (docs/COMPATIBILITY.md, MCA Conversations): the
  * service behind {@code api/realms/RealmConversationApi}. Everything is decided from the records and the viewer's
  * verified standing, never from dialogue text, and goes through the same checks as Kingdom Tasks:
  * <ul>

@@ -42,7 +42,7 @@ public final class PoliticalNetwork {
                 .consumerMainThread((q, ctx) -> {
                     var player = ctx.get().getSender(); if (player == null) return;
                     int now = player.getServer().getTickCount(); Integer before = LAST_REQUEST.get(player.getUUID());
-                    if (before != null && now - before < 4) return;
+                    if (before != null && now >= before && now - before < 4) return;
                     LAST_REQUEST.put(player.getUUID(), now);
                     try {
                         PoliticalService service = KingdomsPoliticsApi.get(player.getServer());

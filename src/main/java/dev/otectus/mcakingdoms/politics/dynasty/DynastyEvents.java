@@ -35,6 +35,15 @@ public final class DynastyEvents {
 
     @SubscribeEvent
     public static void tick(TickEvent.ServerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            tickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.DYNASTY, kdTimed);
+        }
+    }
+
+    private static void tickTimed(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.getServer().getTickCount() % PERIOD != 7) return;
         try { DynastyService.get(event.getServer()).ifPresent(DynastyService::maintain); }
         catch (RuntimeException failure) { LogUtils.getLogger().error("[MCA: Kingdoms] Dynasty maintenance failed; it is retried", failure); }
@@ -45,8 +54,14 @@ public final class DynastyEvents {
         event.getDispatcher().register(Commands.literal("kingdoms").then(Commands.literal("dynasty").requires(source -> source.hasPermission(2))
                 .then(Commands.literal("status").then(Commands.argument("kingdom", StringArgumentType.string()).executes(DynastyEvents::status)))
                 .then(Commands.literal("law").then(Commands.argument("kingdom", StringArgumentType.string()).then(Commands.argument("law", StringArgumentType.string())
-                        .executes(c -> run(c, service -> service.adoptLaw(c.getSource().getPlayerOrException(), UUID.randomUUID(), StringArgumentType.getString(c, "kingdom"),
-                                new ResourceLocation(StringArgumentType.getString(c, "law"))))))))
+                        .executes(c -> run(c, service -> {
+                            String raw = StringArgumentType.getString(c, "law");
+                            ResourceLocation law = ResourceLocation.tryParse(raw);
+                            if (law == null) {
+                                throw Keyed.refuse("dynasty.mcakingdoms.refusal.invalid_law", "Invalid succession law id: %s", raw);
+                            }
+                            return service.adoptLaw(c.getSource().getPlayerOrException(), UUID.randomUUID(), StringArgumentType.getString(c, "kingdom"), law);
+                        })))))
                 .then(Commands.literal("retry").then(Commands.argument("kingdom", StringArgumentType.string())
                         .executes(c -> run(c, service -> service.review(c.getSource().getPlayerOrException(), UUID.randomUUID(), StringArgumentType.getString(c, "kingdom"), true)))))));
     }

@@ -24,7 +24,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Living Realms and Recruits (docs/Living-Realms-Companion-Contracts.md, Recruits). One executor per unit: a Recruits
+ * Living Realms and Recruits (docs/COMPATIBILITY.md, Recruits). One executor per unit: a Recruits
  * soldier lent to a realm army stays under Recruits' command (its AI, its orders, its own simulated travel); Kingdoms
  * counts it for presence and holding in an admitted battle and records its death as a casualty, and never moves, targets
  * or packs it into Kingdoms' travel custody.

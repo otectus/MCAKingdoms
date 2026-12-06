@@ -25,8 +25,11 @@ public final class HeraldryRenderer {
     }
 
     private static void draw(GuiGraphics graphics, ResourceLocation logical, int x, int y, int size) {
-        ResourceLocation texture = new ResourceLocation(logical.getNamespace(),
-                "textures/gui/heraldry/" + logical.getPath() + ".png");
+        ResourceLocation fallback = new ResourceLocation("mcakingdoms", "textures/gui/heraldry/external.png");
+        ResourceLocation texture = logical == null ? fallback
+                : new ResourceLocation(logical.getNamespace(), "textures/gui/heraldry/" + logical.getPath() + ".png");
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc != null && mc.getResourceManager().getResource(texture).isEmpty()) texture = fallback;
         graphics.blit(texture, x, y, 0.0F, 0.0F, size, size, size, size);
     }
 }

@@ -10,14 +10,14 @@
   "priority": 45,
   "inputs": [
     {
-      "item": "minecraft:oak_log",
+      "tag": "minecraft:logs_that_burn",
       "count": 4
     }
   ],
   "tools": [],
   "fuel": [
     {
-      "item": "minecraft:oak_planks",
+      "tag": "minecraft:planks",
       "count": 1
     }
   ],

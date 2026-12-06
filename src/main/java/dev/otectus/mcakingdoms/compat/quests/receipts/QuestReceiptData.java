@@ -36,6 +36,7 @@ final class QuestReceiptData extends dev.otectus.mcakingdoms.persistence.Durable
     }
     private Map<String,Intent> intents=new LinkedHashMap<>();
     private CompoundTag preserved;
+    private String diagnostic="";
     static QuestReceiptData get(MinecraftServer server){return server.overworld().getDataStorage().computeIfAbsent(QuestReceiptData::load,QuestReceiptData::new,NAME);}
     static QuestReceiptData load(CompoundTag tag){
         var data=new QuestReceiptData();try {
@@ -43,10 +44,11 @@ final class QuestReceiptData extends dev.otectus.mcakingdoms.persistence.Durable
             Intent[] entries=JSON.fromJson(tag.getString("Payload"),Intent[].class);
             if(entries==null||entries.length>16384)throw new IllegalArgumentException("Receipt capacity exceeded");
             for(var intent:entries){intent.validate();if(data.intents.putIfAbsent(intent.key(),intent)!=null)throw new IllegalArgumentException("Duplicate receipt intent");}
-        }catch(RuntimeException failure){data.intents.clear();data.preserved=tag.copy();com.mojang.logging.LogUtils.getLogger().error("Quest effect ledger is read-only; preserving payload",failure);}return data;
+        }catch(RuntimeException failure){data.intents.clear();data.preserved=tag.copy();data.diagnostic=NAME+".dat is read-only: "+failure.getMessage();com.mojang.logging.LogUtils.getLogger().error("Quest effect ledger is read-only; preserving payload",failure);}return data;
     }
     boolean writable(){return preserved==null;}
-    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(net.minecraft.server.MinecraftServer server){var data=get(server);return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME,data.writable(),"");}
+    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(net.minecraft.server.MinecraftServer server){var data=get(server);return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME,data.writable(),data.diagnostic);}
+    static java.util.List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(MinecraftServer server){var data=get(server);return List.of(new dev.otectus.mcakingdoms.persistence.Capacity(NAME,"receipt_intents",data.intents.size(),16384,dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE));}
     Optional<Intent> get(String key){return Optional.ofNullable(intents.get(key));}
     Collection<Intent> forPlayer(UUID player){return intents.values().stream().filter(i->i.player().equals(player)).limit(8).toList();}
     boolean put(MinecraftServer server,Intent intent){intent.validate();if(!writable()||!intents.containsKey(intent.key())&&intents.size()>=16384)return false;var next=new LinkedHashMap<>(intents);next.put(intent.key(),intent);return commit(server,next);}

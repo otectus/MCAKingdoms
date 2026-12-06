@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * {@code mcakingdoms-townstead-common.toml}. The 0.2.x keys keep their names and defaults; the 0.3.0 keys (spec 12.1)
  * switch only features that exist. There is deliberately no switch for career XP rewards, production-order writes or
  * storage withdrawals: Townstead offers no receipt-safe contract for them, so they are not implemented
- * ({@code docs/Townstead-0.8.0-Integration.md}).
+ * ({@code docs/COMPATIBILITY.md}).
  */
 public final class TownsteadIntegrationConfig {
     public static final ForgeConfigSpec SPEC;

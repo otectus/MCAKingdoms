@@ -19,6 +19,8 @@ import java.util.*;
 public final class QuestCompletionBridge {
     /** Store health for server diagnostics. */
     public static dev.otectus.mcakingdoms.persistence.StoreStatus storeStatus(net.minecraft.server.MinecraftServer server){return QuestReceiptData.status(server);}
+    /** Capacity readings for server diagnostics. */
+    public static java.util.List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(net.minecraft.server.MinecraftServer server){return QuestReceiptData.capacity(server);}
 
     /**
      * Used when MCA: Quests predates {@code McaQuestsApi.institutionalCompletionConsumer()} (1.7.1 and
@@ -95,7 +97,16 @@ public final class QuestCompletionBridge {
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent event){if(event.getEntity() instanceof ServerPlayer player&&WAKE.size()<4096)WAKE.add(player.getUUID());}
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event){HEALTH.remove(event.getEntity().getUUID());FAILURES.remove(event.getEntity().getUUID());WAKE.remove(event.getEntity().getUUID());}
     @SubscribeEvent public static void stop(ServerStoppedEvent event){HEALTH.clear();FAILURES.clear();WAKE.clear();cursor=0;}
-    @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event){
+    @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            tickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.QUEST_BRIDGE, kdTimed);
+        }
+    }
+
+    private static void tickTimed(TickEvent.ServerTickEvent event) {
         if(event.phase!=TickEvent.Phase.END||binding==null||!CivicConfig.ENABLED.get())return;
         var players=event.getServer().getPlayerList().getPlayers();if(players.isEmpty())return;
         Set<ServerPlayer> work=new LinkedHashSet<>();

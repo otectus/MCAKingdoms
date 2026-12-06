@@ -109,6 +109,15 @@ final class TownsteadEventBridge {
 
     @SubscribeEvent
     public void serverTick(TickEvent.ServerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            serverTickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.TOWNSTEAD_EVENTS, kdTimed);
+        }
+    }
+
+    private void serverTickTimed(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.getServer() != server || !open || queue.isEmpty()) return;
         int budget = TownsteadIntegrationConfig.EVENT_BUDGET_PER_TICK.get();
         Iterator<TownsteadSignal> pending = queue.values().iterator();

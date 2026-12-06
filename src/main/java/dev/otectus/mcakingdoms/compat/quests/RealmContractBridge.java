@@ -54,6 +54,10 @@ public final class RealmContractBridge {
         throw new NoSuchMethodException(name);
     }
 
+    static Method method(String type, String name, Class<?>... parameters) throws ReflectiveOperationException {
+        return Class.forName(type).getMethod(name, parameters);
+    }
+
     static Object value(Object record, String accessor) throws ReflectiveOperationException {
         return record.getClass().getMethod(accessor).invoke(record);
     }
@@ -70,17 +74,17 @@ public final class RealmContractBridge {
 
     public static Result start(ServerPlayer player, String binding, UUID giver, String titleJson, List<Map<String, Object>> deliveries,
                                List<Map<String, Object>> rewards) {
-        try { return result(method(API, "start").invoke(null, player, CONSUMER.toString(), binding, giver, titleJson, deliveries, rewards)); }
+        try { return result(method(API, "start", ServerPlayer.class, String.class, String.class, UUID.class, String.class, List.class, List.class).invoke(null, player, CONSUMER.toString(), binding, giver, titleJson, deliveries, rewards)); }
         catch (ReflectiveOperationException | LinkageError | RuntimeException failure) { return failed(failure); }
     }
 
     public static Result status(ServerPlayer player, String binding) {
-        try { return result(method(API, "status").invoke(null, player, CONSUMER.toString(), binding)); }
+        try { return result(method(API, "status", ServerPlayer.class, String.class, String.class).invoke(null, player, CONSUMER.toString(), binding)); }
         catch (ReflectiveOperationException | LinkageError | RuntimeException failure) { return failed(failure); }
     }
 
     public static Result cancel(ServerPlayer player, String binding) {
-        try { return result(method(API, "cancel").invoke(null, player, CONSUMER.toString(), binding)); }
+        try { return result(method(API, "cancel", ServerPlayer.class, String.class, String.class).invoke(null, player, CONSUMER.toString(), binding)); }
         catch (ReflectiveOperationException | LinkageError | RuntimeException failure) { return failed(failure); }
     }
 
@@ -88,7 +92,7 @@ public final class RealmContractBridge {
     public static List<Delivery> deliveries(ServerPlayer player, int limit) {
         List<Delivery> out = new ArrayList<>();
         try {
-            for (Object d : (List<Object>) method(API, "deliveries").invoke(null, player, CONSUMER.toString(), limit))
+            for (Object d : (List<Object>) method(API, "deliveries", ServerPlayer.class, String.class, int.class).invoke(null, player, CONSUMER.toString(), limit))
                 out.add(new Delivery((UUID) value(d, "receiptId"), String.valueOf(value(d, "binding")), (int) value(d, "objective"),
                         (ResourceLocation) value(d, "item"), (int) value(d, "count")));
         } catch (ReflectiveOperationException | LinkageError | RuntimeException failure) {
@@ -98,19 +102,19 @@ public final class RealmContractBridge {
     }
 
     public static boolean acknowledgeDelivery(ServerPlayer player, UUID receipt) {
-        try { return (boolean) method(API, "acknowledgeDelivery").invoke(null, player, CONSUMER.toString(), receipt); }
+        try { return (boolean) method(API, "acknowledgeDelivery", ServerPlayer.class, String.class, UUID.class).invoke(null, player, CONSUMER.toString(), receipt); }
         catch (ReflectiveOperationException | LinkageError | RuntimeException failure) { failed(failure); return false; }
     }
 
     public static boolean rewardProgress(ServerPlayer player, String binding, int index, String state) {
-        try { return (boolean) method(API, "rewardProgress").invoke(null, player, CONSUMER.toString(), binding, index, state); }
+        try { return (boolean) method(API, "rewardProgress", ServerPlayer.class, String.class, String.class, int.class, String.class).invoke(null, player, CONSUMER.toString(), binding, index, state); }
         catch (ReflectiveOperationException | LinkageError | RuntimeException failure) { failed(failure); return false; }
     }
 
     /** Hands {@code from}'s unacknowledged bound completion receipts to the realm-contract consumer. */
     public static int adopt(ServerPlayer player, ResourceLocation from) {
         if (!available()) return 0;
-        try { return (int) method(API, "adoptConsumer").invoke(null, player, from, CONSUMER); }
+        try { return (int) method(API, "adoptConsumer", ServerPlayer.class, ResourceLocation.class, ResourceLocation.class).invoke(null, player, from, CONSUMER); }
         catch (ReflectiveOperationException | LinkageError | RuntimeException failure) { failed(failure); return 0; }
     }
 
@@ -119,7 +123,7 @@ public final class RealmContractBridge {
     public static List<Completion> completions(ServerPlayer player, int limit) {
         List<Completion> out = new ArrayList<>();
         try {
-            for (Object r : (List<Object>) method(QUESTS, "readCompletionReceipts").invoke(null, player, CONSUMER, limit)) {
+            for (Object r : (List<Object>) method(QUESTS, "readCompletionReceipts", ServerPlayer.class, ResourceLocation.class, int.class).invoke(null, player, CONSUMER, limit)) {
                 String binding = "";
                 try { binding = String.valueOf(value(r, "institutionalBinding")); } catch (NoSuchMethodException older) { }
                 out.add(new Completion((UUID) value(r, "providerEpoch"), (UUID) value(r, "receiptId"), binding));
@@ -131,7 +135,7 @@ public final class RealmContractBridge {
     }
 
     public static boolean acknowledgeCompletion(ServerPlayer player, UUID epoch, UUID receipt) {
-        try { return (boolean) method(QUESTS, "acknowledgeCompletionReceipt").invoke(null, player, CONSUMER, epoch, receipt); }
+        try { return (boolean) method(QUESTS, "acknowledgeCompletionReceipt", ServerPlayer.class, ResourceLocation.class, UUID.class, UUID.class).invoke(null, player, CONSUMER, epoch, receipt); }
         catch (ReflectiveOperationException | LinkageError | RuntimeException failure) { failed(failure); return false; }
     }
 

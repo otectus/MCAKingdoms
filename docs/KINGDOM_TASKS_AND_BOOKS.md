@@ -1,0 +1,157 @@
+# Kingdom Tasks, Books, and Blocks
+
+MCA: Kingdoms provides three interconnected manuscript interfaces—**Kingdom Tasks**, the **Book of Kingdoms**, and the **Village Ledger**—plus 11 items and blocks for heraldry, charters, custody, and law enforcement.
+
+## Kingdom Tasks (`K`)
+
+Press **`K`** (rebindable under Controls → **MCA: Kingdoms**) to open **Kingdom Tasks**, the primary player and operator interface. Everything major in the mod can be done through Kingdom Tasks without memorizing UUIDs or chat commands.
+
+### Start View, Search, and Categories
+
+- **Start View:** Shows the settlement and realm where you are standing, up to three context-aware **suggested next steps**, your **favourites** (`☆`, up to 16), your **recent tasks** (up to 8), and **What is available here?** (live feature and companion availability).
+- **Search (`Ctrl + F`):** Search by words in any order or by goal phrases (such as *"join guild"*, *"rename village"*, *"paid work"*, *"make peace"*, or *"where am I"*) in English, Spanish, or Simplified Chinese.
+- **Categories:** Browse **All tasks** or filter by the 8 built-in groups:
+  1. **Places** — Settlements, kingdoms, residence, development, Living Realms overview/news/budget, storehouses/markets/taxes/justice, Townstead village pages, Waystones, and external settlements.
+  2. **Guilds and jobs** — Guild membership, standing explanations, chapter services, paid workshop jobs, realm jobs, dynamic guild lifecycle, and personal qualifications.
+  3. **Government** — Kingdom overview, council, founding, offices, mandates, petitions, agreements, institutions, honors, dynasty succession, court titles, charters, heraldry, fiscal ordinances, and realm diplomacy.
+  4. **Exploration** — Discovered world sites, institution routes, encounters, and neutral resource sites.
+  5. **Conflict** — Military control, campaigns, sovereignty accords, mobilization, civilian contracts, recruit transfers, realm armies, and covert operations.
+  6. **World events** — Evolving-world opportunities, protection pacts, family introductions, and authored world drama.
+  7. **Help** — Getting started, What is available here?, and Settings.
+  8. **Operator tools** — Server health, integrations, village administration, definition reloads, standing maintenance, Capitals/Townstead/Waystones/Living Villages tools.
+
+### How a Task Executes Safely
+
+1. **Availability Pre-Check:** A task that is turned off in config or missing a required companion mod explains why directly in the task list instead of letting you fill out a form and fail at the end. (Inspect, cancel, verify, and restore tasks remain available even when creation switches are off.)
+2. **Pre-Condition Checklist:** Requirements are evaluated up front and marked **`✓ Ready`**, **`✗ Needed`**, or **`? Could not check`**. The server re-checks everything at commit time.
+3. **Named Choices:** Pick players, villagers, settlements, treaties, and jobs by readable name—never by typing raw UUIDs.
+4. **Review & Confirm:** Tasks that modify state end on a **Review** page summarizing every choice and consequence. Nothing changes until you press the action button (e.g., *Join Lamplighters* or *Register Bellmeadow as my residence*). Backing out changes nothing.
+5. **Typed Outcomes:** Results clearly report **done**, **waiting** (awaiting a save or partner), **refused** (with exact reason), **unknown**, or **read**. If a reply is delayed, **Check this action** queries current server state without re-running the action.
+
+## Book of Kingdoms
+
+Craft and right-click the **Book of Kingdoms** (or click **Guide** in Kingdom Tasks) to open the in-game encyclopedia:
+- Organized into chapters (`basics`, `settlements`, `civic`, `politics`, `warfare`, `evolution`, `operators`, `reference`).
+- Includes numbered guides, diagrams, kingdom heraldry gallery, **live recipe grids** synced to your server's current RecipeManager (so modpack recipe edits show accurately), **Bookmarks** (up to 32), **Recent topics** (up to 8), **`Ctrl + F`** search, **`Alt + Left`** Back navigation, and a compact narrow-window toggle.
+- Topic buttons link straight into the matching Kingdom Tasks form.
+
+## Village Ledger
+
+Right-click the **Village Ledger** to browse settlements you have discovered (plus any made public by the server):
+- Search by settlement name or historical alias, sort by name or distance in your current dimension, and filter by kingdom (including *Other peoples' settlements* when Millénaire or MineColonies is installed).
+- Selecting a settlement shows its cultural kingdom, dimension, coordinates, distance, activated waystones (up to 8), and recognition details, plus buttons for:
+  - **Kingdom** — Overview, Council, Agreements, Petitions, Institutions, Honors, Succession, History.
+  - **Guilds** — Membership, standing, rank progress, nearby contact, services, and recent deeds.
+  - **War Room** — Territorial control, campaigns, accords, mobilization, civilian contracts, and Living Villages realms.
+  - **Townstead Pages** *(when Townstead 0.8.x is installed)* — Village life, Village work, Village news, and Government & services.
+  - **Add Waypoint** *(when JourneyMap or Xaero's Minimap is installed)* — Creates or pre-fills a waypoint for that settlement.
+
+## Client Settings (`MCA: Kingdoms Settings`)
+
+Open **Kingdom Tasks → Settings** (or **Mods → MCA: Kingdoms → Config**):
+- **Entry Overlay:** Toggle settlement entry titles, choose *First visit only* vs. *Every visit*, filter to *Kingdom borders only*, adjust display duration (`20`–`400` ticks) and vertical `Y` position (`0`–`1000`).
+- **Tasks & Guide:** Toggle the start-view intro, set `K` to open to **Start** or **All tasks**, toggle **Reduced motion** (stops recipe ingredient cycling), and **Clear history** (wipes local bookmarks, favourites, and recents in `config/mcakingdoms-client-state.json`).
+- **Politics Tab:** Set **Political notices** (`OFF`, `CHAT`, or silent `BANNER` + chat for foundings, accessions, vacancies, and memorials), toggle **Office badges** above nearby holders (`♛` leader, `⚑` office, `+N` extra offices), and set badge render range (`4`–`48` blocks).
+
+## Items, Blocks, and Crafting Recipes
+
+MCA: Kingdoms registers **11 items** (8 of which place blocks).
+
+### Reference Books & Heraldic Blocks
+
+| Item / Block | Registry ID | Stack | Tab | Purpose |
+| --- | --- | ---: | --- | --- |
+| **Book of Kingdoms** | `mcakingdoms:book_of_kingdoms` | 1 | Tools & Utilities | Opens the illustrated in-game guide |
+| **Village Ledger** | `mcakingdoms:village_ledger` | 1 | Tools & Utilities | Opens the discovered-settlements browser & portal to Kingdom/Guilds/War Room |
+| **Kingdom Charter** | `mcakingdoms:kingdom_charter` | 1 | Tools & Utilities | Blank parchment sealed at a Seal Press into a verifiable record; right-click asks the server ledger if it is *Official*, *Official (historical)*, *Revoked*, or *Unverified* |
+| **Kingdom Banner** | `mcakingdoms:kingdom_banner` | 16 | Colored Blocks | Binds to the settlement (or placer's residence) kingdom on placement; right-click announces kingdom and motto |
+| **Heraldic Shield** | `mcakingdoms:heraldic_shield` | 16 | Colored Blocks | Wall-mounted shield showing the bound kingdom's colors and emblem |
+| **Court Noticeboard** | `mcakingdoms:court_noticeboard` | 16 | Functional Blocks | Wall-mounted board; right-click prints the bound kingdom's latest proclamations and public records |
+| **Seal Press** | `mcakingdoms:seal_press` | 64 | Functional Blocks | Station required within 4 blocks when an authorized official runs **Seal a charter** or **Recover a charter** (copy mode) |
+
+#### Book of Kingdoms *(Shapeless)*
+```text
+Book   Paper
+```
+
+#### Village Ledger
+```text
+Paper   Paper     Paper
+Paper   Book      Paper
+        Compass
+```
+
+#### Kingdom Charter *(Shapeless)*
+```text
+Paper   Paper     Paper
+Ink Sac Honeycomb
+```
+
+#### Kingdom Banner
+```text
+Gold Nugget  Any Wool    Gold Nugget
+Any Wool     Any Wool    Any Wool
+             Stick
+```
+
+#### Heraldic Shield
+```text
+Any Planks   Iron Nugget  Any Planks
+Any Planks   Any Planks   Any Planks
+             Any Planks
+```
+
+#### Court Noticeboard
+```text
+Stick       Stick       Stick
+Any Planks  Paper       Any Planks
+Any Planks  Any Planks  Any Planks
+```
+
+#### Seal Press
+```text
+            Piston
+Iron Ingot  Honeycomb   Iron Ingot
+Any Planks  Any Planks  Any Planks
+```
+
+---
+
+### Living Realms Custody & Justice Blocks
+
+These four blocks act as **mediated custody anchors** for Living Realms—their contents are stored in `mcakingdoms_realms.dat`, not inside block entity inventories, so breaking a block **never drops or duplicates** stock.
+
+| Block | Registry ID | Stack | Tab | Purpose |
+| --- | --- | ---: | --- | --- |
+| **Storehouse** | `mcakingdoms:storehouse` | 64 | Functional Blocks | Public realm store (general, granary, armoury, materials, or relief). Right-click while holding an item to deposit or donate; shift-click/empty hand inspects. Breaking moves contents safely to the general store if room allows |
+| **Strongbox** | `mcakingdoms:strongbox` | 64 | Functional Blocks | Personal player purse for Living Realms currency; right-click holding currency to deposit, use Kingdom Tasks to withdraw or enable tax **Autopay** |
+| **Market Stall** | `mcakingdoms:market_stall` | 64 | Functional Blocks | Player business shop; owner deposits goods by right-clicking and sets prices in Kingdom Tasks (**Set a stall price**). Anyone can buy via **Buy from a market stall**; sales inside a realm are taxable receipts |
+| **Detention Cell Marker** | `mcakingdoms:detention_cell` | 64 | Functional Blocks | Marks the floor of an enclosed room; an authorized official right-clicks to register it as a realm detention cell for debt surrenders and captives |
+
+#### Storehouse
+```text
+Any Planks  Any Planks  Any Planks
+Any Planks  Barrel      Any Planks
+Any Planks  Any Planks  Any Planks
+```
+
+#### Strongbox
+```text
+Iron Ingot  Iron Ingot  Iron Ingot
+Iron Ingot  Chest       Iron Ingot
+Iron Ingot  Iron Ingot  Iron Ingot
+```
+
+#### Market Stall
+```text
+Any Wool    Any Wool    Any Wool
+Stick                   Stick
+Any Planks  Any Planks  Any Planks
+```
+
+#### Detention Cell Marker
+```text
+Iron Bars   Iron Bars     Iron Bars
+Iron Bars   Stone Bricks  Iron Bars
+Iron Bars   Iron Bars     Iron Bars
+```

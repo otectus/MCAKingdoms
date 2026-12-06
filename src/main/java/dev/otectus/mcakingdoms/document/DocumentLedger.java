@@ -72,13 +72,15 @@ public final class DocumentLedger extends dev.otectus.mcakingdoms.persistence.Du
     private long revision;
     private boolean readOnly;
     private CompoundTag preserved;
+    private String diagnostic = "";
 
     public static DocumentLedger get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(DocumentLedger::load, DocumentLedger::new, NAME);
     }
 
     public static StoreStatus status(MinecraftServer server) {
-        return StoreStatus.of(NAME, get(server).writable(), "");
+        var data = get(server);
+        return StoreStatus.of(NAME, data.writable(), data.diagnostic);
     }
 
     public static List<Capacity> capacity(MinecraftServer server) {
@@ -103,7 +105,12 @@ public final class DocumentLedger extends dev.otectus.mcakingdoms.persistence.Du
 
     public static DocumentLedger load(CompoundTag tag) {
         var data = new DocumentLedger();
-        if (tag.getInt("Schema") > SCHEMA) { data.readOnly = true; data.preserved = tag.copy(); return data; }
+        if (tag.getInt("Schema") > SCHEMA) {
+            data.readOnly = true; data.preserved = tag.copy();
+            data.diagnostic = NAME + ".dat was written by a newer MCA: Kingdoms (schema " + tag.getInt("Schema") + "); it is kept read-only and unchanged";
+            com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}", data.diagnostic);
+            return data;
+        }
         try {
             data.revision = tag.getLong("Revision");
             for (Tag entry : tag.getList("Documents", Tag.TAG_COMPOUND)) {
@@ -131,6 +138,8 @@ public final class DocumentLedger extends dev.otectus.mcakingdoms.persistence.Du
             }
         } catch (IllegalArgumentException | NullPointerException damaged) {
             data.readOnly = true; data.preserved = tag.copy(); data.documents.clear(); data.colours.clear(); data.receipts.clear(); data.deliveries.clear();
+            data.diagnostic = NAME + ".dat could not be read (" + damaged.getMessage() + "); it is kept read-only and unchanged";
+            com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}", data.diagnostic, damaged);
         }
         return data;
     }

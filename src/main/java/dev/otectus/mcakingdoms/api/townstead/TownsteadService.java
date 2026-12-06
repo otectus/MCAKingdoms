@@ -19,7 +19,7 @@ import java.util.UUID;
  * MCA: Kingdoms' view of Townstead (and of MCA's own building list, which needs no Townstead). Every read is total and
  * server-thread only: an empty answer means "no evidence", never "it does not exist" unless a method says so. Methods
  * added after 0.2.x are default methods, so implementations and callers compiled against the earlier interface keep
- * working; see {@code docs/Addon-API.md}.
+ * working; see {@code docs/PACK_AUTHORS.md}.
  */
 public interface TownsteadService {
     int apiVersion();

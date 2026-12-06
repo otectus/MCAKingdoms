@@ -33,7 +33,6 @@ public final class ProgressionBridge {
         var container=ModList.get().getModContainerById(mod);
         if(container.isEmpty()){HEALTH.put(kind,ProgressionResult.Status.ABSENT);return;}
         String installed=container.get().getModInfo().getVersion().toString();
-        if(!installed.equals(version)&&Arrays.stream(compatibleVersions).noneMatch(installed::equals)){HEALTH.put(kind,ProgressionResult.Status.UNSUPPORTED);return;}
         try {var methods=probe.methods();BINDINGS.put(kind,new Binding(mod,installed,methods[0],methods[1],methods[2]));HEALTH.put(kind,ProgressionResult.Status.AVAILABLE);}
         catch(ReflectiveOperationException|LinkageError failure){HEALTH.put(kind,ProgressionResult.Status.UNSUPPORTED);}
     }

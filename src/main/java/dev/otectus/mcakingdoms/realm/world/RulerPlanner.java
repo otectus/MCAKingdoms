@@ -167,7 +167,7 @@ public final class RulerPlanner {
                     s.record(realm.id, Economy.LedgerKind.RANSOM, "treasury", "realm:" + k.holderRealm, List.of(), ransom, currency.id, k.id, "ransom paid");
                     k.status = Justice.CustodyStatus.RANSOMED;
                     k.history.add(s.clock + " ransomed by " + realm.name);
-                    if (k.cell != null) { var cell = s.cells.get(k.cell); if (cell != null) cell.occupant = null; }
+                    if (k.cell != null) { var cell = s.cells.get(k.cell); if (cell != null) cell.occupant = null; JusticeService.queueExit(k.id); }
                     var p = s.people.get(k.person);
                     if (p != null) p.status = PersonStatus.RESIDENT;
                     decided(s, realm, mind, "ransom|" + k.id, 2 * day, k.id, true, k.name, ransom);

@@ -15,7 +15,9 @@ import java.util.*;
  *   <li>a requested scan (a player asking, or a village point of interest that changed) goes to the front of its
  *   dimension's queue;</li>
  *   <li>a changed point of interest is rescanned after a short delay, so several changes coalesce into one scan and
- *   the point-of-interest records have caught up with the blocks.</li>
+ *   the point-of-interest records have caught up with the blocks. Delayed rescans are kept by due time, so each tick
+ *   looks only at those that are due (0.4.1), and a due rescan that finds the queue full waits for room instead of being
+ *   dropped.</li>
  * </ul>
  * Only the server thread polls; chunk events may offer from the chunk system, so every method is synchronized.
  */
@@ -29,7 +31,9 @@ final class DiscoveryQueue {
 
     private final Map<ResourceKey<Level>, ArrayDeque<Long>> queues = new LinkedHashMap<>();
     private final Set<Entry> queued = new HashSet<>();
-    private final Map<Entry, Long> delayed = new LinkedHashMap<>();
+    private final Map<Entry, Long> delayed = new HashMap<>();
+    /** The delayed rescans by due time, each time's in the order they were asked for. */
+    private final TreeMap<Long, ArrayDeque<Entry>> due = new TreeMap<>();
     private final List<ResourceKey<Level>> order = new ArrayList<>();
     private int cursor;
     private long postponed;
@@ -54,20 +58,40 @@ final class DiscoveryQueue {
         if (delayed.containsKey(entry)) return false;
         if (delayed.size() >= DELAYED_LIMIT) { postponed++; return false; }
         delayed.put(entry, due);
+        this.due.computeIfAbsent(due, key -> new ArrayDeque<>()).addLast(entry);
         return true;
     }
 
-    /** Moves every delayed rescan that is due to the front of its queue. */
+    /**
+     * Moves every delayed rescan that is due to the front of its queue, earliest first. A due rescan of a chunk that is not
+     * queued yet stays delayed while the queue is full, and is moved as soon as there is room.
+     */
     synchronized int release(long now) {
-        int moved = 0;
-        for (var it = delayed.entrySet().iterator(); it.hasNext(); ) {
-            var next = it.next();
-            if (next.getValue() > now) continue;
-            it.remove();
-            offer(next.getKey().dimension(), next.getKey().chunk(), true);
-            moved++;
+        int moved = 0, examined = 0;
+        while (!due.isEmpty() && due.firstKey() <= now) {
+            ArrayDeque<Entry> entries = due.firstEntry().getValue();
+            while (!entries.isEmpty()) {
+                Entry next = entries.peekFirst();
+                examined++;
+                if (queued.size() >= LIMIT && !queued.contains(next)) {
+                    count(examined, moved);
+                    return moved;
+                }
+                entries.pollFirst();
+                delayed.remove(next);
+                offer(next.dimension(), next.chunk(), true);
+                moved++;
+            }
+            due.pollFirstEntry();
         }
+        count(examined, moved);
         return moved;
+    }
+
+    private static void count(int examined, int moved) {
+        if (examined == 0) return;
+        dev.otectus.mcakingdoms.perf.KingdomsTiming.count(dev.otectus.mcakingdoms.perf.KingdomsTiming.Counter.DELAYED_EXAMINED, examined);
+        dev.otectus.mcakingdoms.perf.KingdomsTiming.count(dev.otectus.mcakingdoms.perf.KingdomsTiming.Counter.DELAYED_RELEASED, moved);
     }
 
     /** The next chunk, taking dimensions in turn; empty when nothing waits. */

@@ -36,10 +36,79 @@ public final class JusticeService {
     record Demand(UUID warrant, UUID responder, long at) { }
 
     private static final Map<UUID, Demand> DEMANDS = new ConcurrentHashMap<>();
+    private static final Set<UUID> PENDING_EXITS = ConcurrentHashMap.newKeySet();
     private static final long SURRENDER_WINDOW = 1200;
 
     public static void clear() {
         DEMANDS.clear();
+        PENDING_EXITS.clear();
+    }
+
+    static void queueExit(UUID custodyId) {
+        if (custodyId != null) PENDING_EXITS.add(custodyId);
+    }
+
+    static void flushExits(MinecraftServer server, RealmState s) {
+        if (PENDING_EXITS.isEmpty()) return;
+        for (UUID id : new ArrayList<>(PENDING_EXITS)) {
+            Custody k = s.custody.get(id);
+            PENDING_EXITS.remove(id);
+            if (k != null) teleportOut(server, k);
+        }
+    }
+
+    static void flushExits(MinecraftServer server, RealmState s, Effects fx) {
+        if (PENDING_EXITS.isEmpty()) return;
+        List<Custody> exits = new ArrayList<>();
+        for (UUID id : new ArrayList<>(PENDING_EXITS)) {
+            Custody k = s.custody.get(id);
+            PENDING_EXITS.remove(id);
+            if (k != null && k.cell != null) exits.add(k);
+        }
+        if (!exits.isEmpty()) fx.later(srv -> {
+            for (Custody k : exits) teleportOut(srv, k);
+        });
+    }
+
+    private static void teleportOut(MinecraftServer server, Custody k) {
+        if (k.cell == null || k.dimension == null || k.dimension.isEmpty()) return;
+        ServerLevel level = TravelService.level(server, k.dimension);
+        if (level == null) return;
+        Entity entity = k.player ? server.getPlayerList().getPlayer(k.person) : level.getEntity(k.person);
+        if (entity == null || entity.level() != level) return;
+        BlockPos cellPos = BlockPos.of(k.pos);
+        if (entity.blockPosition().distSqr(cellPos) > 16) return;
+        BlockPos exit = findExitOutsideLockup(server, level, cellPos, k.holderRealm);
+        if (entity instanceof ServerPlayer sp) {
+            sp.teleportTo(level, exit.getX() + 0.5, exit.getY(), exit.getZ() + 0.5, sp.getYRot(), sp.getXRot());
+        } else {
+            entity.teleportTo(exit.getX() + 0.5, exit.getY(), exit.getZ() + 0.5);
+        }
+    }
+
+    private static BlockPos findExitOutsideLockup(MinecraftServer server, ServerLevel level, BlockPos cellPos, UUID holderRealm) {
+        for (int radius = 3; radius <= 8; radius++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) continue;
+                    for (int dy = -2; dy <= 3; dy++) {
+                        BlockPos candidate = cellPos.offset(dx, dy, dz);
+                        if (!SafeGround.isSafeStand(level, candidate)) continue;
+                        if (level.canSeeSky(candidate.above()) || !level.getBlockState(candidate.above(2)).blocksMotion()) {
+                            return candidate;
+                        }
+                    }
+                }
+            }
+        }
+        var realm = holderRealm == null ? null : RealmService.state(server).realms.get(holderRealm);
+        if (realm != null && realm.capital != null) {
+            var anchor = dev.otectus.mcakingdoms.api.McaKingdomsApi.get(server).getSettlement(realm.capital)
+                    .filter(v -> v.dimension().equals(level.dimension()))
+                    .map(v -> SafeGround.find(level, v.anchor(), 4).orElse(v.anchor())).orElse(null);
+            if (anchor != null) return anchor;
+        }
+        return SafeGround.find(level, cellPos, 6).orElse(cellPos.offset(4, 1, 0));
     }
 
     // ---- release ------------------------------------------------------------------------------------------------------
@@ -51,6 +120,7 @@ public final class JusticeService {
         if (k.cell != null) {
             Cell cell = s.cells.get(k.cell);
             if (cell != null && k.person.equals(cell.occupant)) cell.occupant = null;
+            queueExit(k.id);
         }
         var p = s.people.get(k.person);
         if (p != null && p.status == Society.PersonStatus.CAPTIVE) p.status = Society.PersonStatus.RESIDENT;
@@ -65,6 +135,7 @@ public final class JusticeService {
         if (k.cell != null) {
             Cell cell = s.cells.get(k.cell);
             if (cell != null && k.person.equals(cell.occupant)) cell.occupant = null;
+            queueExit(k.id);
         }
         var p = s.people.get(k.person);
         if (p != null && p.status == Society.PersonStatus.CAPTIVE) p.status = Society.PersonStatus.RESIDENT;
@@ -94,7 +165,7 @@ public final class JusticeService {
         } else if (paid >= k.ransom) {
             k.status = CustodyStatus.RANSOMED;
             k.history.add(s.clock + " ransomed for " + paid);
-            if (k.cell != null) { Cell cell = s.cells.get(k.cell); if (cell != null && k.person.equals(cell.occupant)) cell.occupant = null; }
+            if (k.cell != null) { Cell cell = s.cells.get(k.cell); if (cell != null && k.person.equals(cell.occupant)) cell.occupant = null; queueExit(k.id); }
             var p = s.people.get(k.person);
             if (p != null) p.status = Society.PersonStatus.RESIDENT;
             s.news(k.homeRealm, "realm.mcakingdoms.news.ransomed", Conflict.Visibility.PUBLIC, "ransom|" + k.id, k.name);
@@ -105,7 +176,7 @@ public final class JusticeService {
 
     /** A real cell: two blocks of standing room with a solid floor, closed on all four sides (walls, bars or a door). */
     public static boolean enclosed(ServerLevel level, BlockPos pos) {
-        if (!level.isLoaded(pos)) return false;
+        if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, pos)) return false;
         if (!level.getBlockState(pos.below()).isSolid()) return false;
         if (level.getBlockState(pos.above()).isSolid()) return false;
         for (var dir : net.minecraft.core.Direction.Plane.HORIZONTAL) {
@@ -160,6 +231,14 @@ public final class JusticeService {
     }
 
     static Optional<Cell> freeCell(RealmState s, UUID realm) {
+        return freeCell(s, realm, null);
+    }
+
+    static Optional<Cell> freeCell(RealmState s, UUID realm, String preferredDimension) {
+        if (preferredDimension != null && !preferredDimension.isEmpty()) {
+            for (Cell c : s.cells.values())
+                if (realm.equals(c.realm) && c.valid && c.occupant == null && preferredDimension.equals(c.dimension)) return Optional.of(c);
+        }
         for (Cell c : s.cells.values()) if (realm.equals(c.realm) && c.valid && c.occupant == null) return Optional.of(c);
         return Optional.empty();
     }
@@ -195,6 +274,15 @@ public final class JusticeService {
         return false;
     }
 
+    static Component formatArrestDemand(Component guardName, String realmName) {
+        return Component.empty()
+                .append(guardName.copy())
+                .append(": ")
+                .append(Component.translatableWithFallback("realm.mcakingdoms.arrest.demand",
+                        "In the name of %s, you are under a warrant for unpaid taxes. Surrender (Kingdom Tasks › Surrender to a warrant), pay what you owe, appeal, or leave the town.",
+                        realmName).withStyle(ChatFormatting.GRAY));
+    }
+
     /**
      * Each pass: players with an arrest warrant who stand in that realm's jurisdiction near a real responder are asked to
      * surrender; ignoring the demand for a minute while staying is resistance (recorded, and escalated; guards attack only
@@ -213,9 +301,7 @@ public final class JusticeService {
             if (guard.isEmpty()) continue;
             if (demand == null || !demand.warrant().equals(warrant.get().id)) {
                 DEMANDS.put(player.getUUID(), new Demand(warrant.get().id, guard.get().getUUID(), s.clock));
-                Component text = Component.translatableWithFallback("realm.mcakingdoms.arrest.demand",
-                        "%s, in the name of %s: you are under a warrant for unpaid taxes. Surrender (Kingdom Tasks › Surrender to a warrant), pay what you owe, appeal, or leave the town.",
-                        guard.get().getName(), realm.get().name).withStyle(ChatFormatting.RED);
+                Component text = formatArrestDemand(guard.get().getDisplayName(), realm.get().name);
                 fx.later(srv -> { var p = srv.getPlayerList().getPlayer(player.getUUID()); if (p != null) p.sendSystemMessage(text); });
             } else if (s.clock - demand.at() > SURRENDER_WINDOW) {
                 DEMANDS.remove(player.getUUID());
@@ -242,7 +328,7 @@ public final class JusticeService {
             ServerLevel level = TravelService.level(server, cell.dimension);
             if (level == null) continue;
             BlockPos at = BlockPos.of(cell.pos);
-            if (!level.isLoaded(at)) continue;
+            if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, at)) continue;
             Entity entity = k.player ? server.getPlayerList().getPlayer(k.person) : level.getEntity(k.person);
             if (entity == null || entity.level() != level) {
                 if (k.player && entity != null) { escaped(s, k, "left the dimension"); fx.changed(); }
@@ -258,6 +344,7 @@ public final class JusticeService {
             }
         }
         escorts(server, s, fx);
+        flushExits(server, s, fx);
     }
 
     static boolean detained(RealmState s, UUID person) {
@@ -275,7 +362,7 @@ public final class JusticeService {
                 new Stores.Refusal("realm.mcakingdoms.arrest.outside", "Surrender inside a settlement of the realm that issued the warrant."));
         Custody k = RealmService.store(server).commit(server, "surrender", s -> {
             Warrant w = arrestWarrant(s, player.getUUID(), realm.id).orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.arrest.no_warrant", "No arrest warrant of this realm names you."));
-            Cell cell = freeCell(s, realm.id).orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.arrest.no_cell",
+            Cell cell = freeCell(s, realm.id, player.serverLevel().dimension().location().toString()).orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.arrest.no_cell",
                     "This realm has no free valid cell, so you cannot be detained now. The warrant stays: you can pay, appeal or negotiate."));
             var c = s.cases.get(w.caseId);
             Custody custody = new Custody();
@@ -303,7 +390,8 @@ public final class JusticeService {
         });
         DEMANDS.remove(player.getUUID());
         BlockPos at = BlockPos.of(k.pos);
-        player.teleportTo(player.serverLevel(), at.getX() + 0.5, at.getY(), at.getZ() + 0.5, player.getYRot(), player.getXRot());
+        ServerLevel targetLevel = Optional.ofNullable(TravelService.level(server, k.dimension)).orElse(player.serverLevel());
+        player.teleportTo(targetLevel, at.getX() + 0.5, at.getY(), at.getZ() + 0.5, player.getYRot(), player.getXRot());
         return k;
     }
 
@@ -352,7 +440,7 @@ public final class JusticeService {
             Entity captive = escort == null ? null : escort.serverLevel().getEntity(k.person);
             if (escort == null || captive == null || captive.distanceTo(escort) > 32) {
                 escaped(s, k, escort == null ? "escort left" : "escort lost them");
-                CovertService.custodyLost(s, k);
+                CovertService.custodyLost(s, k, fx);
                 fx.changed();
                 continue;
             }
@@ -363,14 +451,15 @@ public final class JusticeService {
                 // A rescue ends in safety, never back in a cell.
                 if (CovertService.safeFor(s, k, here.get().id)) {
                     release(s, k, "realm.mcakingdoms.custody.release.rescued");
-                    CovertService.custodyDelivered(s, k);
+                    CovertService.custodyDelivered(s, k, fx);
                     fx.changed();
                 }
                 continue;
             }
             if (here.get().id.equals(k.holderRealm)) {
-                Optional<Cell> cell = freeCell(s, k.holderRealm);
-                if (cell.isPresent()) {
+                String escortDim = escort.serverLevel().dimension().location().toString();
+                Optional<Cell> cell = freeCell(s, k.holderRealm, escortDim);
+                if (cell.isPresent() && escortDim.equals(cell.get().dimension)) {
                     BlockPos at = BlockPos.of(cell.get().pos);
                     if (captive.blockPosition().distSqr(at) <= 64 || escort.blockPosition().distSqr(at) <= 64) {
                         k.status = CustodyStatus.DETAINED;
@@ -379,7 +468,7 @@ public final class JusticeService {
                         k.pos = cell.get().pos;
                         cell.get().occupant = k.person;
                         k.history.add(s.clock + " detained");
-                        CovertService.custodyDelivered(s, k);
+                        CovertService.custodyDelivered(s, k, fx);
                         if (captive instanceof Mob mob) fx.later(srv -> mob.teleportTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5));
                         fx.changed();
                     }

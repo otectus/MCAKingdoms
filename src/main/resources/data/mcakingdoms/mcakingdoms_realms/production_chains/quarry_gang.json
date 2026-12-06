@@ -3,7 +3,9 @@
   "category": "stone",
   "professions": [
     "minecraft:mason",
-    "minecraft:none"
+    "minecraft:none",
+    "morevillagers:miner",
+    "villagersplus:miner"
   ],
   "workers": 1,
   "cycle_ticks": 12000,

@@ -12,6 +12,7 @@ public final class CampaignSavedData extends dev.otectus.mcakingdoms.persistence
     static final Gson JSON = new Gson();
     private CampaignState state = new CampaignState();
     private CompoundTag preserved;
+    private String diagnostic = "";
     public static CampaignSavedData get(MinecraftServer server) {
         if (!server.isSameThread()) throw new IllegalStateException("Campaigns require server thread");
         return server.overworld().getDataStorage().computeIfAbsent(CampaignSavedData::load, CampaignSavedData::new, NAME);
@@ -25,11 +26,15 @@ public final class CampaignSavedData extends dev.otectus.mcakingdoms.persistence
             for (String field : new String[]{"revision", "campaigns", "accords", "decisions", "contracts", "receipts", "history"})
                 if (!json.has(field)) throw new IllegalArgumentException("Missing campaign field");
             result.state = JSON.fromJson(json, CampaignState.class); result.state.validate();
-        } catch (RuntimeException failure) { result.state = new CampaignState(); result.preserved = tag.copy(); }
+        } catch (RuntimeException failure) {
+            result.state = new CampaignState(); result.preserved = tag.copy();
+            result.diagnostic = NAME + ".dat is read-only: " + failure.getMessage();
+            com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}", result.diagnostic, failure);
+        }
         return result;
     }
     public boolean writable() { return preserved == null; }
-    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) { var data = get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME, data.writable(), ""); }
+    public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) { var data = get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME, data.writable(), data.diagnostic); }
     /** Carries a merged settlement's campaigns, accords, decisions, contracts and notices over to the survivor. */
     public static void settlementMerged(MinecraftServer server, java.util.UUID source, java.util.UUID target) {
         var data = get(server);

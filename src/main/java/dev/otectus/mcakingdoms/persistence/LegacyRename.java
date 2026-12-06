@@ -148,13 +148,34 @@ public final class LegacyRename {
                 CONFIG_STEPS.add(new Step(legacy, current, Outcome.SKIPPED_DESTINATION_EXISTS, ""));
                 return;
             }
+            Path temp = null;
             try {
-                Files.copy(from, to);
+                Path parent = to.toAbsolutePath().getParent();
+                if (parent != null) Files.createDirectories(parent);
+                temp = Files.createTempFile(parent, to.getFileName().toString() + ".", ".tmp");
+                try (var out = Files.newOutputStream(temp, java.nio.file.StandardOpenOption.WRITE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
+                     var in = Files.newInputStream(from)) {
+                    in.transferTo(out);
+                }
+                try (var channel = java.nio.channels.FileChannel.open(temp, java.nio.file.StandardOpenOption.WRITE)) {
+                    channel.force(true);
+                }
+                try {
+                    Files.move(temp, to, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+                    Files.move(temp, to, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
                 copied.add(current);
                 CONFIG_STEPS.add(new Step(legacy, current, Outcome.COPIED, ""));
                 LOGGER.info("[MCA: Kingdoms] Copied config {} to {} (renamed from Ultima Kingdoms; the old file is kept)",
                         legacy, current);
             } catch (IOException failure) {
+                if (temp != null) {
+                    try {
+                        Files.deleteIfExists(temp);
+                    } catch (IOException ignored) {
+                    }
+                }
                 CONFIG_STEPS.add(new Step(legacy, current, Outcome.FAILED, String.valueOf(failure.getMessage())));
                 LOGGER.error("[MCA: Kingdoms] Could not copy config {} to {}; worlds will not start while a common config would fall back "
                         + "to defaults. Copy the old file to the new name by hand while the game is stopped.", legacy, current, failure);

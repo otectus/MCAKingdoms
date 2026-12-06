@@ -52,7 +52,7 @@
           ]
         },
         "provides": "external-contract contract 1 (realm jobs in the quest journal)",
-        "kingdomsUse": "docs/Living-Realms-Companion-Contracts.md",
+        "kingdomsUse": "docs/COMPATIBILITY.md",
         "validated": [
           {
             "file": "mcaquests-1.9.1.jar",
@@ -132,7 +132,7 @@
           ]
         },
         "provides": "consumer of RealmConversationApi 1 (realm court topic, kingdoms_commitment)",
-        "kingdomsUse": "docs/Living-Realms-Companion-Contracts.md",
+        "kingdomsUse": "docs/COMPATIBILITY.md",
         "validated": [
           {
             "file": "mcaconversations-1.8.4.jar",
@@ -181,7 +181,7 @@
           ]
         },
         "provides": "fiscal-enforcement contract 1 (external warrants enforced by Crime guards)",
-        "kingdomsUse": "docs/Living-Realms-Companion-Contracts.md",
+        "kingdomsUse": "docs/COMPATIBILITY.md",
         "validated": [
           {
             "file": "mcacrime-0.8.2.jar",
@@ -193,7 +193,7 @@
     },
     {
       "mod": "recruits",
-      "accepted": "exactly 1.15.2 at runtime",
+      "accepted": "[1.15.2,) permits launch; military actions bind to exactly 1.15.2 at runtime",
       "contract": {
         "classes": {},
         "needed_for": "military actions, deployments, recruit transfers",
@@ -217,7 +217,7 @@
       "livingRealmsContract": {
         "classes": {},
         "provides": "unit lending (1.15.2); governor module mcakingdoms:realm with 1.16 api.governor",
-        "kingdomsUse": "docs/Living-Realms-Companion-Contracts.md",
+        "kingdomsUse": "docs/COMPATIBILITY.md",
         "validated": [
           {
             "file": "recruits-1.20.1-1.15.2.jar",
@@ -261,7 +261,7 @@
             "spawnAt"
           ]
         },
-        "needed_for": "the Living Villages integration (docs/Living-Villages-Integration.md)",
+        "needed_for": "the Living Villages integration (docs/COMPATIBILITY.md)",
         "without_it": "the integration stays off; bridge records are kept read-only and Server health and /kingdoms livingvillages status give the reason"
       },
       "validated": [
@@ -282,7 +282,7 @@
     },
     {
       "mod": "townstead",
-      "accepted": "[0.7.6,0.9)",
+      "accepted": "[0.7.6,)",
       "contract": {
         "classes": {},
         "needed_for": "village life, careers, work, news, reactions and building evidence with completion (api.v1 on 0.8.0, the older facade on 0.7.x); every capability is probed member by member",
@@ -325,7 +325,7 @@
           ]
         },
         "provides": "api.v1 WRITE_NEEDS and WRITE_SCHEDULE",
-        "kingdomsUse": "docs/Living-Realms-Companion-Contracts.md",
+        "kingdomsUse": "docs/COMPATIBILITY.md",
         "validated": [
           {
             "file": "townstead-0.8.1-1.20.1.jar",
@@ -337,7 +337,7 @@
     },
     {
       "mod": "mca",
-      "accepted": "[7.6,8)",
+      "accepted": "[7.6,)",
       "contract": {
         "classes": {},
         "needed_for": "villages, residence evidence, family",
@@ -378,7 +378,7 @@
             "getSovereign"
           ]
         },
-        "needed_for": "per-kingdom crown ownership and read-through (docs/Capitals-Interoperability.md)",
+        "needed_for": "per-kingdom crown ownership and read-through (docs/COMPATIBILITY.md)",
         "without_it": "crowns stay native; with an unreadable build every MCA: Kingdoms crown action is read-only"
       },
       "validated": [
@@ -399,7 +399,7 @@
         "commit": "Modrinth releases 1.1.1 and 1.3.7",
         "version": "1.3.7",
         "carriesContract": true,
-        "detail": "no public mutation API, so delegation of crown actions is blocked upstream (docs/Capitals-Upstream-API-Proposal.md)"
+        "detail": "no public mutation API, so delegation of crown actions is blocked upstream (docs/COMPATIBILITY.md)"
       },
       "pendingRelease": null
     },
@@ -446,7 +446,7 @@
             "waystoneUid"
           ]
         },
-        "needed_for": "settlement names for waystones (docs/Waystones-Integration.md)",
+        "needed_for": "settlement names for waystones (docs/COMPATIBILITY.md)",
         "without_it": "waystones keep Waystones' own names; Server health and /kingdoms waystones status say why"
       },
       "validated": [
@@ -501,7 +501,7 @@
     },
     {
       "mod": "workers",
-      "accepted": "[2.1.0,2.2) (adapter binds to 2.1.x)",
+      "accepted": "[2.1.0,) (adapter binds to 2.1.x)",
       "contract": {
         "classes": {},
         "needed_for": "realm production executed by Villager Workers",
@@ -538,7 +538,7 @@
           ]
         },
         "provides": "currency descriptor contract 1 with change events",
-        "kingdomsUse": "docs/Living-Realms-Companion-Contracts.md",
+        "kingdomsUse": "docs/COMPATIBILITY.md",
         "validated": [
           {
             "file": "customtradecurrency-0.8.1.jar",

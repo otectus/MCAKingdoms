@@ -425,8 +425,7 @@ public final class CivicService implements dev.otectus.mcakingdoms.api.civic.Ins
         var settlement=kingdoms.getSettlement(receipt.settlement());if(settlement.isEmpty())return Result.deny("civic.destination_unavailable");
         var knowledge=SettlementKnowledge.get(server);if(!knowledge.writable())return Result.deny("civic.discovery_unavailable");
         knowledge.discover(player.getUUID(),settlement.get().id());
-        knowledge.save(server.getWorldPath(LevelResource.ROOT).resolve("data").resolve(SettlementKnowledge.NAME+".dat").toFile());
-        if(knowledge.isDirty()||!knowledge.visible(player,settlement.get().id()))return Result.deny("civic.save_failed");
+        if(!dev.otectus.mcakingdoms.persistence.DurableSave.now(server,knowledge,SettlementKnowledge.NAME)||!knowledge.visible(player,settlement.get().id()))return Result.deny("civic.save_failed");
         return new Result(true,"civic.introduction_received",Optional.of(settlement.get().id()));
     }
     public record ContactView(UUID npc,String label,String detail,long revision) {}

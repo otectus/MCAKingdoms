@@ -4,7 +4,8 @@
   "professions": [
     "minecraft:shepherd",
     "minecraft:butcher",
-    "minecraft:none"
+    "minecraft:none",
+    "morevillagers:hunter"
   ],
   "workers": 1,
   "cycle_ticks": 12000,

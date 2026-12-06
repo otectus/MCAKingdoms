@@ -244,7 +244,7 @@ public final class ReloadReport {
             }
         }
         if (attempt.state() != State.ACCEPTED && attempt.state() != State.IN_PROGRESS) {
-            lines.add(tr("next", "Fix the named files, then reload again. Datapack authors: see docs/Datapack-Reference.md."));
+            lines.add(tr("next", "Fix the named files, then reload again. Datapack authors: see docs/PACK_AUTHORS.md."));
         }
         return lines;
     }

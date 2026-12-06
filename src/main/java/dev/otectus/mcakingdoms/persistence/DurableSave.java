@@ -21,6 +21,7 @@ public final class DurableSave {
         try {
             FaultPoints.reach("store.write." + name);
             AtomicSavedDataWriter.write(server.getWorldPath(LevelResource.ROOT).resolve("data").resolve(name + ".dat").toFile(), data.save(new CompoundTag()));
+            if (data instanceof DurableSavedData durable) durable.markDurable();
             data.setDirty(false);
             return true;
         } catch (java.io.IOException | RuntimeException failure) {

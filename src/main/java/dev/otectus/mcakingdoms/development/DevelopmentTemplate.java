@@ -147,6 +147,8 @@ public record DevelopmentTemplate(ResourceLocation id, Role role, String titleKe
 
     static void install(Map<ResourceLocation, DevelopmentTemplate> templates) { active = Map.copyOf(templates); }
 
+    public static void clear() { active = Map.of(); }
+
     /** For tests: installs templates directly. */
     public static void installForTests(Map<ResourceLocation, DevelopmentTemplate> templates) { install(templates); }
 }

@@ -19,6 +19,10 @@ import java.util.WeakHashMap;
 public final class FactionsRuntime {
     /** Store health for server diagnostics. */
     public static dev.otectus.mcakingdoms.persistence.StoreStatus storeStatus(net.minecraft.server.MinecraftServer server) { return FactionSavedData.status(server); }
+    /** Capacity readings for server diagnostics. */
+    public static java.util.List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(net.minecraft.server.MinecraftServer server) {
+        return FactionSavedData.capacity(server, FactionConfig.MISSING_MAPPING_CAPACITY.get());
+    }
 
     private static final AtomicBoolean GLOBAL_HOOKS=new AtomicBoolean();
     private static final Map<MinecraftServer,FactionServiceImpl> SERVICES=
@@ -44,6 +48,15 @@ public final class FactionsRuntime {
 
     @SubscribeEvent
     public static void serverTick(TickEvent.ServerTickEvent event) {
+        long kdTimed = dev.otectus.mcakingdoms.perf.KingdomsTiming.begin();
+        try {
+            serverTickTimed(event);
+        } finally {
+            dev.otectus.mcakingdoms.perf.KingdomsTiming.end(dev.otectus.mcakingdoms.perf.KingdomsTiming.Section.FACTIONS, kdTimed);
+        }
+    }
+
+    private static void serverTickTimed(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         long now = event.getServer().overworld().getGameTime();
         if (Math.floorMod(now, 1200L) != 0L) return;

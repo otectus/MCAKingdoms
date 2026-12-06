@@ -38,6 +38,8 @@ public final class DramaDefinitions extends SimplePreparableReloadListener<Map<S
                 parsed = new DramaState.Template(parsed.title(), parsed.kind(), parsed.outcomes(), parsed.goal(), parsed.objective(),
                         parsed.durationTicks(), parsed.maxParticipants(), parsed.operationBudget(), parsed.requiresOccupation(),
                         parsed.organizationTemplate(), parsed.organizationName());
+                if (parsed.kind() == DramaState.Kind.REGENCY || parsed.outcomes().contains(DramaState.Outcome.APPOINT_REGENT))
+                    throw new IllegalArgumentException("authored regency drama (kind regency / outcome appoint_regent) is not supported");
                 if (next.put(id, parsed) != null) throw new IllegalArgumentException("duplicate template id " + id);
             } catch (RuntimeException failure) {
                 String reason = DefinitionProblems.reason(failure);

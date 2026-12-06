@@ -60,7 +60,9 @@ public final class SealPressBlock extends HorizontalDirectionalBlock {
     /** True when a seal press stands within {@code radius} blocks of {@code pos}. */
     public static boolean near(Level level, BlockPos pos, int radius) {
         for (BlockPos at : BlockPos.betweenClosed(pos.offset(-radius, -radius, -radius), pos.offset(radius, radius, radius)))
-            if (level.isLoaded(at) && level.getBlockState(at).getBlock() instanceof SealPressBlock) return true;
+            if ((level instanceof net.minecraft.server.level.ServerLevel sl
+                    ? dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(sl, at)
+                    : level.isLoaded(at)) && level.getBlockState(at).getBlock() instanceof SealPressBlock) return true;
         return false;
     }
 }

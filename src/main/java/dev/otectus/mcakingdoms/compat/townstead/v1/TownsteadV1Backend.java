@@ -316,7 +316,7 @@ public final class TownsteadV1Backend implements TownsteadBackend {
 
     private void bind(TownsteadCapability capability, int revision) {
         if (capability == TownsteadCapability.POLITICAL_DELEGATION) {
-            diagnostics.put(capability, "Townstead 0.8.0 publishes no contract for an external government (docs/Townstead-Upstream-API-Proposal.md)");
+            diagnostics.put(capability, "Townstead 0.8.0 publishes no contract for an external government (docs/COMPATIBILITY.md)");
             return;
         }
         List<Member> members = MANIFEST.get(capability);

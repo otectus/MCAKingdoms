@@ -149,4 +149,20 @@ class GovernmentActionPolicyTest {
         assertEquals(Optional.of("politics.mcakingdoms.refusal.government_exists"),
                 GovernmentActionPolicy.denial(new GovernmentActionPolicy.Facts(STRANGER, true, true, Sovereignty.NATIVE, government(State.ACTIVE, 1, null), true, null, false, p -> false, false, true, true), Action.BOOTSTRAP, Target.ANY));
     }
+
+    @Test
+    void petitionApprovalMatchesFulfillmentPermissions() {
+        Government g = government(State.ACTIVE, 2, null);
+        var reviewerOnly = facts(MINISTER, g, null, permission -> permission == Permission.REVIEW);
+        assertEquals(Optional.empty(), GovernmentActionPolicy.denial(reviewerOnly, Action.APPROVE, Target.ANY));
+        assertEquals(Optional.of("politics.mcakingdoms.refusal.requires.recognize"),
+                GovernmentActionPolicy.denial(reviewerOnly, Action.APPROVE, Target.petition("mcakingdoms:institution_petition")));
+        assertEquals(Optional.of("politics.mcakingdoms.refusal.requires.honor"),
+                GovernmentActionPolicy.denial(reviewerOnly, Action.APPROVE, Target.petition("mcakingdoms:honor_petition")));
+        assertEquals(Optional.of("politics.mcakingdoms.refusal.requires.propose"),
+                GovernmentActionPolicy.denial(reviewerOnly, Action.APPROVE, Target.petition("mcakingdoms:introduction_petition")));
+
+        var proposerToo = facts(MINISTER, g, null, permission -> permission == Permission.REVIEW || permission == Permission.PROPOSE);
+        assertEquals(Optional.empty(), GovernmentActionPolicy.denial(proposerToo, Action.APPROVE, Target.petition("mcakingdoms:introduction_petition")));
+    }
 }

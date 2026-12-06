@@ -10,7 +10,7 @@
   "priority": 40,
   "inputs": [
     {
-      "item": "minecraft:oak_planks",
+      "tag": "minecraft:planks",
       "count": 4
     }
   ],

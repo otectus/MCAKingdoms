@@ -69,7 +69,7 @@ public final class DramaState {
                     next, providerRequest, "Durable operation intent recorded");
         }
         public Drama retry(long expected) {
-            editable(expected); if (operation == Operation.NONE || !Set.of(Phase.APPLYING, Phase.SUSPENDED, Phase.RECOVERING).contains(phase))
+            editable(expected); if (operation == Operation.NONE || !Set.of(Phase.APPLYING, Phase.SUSPENDED, Phase.RECOVERING, Phase.NEGOTIATING).contains(phase))
                 throw new IllegalArgumentException("No provider operation is pending recovery");
             if (operationCount >= terms.operationBudget()) throw new IllegalArgumentException("Authored operation budget exhausted");
             return new Drama(id, templateId, terms, settlement, proposer, sourceFaction, targetFaction, sourceKingdom, targetKingdom,
