@@ -36,19 +36,28 @@ java {
 }
 
 sourceSets {
+    realms {
+        java.setSrcDirs(['src/realms/java'])
+        resources.setSrcDirs(['src/realms/resources'])
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += output + sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+    test {
+        compileClasspath += sourceSets.realms.output
+        runtimeClasspath += sourceSets.realms.output
+    }
     gameTest {
         java.setSrcDirs(['src/gameTest/java'])
         resources.setSrcDirs(['src/gameTest/resources'])
-        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
-        runtimeClasspath += output + compileClasspath + sourceSets.main.runtimeClasspath
+        compileClasspath += sourceSets.main.output + sourceSets.realms.output + sourceSets.main.compileClasspath
+        runtimeClasspath += output + sourceSets.main.output + sourceSets.realms.output + sourceSets.main.runtimeClasspath
     }
 }
 
 configurations {
-    // Villager Workers and Recruits for the Living Realms adapters: compile-only, and never on a run or GameTest
-    // classpath (their mixins expect a production runtime; at runtime they come from the installed mods).
+    // Villager Workers and Recruits for the optional Living Realms adapters: compile-only on realms, never on core or runtime.
     companionCompile
-    compileOnly.extendsFrom companionCompile
+    realmsCompileOnly.extendsFrom companionCompile
     gameTestImplementation.extendsFrom implementation
     gameTestRuntimeOnly.extendsFrom runtimeOnly
 }
@@ -71,11 +80,22 @@ minecraft {
             mods {
                 "${mod_id}" {
                     source sourceSets.main
+                    source sourceSets.realms
                 }
             }
         }
 
         server {
+            args '--nogui'
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                    source sourceSets.realms
+                }
+            }
+        }
+
+        standaloneServer {
             args '--nogui'
             mods {
                 "${mod_id}" {
@@ -89,6 +109,7 @@ minecraft {
             mods {
                 "${mod_id}" {
                     source sourceSets.main
+                    source sourceSets.realms
                     source sourceSets.gameTest
                 }
             }
@@ -194,6 +215,27 @@ tasks.named('test', Test).configure {
         systemProperty 'mcakingdoms.townstead.published', published.get().singleFile.absolutePath
         systemProperty 'mcakingdoms.townstead.publishedSha1', townstead_published_sha1
         systemProperty 'mcakingdoms.townstead.apiJar', townsteadApiJar.absolutePath
+        systemProperty 'mcakingdoms.mainClasses', sourceSets.main.output.classesDirs.asPath + File.pathSeparator + sourceSets.realms.output.classesDirs.asPath
+    }
+}
+
+tasks.register('standaloneTest', Test) {
+    description = 'Runs core and warfare unit tests with the optional realms module and companion compile jars excluded.'
+    group = 'verification'
+    useJUnitPlatform()
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.output + sourceSets.main.output + configurations.testRuntimeClasspath
+    exclude '**/realm/**'
+    exclude '**/NumismaticPurseBridgeTest*'
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+    }
+    def published = configurations.named('townsteadPublished')
+    inputs.files(published)
+    doFirst {
+        systemProperty 'mcakingdoms.townstead.published', published.get().singleFile.absolutePath
+        systemProperty 'mcakingdoms.townstead.publishedSha1', townstead_published_sha1
+        systemProperty 'mcakingdoms.townstead.apiJar', townsteadApiJar.absolutePath
         systemProperty 'mcakingdoms.mainClasses', sourceSets.main.output.classesDirs.asPath
     }
 }
@@ -232,7 +274,7 @@ tasks.register('verifyCompanionCompileJars') {
         }
     }
 }
-tasks.named('compileJava') { dependsOn 'verifyCompanionCompileJars' }
+tasks.named('compileRealmsJava') { dependsOn 'verifyCompanionCompileJars' }
 
 tasks.register('verifyTownsteadApi') {
     description = 'Checks the vendored Townstead api.v1 jar against its pinned SHA-256 and shape.'
@@ -311,6 +353,8 @@ tasks.named('processResources', ProcessResources).configure {
 }
 
 tasks.named('jar', Jar).configure {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from sourceSets.realms.output
     manifest {
         attributes([
                 'Specification-Title'      : mod_id,
@@ -323,6 +367,60 @@ tasks.named('jar', Jar).configure {
         ])
     }
     finalizedBy 'reobfJar'
+}
+
+tasks.register('standaloneJar', Jar) {
+    dependsOn tasks.named('classes')
+    archiveClassifier = 'standalone'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from sourceSets.main.output
+    manifest {
+        attributes([
+                'Specification-Title'      : mod_id,
+                'Specification-Vendor'     : mod_authors,
+                'Specification-Version'    : '1',
+                'Implementation-Title'     : "${project.name}-standalone",
+                'Implementation-Version'   : mod_version,
+                'Implementation-Vendor'    : mod_authors,
+                'MixinConfigs'             : 'mcakingdoms.mixins.json',
+        ])
+    }
+    finalizedBy 'reobfStandaloneJar'
+}
+
+reobf {
+    standaloneJar {}
+}
+
+tasks.register('verifyStandaloneJar') {
+    dependsOn tasks.named('standaloneJar'), tasks.named('reobfStandaloneJar')
+    doLast {
+        def jarFile = tasks.named('standaloneJar').get().archiveFile.get().asFile
+        def forbiddenEntries = []
+        def domainLeaks = []
+        def forbiddenDomainRefs = ['net/minecraft/', 'dev/otectus/mcakingdoms/realm/', 'dev/otectus/mcakingdoms/client/',
+                                   'com/talhanation/', 'forge/net/mca/', 'forge/net/conczin/mca/']
+        new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+            zip.entries().each { entry ->
+                String name = entry.name
+                if (name.startsWith('dev/otectus/mcakingdoms/realm/') || name.startsWith('data/mcakingdoms/mcakingdoms_realms/')
+                        || name == 'dev/otectus/mcakingdoms/interaction/RealmTasks.class'
+                        || name.startsWith('dev/otectus/mcakingdoms/compat/companions/')) {
+                    forbiddenEntries << name
+                }
+                if (name.startsWith('dev/otectus/mcakingdoms/warfare/domain/') && name.endsWith('.class')) {
+                    def constants = new String(zip.getInputStream(entry).bytes, java.nio.charset.StandardCharsets.ISO_8859_1)
+                    if (forbiddenDomainRefs.any { constants.contains(it) }) domainLeaks << name
+                }
+            }
+        }
+        if (!forbiddenEntries.isEmpty()) {
+            throw new GradleException("${jarFile.name} contains optional realms entries: ${forbiddenEntries.take(20)}")
+        }
+        if (!domainLeaks.isEmpty()) {
+            throw new GradleException("${jarFile.name} warfare/domain classes leak world/client/realm/companion refs: ${domainLeaks.take(20)}")
+        }
+    }
 }
 
 tasks.register('apiJar', Jar) {
@@ -390,14 +488,18 @@ tasks.register('verifyApiJar') {
 
 artifacts {
     archives tasks.named('apiJar')
+    archives tasks.named('standaloneJar')
 }
 
 tasks.named('assemble').configure {
     dependsOn tasks.named('apiJar')
+    dependsOn tasks.named('standaloneJar')
 }
 
 tasks.named('check').configure {
     dependsOn tasks.named('verifyApiJar')
+    dependsOn tasks.named('verifyStandaloneJar')
+    dependsOn tasks.named('standaloneTest')
 }
 
 // The addon example (examples/addon) compiles against the API jar and Forge alone, as a real addon does, so

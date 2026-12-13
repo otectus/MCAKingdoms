@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "formation": "line",
+  "spacing": 1.5,
+  "compress_on_narrow": true
+}

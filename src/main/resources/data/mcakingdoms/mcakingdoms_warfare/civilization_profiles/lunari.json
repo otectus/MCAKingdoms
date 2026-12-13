@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "succession_default": "COUNCIL_ELECTION",
+  "preferred_roles": ["line_guard", "medic_bearer", "quartermaster_carrier"],
+  "default_doctrine": "mcakingdoms:cautious_relief"
+}

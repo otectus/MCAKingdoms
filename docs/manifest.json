@@ -4,10 +4,12 @@
   "mod_id": "mcakingdoms",
   "publish_to_site": true,
   "versions": [
-    "1.20.1"
+    "1.20.1",
+    "1.21.1"
   ],
   "loaders": [
-    "Forge"
+    "Forge",
+    "NeoForge"
   ],
   "guides": [
     {
@@ -17,7 +19,7 @@
       "nav_title": "Getting Started",
       "section": "players",
       "order": 1,
-      "summary": "Install MCA: Kingdoms on Forge 1.20.1, press K for Kingdom Tasks, discover your first village, craft both books, and register your civic residence."
+      "summary": "Install MCA: Kingdoms on Forge 1.20.1 (0.5.0) or NeoForge 1.21.1 (0.4.2), press K for Kingdom Tasks or V for Field Command, craft books, and register your residence."
     },
     {
       "file": "SETTLEMENTS_AND_KINGDOMS.md",
@@ -35,7 +37,7 @@
       "nav_title": "Tasks, Books & Blocks",
       "section": "players",
       "order": 3,
-      "summary": "Using Kingdom Tasks (K), the Book of Kingdoms, the Village Ledger, client settings, and crafting recipes for all 11 items and custody blocks."
+      "summary": "Using Kingdom Tasks (K), the Book of Kingdoms, the Village Ledger, War Room V2, client settings, and recipes for all 18 items and 13 blocks (11 items / 8 blocks on 1.21.1)."
     },
     {
       "file": "GOVERNANCE_AND_HERALDRY.md",
@@ -53,7 +55,16 @@
       "nav_title": "Guilds, Warfare & Events",
       "section": "players",
       "order": 5,
-      "summary": "The Lamplighters guild, paid workshop jobs, Recruits warfare and mobilization, world routes, protection pacts, opportunities, and authored drama."
+      "summary": "The Lamplighters guild, paid workshop jobs, standalone native & Recruits warfare, world routes, protection pacts, opportunities, and authored drama."
+    },
+    {
+      "file": "NATIVE_WARFARE.md",
+      "slug": "mca-kingdoms-native-warfare",
+      "title": "MCA: Kingdoms: Standalone Native Warfare",
+      "nav_title": "Native Warfare",
+      "section": "players",
+      "order": 6,
+      "summary": "Forge 1.20.1 (0.5.0) standalone native warfare: SoldierEntity roles, 5 military site blocks, War Room V2, Field Command (V), 6-stage sieges, and presets."
     },
     {
       "file": "LIVING_REALMS.md",
@@ -61,7 +72,7 @@
       "title": "MCA: Kingdoms: Living Realms",
       "nav_title": "Living Realms",
       "section": "players",
-      "order": 6,
+      "order": 7,
       "summary": "Autonomous NPC rulers, mediated storehouses and stalls, production chains, taxes and law enforcement, vassal charters, armies, and covert operations."
     },
     {
@@ -70,7 +81,7 @@
       "title": "MCA: Kingdoms: Commands Reference",
       "nav_title": "Commands",
       "section": "pack-makers",
-      "order": 7,
+      "order": 8,
       "summary": "Complete /kingdoms and hyphenated command reference covering settlements, politics, guilds, warfare, Living Realms, companion bridges, and maintenance."
     },
     {
@@ -79,8 +90,8 @@
       "title": "MCA: Kingdoms: Configuration Reference",
       "nav_title": "Configuration",
       "section": "pack-makers",
-      "order": 8,
-      "summary": "All 9 TOML configuration files, reload timings, units, and complete tables for discovery, client UI, guilds, warfare, companions, and Living Realms."
+      "order": 9,
+      "summary": "All 9 full (8 standalone) TOML files, [warfare_presets], [native_warfare], [warfare_policy], all 14 [warfare_limits] caps, reload timing, and client settings."
     },
     {
       "file": "COMPATIBILITY.md",
@@ -88,8 +99,8 @@
       "title": "MCA: Kingdoms: Compatibility & Companion Integrations",
       "nav_title": "Compatibility",
       "section": "pack-makers",
-      "order": 9,
-      "summary": "Version ranges and interactions for MCA Reborn, Townstead, Capitals, Waystones, Recruits, Living Villages, Workers, Quests, Crime, maps, and village packs."
+      "order": 10,
+      "summary": "Forge 1.20.1 (0.5.0) & NeoForge 1.21.1 (0.4.2) companion versions, all 7 network protocols, capability checks, and safe native fallbacks."
     },
     {
       "file": "PACK_AUTHORS.md",
@@ -97,8 +108,8 @@
       "title": "MCA: Kingdoms: Pack Author & Server Operator Guide",
       "nav_title": "Pack Authors",
       "section": "pack-makers",
-      "order": 10,
-      "summary": "Data-pack and resource-pack schemas with inline JSON examples, configuration presets, Java API overview, save durability, compaction, and upgrades."
+      "order": 11,
+      "summary": "1.20.1 & 1.21.1 datapack/resource schemas, mcakingdoms_warfare/ definitions, 0.5.0 presets, NativeWarfareApi v1, save durability, and upgrades."
     },
     {
       "file": "FAQ.md",
@@ -106,8 +117,8 @@
       "title": "MCA: Kingdoms: FAQ and Troubleshooting",
       "nav_title": "FAQ & Troubleshooting",
       "section": "players",
-      "order": 11,
-      "summary": "Troubleshooting settlement recognition, civic residence, guild credit, Living Realms custody and taxes, companion version checks, and crash recovery."
+      "order": 12,
+      "summary": "Troubleshooting 0.5.0 native warfare, 1.21.1 (0.4.2) support, settlements, civic residence, guilds, Living Realms custody/taxes, and crash recovery."
     }
   ]
 }

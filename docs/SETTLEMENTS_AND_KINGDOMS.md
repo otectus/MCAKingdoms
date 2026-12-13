@@ -49,7 +49,7 @@ When evaluating a brand-new settlement, rules are checked in this order:
 Three separate layers describe a settlement—never confuse them:
 - **Cultural Kingdom:** Who the settlement's people are culturally (set at discovery; shown on banners and in the Village Ledger). Conquest does **not** change it.
 - **Government:** Whether that kingdom has an organized political council, leader, treaties, and laws (founded explicitly; optional).
-- **Military Control:** Who physically holds the settlement's claim in Recruits or Living Realms right now. An occupied town keeps its cultural kingdom and family ties even while occupied.
+- **Military Control:** Who physically holds the settlement's claim in Standalone Native Warfare (`0.5.0` Forge), Recruits, or Living Realms right now. An occupied town keeps its cultural kingdom (`originalKingdomId`) and family ties even while occupied (see [Standalone Native Warfare](NATIVE_WARFARE.md)).
 
 ## Personal Discovery and Entry Titles
 

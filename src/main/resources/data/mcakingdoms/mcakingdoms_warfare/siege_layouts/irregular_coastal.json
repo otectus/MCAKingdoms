@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "layout": "irregular_coastal",
+  "required_seat_ticks": 1200,
+  "allow_flag_only_capture": false,
+  "allow_unverified_defender_capture": false,
+  "fieldworks_reversible": true
+}

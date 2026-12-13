@@ -1,6 +1,6 @@
 # Kingdom Tasks, Books, and Blocks
 
-MCA: Kingdoms provides three interconnected manuscript interfaces—**Kingdom Tasks**, the **Book of Kingdoms**, and the **Village Ledger**—plus 11 items and blocks for heraldry, charters, custody, and law enforcement.
+MCA: Kingdoms provides interactive manuscript and tactical interfaces—**Kingdom Tasks**, the **Book of Kingdoms**, the **Village Ledger**, and *(on Forge `1.20.1` `0.5.0+`)* **War Room V2** and the **Field Command Wheel**—along with **18 items and 13 blocks** on Forge `0.5.0` (**11 items and 8 blocks** on NeoForge `1.21.1` `0.4.2`) for heraldry, charters, custody, law enforcement, and field camps.
 
 ## Kingdom Tasks (`K`)
 
@@ -42,7 +42,7 @@ Right-click the **Village Ledger** to browse settlements you have discovered (pl
 - Selecting a settlement shows its cultural kingdom, dimension, coordinates, distance, activated waystones (up to 8), and recognition details, plus buttons for:
   - **Kingdom** — Overview, Council, Agreements, Petitions, Institutions, Honors, Succession, History.
   - **Guilds** — Membership, standing, rank progress, nearby contact, services, and recent deeds.
-  - **War Room** — Territorial control, campaigns, accords, mobilization, civilian contracts, and Living Villages realms.
+  - **War Room** — On Forge `1.20.1` (`0.5.0+`), opens the 7-surface **War Room V2** folio (**Overview**, **Campaign Map** with fog-of-war `IntelSnapshot` sightings, **Forces & Roster**, **Logistics**, **Council & Diplomacy**, **Field Display**, **Recovery & Chronicle**) covering native companies, territorial control, campaigns, accords, mobilization, civilian contracts, and Living Villages realms (every mutation flows into server-reviewed Kingdom Tasks). Press **`V`** *(rebindable `key.mcakingdoms.field_command`)* anytime outside a GUI for the accessible **Field Command Wheel / List**—see [Standalone Native Warfare](NATIVE_WARFARE.md). *(On NeoForge `1.21.1` `0.4.2`, the War Room shows control, campaigns, mobilization, and civilian recovery.)*
   - **Townstead Pages** *(when Townstead 0.8.x is installed)* — Village life, Village work, Village news, and Government & services.
   - **Add Waypoint** *(when JourneyMap or Xaero's Minimap is installed)* — Creates or pre-fills a waypoint for that settlement.
 
@@ -55,7 +55,7 @@ Open **Kingdom Tasks → Settings** (or **Mods → MCA: Kingdoms → Config**):
 
 ## Items, Blocks, and Crafting Recipes
 
-MCA: Kingdoms registers **11 items** (8 of which place blocks).
+MCA: Kingdoms registers **18 items and 13 blocks** on Forge `1.20.1` (`0.5.0+`)—the 11 core/custody items (`8` blocks) also present on NeoForge `1.21.1` (`0.4.2`), plus **5 military site blocks and 2 field items** added in `0.5.0`.
 
 ### Reference Books & Heraldic Blocks
 
@@ -154,4 +154,67 @@ Any Planks  Any Planks  Any Planks
 Iron Bars   Iron Bars     Iron Bars
 Iron Bars   Stone Bricks  Iron Bars
 Iron Bars   Iron Bars     Iron Bars
+```
+
+---
+
+### Native Warfare Field Items & Military Site Blocks *(Forge `1.20.1` `0.5.0+`)*
+
+In `0.5.0` on Forge `1.20.1`, breaking any military site block preserves stored assets and logs fallback relocation cleanly—see [Standalone Native Warfare](NATIVE_WARFARE.md) for how all **9 logical `SiteFunction` domains** (`command_standard`, `muster_point`, `supply_depot`, `field_camp`, `watch_post`, `training_yard`, `barracks`, `infirmary`, `refuge`) operate.
+
+| Item / Block | Registry ID | Stack | Tab | Purpose |
+| --- | --- | ---: | --- | --- |
+| **Command Standard** | `mcakingdoms:command_standard` | 64 | Functional Blocks | Marks `COMMAND_STANDARD` hub (`32` cap) |
+| **Muster Post** | `mcakingdoms:muster_post` | 64 | Functional Blocks | Marks `MUSTER_POINT` staging anchor (`16` cap) |
+| **Supply Depot** | `mcakingdoms:supply_depot` | 64 | Functional Blocks | Marks `SUPPLY_DEPOT` logistics & ration hub (`64` cap) |
+| **Field Camp** | `mcakingdoms:field_camp` | 64 | Functional Blocks | Marks `FIELD_CAMP` expeditionary camp (`24` cap) |
+| **Field Barricade** | `mcakingdoms:field_barricade` | 64 | Functional Blocks | Marks `WATCH_POST` defensive perimeter (`8` cap) |
+| **Field Journal** | `mcakingdoms:field_journal` | 1 | Tools & Utilities | Right-click to open **Field Command** directly |
+| **War Horn** | `mcakingdoms:war_horn` | 1 | Tools & Utilities | Sounds `warfare.horn_rally` (`60`-tick cooldown) and opens **Field Command** |
+
+#### Command Standard
+```text
+            Gold Ingot
+            Any Banner
+            Stick
+```
+
+#### Muster Post
+```text
+            Iron Ingot
+            Any Planks
+            Any Planks
+```
+
+#### Supply Depot
+```text
+Any Planks   Any Planks  Any Planks
+Iron Nugget  Chest       Iron Nugget
+Any Planks   Any Planks  Any Planks
+```
+
+#### Field Camp
+```text
+Any Wool    Any Wool    Any Wool
+Any Wool                Any Wool
+Stick                   Stick
+```
+
+#### Field Barricade
+```text
+Stick       _           Stick
+Any Planks  Any Planks  Any Planks
+Iron Nugget _           Iron Nugget
+```
+
+#### Field Journal *(Shapeless)*
+```text
+Book   Compass   Feather
+```
+
+#### War Horn
+```text
+            Gold Ingot
+Gold Ingot              Gold Ingot
+            Gold Ingot  Gold Ingot
 ```

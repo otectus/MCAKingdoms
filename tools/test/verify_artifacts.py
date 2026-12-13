@@ -3,7 +3,7 @@
 import pathlib,zipfile,hashlib
 root=pathlib.Path(__file__).resolve().parents[2]
 properties=dict(line.strip().split('=',1) for line in (root/'gradle.properties').read_text().splitlines() if '=' in line and not line.startswith('#'))
-for suffix in ('','-api','-sources'):
+for suffix in ('','-standalone','-api','-sources'):
     path=root/'build/libs'/f"{properties['mod_id']}-{properties['mod_version']}{suffix}.jar"
     with zipfile.ZipFile(path) as jar:
         names=jar.namelist()
@@ -12,7 +12,11 @@ for suffix in ('','-api','-sources'):
                   'dev/architectury/','com/talhanation/recruits/','dev/otectus/mcaquests/','dev/otectus/mcaconversations/',
                   'dev/otectus/mcareputation/','com/aetherianartificer/townstead/')
         assert not any(n.startswith(optional) for n in names),f'Optional dependency embedded: {path}'
-        if suffix=='-api':
+        if suffix=='-standalone':
+            assert not any(n.startswith(('dev/otectus/mcakingdoms/realm/','data/mcakingdoms/mcakingdoms_realms/')) for n in names),f'Optional realms module leaked into standalone: {path}'
+            assert 'META-INF/mods.toml' in names and 'assets/mcakingdoms/lang/en_us.json' in names
+            assert not any(n.endswith('.java') for n in names)
+        elif suffix=='-api':
             classes=[n for n in names if n.endswith('.class')]
             assert classes and all(n.startswith('dev/otectus/mcakingdoms/api/') for n in classes)
             assert not any(n.endswith(('.json','.toml','.png')) for n in names)

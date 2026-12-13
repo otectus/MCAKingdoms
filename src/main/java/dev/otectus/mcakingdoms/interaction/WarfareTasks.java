@@ -59,6 +59,49 @@ public final class WarfareTasks {
         worldTask("author_site","Create a world site here",true,true,List.of(text("role","Site role (for example camp or resource)")),c->author(c).authorSite(c.player,c.text("role")).map(id->"Site recorded. Players must discover it in person.").orElseThrow(()->new IllegalArgumentException("The site could not be saved.")));
         worldTask("author_route","Create an institution route",true,true,List.of(pick("fromInstitution","Starting institution","institution"),pick("toInstitution","Destination institution","institution")),c->author(c).authorRoute(c.player,c.uuid("fromInstitution"),c.uuid("toInstitution")).map(id->"Route created between the selected institutions.").orElseThrow(()->new IllegalArgumentException("Operational institutions and nearby discovered sites are required.")));
         worldTask("author_resource","Configure neutral resource access",true,true,List.of(pick("site","Resource site","site"),pick("returnSite","Independent return site","site"),pick("commodity","Resource","commodity"),pick("excluded","Excluded commodity","commodity")),c->{if(!author(c).authorNeutralResource(c.player,c.uuid("site"),c.uuid("returnSite"),Set.of(c.id("commodity")),Set.of(c.id("excluded"))))throw new IllegalArgumentException("Both sites must be discovered and the resource site must be outside a settlement.");return "Neutral access policy saved.";});
+
+        nativeTask("enlist","Volunteer or enlist in native service",true,List.of(pick("settlement","Settlement","settlement")),c->{
+            var res=dev.otectus.mcakingdoms.warfare.service.CareerService.enlist(c.player,UUID.randomUUID(),c.uuid("settlement"),Set.of("service_pack"));
+            if(!res.ok())throw new IllegalArgumentException(res.fallbackMessage());
+            return dev.otectus.mcakingdoms.warfare.domain.RoleCatalog.profile("line_guard",1).armorClass()+" recruit enlisted as "+res.value().rank().name();});
+        nativeTask("career","Inspect your military service record",false,List.of(),c->{
+            var state=dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(c.server()).current();
+            var career=state.careers.get(c.player.getUUID());
+            if(career==null)return List.of("No military service record recorded yet. Enlist at a recognized settlement first.");
+            return List.of("Rank: "+career.rank().name()+" · Merit: "+career.meritPoints()+" · Active: "+career.activeDuty(),
+                    "Deliveries: "+career.verifiedDeliveries()+" · Rescues: "+career.verifiedRescues()+" · Defenses: "+career.verifiedDefenses(),
+                    "Borrowed gear owed: "+career.borrowedEquipmentOutstanding()+" · Pension: "+career.pensionAccrued());});
+        nativeTask("return_equipment","Return borrowed service equipment",true,List.of(),c->{
+            var res=dev.otectus.mcakingdoms.warfare.service.CareerService.returnBorrowedEquipment(c.player);
+            if(!res.ok())throw new IllegalArgumentException(res.fallbackMessage());
+            return "Borrowed service equipment reconciled cleanly.";});
+        nativeTask("discharge","Request honorable discharge",true,List.of(),c->{
+            var res=dev.otectus.mcakingdoms.warfare.service.CareerService.discharge(c.player,false);
+            if(!res.ok())throw new IllegalArgumentException(res.fallbackMessage());
+            return "Honorable discharge recorded. Pension balance: "+res.value().pensionAccrued();});
+        nativeTask("service_contract","Accept a military or relief contract",true,List.of(
+                pick("settlement","Settlement","settlement"),
+                pick("service_kind","Contract role",c2->Arrays.stream(dev.otectus.mcakingdoms.warfare.domain.ServiceEngine.ServiceKind.values())
+                        .map(k->new Choice(k.name(),words(k.id))).toList())),c->{
+            var kind=dev.otectus.mcakingdoms.warfare.domain.ServiceEngine.ServiceKind.valueOf(c.text("service_kind"));
+            var res=dev.otectus.mcakingdoms.warfare.service.CareerService.acceptContract(c.player,UUID.randomUUID(),kind,c.uuid("settlement"),false);
+            if(!res.ok())throw new IllegalArgumentException(res.fallbackMessage());
+            return "Accepted "+words(kind.id)+" service contract.";});
+        nativeTask("drill","Run a repeatable training drill",true,List.of(
+                pick("drill","Training drill",c2->Arrays.stream(dev.otectus.mcakingdoms.warfare.domain.ServiceEngine.DrillKind.values())
+                        .map(k->new Choice(k.name(),words(k.id))).toList())),c->{
+            var state=dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(c.server()).current();
+            UUID companyId=state.companies.values().stream()
+                    .filter(co->c.player.hasPermissions(2)||c.player.getUUID().equals(co.commanderId()))
+                    .map(dev.otectus.mcakingdoms.warfare.domain.ForceModel.Company::id).findFirst().orElse(null);
+            if(companyId==null)throw new IllegalArgumentException("Command or form a company before drilling.");
+            var drill=dev.otectus.mcakingdoms.warfare.domain.ServiceEngine.DrillKind.valueOf(c.text("drill"));
+            var res=dev.otectus.mcakingdoms.warfare.service.CareerService.runTrainingDrill(c.player,companyId,drill);
+            if(!res.ok())throw new IllegalArgumentException(res.fallbackMessage());
+            return "Completed non-lethal "+words(drill.id)+" drill across "+res.value()+" soldiers.";});
+    }
+    private static void nativeTask(String id,String title,boolean change,List<Field> fields,Handler handler){
+        add(new Task("warfare."+id,"Warfare",title,change?"Native military service action verified on the server without requiring optional mods.":"Inspect your native warfare career or standing record. Read-only.",false,change,fields,c->""+dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(c.server()).current().revision,handler));
     }
     private static net.minecraft.network.chat.Component w(String key,String fallback,Object... args){return tr("interaction.mcakingdoms.warfare."+key,fallback,args);}
     private static String factionName(Context c,String id){var team=c.server().getScoreboard().getPlayerTeam(id);return team==null?id:team.getDisplayName().getString();}

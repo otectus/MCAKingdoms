@@ -9,7 +9,7 @@
         {
           "id": "p1",
           "type": "paragraph",
-          "text": "MCA: Kingdoms coordina la autoridad política alrededor de otros mods sin sustituirlos. Recruits 1.15.2 gestiona las facciones, los soldados, el equipo, las reclamaciones, el progreso de los asedios y los resultados de los combates. MCA: Kingdoms gestiona la correspondencia entre esos hechos y los asentamientos cívicos, la intención pública de campaña, los plazos de aviso, los mandatos políticos, los acuerdos de soberanía y los justificantes duraderos. Una captura nativa crea una ocupación; no renombra un pueblo, no borra residentes, no cambia la cultura, no mueve edificios ni limpia la reputación ni los antecedentes legales."
+          "text": "MCA: Kingdoms 0.5.0 incluye guerra nativa autónoma lista para jugar sin exigir Reinos Vivos, Recruits, Living Villages ni MCA Reborn. Cada asentamiento descubierto se inscribe como un concejo independiente salvo que esté unido bajo una sola corona o carta. Cuando están activos complementos opcionales como Recruits 1.15.2 o Reinos Vivos, MCA: Kingdoms coordina la autoridad bajo un único escritor activo."
         },
         {
           "id": "diagram",
@@ -23,12 +23,12 @@
         {
           "id": "p2",
           "type": "paragraph",
-          "text": "El juego militar necesita el proveedor Recruits correspondiente. Los contratos civiles necesitan una instalación compatible de MCA Quests, y la jurisdicción de Crime necesita el proveedor MCA Crime correspondiente. Map Atlases sigue siendo quien dibuja el mapa cuando está instalado. El registro de asentamientos, los registros de descubrimiento, las rutas y los justificantes de encuentros siguen perteneciendo a MCA: Kingdoms y siguen siendo útiles aunque falte un complemento opcional. Las operaciones ligadas a una versión fallan de forma segura en lugar de adivinar el estado del proveedor."
+          "text": "La guerra autónoma aporta sus propios soldados, depósitos de suministros, rueda de mando, Sala de Guerra de siete paneles, mapa esquemático, asedios en seis fases y planificación acotada. MCA Quests, MCA Crime, Waystones, Recruits, Living Villages y mods de mapas añaden funciones opcionales cuando están instalados, mientras los respaldos nativos mantienen jugable todo el ciclo."
         },
         {
           "id": "p3",
           "type": "paragraph",
-          "text": "Todos los interruptores de guerra están activados por defecto. La configuración común puede desactivar por separado las acciones militares, los contratos civiles, la protección de objetivos o el contexto del mundo. La política predeterminada protege las capitales, exige que el líder defensor esté conectado para el daño de asedio vinculado, da 1200 ticks de aviso de campaña, dura 168 000 ticks tras el aviso, permite como mucho 16 unidades temporales por comandante y da 6000 ticks a las movilizaciones. Los operadores pueden ajustar estos valores acotados antes de jugar."
+          "text": "El preajuste predeterminado LIVING_WORLD ejecuta diplomacia y guerras autónomas entre PNJ con protección de capitales, equidad para defensores desconectados, 1200 ticks de aviso y fortificaciones reversibles. Los operadores pueden elegir entre PEACEFUL, WITNESSED, LIVING_WORLD y FRONTIER."
         }
       ],
       "commands": [],
@@ -312,6 +312,37 @@
         "/kingdoms-world encounters"
       ],
       "task": "world.sites"
+    },
+    {
+      "id": "native_warfare_standalone",
+      "category": "warfare",
+      "title": "Guerra nativa y servicio militar",
+      "summary": "Alístate en un asentamiento, acepta contratos de socorro, da órdenes de campo y planifica campañas sin comandos.",
+      "keywords": ["guerra", "alistarse", "compañía", "asedio", "mapa", "preajuste"],
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Pulsa {key:tasks} cerca de cualquier asentamiento reconocido para abrir Tareas del Reino. Desde la vista inicial o el Cuartel de Campaña de la Sala de Guerra puedes servir en defensa local, exploración, ingeniería o escolta, revisar tu rango o aceptar contratos civiles."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "Las compañías siguen nueve roles en cinco formaciones desde la Rueda de Mando o su lista por teclado. Las campañas lejanas se resuelven con equidad mediante convoyes, rutas terrestres o marítimas y niebla de guerra estricta en el servidor."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "Los asedios avanzan en seis fases con obras reversibles y gracia de desconexión, concluyendo por socorro, tratado o toma de la sede. Cada ocupación, convalecencia, devolución de prisioneros y reconstrucción conserva justificantes exactos."
+        }
+      ],
+      "commands": [
+        "/kingdoms warfare polities",
+        "/kingdoms warfare companies",
+        "/kingdoms warfare career",
+        "/kingdoms warfare companions"
+      ],
+      "task": "warfare.enlist"
     }
   ],
   "schema": 2

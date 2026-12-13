@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0 — 2026-12-13 (Warfare Update)
+
+Implements standalone native warfare on Forge 1.20.1 alongside full backwards compatibility for optional Living Realms,
+Recruits 1.15.2 / 1.16.0, Living Villages 1.1.0, and companion adapters.
+
+### Highlights & Architecture
+
+- **Standalone native warfare (`mcakingdoms-0.5.0-standalone.jar` & full `mcakingdoms-0.5.0.jar`):** Native warfare runs cleanly with `mcakingdoms_realms` disabled or physically absent, and without Recruits, Living Villages, or MCA Reborn. Same-culture discovered settlements enroll as independent councils unless federated under one crown or charter.
+- **Pure domain core (`warfare/domain`) & persistence (`mcakingdoms_warfare_state.dat`):** Implements settlement polities, succession & delegation mandates, 8 bounded war goals, versioned peace treaties, 4-level utility planning with anti-pingpong hysteresis, land + port-aware water logistics graphs, server-side fog-of-war views (`IntelSnapshot`), 6-stage non-flag-only sieges (`SiegeModel`), reversible block-journal fieldworks (`WorldEditJournal`), offline defender & non-combatant protections (`WarfareProtectionPolicy`), and conserved aftermath/reconstruction accounting (`AftermathModel`).
+- **Military roster, entities, blocks & UI (`warfare/entity`, `warfare/block`, `client/warfare`):** Adds vanilla-AI native `SoldierEntity` across 9 roles × 3 tiers, 9 military site blocks, rebindable Field Command key (`V` by default) + accessible wheel/list screen + quiet HUD overlay, `CampaignMapWidget`, and the 7-surface `WarRoomV2Screen` (Overview, Campaign Map, Forces, Logistics, Council, Field, Chronicle), plus positional horns/chimes/cadence audio and 3-locale translations (`en_us`, `es_es`, `zh_cn`).
+- **Living Realms decoupling, migration & Public API v1 (`api/warfare/v1`):** Isolates Living Realms into `src/realms` behind `OptionalRealmsHook` + `RealmsWarfareBridge`, adds idempotent `0.3.x`/`0.4.2` migration preview/apply (`WarfareMigrationService`) plus live civic removal/reattachment without rollback, publishes `NativeWarfareApi` & `WarfareEvents`, and compiles `examples/addon` against `mcakingdoms-0.5.0-api.jar`.
+- **Presets & operator controls:** Adds `warfare_presets` (`PEACEFUL`, `WITNESSED`, `LIVING_WORLD`, `FRONTIER`), `native_warfare`, `warfare_policy`, and `warfare_limits` to `mcakingdoms-warfare-common.toml` plus `/kingdoms warfare` player parity and audited operator commands (`trace`, `pause`, `resume`, `step`, `migrate`, `orphans`, `tickets`, `validate`, `export-report`, `return-stuck`, `reconcile`).
+
+### Known Companion Runtime Coverage Limits
+
+- Packaged runtime tests exercised `mcakingdoms-0.5.0-standalone.jar`, full `mcakingdoms-0.5.0.jar`, and available local companion jars (such as Recruits `1.15.2`); `recruitsvillages-1.1.0.jar`, `workers-2.1.0.jar`, `recruits-1.16.0.jar`, and `customtradecurrency-0.8.1.jar` runtime binaries are not present locally on disk and remain verified against compile stubs/unit contracts only.
+
 ## 0.4.2 — 2026-12-06 (hardening & Runecraft RPG compatibility)
 
 Fixes bugs, edge cases, and UI/network inconsistencies across all systems while broadening compatibility with the

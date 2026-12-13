@@ -9,7 +9,7 @@
         {
           "id": "p1",
           "type": "paragraph",
-          "text": "MCA: Kingdoms围绕其他模组协调政治权限，而不会取代它们。Recruits 1.15.2负责阵营、士兵、装备、领地、围攻进度和战斗结果。MCA: Kingdoms负责把这些事实对应到公民聚居地，并负责公开的战役意图、通知期、政治授权、主权协议和持久凭证。原生的占领会产生一条占领记录；它不会重命名城镇、抹去居民、改变文化、移动建筑，也不会清除声望和法律记录。"
+          "text": "MCA: Kingdoms 0.5.0 开箱即自带完整独立战争系统，不再依赖 Living Realms、Recruits、Living Villages 或 MCA Reborn 即可独立运行。每个已发现的聚居地默认以独立议会身份登记，除非已受同一王冠或宪章统辖。当 Recruits 1.15.2 或 Living Realms 等可选模组存在时，系统会以单一权威写入方进行安全协同。"
         },
         {
           "id": "diagram",
@@ -23,12 +23,12 @@
         {
           "id": "p2",
           "type": "paragraph",
-          "text": "军事玩法需要对应的Recruits提供方。民事契约需要兼容的MCA Quests，Crime辖区需要对应的MCA Crime提供方。安装Map Atlases时，它仍负责绘制地图。普通的聚居地名册、发现记录、路线和遭遇凭证仍属于MCA: Kingdoms，即使缺少某个可选的配套模组也依然有用。与版本绑定的操作会安全失败，而不会猜测提供方的状态。"
+          "text": "独立战争包含原生士兵实体、补给仓库、阵前指挥轮盘、七大面板战情室、战略沙盘地图、六阶段围城体系与有界 AI 推演。已安装的 MCA Quests、MCA Crime、Waystones、Recruits、Living Villages 或地图模组可按能力启用附加体验，缺失时亦能依靠原生机制顺畅游玩。"
         },
         {
           "id": "p3",
           "type": "paragraph",
-          "text": "所有战争功能开关默认开启。通用配置可以分别关闭军事行动、民事契约、目标保护或世界情境。默认策略会保护首都，绑定的围攻伤害要求防守方领袖在线，战役通知期为1200刻，通知结束后持续168000刻，每位指挥官最多拥有16个临时单位，动员持续6000刻。服务器管理员可以在开始游玩前调整这些有上限的数值。"
+          "text": "默认 LIVING_WORLD 预设允许受政策边界约束的 NPC 自主外交与战事，包含首都保护、离线防守方宽限、1200 刻战前通告以及可复原的临时工事。管理员可在 PEACEFUL、WITNESSED、LIVING_WORLD 与 FRONTIER 之间选择规则预设。"
         }
       ],
       "commands": [],
@@ -312,6 +312,37 @@
         "/kingdoms-world encounters"
       ],
       "task": "world.sites"
+    },
+    {
+      "id": "native_warfare_standalone",
+      "category": "warfare",
+      "title": "独立原生战争与服役系统",
+      "summary": "无需输入聊天命令，即可在聚居地志愿服役、承接救援合同、下达阵前指令并统筹战役。",
+      "keywords": ["战争", "参军", "兵团", "围城", "沙盘", "预设"],
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "在任意已识别聚居地附近按 {key:tasks} 打开王国任务界面。你可以通过起点推荐或战情室战役总署志愿担任守卫、斥候、工程兵或押运兵，查阅军衔与借用军备，或承接民事救援与护送契约。"
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "战地兵团支持九种兵种定位与五种阵型，可通过阵前指挥轮盘或键盘列表模式切换调度。远方战局依托粮草车队、已勘测陆路及航道以及服务端战争迷雾过滤在后台公平推进。"
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "城镇围城严格经历六个阶段并附带可撤销工事及离线保护机制，只能通过救援解围、体面条约或计时议事厅争夺定胜负。每项占领、伤员疗养、战俘归还与重建均留存严格守恒凭证。"
+        }
+      ],
+      "commands": [
+        "/kingdoms warfare polities",
+        "/kingdoms warfare companies",
+        "/kingdoms warfare career",
+        "/kingdoms warfare companions"
+      ],
+      "task": "warfare.enlist"
     }
   ],
   "schema": 2

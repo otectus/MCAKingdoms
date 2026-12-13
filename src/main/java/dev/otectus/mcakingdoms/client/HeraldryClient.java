@@ -53,6 +53,8 @@ public final class HeraldryClient {
     @SubscribeEvent
     public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(HeraldicBlocks.HERALDIC.get(), Sigil::new);
+        event.registerEntityRenderer(dev.otectus.mcakingdoms.warfare.entity.WarfareEntities.SOLDIER.get(),
+                dev.otectus.mcakingdoms.client.warfare.SoldierRenderer::new);
     }
 
     @SubscribeEvent

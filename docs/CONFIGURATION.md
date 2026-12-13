@@ -1,6 +1,6 @@
 # Configuration Reference
 
-MCA: Kingdoms creates **nine TOML files** inside the instance's `config/` directory on first launch: eight **common** files (authoritative on the server, and on the integrated server in single-player) and one **client** file (`mcakingdoms-client.toml`).
+MCA: Kingdoms creates **nine TOML files** inside the instance's `config/` directory in the full build (`mcakingdoms-0.5.0.jar` / `1.21.1` `0.4.2`) or **eight TOML files** in `mcakingdoms-0.5.0-standalone.jar` (which excludes Living Realms and omits `mcakingdoms-realms-common.toml`): eight (or seven) **common** files (authoritative on the server, and on the integrated server in single-player) plus one **client** file (`mcakingdoms-client.toml`).
 
 > [!TIP]
 > **Modpacks & Dedicated Servers:** Put pre-configured common files in your instance's `config/` folder (or `defaultconfigs/` if your pack tools synchronize `config/` defaults). Never copy `mcakingdoms-client-state.json`—that file holds each player's personal bookmarks and history.
@@ -156,25 +156,68 @@ Kingdom standing and optional **MCA Reputation** sync (`live`):
 
 ---
 
-## `mcakingdoms-warfare-common.toml` *(13 keys)*
+## `mcakingdoms-warfare-common.toml` *(13 `[political_warfare]` keys + 28 `0.5.0` Forge keys)*
 
-Section `[political_warfare]` (`live`):
+### `[political_warfare]` *(13 keys — `live` unless noted)*
 
 | Key | Default | Range | Effect |
 | --- | --- | --- | --- |
 | `enabled` | `true` | `true` / `false` | Master switch for warfare, mobilization, civilian contracts, and world context |
-| `militaryActions` | `true` | `true` / `false` | Enable campaigns, accords, and recruit deployments (also requires Recruits `1.15.2`) |
-| `civilianContracts` | `true` | `true` / `false` | Enable civilian recovery contracts |
-| `targetProtection` | `true` | `true` / `false` | Prevent recruits/mapped armies from attacking allies, civilians, or safe-conduct visitors |
+| `militaryActions` | `true` | `true` / `false` | Enable campaigns, accords, and military deployments |
+| `civilianContracts` | `true` | `true` / `false` | Enable civilian recovery and service contracts |
+| `targetProtection` | `true` | `true` / `false` | Enforce target protection across allies, civilians, pets, surrendered units, and safe-conduct visitors |
 | `worldContext` | `true` | `true` / `false` | Enable world sites, institution routes, and encounter receipts |
 | `protectCapitals` | `true` | `true` / `false` | Refuse campaigns and control changes against kingdom capital seats |
-| `requireDefenderOnline` | `true` | `true` / `false` | Bound settlement sieges require the defending native leader online |
-| `campaignNoticeTicks` | `1200` | `20`–`168000` | Delay ticks between campaign declaration and start (`1` minute default) |
+| `requireDefenderOnline` | `true` | `true` / `false` | Bound settlement sieges require a defending leader online unless offline policy overrides |
+| `campaignNoticeTicks` | `1200` | `20`–`168000` | Delay ticks between campaign declaration and active phase (requires reload/restart validation; precedes active window without consuming it) |
 | `campaignDurationTicks` | `168000` | `1200`–`2400000` | Active window for campaigns and proposed accords (`2h 20m` default) |
 | `mobilizationTicks` | `6000` | `100`–`24000` | Duration of temporary recruit deployments before restoring orders (`5` min default) |
-| `unitsPerCommander` | `16` | `1`–`64` | Maximum simultaneously deployed recruits per player |
-| `reconcileInterval` | `100` | `20`–`1200` | Ticks between bounded Recruits state reconciliation batches |
+| `unitsPerCommander` | `16` | `1`–`64` | Maximum simultaneously deployed legacy recruits per player |
+| `reconcileInterval` | `100` | `20`–`1200` | Ticks between bounded state reconciliation batches |
 | `claimsPerBatch` | `8` | `1`–`32` | Control records and campaigns checked per reconciliation batch |
+
+### `[warfare_presets]`, `[native_warfare]`, and `[warfare_policy]` *(Forge `1.20.1` `0.5.0+` only)*
+
+> [!NOTE]
+> The `[warfare_presets]`, `[native_warfare]`, `[warfare_policy]`, and `[warfare_limits]` sections below apply to **`0.5.0` on Forge `1.20.1`** and are not yet present in NeoForge `1.21.1` (`0.4.2`).
+
+Precedence: **Server prohibitions & legal vetoes** win first, then **explicit world choices**, then **preset defaults**, then **datapack tuning**. Existing restrictive choices survive upgrade; disabling Living Realms `[startup].enabled` never disables native warfare.
+
+| Section & Key | Default | Range / Allowed | Applies | Effect |
+| --- | --- | --- | --- | --- |
+| `warfare_presets.preset` | `LIVING_WORLD` | `PEACEFUL`, `WITNESSED`, `LIVING_WORLD`, `FRONTIER` | `live` | Default ruleset preset (`WITNESSED` for upgraded active worlds without stricter choices) |
+| `native_warfare.enabled` | `true` | `true` / `false` | `live` | Enable standalone native warfare independently of Living Realms |
+| `native_warfare.autonomousNpcWars` | `true` | `true` / `false` | `live` | Allow bounded utility-planned NPC campaigns under non-peaceful presets |
+| `native_warfare.useCivicBridgeIfAvailable` | `true` | `true` / `false` | `live` | Reuse Living Realms sovereignty/residents/supplies when active |
+| `native_warfare.foundingProtectionDays` | `3` | `0`–`30` | `live` | Simulation days (`24000` ticks/day) newly enrolled towns are shielded from offensive wars & annexation |
+| `native_warfare.offlineGraceTicks` | `24000` | `0`–`240000` | `live` | Defender offline grace ticks before bounded siege withdrawal |
+| `native_warfare.allowTemporaryFieldworks` | `true` | `true` / `false` | `live` | Allow journaled reversible siege fieldworks restored on termination |
+| `warfare_policy.allowPvpWarfare` | `false` | `true` / `false` | `live` | Affirmative opt-in for voluntary enlisted PvP warfare (requires server PvP enabled) |
+| `warfare_policy.allowCapitalTransfer` | `false` | `true` / `false` | `live` | Affirmative opt-in allowing capital transfer when `protectCapitals = false` |
+| `warfare_policy.allowOfflineTerritorialLoss` | `false` | `true` / `false` | `live` | Affirmative opt-in allowing offline territorial loss after grace expiry |
+| `warfare_policy.allowPropertyDamage` | `false` | `true` / `false` | `live` | Affirmative opt-in allowing reversible structural siege effects |
+| `warfare_policy.allowCivilianCapture` | `false` | `true` / `false` | `live` | Affirmative opt-in for identity-preserving non-combatant capture/detention |
+| `warfare_policy.playerProtectionDefault` | `true` | `true` / `false` | `live` | Protect neutral players, families, spectators, and safe-conduct envoys |
+| `warfare_policy.casualtyMode` | `REVERSIBLE_WOUNDS_FIRST` | `REVERSIBLE_WOUNDS_FIRST`, `BALANCED`, `LETHAL` | `live` | Soldier casualty handling (`REVERSIBLE_WOUNDS_FIRST` favors retreat and convalescence) |
+
+### `[warfare_limits]` *(14 keys — Forge `1.20.1` `0.5.0+` only)*
+
+| Key | Default | Range | Applies | Effect |
+| --- | --- | --- | --- | --- |
+| `enrollmentBatchSize` | `8` | `1`–`64` | `live` | Maximum settlements inspected per bounded enrollment batch |
+| `aiCadenceTicks` | `200` | `20`–`24000` | `live` | Simulation ticks between utility-planner decisions per active polity |
+| `diplomacyDemandTicks` | `48000` | `1200`–`240000` | `live` | Default diplomatic ultimatum window before notice begins (`2` simulation days; never consumes active campaign duration) |
+| `maxArmiesPerPolity` | `4` | `1`–`16` | `live` | Maximum active field companies per polity |
+| `maxActiveBattles` | `4` | `1`–`16` | `live` | Maximum simultaneous tactical engagements server-wide |
+| `maxBattleEntitiesPerSide` | `24` | `4`–`64` | `live` | Maximum materialized soldiers per side in one tactical battle (surplus waits in reserve) |
+| `maxReinforcementBudget` | `36` | `0`–`128` | `live` | Finite reserve reinforcement ceiling per engagement |
+| `maxConvoysPerPolity` | `6` | `1`–`32` | `live` | Maximum simultaneous supply convoys per polity |
+| `professionalPoolPerTown` | `24` | `0`–`128` | `live` | Cap on native standing-garrison professionals per settled town |
+| `civilianFloorReserve` | `4` | `0`–`64` | `live` | Minimum adult residents retained for civilian life when levying or recruiting |
+| `routeWorkPerTick` | `64` | `8`–`512` | `live` | Maximum graph edges expanded per tick during route planning |
+| `worldEditBlocksPerTick` | `32` | `4`–`256` | `live` | Maximum reversible temporary fieldwork blocks applied/restored per tick |
+| `maxPacketRatePerSec` | `10` | `1`–`60` | `live` | Maximum War Room / Field Command packets processed per player per second |
+| `maxHistoryEntries` | `2048` | `128`–`8192` | `live` | Maximum public & strategic warfare history entries retained in store |
 
 ---
 
@@ -299,9 +342,9 @@ Section `[townstead]`:
 
 ---
 
-## `mcakingdoms-realms-common.toml` *(51 keys)*
+## `mcakingdoms-realms-common.toml` *(51 keys — Full edition only)*
 
-Settings for **Living Realms (0.4.0+)**. Turning a system off stops new dependent work while keeping payments, appeals, release, refunds, and cancellations functional.
+Settings for **Living Realms (`0.4.0+`, omitted in `mcakingdoms-0.5.0-standalone.jar`)**. Turning a system off stops new dependent work while keeping payments, appeals, release, refunds, and cancellations functional.
 
 | Section & Key | Default | Range / Allowed | Effect |
 | --- | --- | --- | --- |

@@ -155,6 +155,22 @@ Political mutation commands check in-game office/mandate authority on the server
 | `/kingdoms warfare accord <recognized\|autonomous\|independent> <settlement> <counterpartFaction> <kingdom> <revision> <terms...>` | `0` | Propose a sovereignty accord |
 | `/kingdoms warfare accord sign\|reject <accord> <revision>` | `0` | Sign or reject a proposed accord |
 | `/kingdoms warfare accord apply <accord>` | `0` | Retry applying a signed accord to Recruits |
+| `/kingdoms warfare polities` *(0.5.0 Forge 1.20.1)* | `0` | List visible settlement polities and active rule state |
+| `/kingdoms warfare companies` *(0.5.0 Forge 1.20.1)* | `0` | List your active field companies and status |
+| `/kingdoms warfare career` *(0.5.0 Forge 1.20.1)* | `0` | Inspect your native military career rank, merit, borrowed gear, and pension |
+| `/kingdoms warfare companions` *(0.5.0 Forge 1.20.1)* | `0` | Inspect companion bridge capabilities and active native fallbacks |
+| `/kingdoms warfare trace <polity>` *(0.5.0 Forge 1.20.1)* | `2` | Inspect bounded utility-planner trace for `<polity>` UUID |
+| `/kingdoms warfare pause` *(0.5.0 Forge 1.20.1)* | `2` | Pause the native warfare scheduler safely |
+| `/kingdoms warfare resume` *(0.5.0 Forge 1.20.1)* | `2` | Resume the native warfare scheduler |
+| `/kingdoms warfare step <ticks>` *(0.5.0 Forge 1.20.1)* | `2` | Advance the warfare clock/scheduler deterministically in test/maintenance (`1`–`72000`) |
+| `/kingdoms warfare migrate preview` *(0.5.0 Forge 1.20.1)* | `2` | Dry-run preview of `0.3.x`/`0.4.2` warfare/control/campaign stores |
+| `/kingdoms warfare migrate apply <revision> <reason...>` *(0.5.0 Forge 1.20.1)* | `2` | Idempotent import of `0.3.x`/`0.4.2` warfare/control/campaign stores |
+| `/kingdoms warfare orphans` *(0.5.0 Forge 1.20.1)* | `2` | Report detached/unresolved native companies or relocated sites |
+| `/kingdoms warfare tickets` *(0.5.0 Forge 1.20.1)* | `2` | Audit active reversible world edits and open journals |
+| `/kingdoms warfare validate` *(0.5.0 Forge 1.20.1)* | `2` | Validate durable store integrity, revision, and writability |
+| `/kingdoms warfare export-report` *(0.5.0 Forge 1.20.1)* | `2` | Export an anonymized summary report of tick, polities, wars, sieges, and history |
+| `/kingdoms warfare return-stuck <revision> <reason...>` *(0.5.0 Forge 1.20.1)* | `2` | Audited operator repair delivering overdue convoys (requires expected revision & reason) |
+| `/kingdoms warfare reconcile <revision> <reason...>` *(0.5.0 Forge 1.20.1)* | `2` | Audited operator reconciliation of warfare state (requires expected revision & reason) |
 | `/kingdoms military here` | `0` | Read-only check of Recruits `1.15.2` claim state here |
 | `/kingdoms mobilization muster nearby <defense\|escort\|scout>` | `0` | Temporarily muster nearby owned recruits |
 | `/kingdoms mobilization muster <unit> <defense\|escort\|scout>` | `0` | Temporarily muster a specific owned recruit |

@@ -40,6 +40,7 @@ public final class MobilizationSavedData extends dev.otectus.mcakingdoms.persist
     }
     public boolean writable(){return preserved==null;}public String diagnostic(){return diagnostic;}public long revision(){return state.revision;}
     State snapshot(){return JSON.fromJson(JSON.toJson(state),State.class);}Collection<Lease> leases(){return state.leases.values();}
+    public List<Lease> allLeases(){return List.copyOf(state.leases.values());}
     Optional<Lease> lease(UUID id){return Optional.ofNullable(state.leases.get(id.toString()));}
     Optional<Lease> restorableLease(UUID id){return lease(id).filter(l->!l.terminal());}
     Optional<Lease> activeUnit(UUID unit){return state.leases.values().stream().filter(l->l.unit().equals(unit)&&!l.terminal()).findFirst();}

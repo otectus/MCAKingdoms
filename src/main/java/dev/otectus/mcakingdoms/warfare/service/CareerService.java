@@ -1,0 +1,230 @@
+package dev.otectus.mcakingdoms.warfare.service;
+
+import dev.otectus.mcakingdoms.api.McaKingdomsApi;
+import dev.otectus.mcakingdoms.warfare.domain.*;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+
+import java.util.*;
+
+/**
+ * Server-authoritative player career, 16+ service contracts, repeatable drills, equipment custody,
+ * honorable discharge, and anti-farm verification (§4, §11).
+ */
+public final class CareerService {
+    private CareerService() {
+    }
+
+    public static WarfareCommandService.CommandResult<CareerModel.ServiceCareer> enlist(
+            ServerPlayer player, UUID requestId, UUID settlementId, Set<String> borrowedEquipment) {
+        MinecraftServer server = player.getServer();
+        WarfareStateData data = WarfareStateData.get(server);
+        if (!data.writable()) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.store.read_only",
+                    "Warfare state is read-only.", "", "", data.current().revision);
+        }
+        WarfareState current = data.current();
+        UUID resolvedSettlement = McaKingdomsApi.get(server).resolveSettlementId(settlementId);
+        PolityModel.SettlementMilitaryProfile profile = current.settlements.get(resolvedSettlement);
+        if (profile == null) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.settlement.not_enrolled",
+                    "Settlement is not yet enrolled in native warfare.", "", "", current.revision);
+        }
+
+        WarfareState next = data.snapshot();
+        long simTick = next.clock.simTick();
+        CareerModel.ServiceCareer career = next.careers.get(player.getUUID());
+        if (career != null && career.activeDuty()) {
+            return WarfareCommandService.CommandResult.success(career, current.revision);
+        }
+        CareerModel.ServiceCareer created = CareerModel.ServiceCareer.enlist(
+                player.getUUID(), profile.sovereignPolityId(), resolvedSettlement, borrowedEquipment, simTick);
+        next.careers.put(player.getUUID(), created);
+
+        // Grant starter VOLUNTEER authority scope cleanly inside this settlement.
+        UUID grantId = WarfareIds.deterministic("career:volunteer:" + player.getUUID() + ":" + profile.sovereignPolityId());
+        next.grants.put(grantId, new AuthorityRules.AuthorityGrant(
+                grantId, player.getUUID(), player.getUUID(), profile.sovereignPolityId(),
+                AuthorityRules.Role.VOLUNTEER, AuthorityRules.defaultPermissionsFor(AuthorityRules.Role.VOLUNTEER),
+                Set.of(resolvedSettlement), Set.of(), 0L, simTick, -1L, next.revision + 1L, false, 0L, ""));
+
+        next.revision = Math.addExact(next.revision, 1L);
+        if (requestId != null) {
+            next.recordReceipt(new WarfareState.MutationReceipt(
+                    requestId, player.getUUID(), "ENLIST_CAREER", true,
+                    player.getUUID().toString(), "", simTick, next.revision));
+        }
+        if (!data.commit(server, next)) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.store.write_failed",
+                    "Could not save career enlistment.", "", "", current.revision);
+        }
+        return WarfareCommandService.CommandResult.success(created, next.revision);
+    }
+
+    public static WarfareCommandService.CommandResult<CareerModel.ServiceCareer> recordVerifiedCredit(
+            MinecraftServer server, UUID playerId, CareerModel.CareerEntryKind kind,
+            UUID settlementId, String receiptKey, int merit,
+            boolean trivialOrSelfIncident, boolean friendlyLossTriggered) {
+        WarfareStateData data = WarfareStateData.get(server);
+        if (!data.writable()) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.store.read_only",
+                    "Warfare state is read-only.", "", "", data.current().revision);
+        }
+        CareerModel.ServiceCareer existing = data.current().careers.get(playerId);
+        if (existing == null) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.career.not_enlisted",
+                    "Enlist in military service first.", "", "", data.current().revision);
+        }
+        WarfareState next = data.snapshot();
+        CareerModel.ServiceCareer updated = existing.recordVerifiedService(
+                kind, settlementId, receiptKey, merit, trivialOrSelfIncident, friendlyLossTriggered,
+                next.clock.simTick());
+        if (updated == existing) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.career.no_credit_awarded",
+                    "Duplicate receipt or unverified incident does not earn career merit.", "", "", data.current().revision);
+        }
+        next.careers.put(playerId, updated);
+        // Sync commissioned captain authority grant when reaching COMMISSIONED_CAPTAIN.
+        if (updated.rank().tierIndex >= CareerModel.MilitaryRank.COMMISSIONED_CAPTAIN.tierIndex) {
+            UUID capGrant = WarfareIds.deterministic("career:captain:" + playerId + ":" + updated.polityId());
+            if (!next.grants.containsKey(capGrant)) {
+                next.grants.put(capGrant, new AuthorityRules.AuthorityGrant(
+                        capGrant, playerId, WarfareIds.deterministic("warfare:system"), updated.polityId(),
+                        AuthorityRules.Role.CAPTAIN, AuthorityRules.defaultPermissionsFor(AuthorityRules.Role.CAPTAIN),
+                        Set.of(), Set.of(), 250L, next.clock.simTick(), -1L, next.revision + 1L, false, 0L, ""));
+            }
+        }
+        next.revision = Math.addExact(next.revision, 1L);
+        if (!data.commit(server, next)) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.store.write_failed",
+                    "Could not save career merit.", "", "", data.current().revision);
+        }
+        return WarfareCommandService.CommandResult.success(updated, next.revision);
+    }
+
+    public static WarfareCommandService.CommandResult<CareerModel.ServiceCareer> returnBorrowedEquipment(ServerPlayer player) {
+        MinecraftServer server = player.getServer();
+        WarfareStateData data = WarfareStateData.get(server);
+        CareerModel.ServiceCareer existing = data.current().careers.get(player.getUUID());
+        if (existing == null) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.career.not_enlisted",
+                    "No active service career found.", "", "", data.current().revision);
+        }
+        WarfareState next = data.snapshot();
+        CareerModel.ServiceCareer returned = existing.returnBorrowedEquipment(next.clock.simTick());
+        next.careers.put(player.getUUID(), returned);
+        next.revision = Math.addExact(next.revision, 1L);
+        data.commit(server, next);
+        return WarfareCommandService.CommandResult.success(returned, next.revision);
+    }
+
+    public static WarfareCommandService.CommandResult<CareerModel.ServiceCareer> discharge(
+            ServerPlayer player, boolean emergencyLeave) {
+        MinecraftServer server = player.getServer();
+        WarfareStateData data = WarfareStateData.get(server);
+        CareerModel.ServiceCareer existing = data.current().careers.get(player.getUUID());
+        if (existing == null) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.career.not_enlisted",
+                    "No active service career found.", "", "", data.current().revision);
+        }
+        WarfareState next = data.snapshot();
+        CareerModel.ServiceCareer done;
+        try {
+            long severance = existing.rank().tierIndex * 10L;
+            done = existing.discharge(next.clock.simTick(), severance, emergencyLeave);
+        } catch (IllegalStateException gearOwed) {
+            return WarfareCommandService.CommandResult.refuse(gearOwed.getMessage(),
+                    "Return borrowed service equipment before honorable discharge.",
+                    "warfare.mcakingdoms.next.return_equipment",
+                    "Use the Return service equipment action at your home muster post.",
+                    data.current().revision);
+        }
+        next.careers.put(player.getUUID(), done);
+        // Revoke active career grants immediately upon discharge.
+        for (Map.Entry<UUID, AuthorityRules.AuthorityGrant> e : next.grants.entrySet()) {
+            if (e.getValue().actorId().equals(player.getUUID())
+                    && e.getValue().polityId().equals(existing.polityId())
+                    && !e.getValue().revoked()) {
+                e.setValue(e.getValue().revoke(next.revision + 1L, "honorable_discharge"));
+            }
+        }
+        next.revision = Math.addExact(next.revision, 1L);
+        data.commit(server, next);
+        return WarfareCommandService.CommandResult.success(done, next.revision);
+    }
+
+    public static WarfareCommandService.CommandResult<ServiceEngine.ServiceContract> acceptContract(
+            ServerPlayer player, UUID requestId, ServiceEngine.ServiceKind kind,
+            UUID settlementId, boolean paidEscrow) {
+        MinecraftServer server = player.getServer();
+        WarfareStateData data = WarfareStateData.get(server);
+        WarfareState current = data.current();
+        if (!data.writable()) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.store.read_only",
+                    "Warfare state is read-only.", "", "", current.revision);
+        }
+        UUID resolvedSettlement = McaKingdomsApi.get(server).resolveSettlementId(settlementId);
+        PolityModel.SettlementMilitaryProfile profile = current.settlements.get(resolvedSettlement);
+        if (profile == null) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.settlement.not_enrolled",
+                    "Settlement is not yet enrolled.", "", "", current.revision);
+        }
+        long pay = 0L;
+        if (paidEscrow && kind.supportsEscrowPay) {
+            var ledger = current.ledgers.get(resolvedSettlement);
+            long availableEscrow = ledger == null ? 0L : ledger.treasuryEscrow();
+            pay = Math.min(availableEscrow, 10L);
+            if (pay <= 0L) {
+                return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.service.no_escrow",
+                        "No funded treasury escrow is reserved for a paid contract; volunteer instead.",
+                        "", "", current.revision);
+            }
+        }
+        WarfareState next = data.snapshot();
+        long now = next.clock.simTick();
+        if (pay > 0L && next.ledgers.containsKey(resolvedSettlement)) {
+            var l = next.ledgers.get(resolvedSettlement);
+            next.ledgers.put(resolvedSettlement, new LogisticsModel.QuartermasterLedger(
+                    l.settlementId(), l.polityId(), l.serviceCredits(), l.maxServiceCredits(),
+                    l.foodReserveUnits(), l.medicalStock(), l.buildingMaterials(),
+                    l.treasuryEscrow() - pay, l.starterGrantReceipts(), l.lastIncomeDay(), l.revision() + 1L));
+        }
+        UUID cid = WarfareIds.deterministic("contract:" + requestId);
+        ServiceEngine.ServiceContract contract = new ServiceEngine.ServiceContract(
+                cid, kind, profile.sovereignPolityId(), resolvedSettlement, player.getUUID(),
+                pay > 0L, pay, Math.addExact(now, 48_000L), ServiceEngine.ContractStatus.ACTIVE,
+                "warfare.mcakingdoms.service.safe_release", next.revision + 1L);
+        next.serviceContracts.put(cid, contract);
+        next.revision = Math.addExact(next.revision, 1L);
+        data.commit(server, next);
+        return WarfareCommandService.CommandResult.success(contract, next.revision);
+    }
+
+    public static WarfareCommandService.CommandResult<Integer> runTrainingDrill(
+            ServerPlayer player, UUID companyId, ServiceEngine.DrillKind drill) {
+        MinecraftServer server = player.getServer();
+        WarfareStateData data = WarfareStateData.get(server);
+        if (!data.writable()) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.store.read_only",
+                    "Warfare state is read-only.", "", "", data.current().revision);
+        }
+        WarfareState next = data.snapshot();
+        int trained;
+        try {
+            trained = ServiceEngine.executeRepeatableDrill(next, companyId, drill);
+        } catch (IllegalArgumentException missing) {
+            return WarfareCommandService.CommandResult.refuse(missing.getMessage(),
+                    "No company exists with that ID.", "", "", data.current().revision);
+        }
+        if (next.careers.containsKey(player.getUUID())) {
+            var c = next.careers.get(player.getUUID());
+            next.careers.put(player.getUUID(), c.recordVerifiedService(
+                    CareerModel.CareerEntryKind.DRILL, c.homeSettlementId(),
+                    "drill:" + drill.id + ":" + next.clock.dayNumber() + ":" + companyId,
+                    15, false, false, next.clock.simTick()));
+        }
+        next.revision = Math.addExact(next.revision, 1L);
+        data.commit(server, next);
+        return WarfareCommandService.CommandResult.success(trained, next.revision);
+    }
+}

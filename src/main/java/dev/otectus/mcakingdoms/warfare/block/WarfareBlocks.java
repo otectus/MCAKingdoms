@@ -1,0 +1,141 @@
+package dev.otectus.mcakingdoms.warfare.block;
+
+import dev.otectus.mcakingdoms.api.McaKingdomsApi;
+import dev.otectus.mcakingdoms.warfare.domain.MilitarySiteModel;
+import dev.otectus.mcakingdoms.warfare.service.MilitarySiteService;
+import dev.otectus.mcakingdoms.warfare.sound.WarfareSounds;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
+
+/**
+ * Registers the 5 craftable native military site & fieldworks blocks.
+ * Breaking any block marker preserves stored assets and logs a safe fallback (§6).
+ */
+public final class WarfareBlocks {
+    private static final DeferredRegister<Block> BLOCKS =
+            DeferredRegister.create(ForgeRegistries.BLOCKS, McaKingdomsApi.MOD_ID);
+    private static final DeferredRegister<Item> ITEMS =
+            DeferredRegister.create(ForgeRegistries.ITEMS, McaKingdomsApi.MOD_ID);
+
+    public static final RegistryObject<Block> COMMAND_STANDARD = registerBlock("command_standard",
+            MilitarySiteModel.SiteFunction.COMMAND_STANDARD,
+            BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).strength(2.0F).sound(SoundType.WOOD).noOcclusion().pushReaction(PushReaction.DESTROY));
+    public static final RegistryObject<Block> MUSTER_POST = registerBlock("muster_post",
+            MilitarySiteModel.SiteFunction.MUSTER_POINT,
+            BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2.5F).sound(SoundType.WOOD).noOcclusion().pushReaction(PushReaction.BLOCK));
+    public static final RegistryObject<Block> SUPPLY_DEPOT = registerBlock("supply_depot",
+            MilitarySiteModel.SiteFunction.SUPPLY_DEPOT,
+            BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2.5F).sound(SoundType.WOOD).pushReaction(PushReaction.BLOCK));
+    public static final RegistryObject<Block> FIELD_CAMP = registerBlock("field_camp",
+            MilitarySiteModel.SiteFunction.FIELD_CAMP,
+            BlockBehaviour.Properties.of().mapColor(MapColor.WOOL).strength(1.5F).sound(SoundType.WOOL).noOcclusion().pushReaction(PushReaction.DESTROY));
+    public static final RegistryObject<Block> FIELD_BARRICADE = registerBlock("field_barricade",
+            MilitarySiteModel.SiteFunction.WATCH_POST,
+            BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(3.0F).sound(SoundType.WOOD).noOcclusion().pushReaction(PushReaction.BLOCK));
+
+    private WarfareBlocks() {
+    }
+
+    private static RegistryObject<Block> registerBlock(
+            String id, MilitarySiteModel.SiteFunction function, BlockBehaviour.Properties props) {
+        RegistryObject<Block> block = BLOCKS.register(id, () -> new SiteMarkerBlock(id, function, props));
+        ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
+        return block;
+    }
+
+    public static void register(IEventBus modBus) {
+        BLOCKS.register(modBus);
+        ITEMS.register(modBus);
+        modBus.addListener(WarfareBlocks::tabs);
+    }
+
+    private static void tabs(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
+            event.accept(COMMAND_STANDARD.get());
+            event.accept(MUSTER_POST.get());
+            event.accept(SUPPLY_DEPOT.get());
+            event.accept(FIELD_CAMP.get());
+            event.accept(FIELD_BARRICADE.get());
+        }
+    }
+
+    public static final class SiteMarkerBlock extends HorizontalDirectionalBlock {
+        private final String blockId;
+        private final MilitarySiteModel.SiteFunction function;
+
+        public SiteMarkerBlock(String blockId, MilitarySiteModel.SiteFunction function, Properties properties) {
+            super(properties);
+            this.blockId = McaKingdomsApi.MOD_ID + ":" + blockId;
+            this.function = function;
+            this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
+        }
+
+        @Override
+        protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+            builder.add(FACING);
+        }
+
+        @Override
+        public BlockState getStateForPlacement(BlockPlaceContext context) {
+            return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+        }
+
+        @Override
+        public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack) {
+            super.setPlacedBy(level, pos, state, placer, stack);
+            if (level instanceof ServerLevel sl && placer instanceof ServerPlayer sp) {
+                MilitarySiteService.onMarkerPlaced(sp, sl, pos, function, blockId);
+                if (function == MilitarySiteModel.SiteFunction.COMMAND_STANDARD) {
+                    sl.playSound(null, pos, WarfareSounds.STANDARD_PLANT.get(), SoundSource.BLOCKS, 1.0F, 1.0F);
+                }
+            }
+        }
+
+        @Override
+        @SuppressWarnings("deprecation")
+        public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+            if (!state.is(newState.getBlock()) && level instanceof ServerLevel sl) {
+                MilitarySiteService.onMarkerRemoved(sl.getServer(), sl, pos);
+            }
+            super.onRemove(state, level, pos, newState, movedByPiston);
+        }
+
+        @Override
+        @SuppressWarnings("deprecation")
+        public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+            if (level.isClientSide()) return InteractionResult.SUCCESS;
+            if (!(player instanceof ServerPlayer sp) || hand != InteractionHand.MAIN_HAND) return InteractionResult.CONSUME;
+            var msg = MilitarySiteService.inspectOrRegister(sp, (ServerLevel) level, pos, function, blockId);
+            sp.sendSystemMessage(msg.copy().withStyle(ChatFormatting.GOLD));
+            return InteractionResult.CONSUME;
+        }
+    }
+}

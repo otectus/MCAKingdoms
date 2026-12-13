@@ -143,11 +143,15 @@ class LegacyRenameTest {
 
     private static Set<String> literals(Pattern pattern) throws IOException {
         Set<String> found = new TreeSet<>();
-        try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
-            for (Path file : files.filter(path -> path.toString().endsWith(".java")
-                    && !path.getFileName().toString().equals("LegacyRename.java")).toList()) {
-                Matcher matcher = pattern.matcher(Files.readString(file));
-                while (matcher.find()) found.add(matcher.group(1));
+        for (String root : List.of("src/main/java", "src/realms/java")) {
+            Path dir = Path.of(root);
+            if (!Files.isDirectory(dir)) continue;
+            try (Stream<Path> files = Files.walk(dir)) {
+                for (Path file : files.filter(path -> path.toString().endsWith(".java")
+                        && !path.getFileName().toString().equals("LegacyRename.java")).toList()) {
+                    Matcher matcher = pattern.matcher(Files.readString(file));
+                    while (matcher.find()) found.add(matcher.group(1));
+                }
             }
         }
         return found;

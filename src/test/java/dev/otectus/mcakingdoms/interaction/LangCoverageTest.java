@@ -36,7 +36,7 @@ class LangCoverageTest {
     /** Prefixes that local helpers put before a short key, such as {@code e("organization.line", ...)} in the evolution tasks. */
     private static final List<String> HELPER_PREFIXES = List.of("interaction.mcakingdoms.", "interaction.mcakingdoms.evolution.",
             "interaction.mcakingdoms.warfare.", "interaction.mcakingdoms.settlement.", "facts.mcakingdoms.", "politics.mcakingdoms.row.",
-            "screen.mcakingdoms.ledger.", "interaction.mcakingdoms.outcome.", "dynasty.mcakingdoms.", "development.mcakingdoms.", "waystones.mcakingdoms.", "external.mcakingdoms.");
+            "screen.mcakingdoms.ledger.", "interaction.mcakingdoms.outcome.", "dynasty.mcakingdoms.", "development.mcakingdoms.", "waystones.mcakingdoms.", "external.mcakingdoms.", "subtitles.mcakingdoms.");
 
     private static JsonObject lang() throws IOException {
         return JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/mcakingdoms/lang/en_us.json")))
@@ -47,15 +47,19 @@ class LangCoverageTest {
     void everyNamedKeyHasEnglishText() throws IOException {
         JsonObject lang = lang();
         Set<String> missing = new TreeSet<>();
-        try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
-            for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
-                Matcher matcher = LITERAL.matcher(Files.readString(file));
-                while (matcher.find()) {
-                    String literal = matcher.group(1);
-                    if (lang.has(literal) || VANILLA.contains(literal) || literal.endsWith(".") || literal.endsWith("_")
-                            || lang.has("task.mcakingdoms." + literal + ".title")
-                            || HELPER_PREFIXES.stream().anyMatch(prefix -> lang.has(prefix + literal))) continue;
-                    missing.add(literal + " (" + file.getFileName() + ")");
+        for (String root : List.of("src/main/java", "src/realms/java")) {
+            Path dir = Path.of(root);
+            if (!Files.isDirectory(dir)) continue;
+            try (Stream<Path> files = Files.walk(dir)) {
+                for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
+                    Matcher matcher = LITERAL.matcher(Files.readString(file));
+                    while (matcher.find()) {
+                        String literal = matcher.group(1);
+                        if (lang.has(literal) || VANILLA.contains(literal) || literal.endsWith(".") || literal.endsWith("_")
+                                || lang.has("task.mcakingdoms." + literal + ".title")
+                                || HELPER_PREFIXES.stream().anyMatch(prefix -> lang.has(prefix + literal))) continue;
+                        missing.add(literal + " (" + file.getFileName() + ")");
+                    }
                 }
             }
         }

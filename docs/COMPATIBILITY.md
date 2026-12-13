@@ -4,7 +4,7 @@ Every companion mod supported by MCA: Kingdoms is **optional**. When a companion
 
 Inspect live probe results anytime via **Server health** (`K`), `/kingdoms health`, `/kingdoms integrations`, or `/kingdoms realm status`.
 
-## Companion Overview
+## Companion Overview (`1.20.1` Forge — `0.5.0`)
 
 | Companion | Metadata Range | Validated Version(s) | What MCA: Kingdoms Uses It For | Fallback When Absent |
 | --- | --- | --- | --- | --- |
@@ -12,18 +12,34 @@ Inspect live probe results anytime via **Server health** (`K`), `/kingdoms healt
 | **Townstead** (`townstead`) | `[0.7.6,)` | `0.7.6` *(legacy)*, `0.8.0`, `0.8.1` | Village Life/Work/News pages, Blueprint civic header, `api.v1` buildings/careers/spirit/needs/schedules, Chronicle posts, reactions | MCA's own buildings & Living Realms internal needs |
 | **MCA Capitals** (`mcacapitals`) | Optional | `1.1.1` *(MCA 7.6.26)*, `1.3.7` *(MCA 7.7.1+)* | Read-only crown deference per kingdom (`PER_KINGDOM`) while keeping civic offices & development active | Native Kingdoms governments manage crowns |
 | **Waystones** (`waystones`) & **Balm** (`balm`) | `[14.1.21,)` & `[7.3.44,)` | `14.1.21` + `7.3.44` *(naming & edit observer exact-version/SHA-gated)* | Automatic settlement waystone naming, follow renames, backfill, discovery on use, Ledger list, travel rules | Waystones keep Waystones' own names |
-| **Recruits** (`recruits`) | `[1.15.2,)` | `1.15.2` *(released)*, `1.16.0` *(source `0acc0187`)* | `1.15.2`: military campaigns, accords, mobilization, transfers. Both: unit lending (`lend`/`recall`) to realm armies. `1.16`: Governor `hire`/`fund` | Armies use equipped MCA/vanilla residents; military campaigns unavailable |
-| **Recruits: Living Villages** (`recruitsvillages`) | `[1.1.0,)` | `1.1.0` *(SHA-256 gated + Recruits 1.15.2)* | Stable village bindings, realm identity across capital changes, war preflight/arbitration, persistent residents, adoption | Standard Kingdoms settlements & realms |
+| **Recruits** (`recruits`) | `[1.15.2,)` | `1.15.2` *(released)*, `1.16.0` *(source `0acc0187`)* | `1.15.2`: legacy campaigns, accords, mobilization, transfers. Both: unit lending (`lend`/`recall`) to realm armies. `1.16`: Governor `hire`/`fund` | Uses standalone native `SoldierEntity` companies, supply convoys, and native warfare loop |
+| **Recruits: Living Villages** (`recruitsvillages`) | `[1.1.0,)` | `1.1.0` *(SHA-256 gated + Recruits 1.15.2)* | Stable village bindings, realm identity across capital changes, war preflight/arbitration, persistent residents, adoption | Standard Kingdoms settlements, independent councils, and native warfare |
 | **Villager Workers** (`workers`) | `[2.1.0,)` | `2.1.0` *(adapter binds to 2.1.x)* | Lend player-owned workers to Living Realms production chains with save-confirmed storage custody | MCA residents run production chains |
-| **MCA Quests** (`mcaquests`) | `[1.6.5,)` | `1.7.1` *(contract build)*, `1.9.1`, `1.9.2` *(realm contracts)* | Guild deed receipts, `mcakingdoms:kingdom` condition, paid workshop jobs (`institutionalCompletionConsumer`), realm delivery quests in journal | Kingdom Tasks handles realm jobs; guild deeds wait |
-| **MCA Reputation** (`mcareputation`) | `[0.6.0,)` | `0.6.1+` *(tested through `0.6.5`)* | Live standing synchronization (`SHADOW` default; `MCA_TO_FACTION` / `BIDIRECTIONAL_SEMANTIC` on `0.6.1+`) | Internal kingdom standing only |
-| **MCA: Crime** (`mcacrime`) | `[0.7.5,)` | `0.7.5`, `0.8.2+` *(tested through `0.9.0`)* | Workshop legality, jurisdiction snapshots, and (`0.8.2+`) Crime guards executing realm tax arrest warrants | Kingdoms' native civil justice |
-| **MCA Conversations** (`mcaconversations`) | Optional | `1.8.0`, `1.8.4+` *(tested through `1.8.6`)* | `kingdom_gate` dialogue topics, civic actions, and (`1.8.4+`) `realm_court` petitions, favors & jobs | Kingdom Tasks (`K`) |
+| **MCA Quests** (`mcaquests`) | `[1.6.5,)` | `1.7.1`, `1.9.x`, **`2.0.0`** *(realm contracts)* | Guild deed receipts, `mcakingdoms:kingdom` condition, paid workshop jobs (`institutionalCompletionConsumer`), realm delivery quests in journal | Kingdom Tasks handles realm jobs; guild deeds wait |
+| **MCA Reputation** (`mcareputation`) | `[0.6.0,)` | `0.6.1+` *(tested through **`0.6.6`**)* | Live standing synchronization (`SHADOW` default; `MCA_TO_FACTION` / `BIDIRECTIONAL_SEMANTIC` on `0.6.1+`) | Internal kingdom standing only |
+| **MCA: Crime** (`mcacrime`) | `[0.7.5,)` | `0.7.5`, `0.8.2+` *(tested through **`0.9.7`**)* | Workshop legality, jurisdiction snapshots, and (`0.8.2+`) Crime guards executing realm tax arrest warrants | Kingdoms' native civil justice |
+| **MCA Conversations** (`mcaconversations`) | Optional | `1.8.0`, `1.8.4+`, **`2.0.0`** | `kingdom_gate` dialogue topics, civic actions, and (`1.8.4+`) `realm_court` petitions, favors & jobs | Kingdom Tasks (`K`) |
 | **Custom Trade Currency** (`customtradecurrency`) | Optional | `0.8.1` | Freezes CTC `CurrencyDescriptors` ladder as treasury money for new Living Realms (including Runecraft's silver-standard ladder) | Numismatic Overhaul, configured items, or Emeralds |
 | **Numismatic Overhaul Reforged Again** (`numismaticoverhaul`) | Optional | `2.0.1`, `2.0.2+` | Gold (`10000`), Silver (`100`), Bronze (`1`) coins **and** per-player Numismatic purse with automatic bronze/silver/gold scaling (money bag items excluded) | Configured items or Emeralds |
 | **Millénaire** (`millenaire`) & **MineColonies** (`minecolonies`) | Optional | Millénaire `9.1.1+mc1.20.1` *(SHA-gated)*; MineColonies `1.1.1318` | External settlements recognized for Ledger, arrival banners, map markers, and Waystones without interfering with native claims | Native Settlements only |
 | **Map Mods** | Optional | JourneyMap `6.0.8` (API `2.0.0`), Xaero's `26.6.0`/`1.47.0`, Map Atlases `6.0.20` + Moonlight `2.16.39`, Antique Atlas 4 `3.1.2` + Surveyor `1.2.4` | Discovered settlement map overlays/markers and on-request waypoints | Village Ledger lists coordinates |
 | **Runecraft RPG Ecosystem & Packs** | Optional | `MCACorpses`, `MCAMobCompatibility` (`0.3.2+`), `Sophisticated Storage`, `Lootr`, `Locks Reforged`, `Regions Unexplored`, `Traverse`, `Ars Nouveau`, `JNE`, `Deeper and Darker`, `Lio's Outlandish Villages`, `Towns & Towers`, `CTOV`, `Moog's`, `IVP`, `More Villagers`, `VillagersPlus`, `Runic Skills`/`Gods`/`Races`, `RPG Lore`, `FTB Quests` | Excludes proxy/hostile mobs & FakePlayers (`EntityFilters`); restores revived MCA villagers; custody reads double chests & `ITEM_HANDLER` barrels/chests while skipping Lootr & locked chests; expanded biome tags, structure styles, and workstation production chains | Vanilla `#minecraft:village` structures & chests |
+
+---
+
+## NeoForge `1.21.1` Dependencies & Tested Siblings (`0.4.2`)
+
+**NeoForge `1.21.1`** currently runs **MCA: Kingdoms `0.4.2`** (targeting Java `21` and NeoForge `21.1.x`). It provides settlements, politics, dynasty, heraldry, development, guilds, evolving world, Living Realms, and companion integrations, but does **not** yet include the Forge `1.20.1` `0.5.0` Standalone Native Warfare update.
+
+| Component / Sibling (`1.21.1` NeoForge) | Version / Notes | Role |
+| --- | --- | --- |
+| **Minecraft / NeoForge / Java** | `1.21.1` / `21.1.x` / Java `21` | Required runtime |
+| **MCA: Kingdoms** (`mcakingdoms`) | `0.4.2` | Required on both client and server |
+| **MCA Reborn** (`mca`) | `[7.7.13,8)` (optional; verified with `7.8.2+1.21.1`) | Villages, homes, family trees for dynasty & succession |
+| **MCA Quests** (`mcaquests`) | `2.0.0` (optional) | Guild deeds, paid workshop jobs, realm delivery contracts *(note `2.0.0` external contract checks on `1.21.1`)* |
+| **MCA Conversations** (`mcaconversations`) | `2.0.0` (optional) | `kingdom_gate` topics & `realm_court` dialogues |
+| **MCA: Crime** (`mcacrime`) | `0.9.7` (optional) | Workshop legality & arrest-warrant enforcement |
+| **MCA Reputation** (`mcareputation`) | `0.6.6` (optional) | Live kingdom standing synchronization |
 
 ---
 
@@ -71,12 +87,20 @@ At server start, Kingdoms selects one Townstead backend for the session:
 - **Living Realms Companions:**
   - **Custom Trade Currency (`0.8.1+`):** Automatically supplies treasury denominations; changing the ladder creates a new currency version for newly founded realms without altering existing treasuries.
   - **Numismatic Overhaul Reforged Again (`2.0.1+` / `2.0.2+`):** Gold/Silver/Bronze coins and the per-player Numismatic purse work seamlessly as realm currency across tax payments, bail, market purchases, strongbox deposits (`Fund strongbox or treasury from purse`), and seizures—with automatic bronze/silver/gold conversion for both bronze-standard (`1:100:10000`) and Runecraft's silver-standard (`silver_coin = 1, gold_coin = 100`) coin ladders (`AUTO` selects after CTC). Physical money bags remain items.
-  - **MCA Quests (`1.9.1+`, `1.9.2+`):** Realm item-delivery jobs appear in the Quest Journal (`ExternalContractApi`). Earlier builds without `institutionalCompletionConsumer()` (`1.7.1` public source) keep ordinary guild deeds active while refusing paid workshop jobs (`legacy_consumer_contract`).
-  - **MCA: Crime (`0.8.2+`, `0.9.0+`):** Crime guards enforce unpaid tax arrest warrants in person via `FiscalEnforcementApi` (never issuing guard fines or teleporting offline players).
-  - **MCA Conversations (`1.8.4+`, `1.8.6+`):** Adds `realm_court` NPC dialogue topics for petitions, favors, audiences, and realm jobs.
+  - **MCA Quests (`1.9.1+` / `2.0.0`):** Realm item-delivery jobs appear in the Quest Journal (`ExternalContractApi`). Earlier builds without `institutionalCompletionConsumer()` (`1.7.1` public source) keep ordinary guild deeds active while refusing paid workshop jobs (`legacy_consumer_contract`).
+  - **MCA: Crime (`0.8.2+` / `0.9.7`):** Crime guards enforce unpaid tax arrest warrants in person via `FiscalEnforcementApi` (never issuing guard fines or teleporting offline players).
+  - **MCA Conversations (`1.8.4+` / `2.0.0`):** Adds `realm_court` NPC dialogue topics for petitions, favors, audiences, and realm jobs.
 - **Runecraft RPG Ecosystem Compatibility (`0.4.2+`):**
   - **`MCACorpses` & `MCAMobCompatibility`:** Revived MCA villagers transition from `DECEASED` back to `RESIDENT`, while `FakePlayer` instances and `MCAMobCompatibility` proxy/hostile entities are filtered out of citizen tracking and `nearby_npc` pickers.
   - **Modded Storage & Protection (`WorldContainers`):** Supports vanilla double chests and `ForgeCapabilities.ITEM_HANDLER` containers (such as `Sophisticated Storage`), while automatically skipping `Lootr` per-player containers and locked `Locks Reforged` chests.
   - **Biomes, Villages & Production Chains:** Includes biome tags (`Regions Unexplored`, `Traverse`, `Ars Nouveau`, `JNE`, `Deeper and Darker`), village structures/styles (`Lio's Outlandish Villages`, `End`/`Warped`/`Sky` outposts), subterranean/Deepslate/Nether/End resource scans, and workstation chains (`More Villagers`, `VillagersPlus`).
 - **Millénaire & MineColonies:** Both are suppressed from duplicate native settlement recognition by default (`suppressNativeRecognition = true`), show up under *Other peoples' settlements* in the Village Ledger, trigger arrival banners and map markers, and name Waystones. MineColonies owners can pledge colonies to a kingdom (`Pledge a colony`), and Millénaire supports an opt-in bidirectional reputation bridge (`compat.millenaire.reputationBridge`).
-- **Client/Server Sync:** Both client and server must run matching **MCA: Kingdoms `0.4.2`** (protocol `9`). Server health reports any client-side or server-side capability mismatch.
+- **Standalone vs. Optional Living Realms (`0.5.0`):** `mcakingdoms-0.5.0-standalone.jar` excludes Living Realms completely; in the full jar, setting `[startup].enabled = false` pauses civics while native warfare continues normally. `CompanionHealthService` (`/kingdoms warfare companions`) publishes live detection, verified capability, and active native fallback per companion.
+- **Client/Server Sync & Network Channels:** Both client and server must run matching **MCA: Kingdoms `0.5.0`** on Forge `1.20.1` (or matching `0.4.2` on NeoForge `1.21.1`). All **7** Forge channels require exact client/server protocol agreement (`Server health` reports any capability or version mismatch):
+  - `mcakingdoms:main` — protocol `8`
+  - `mcakingdoms:politics` — protocol `4`
+  - `mcakingdoms:civic` — protocol `4`
+  - `mcakingdoms:war_room` — protocol `4`
+  - `mcakingdoms:interactions` — protocol `4`
+  - `mcakingdoms:townstead_civic` — protocol `2`
+  - `mcakingdoms:field_commands` — protocol `1` *(Forge `1.20.1` `0.5.0+`)*

@@ -22,6 +22,7 @@ public final class ClientBootstrap {
         dev.otectus.mcakingdoms.civic.CivicNetwork.receiver(GuildScreen::receive);
         dev.otectus.mcakingdoms.politics.PoliticalNetwork.receiver(dev.otectus.mcakingdoms.client.politics.KingdomScreen::receive);
         dev.otectus.mcakingdoms.warfare.WarfareNetwork.receiver(WarRoomScreen::receive);
+        dev.otectus.mcakingdoms.client.warfare.FieldCommandClient.init();
         MinecraftForge.EVENT_BUS.register(ClientPresentationState.class);
         NetworkHandler.setPoliticalReceivers(PoliticalPresentation::notice, PoliticalPresentation::badge);
         MinecraftForge.EVENT_BUS.register(PoliticalPresentation.class);

@@ -40,11 +40,12 @@ public final class WarRoomScreen extends Screen {
     private static Component t(String key,String fallback,Object... args){return Component.translatableWithFallback("menu.mcakingdoms.war_room."+key,fallback,args);}
     @Override protected void init(){
         folio=BookLayout.folio(width,height,620,430);
-        int third=(panelWidth()-52)/3;
-        addRenderableWidget(BookButton.builder(Component.translatable("gui.back"),b->onClose()).bounds(left()+22,bottom()-40,third,20).build());
-        addRenderableWidget(BookButton.builder(t("help","Help"),b->minecraft.setScreen(new KingdomGuideScreen(this,"identity_government_control"))).bounds(left()+26+third,bottom()-40,third,20)
+        int quarter = Math.max(48, (panelWidth() - 56) / 4);
+        addRenderableWidget(BookButton.builder(Component.translatable("gui.back"),b->onClose()).bounds(left()+22,bottom()-40,quarter,20).build());
+        addRenderableWidget(BookButton.builder(t("campaign_hq","Campaign HQ"),b->minecraft.setScreen(new dev.otectus.mcakingdoms.client.warfare.WarRoomV2Screen(this,settlement,settlementName))).bounds(left()+26+quarter,bottom()-40,quarter,20).build());
+        addRenderableWidget(BookButton.builder(t("help","Help"),b->minecraft.setScreen(new KingdomGuideScreen(this,"identity_government_control"))).bounds(left()+30+2*quarter,bottom()-40,quarter,20)
                 .tooltip(Tooltip.create(t("help.tip","Kingdom, government and military control, in the Book."))).build());
-        refresh=addRenderableWidget(BookButton.builder(Component.translatable("menu.mcakingdoms.refresh"),b->request()).bounds(left()+30+2*third,bottom()-40,panelWidth()-52-2*third,20).build());
+        refresh=addRenderableWidget(BookButton.builder(Component.translatable("menu.mcakingdoms.refresh"),b->request()).bounds(left()+34+3*quarter,bottom()-40,panelWidth()-56-3*quarter,20).build());
         refresh.active=snapshot!=null||error!=null;
         if(intelligence==null)intelligence=new RichPanel(left()+22,top()+54,panelWidth()-44,panelHeight()-104,label("local_intelligence")).manuscript();
         else intelligence.place(left()+22,top()+54,panelWidth()-44,panelHeight()-104);

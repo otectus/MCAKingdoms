@@ -64,11 +64,11 @@ public record Capacity(String store, String collection, long used, long limit, R
                 dev.otectus.mcakingdoms.factions.organization.OrganizationRuntime::capacity,
                 dev.otectus.mcakingdoms.compat.quests.receipts.QuestCompletionBridge::capacity,
                 dev.otectus.mcakingdoms.warfare.ControlSavedData::capacity,
+                dev.otectus.mcakingdoms.warfare.service.WarfareStateData::capacity,
                 dev.otectus.mcakingdoms.warfare.contracts.CivilianContractService::capacity,
                 dev.otectus.mcakingdoms.warfare.mobilization.MobilizationSavedData::capacity,
                 dev.otectus.mcakingdoms.worldcontext.WorldContextSavedData::capacity,
-                dev.otectus.mcakingdoms.compat.capitals.CapitalsSavedData::capacity,
-                dev.otectus.mcakingdoms.realm.RealmStore::capacity);
+                dev.otectus.mcakingdoms.compat.capitals.CapitalsSavedData::capacity);
         List<Capacity> out = new ArrayList<>();
         for (var store : stores) {
             try {
@@ -76,6 +76,11 @@ public record Capacity(String store, String collection, long used, long limit, R
             } catch (RuntimeException unreadable) {
                 // A store that cannot be read reports through StoreStatus; capacity simply omits it.
             }
+        }
+        try {
+            out.addAll(dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().capacities(server));
+        } catch (RuntimeException unreadable) {
+            // Optional civic module unreadable; StoreStatus reports it.
         }
         return out;
     }

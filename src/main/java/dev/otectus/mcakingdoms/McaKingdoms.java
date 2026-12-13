@@ -54,15 +54,20 @@ public final class McaKingdoms {
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, IntegrationConfig.SPEC, IntegrationConfig.FILE_NAME);
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, dev.otectus.mcakingdoms.warfare.WarfareConfig.SPEC, "mcakingdoms-warfare-common.toml");
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, dev.otectus.mcakingdoms.evolution.EvolutionConfig.SPEC, "mcakingdoms-evolution-common.toml");
-        // 0.4.0 Living Realms: its own settings file, store, blocks and runtime.
-        ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, dev.otectus.mcakingdoms.realm.RealmConfig.SPEC, "mcakingdoms-realms-common.toml");
-        // 0.4.1: opt-in timing of Kingdoms' own server work (off unless -Dmcakingdoms.perf=true or /kingdoms maintenance perf start).
+        // 0.4.0 Living Realms (optional civic module): settings, stores, blocks, and companion hooks.
+        var modBus = FMLJavaModLoadingContext.get().getModEventBus();
+        dev.otectus.mcakingdoms.core.CustodyCompatBlocks.register(modBus);
+        dev.otectus.mcakingdoms.warfare.sound.WarfareSounds.register(modBus);
+        dev.otectus.mcakingdoms.warfare.block.WarfareBlocks.register(modBus);
+        dev.otectus.mcakingdoms.warfare.item.WarfareItems.register(modBus);
+        dev.otectus.mcakingdoms.warfare.entity.WarfareEntities.register(modBus);
+        var realms = dev.otectus.mcakingdoms.core.OptionalRealmsHook.get();
+        realms.initMod(modBus);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.perf.PerfEvents.class);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.evolution.EvolutionRuntime.class);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.evolution.EvolutionCommands.class);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.evolution.ProtectionCommands.class);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.evolution.RecruitTransferCommands.class);
-        var modBus = FMLJavaModLoadingContext.get().getModEventBus();
         // WAY-01: bound once every mod is constructed, so Balm's event API is ready; absent or untested Waystones changes nothing.
         modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent setup) ->
                 setup.enqueueWork(dev.otectus.mcakingdoms.compat.waystones.WaystonesIntegration::setup));
@@ -84,15 +89,9 @@ public final class McaKingdoms {
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.advancement.QuestTriggers.class);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.compat.maps.MapPoints.class);
         Presentation.init(modBus);
-        dev.otectus.mcakingdoms.realm.RealmBlocks.register(modBus);
-        MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.realm.RealmRuntime.class);
-        MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.realm.RealmCommands.class);
-        MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.realm.CompanionCommands.class);
-        dev.otectus.mcakingdoms.realm.world.CustodyService.register();
-        // Living Realms companion contracts (Custom Trade Currency, Townstead, Recruits, Workers, Quests, Crime, Conversations):
-        // each adapter is installed only when its mod is present.
+        // Living Realms companion contracts (optional civic module): each adapter is installed only when its mod is present.
         modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent setup) ->
-                setup.enqueueWork(dev.otectus.mcakingdoms.compat.companions.CompanionContracts::setup));
+                setup.enqueueWork(() -> dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().commonSetup()));
         IntegrationBootstrap.init(modBus);
         MinecraftForge.EVENT_BUS.register(this);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.politics.PoliticalCommands.class);
@@ -126,7 +125,8 @@ public final class McaKingdoms {
         event.addListener(dev.otectus.mcakingdoms.factions.organization.OrganizationRuntime.reloadListener());
         event.addListener(IntegrationBootstrap.gateReloadListener());
         event.addListener(dev.otectus.mcakingdoms.compat.townstead.TownsteadMappings.INSTANCE);
-        event.addListener(dev.otectus.mcakingdoms.realm.RealmDefinitions.INSTANCE);
+        dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().addReloadListeners(event);
+        event.addListener(dev.otectus.mcakingdoms.warfare.data.WarfareDefinitions.INSTANCE);
         event.addListener(dev.otectus.mcakingdoms.compat.millenaire.MillenaireCultures.INSTANCE);
     }
 
@@ -160,7 +160,8 @@ public final class McaKingdoms {
         dev.otectus.mcakingdoms.factions.organization.OrganizationRuntime.commitPending();
         // AUD-13: Townstead mappings join the same commit boundary; provider ids are checked again once the server has started.
         dev.otectus.mcakingdoms.compat.townstead.TownsteadMappings.INSTANCE.commitPending(null);
-        dev.otectus.mcakingdoms.realm.RealmDefinitions.INSTANCE.commitPending();
+        dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().commitPendingDefinitions();
+        dev.otectus.mcakingdoms.warfare.data.WarfareDefinitions.INSTANCE.commitPending();
         dev.otectus.mcakingdoms.data.ReloadReport.committed();
         PENDING_CHUNKS.computeIfAbsent(event.getServer(), ignored -> ConcurrentHashMap.newKeySet());
     }
@@ -183,6 +184,8 @@ public final class McaKingdoms {
             var politics = new dev.otectus.mcakingdoms.politics.GovernmentService(server, service, POLITICS);
             dev.otectus.mcakingdoms.api.politics.KingdomsPoliticsApi.attach(server, politics);
             dev.otectus.mcakingdoms.warfare.CampaignService.attach(server);
+            dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.get(server);
+            dev.otectus.mcakingdoms.warfare.service.PolityEnrollmentService.get(server);
             // Recruits: Living Villages bridge; refuses to start a world whose integrated residents it could not protect.
             dev.otectus.mcakingdoms.compat.livingvillages.LvRuntime.attach(server);
             dev.otectus.mcakingdoms.compat.crime.JurisdictionPolicyBridge.attach(server);
@@ -228,6 +231,8 @@ public final class McaKingdoms {
             dev.otectus.mcakingdoms.api.politics.KingdomsPoliticsApi.detach(server);
             dev.otectus.mcakingdoms.compat.crime.JurisdictionPolicyBridge.detach(server);
             dev.otectus.mcakingdoms.warfare.CampaignService.clear(server);
+            dev.otectus.mcakingdoms.warfare.service.PolityEnrollmentService.clear(server);
+            dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.clear(server);
             dev.otectus.mcakingdoms.compat.livingvillages.LvRuntime.detach(server);
             try {
                 mca.close();
@@ -255,7 +260,8 @@ public final class McaKingdoms {
         dev.otectus.mcakingdoms.development.DevelopmentDefinitions.INSTANCE.commitPending();
         dev.otectus.mcakingdoms.factions.organization.OrganizationRuntime.commitPending();
         dev.otectus.mcakingdoms.compat.townstead.TownsteadMappings.INSTANCE.commitPending(server);
-        dev.otectus.mcakingdoms.realm.RealmDefinitions.INSTANCE.commitPending();
+        dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().commitPendingDefinitions();
+        dev.otectus.mcakingdoms.warfare.data.WarfareDefinitions.INSTANCE.commitPending();
         RuntimeState runtime = RUNTIMES.get(server);
         if (runtime != null) {
             IntegrationBootstrap.commitPending(runtime.service());
@@ -443,6 +449,8 @@ public final class McaKingdoms {
         dev.otectus.mcakingdoms.evolution.drama.DramaRuntime.clear();
         dev.otectus.mcakingdoms.compat.crime.JurisdictionPolicyBridge.detach(event.getServer());
         dev.otectus.mcakingdoms.warfare.CampaignService.clear(event.getServer());
+        dev.otectus.mcakingdoms.warfare.service.PolityEnrollmentService.clear(event.getServer());
+        dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.clear(event.getServer());
         dev.otectus.mcakingdoms.warfare.WarfareRuntime.clear(event.getServer());
         dev.otectus.mcakingdoms.compat.livingvillages.LvRuntime.detach(event.getServer());
         dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.clear(event.getServer());
@@ -470,7 +478,8 @@ public final class McaKingdoms {
         dev.otectus.mcakingdoms.civic.CivicDefinitions.INSTANCE.clear();
         dev.otectus.mcakingdoms.factions.organization.OrganizationRuntime.clear();
         dev.otectus.mcakingdoms.compat.townstead.TownsteadMappings.INSTANCE.clearPending();
-        dev.otectus.mcakingdoms.realm.RealmDefinitions.INSTANCE.clear();
+        dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().clearDefinitions();
+        dev.otectus.mcakingdoms.warfare.data.WarfareDefinitions.INSTANCE.clear();
         dev.otectus.mcakingdoms.politics.dynasty.SuccessionLaw.clearCustom();
         dev.otectus.mcakingdoms.politics.dynasty.NobleRank.clear();
         dev.otectus.mcakingdoms.development.DevelopmentTemplate.clear();

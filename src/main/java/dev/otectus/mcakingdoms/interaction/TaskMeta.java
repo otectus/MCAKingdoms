@@ -303,10 +303,8 @@ public final class TaskMeta {
                 case DISABLED -> disabled(feature);
                 case UNSUPPORTED -> unsupported(feature);
             };
-            case REALMS -> dev.otectus.mcakingdoms.realm.RealmConfig.enabled() ? Availability.AVAILABLE : disabled(feature);
-            case REALM_TAXES -> dev.otectus.mcakingdoms.realm.RealmConfig.get(dev.otectus.mcakingdoms.realm.RealmConfig.FISCAL, true) ? Availability.AVAILABLE : disabled(feature);
-            case REALM_ARMIES -> dev.otectus.mcakingdoms.realm.RealmConfig.get(dev.otectus.mcakingdoms.realm.RealmConfig.ARMIES, true) ? Availability.AVAILABLE : disabled(feature);
-            case REALM_MISSIONS -> dev.otectus.mcakingdoms.realm.RealmConfig.get(dev.otectus.mcakingdoms.realm.RealmConfig.MISSIONS, true) ? Availability.AVAILABLE : disabled(feature);
+            case REALMS, REALM_TAXES, REALM_ARMIES, REALM_MISSIONS ->
+                    dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().checkFeature(feature, server).orElse(disabled(feature));
             // One shared capability snapshot decides the tasks, the Book and the services alike.
             case LIVING_VILLAGES -> {
                 if (!dev.otectus.mcakingdoms.compat.livingvillages.LvCompat.installed()) yield missing(feature);

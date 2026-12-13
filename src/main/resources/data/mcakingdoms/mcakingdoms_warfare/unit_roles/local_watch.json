@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "role": "local_watch",
+  "tier": 1,
+  "food_per_day": 1.5,
+  "wage_per_day": 1,
+  "combat_power": 9,
+  "armor_class": "light",
+  "ranged": false,
+  "mounted": false,
+  "tiers": [
+    1,
+    2,
+    3
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "drill": "shield_wall_sparring",
+  "readiness_gain": 6,
+  "cohesion_gain": 10,
+  "non_lethal": true
+}

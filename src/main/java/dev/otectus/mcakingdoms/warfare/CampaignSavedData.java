@@ -34,6 +34,7 @@ public final class CampaignSavedData extends dev.otectus.mcakingdoms.persistence
         return result;
     }
     public boolean writable() { return preserved == null; }
+    public boolean hasRecords() { return !state.campaigns.isEmpty() || !state.accords.isEmpty(); }
     public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) { var data = get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME, data.writable(), data.diagnostic); }
     /** Carries a merged settlement's campaigns, accords, decisions, contracts and notices over to the survivor. */
     public static void settlementMerged(MinecraftServer server, java.util.UUID source, java.util.UUID target) {
@@ -59,6 +60,7 @@ public final class CampaignSavedData extends dev.otectus.mcakingdoms.persistence
         copy.contracts.putAll(state.contracts); copy.receipts.putAll(state.receipts); copy.history.addAll(state.history);
         return copy; // All values are validated immutable records.
     }
+    public CampaignState currentSnapshot() { return snapshot(); }
     boolean commit(MinecraftServer server, CampaignState next) {
         if (!server.isSameThread()) throw new IllegalStateException("Campaigns require server thread");
         if (!writable()) return false; next.validate();

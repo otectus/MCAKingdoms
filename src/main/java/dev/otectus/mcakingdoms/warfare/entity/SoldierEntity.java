@@ -1,0 +1,395 @@
+package dev.otectus.mcakingdoms.warfare.entity;
+
+import dev.otectus.mcakingdoms.warfare.MilitaryTargetPolicy;
+import dev.otectus.mcakingdoms.warfare.domain.ForceModel;
+import dev.otectus.mcakingdoms.warfare.domain.FormationEngine;
+import dev.otectus.mcakingdoms.warfare.domain.RoleCatalog;
+import dev.otectus.mcakingdoms.warfare.service.EncounterHandoffManager;
+import dev.otectus.mcakingdoms.warfare.service.WarfareStateData;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.*;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
+import net.minecraft.world.entity.monster.RangedAttackMob;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+
+import java.util.*;
+
+/**
+ * Native Kingdoms soldier materialized strictly during active live encounters.
+ * Supports all 9 roles x 3 tiers with finite ammunition/medical stock, throttled formation slots,
+ * epoch fencing, and bound non-droppable service equipment (§6, §8, §9).
+ */
+public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
+    private static final EntityDataAccessor<String> DATA_ROLE =
+            SynchedEntityData.defineId(SoldierEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Integer> DATA_TIER =
+            SynchedEntityData.defineId(SoldierEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<String> DATA_POLITY =
+            SynchedEntityData.defineId(SoldierEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Boolean> DATA_WITHDRAWING =
+            SynchedEntityData.defineId(SoldierEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<String> DATA_STANCE =
+            SynchedEntityData.defineId(SoldierEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Integer> DATA_AMMO =
+            SynchedEntityData.defineId(SoldierEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_MEDICAL =
+            SynchedEntityData.defineId(SoldierEntity.class, EntityDataSerializers.INT);
+
+    private UUID soldierId;
+    private UUID companyId;
+    private UUID engagementId;
+    private UUID polityId;
+    private long representationEpoch;
+    private boolean boundServiceEquipment = true;
+    private int formationSlotIndex = 0;
+
+    public SoldierEntity(EntityType<? extends PathfinderMob> type, Level level) {
+        super(type, level);
+        this.setPersistenceRequired();
+    }
+
+    public static AttributeSupplier.Builder createAttributes() {
+        return Mob.createMobAttributes()
+                .add(Attributes.MAX_HEALTH, 24.0D)
+                .add(Attributes.MOVEMENT_SPEED, 0.31D)
+                .add(Attributes.ATTACK_DAMAGE, 4.0D)
+                .add(Attributes.ARMOR, 4.0D)
+                .add(Attributes.FOLLOW_RANGE, 32.0D);
+    }
+
+    @Override
+    protected void defineSynchedData() {
+        super.defineSynchedData();
+        this.entityData.define(DATA_ROLE, "mcakingdoms:line_guard");
+        this.entityData.define(DATA_TIER, 1);
+        this.entityData.define(DATA_POLITY, "");
+        this.entityData.define(DATA_WITHDRAWING, false);
+        this.entityData.define(DATA_STANCE, "READY");
+        this.entityData.define(DATA_AMMO, 0);
+        this.entityData.define(DATA_MEDICAL, 0);
+    }
+
+    @Override
+    protected PathNavigation createNavigation(Level level) {
+        GroundPathNavigation nav = new GroundPathNavigation(this, level);
+        nav.setCanOpenDoors(true);
+        nav.setCanPassDoors(true);
+        nav.setCanWalkOverFences(false);
+        return nav;
+    }
+
+    @Override
+    protected void registerGoals() {
+        this.goalSelector.addGoal(0, new FloatGoal(this));
+        this.goalSelector.addGoal(1, new OpenDoorGoal(this, true));
+        this.goalSelector.addGoal(2, new MedicStabilizeGoal(this));
+        this.goalSelector.addGoal(3, new RangedBowAttackGoal<>(this, 1.0D, 20, 15.0F) {
+            @Override
+            public boolean canUse() {
+                return roleFamily() == RoleCatalog.RoleFamily.RANGED_GUARD && ammoCount() > 0 && super.canUse();
+            }
+
+            @Override
+            public boolean canContinueToUse() {
+                return roleFamily() == RoleCatalog.RoleFamily.RANGED_GUARD && ammoCount() > 0 && super.canContinueToUse();
+            }
+        });
+        this.goalSelector.addGoal(4, new MeleeAttackGoal(this, 1.15D, false));
+        this.goalSelector.addGoal(5, new FormationSlotGoal(this));
+        this.goalSelector.addGoal(6, new WaterAvoidingRandomStrollGoal(this, 0.85D));
+        this.goalSelector.addGoal(7, new LookAtPlayerGoal(this, Player.class, 8.0F));
+        this.goalSelector.addGoal(8, new RandomLookAroundGoal(this));
+
+        this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
+        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(
+                this, SoldierEntity.class, 10, true, false, this::canTargetSoldier));
+    }
+
+    private boolean canTargetSoldier(LivingEntity candidate) {
+        if (!(candidate instanceof SoldierEntity other) || isWithdrawing() || other.isWithdrawing()) {
+            return false;
+        }
+        if (this.polityId != null && this.polityId.equals(other.polityId)) {
+            return false;
+        }
+        return MilitaryTargetPolicy.allowed(this, candidate);
+    }
+
+    @Override
+    public void performRangedAttack(LivingEntity target, float distanceFactor) {
+        if (ammoCount() <= 0) return;
+        ItemStack bow = this.getMainHandItem();
+        if (!bow.is(Items.BOW)) bow = new ItemStack(Items.BOW);
+        AbstractArrow arrow = ProjectileUtil.getMobArrow(this, bow, distanceFactor);
+        double dx = target.getX() - this.getX();
+        double dy = target.getY(0.333D) - arrow.getY();
+        double dz = target.getZ() - this.getZ();
+        double horiz = Math.sqrt(dx * dx + dz * dz);
+        arrow.shoot(dx, dy + horiz * 0.2D, dz, 1.6F, (float) (14 - this.level().getDifficulty().getId() * 4));
+        this.playSound(SoundEvents.SKELETON_SHOOT, 1.0F, 1.0F / (this.getRandom().nextFloat() * 0.4F + 0.8F));
+        this.level().addFreshEntity(arrow);
+        setAmmoCount(ammoCount() - 1);
+    }
+
+    public void bindIdentity(UUID soldierId, UUID companyId, UUID engagementId, UUID polityId,
+                             long representationEpoch, String roleId, int tier, boolean boundStock) {
+        this.soldierId = Objects.requireNonNull(soldierId, "soldierId");
+        this.companyId = Objects.requireNonNull(companyId, "companyId");
+        this.engagementId = Objects.requireNonNull(engagementId, "engagementId");
+        this.polityId = Objects.requireNonNull(polityId, "polityId");
+        this.representationEpoch = representationEpoch;
+        this.boundServiceEquipment = boundStock;
+
+        RoleCatalog.RoleTierProfile profile = RoleCatalog.profile(roleId, tier);
+        this.entityData.set(DATA_ROLE, profile.id());
+        this.entityData.set(DATA_TIER, profile.tier());
+        this.entityData.set(DATA_POLITY, polityId.toString());
+        this.entityData.set(DATA_WITHDRAWING, false);
+        this.entityData.set(DATA_STANCE, "READY");
+        this.entityData.set(DATA_AMMO, profile.defaultAmmo());
+        this.entityData.set(DATA_MEDICAL, profile.defaultMedicalStock());
+
+        if (profile.ranged()) {
+            this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
+        } else if (profile.family() == RoleCatalog.RoleFamily.OFFICER_STANDARD) {
+            this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+        } else if (profile.family() == RoleCatalog.RoleFamily.ENGINEER) {
+            this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
+        } else if (profile.family() == RoleCatalog.RoleFamily.LINE_GUARD) {
+            this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+        }
+        for (var slot : net.minecraft.world.entity.EquipmentSlot.values()) {
+            this.setDropChance(slot, boundStock ? 0.0F : 0.085F);
+        }
+    }
+
+    public RoleCatalog.RoleFamily roleFamily() { return RoleCatalog.familyOf(roleId()); }
+    public Optional<UUID> soldierId() { return Optional.ofNullable(soldierId); }
+    public Optional<UUID> companyId() { return Optional.ofNullable(companyId); }
+    public Optional<UUID> engagementId() { return Optional.ofNullable(engagementId); }
+    public UUID polityId() { return polityId; }
+    public long representationEpoch() { return representationEpoch; }
+    public String roleId() { return this.entityData.get(DATA_ROLE); }
+    public int tier() { return this.entityData.get(DATA_TIER); }
+    public boolean isWithdrawing() { return this.entityData.get(DATA_WITHDRAWING); }
+    public String stance() { return this.entityData.get(DATA_STANCE); }
+    public void setStance(String stance) { this.entityData.set(DATA_STANCE, stance == null ? "READY" : stance); }
+    public int ammoCount() { return this.entityData.get(DATA_AMMO); }
+    public void setAmmoCount(int v) { this.entityData.set(DATA_AMMO, Math.max(0, v)); }
+    public int medicalStock() { return this.entityData.get(DATA_MEDICAL); }
+    public void setMedicalStock(int v) { this.entityData.set(DATA_MEDICAL, Math.max(0, v)); }
+    public int formationSlotIndex() { return formationSlotIndex; }
+    public void setFormationSlotIndex(int idx) { this.formationSlotIndex = Math.max(0, idx); }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (!this.level().isClientSide && this.level() instanceof ServerLevel sl && this.tickCount % 20 == 5) {
+            if (soldierId != null) {
+                var state = WarfareStateData.get(sl.getServer()).current();
+                var record = state.soldiers.get(soldierId);
+                if (record == null || record.representationEpoch() != representationEpoch
+                        || (record.representation() != ForceModel.RepresentationState.LIVE
+                        && record.representation() != ForceModel.RepresentationState.PREPARING_LIVE)) {
+                    this.discard();
+                } else if (record.fatigue() >= 75) {
+                    this.entityData.set(DATA_STANCE, "FATIGUED");
+                }
+            }
+        }
+    }
+
+    public void triggerOrderlyWithdrawal() {
+        this.entityData.set(DATA_WITHDRAWING, true);
+        this.entityData.set(DATA_STANCE, "RETURNING");
+        this.setTarget(null);
+        if (this.level() instanceof ServerLevel sl && engagementId != null && soldierId != null) {
+            EncounterHandoffManager.recordLiveWithdrawal(sl.getServer(), engagementId, soldierId, representationEpoch);
+        }
+        this.discard();
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        if (!this.level().isClientSide && this.level() instanceof ServerLevel sl
+                && engagementId != null && soldierId != null) {
+            EncounterHandoffManager.recordLiveCasualty(sl.getServer(), engagementId, soldierId, representationEpoch);
+        }
+        super.die(source);
+    }
+
+    @Override
+    public boolean removeWhenFarAway(double distanceToClosestPlayer) {
+        return false;
+    }
+
+    @Override
+    protected boolean shouldDropLoot() {
+        return !boundServiceEquipment;
+    }
+
+    @Override
+    protected void dropCustomDeathLoot(DamageSource source, int lootingLevel, boolean hitByPlayer) {
+        if (!boundServiceEquipment) {
+            super.dropCustomDeathLoot(source, lootingLevel, hitByPlayer);
+        }
+    }
+
+    @Override
+    public boolean shouldDropExperience() {
+        return false;
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        if (soldierId != null) tag.putUUID("SoldierId", soldierId);
+        if (companyId != null) tag.putUUID("CompanyId", companyId);
+        if (engagementId != null) tag.putUUID("EngagementId", engagementId);
+        if (polityId != null) tag.putUUID("PolityId", polityId);
+        tag.putLong("RepEpoch", representationEpoch);
+        tag.putString("RoleId", roleId());
+        tag.putInt("Tier", tier());
+        tag.putBoolean("BoundStock", boundServiceEquipment);
+        tag.putBoolean("Withdrawing", isWithdrawing());
+        tag.putString("Stance", stance());
+        tag.putInt("AmmoCount", ammoCount());
+        tag.putInt("MedicalStock", medicalStock());
+        tag.putInt("FormationSlot", formationSlotIndex);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        soldierId = tag.hasUUID("SoldierId") ? tag.getUUID("SoldierId") : null;
+        companyId = tag.hasUUID("CompanyId") ? tag.getUUID("CompanyId") : null;
+        engagementId = tag.hasUUID("EngagementId") ? tag.getUUID("EngagementId") : null;
+        polityId = tag.hasUUID("PolityId") ? tag.getUUID("PolityId") : null;
+        representationEpoch = tag.getLong("RepEpoch");
+        if (tag.contains("RoleId")) this.entityData.set(DATA_ROLE, tag.getString("RoleId"));
+        if (tag.contains("Tier")) this.entityData.set(DATA_TIER, Math.max(1, Math.min(3, tag.getInt("Tier"))));
+        if (polityId != null) this.entityData.set(DATA_POLITY, polityId.toString());
+        boundServiceEquipment = !tag.contains("BoundStock") || tag.getBoolean("BoundStock");
+        this.entityData.set(DATA_WITHDRAWING, tag.getBoolean("Withdrawing"));
+        if (tag.contains("Stance")) this.entityData.set(DATA_STANCE, tag.getString("Stance"));
+        this.entityData.set(DATA_AMMO, Math.max(0, tag.getInt("AmmoCount")));
+        this.entityData.set(DATA_MEDICAL, Math.max(0, tag.getInt("MedicalStock")));
+        this.formationSlotIndex = Math.max(0, tag.getInt("FormationSlot"));
+    }
+
+    /** Stabilizes injured allies using finite medical supplies (never reverses death). */
+    private static final class MedicStabilizeGoal extends Goal {
+        private final SoldierEntity medic;
+        private SoldierEntity patient;
+        private int cooldown;
+
+        private MedicStabilizeGoal(SoldierEntity medic) {
+            this.medic = medic;
+        }
+
+        @Override
+        public boolean canUse() {
+            if (medic.roleFamily() != RoleCatalog.RoleFamily.MEDIC_BEARER || medic.medicalStock() <= 0 || medic.isWithdrawing()) {
+                return false;
+            }
+            if (cooldown > 0) {
+                cooldown--;
+                return false;
+            }
+            List<SoldierEntity> nearby = medic.level().getEntitiesOfClass(
+                    SoldierEntity.class, medic.getBoundingBox().inflate(10.0D),
+                    s -> s.isAlive() && s.getHealth() < s.getMaxHealth() - 1.0F
+                            && Objects.equals(s.polityId(), medic.polityId()));
+            if (nearby.isEmpty()) return false;
+            nearby.sort(Comparator.comparingDouble(medic::distanceToSqr));
+            this.patient = nearby.get(0);
+            return true;
+        }
+
+        @Override
+        public void start() {
+            if (patient != null && medic.medicalStock() > 0) {
+                medic.getNavigation().moveTo(patient, 1.05D);
+            }
+        }
+
+        @Override
+        public void tick() {
+            if (patient == null || !patient.isAlive() || medic.medicalStock() <= 0) return;
+            if (medic.distanceToSqr(patient) <= 6.25D) {
+                patient.heal(6.0F);
+                medic.setMedicalStock(medic.medicalStock() - 1);
+                cooldown = 60;
+                patient = null;
+            }
+        }
+    }
+
+    /** Throttled slot positioning toward the active company FieldOrder without tick-by-tick thrashing. */
+    private static final class FormationSlotGoal extends Goal {
+        private final SoldierEntity soldier;
+        private int interval;
+
+        private FormationSlotGoal(SoldierEntity soldier) {
+            this.soldier = soldier;
+        }
+
+        @Override
+        public boolean canUse() {
+            return !soldier.isWithdrawing() && soldier.getTarget() == null
+                    && soldier.companyId().isPresent() && soldier.level() instanceof ServerLevel;
+        }
+
+        @Override
+        public void tick() {
+            if (interval > 0) {
+                interval--;
+                return;
+            }
+            interval = 15;
+            if (!(soldier.level() instanceof ServerLevel sl) || soldier.companyId().isEmpty()) return;
+            UUID cid = soldier.companyId().get();
+            var state = WarfareStateData.get(sl.getServer()).current();
+            for (var order : state.fieldOrders.values()) {
+                if (cid.equals(order.companyId()) && order.status() == dev.otectus.mcakingdoms.warfare.domain.FieldOrderModel.OrderStatus.EXECUTING) {
+                    var company = state.companies.get(cid);
+                    int size = company == null ? 1 : Math.max(1, company.soldierIds().size());
+                    boolean narrow = sl.getBlockState(soldier.blockPosition()).getCollisionShape(sl, soldier.blockPosition()).isEmpty()
+                            && sl.getBlockState(soldier.blockPosition().north()).blocksMotion()
+                            && sl.getBlockState(soldier.blockPosition().south()).blocksMotion();
+                    var slots = FormationEngine.computeSlots(order.formation(), size, order.facingYaw(), 1.5, narrow);
+                    int idx = Math.min(soldier.formationSlotIndex(), slots.size() - 1);
+                    if (idx >= 0) {
+                        var slot = slots.get(idx);
+                        double tx = order.targetX() + 0.5 + slot.dx();
+                        double tz = order.targetZ() + 0.5 + slot.dz();
+                        if (soldier.distanceToSqr(tx, order.targetY(), tz) > 2.25D) {
+                            soldier.getNavigation().moveTo(tx, order.targetY(), tz, 1.0D);
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+    }
+}

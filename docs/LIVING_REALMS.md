@@ -1,6 +1,9 @@
 # Living Realms
 
-Added in **0.4.0**, **Living Realms** turns every recognized settlement into a living polity with autonomous NPC rulers, court officials, mediated storehouses, physical production chains, market stalls, trade caravans, published taxes, law enforcement, vassalage, armies, and covert operations.
+Added in **0.4.0** (available in `mcakingdoms-0.5.0.jar` on Forge `1.20.1` and `mcakingdoms-0.4.2.jar` on NeoForge `1.21.1`), **Living Realms** turns every recognized settlement into a living polity with autonomous NPC rulers, court officials, mediated storehouses, physical production chains, market stalls, trade caravans, published taxes, law enforcement, vassalage, armies, and covert operations.
+
+> [!NOTE]
+> **Optional Module (`0.5.0` Decoupling):** On Forge `1.20.1` (`0.5.0`), you can switch off Living Realms in `config/mcakingdoms-realms-common.toml` (`[startup].enabled = false`) or run `mcakingdoms-0.5.0-standalone.jar` without affecting [Standalone Native Warfare](NATIVE_WARFARE.md) or losing placed `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`). Reattaching Living Realms later reconciles cleanly through `RealmsWarfareBridge`.
 
 Everything in Living Realms runs on a dedicated simulation clock (`1` simulation day = `24,000` server ticks, unaffected by sleeping or `/time set`, and paused whenever the server stops) stored atomically in `world/data/mcakingdoms_realms.dat`.
 

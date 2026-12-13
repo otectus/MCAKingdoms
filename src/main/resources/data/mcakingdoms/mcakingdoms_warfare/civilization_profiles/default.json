@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "succession_default": "COUNCIL_ELECTION",
+  "preferred_roles": ["levy_infantry", "militia_spearman"],
+  "default_doctrine": "mcakingdoms:balanced"
+}

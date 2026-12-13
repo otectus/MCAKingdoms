@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "demand_ticks": 48000,
+  "grace_ticks": 72000,
+  "base_exhaustion_threshold": 100,
+  "max_simultaneous_wars": 3
+}

@@ -1,0 +1,151 @@
+package dev.otectus.mcakingdoms.core;
+
+import dev.otectus.mcakingdoms.api.McaKingdomsApi;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
+
+/**
+ * Core registrations for the mediated custody blocks ({@code storehouse}, {@code strongbox}, {@code market_stall},
+ * {@code detention_cell}) so worlds retain every registry ID and existing block even when the optional civic
+ * module is physically excluded or disabled. All civic interactions delegate to {@link OptionalRealmsHook}.
+ */
+public final class CustodyCompatBlocks {
+    private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, McaKingdomsApi.MOD_ID);
+    private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, McaKingdomsApi.MOD_ID);
+
+    public enum Kind { STOREHOUSE, STRONGBOX, MARKET_STALL }
+
+    public static final RegistryObject<Block> STOREHOUSE = BLOCKS.register("storehouse", () -> new StoreBlock(Kind.STOREHOUSE,
+            BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2.5F).sound(SoundType.WOOD).pushReaction(PushReaction.BLOCK)));
+    public static final RegistryObject<Block> STRONGBOX = BLOCKS.register("strongbox", () -> new StoreBlock(Kind.STRONGBOX,
+            BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(4.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().pushReaction(PushReaction.BLOCK)));
+    public static final RegistryObject<Block> MARKET_STALL = BLOCKS.register("market_stall", () -> new StoreBlock(Kind.MARKET_STALL,
+            BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2.0F).sound(SoundType.WOOD).noOcclusion().pushReaction(PushReaction.BLOCK)));
+    public static final RegistryObject<Block> DETENTION_CELL = BLOCKS.register("detention_cell", () -> new CellBlock(
+            BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(5.0F).sound(SoundType.STONE).requiresCorrectToolForDrops().pushReaction(PushReaction.BLOCK)));
+
+    public static final RegistryObject<Item> STOREHOUSE_ITEM = ITEMS.register("storehouse", () -> new BlockItem(STOREHOUSE.get(), new Item.Properties()));
+    public static final RegistryObject<Item> STRONGBOX_ITEM = ITEMS.register("strongbox", () -> new BlockItem(STRONGBOX.get(), new Item.Properties()));
+    public static final RegistryObject<Item> MARKET_STALL_ITEM = ITEMS.register("market_stall", () -> new BlockItem(MARKET_STALL.get(), new Item.Properties()));
+    public static final RegistryObject<Item> DETENTION_CELL_ITEM = ITEMS.register("detention_cell", () -> new BlockItem(DETENTION_CELL.get(), new Item.Properties()));
+
+    private CustodyCompatBlocks() {
+    }
+
+    public static void register(IEventBus modBus) {
+        BLOCKS.register(modBus);
+        ITEMS.register(modBus);
+        modBus.addListener(CustodyCompatBlocks::tabs);
+    }
+
+    private static void tabs(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
+            event.accept(STOREHOUSE_ITEM);
+            event.accept(STRONGBOX_ITEM);
+            event.accept(MARKET_STALL_ITEM);
+            event.accept(DETENTION_CELL_ITEM);
+        }
+    }
+
+    public static final class StoreBlock extends HorizontalDirectionalBlock {
+        public final Kind kind;
+
+        public StoreBlock(Kind kind, Properties properties) {
+            super(properties);
+            this.kind = kind;
+            registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
+        }
+
+        @Override
+        protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+            builder.add(FACING);
+        }
+
+        @Override
+        public BlockState getStateForPlacement(BlockPlaceContext context) {
+            return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+        }
+
+        @Override
+        public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack) {
+            super.setPlacedBy(level, pos, state, placer, stack);
+            if (level instanceof ServerLevel sl && placer instanceof ServerPlayer sp) {
+                OptionalRealmsHook.get().onStorePlaced(kind, sp, sl, pos);
+            }
+        }
+
+        @Override
+        @SuppressWarnings("deprecation")
+        public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+            if (!state.is(newState.getBlock()) && level instanceof ServerLevel sl) {
+                OptionalRealmsHook.get().onStoreRemoved(sl.getServer(), sl, pos);
+            }
+            super.onRemove(state, level, pos, newState, movedByPiston);
+        }
+
+        @Override
+        public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+            if (level.isClientSide()) return InteractionResult.SUCCESS;
+            if (!(player instanceof ServerPlayer sp) || hand != InteractionHand.MAIN_HAND) return InteractionResult.CONSUME;
+            var result = OptionalRealmsHook.get().onStoreUse(kind, sp, (ServerLevel) level, pos);
+            if (result != null) return result;
+            sp.sendSystemMessage(Component.translatableWithFallback("realm.mcakingdoms.block.civic_inactive",
+                    "Civic custody is inactive or excluded on this server; dormant records remain untouched.").withStyle(ChatFormatting.GRAY));
+            return InteractionResult.CONSUME;
+        }
+    }
+
+    public static final class CellBlock extends Block {
+        public CellBlock(Properties properties) {
+            super(properties);
+        }
+
+        @Override
+        @SuppressWarnings("deprecation")
+        public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+            if (!state.is(newState.getBlock()) && level instanceof ServerLevel sl) {
+                OptionalRealmsHook.get().onCellRemoved(sl.getServer(), sl, pos);
+            }
+            super.onRemove(state, level, pos, newState, movedByPiston);
+        }
+
+        @Override
+        public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+            if (level.isClientSide()) return InteractionResult.SUCCESS;
+            if (!(player instanceof ServerPlayer sp) || hand != InteractionHand.MAIN_HAND) return InteractionResult.CONSUME;
+            var result = OptionalRealmsHook.get().onCellUse(sp, (ServerLevel) level, pos);
+            if (result != null) return result;
+            sp.sendSystemMessage(Component.translatableWithFallback("realm.mcakingdoms.block.civic_inactive",
+                    "Civic custody is inactive or excluded on this server; dormant records remain untouched.").withStyle(ChatFormatting.GRAY));
+            return InteractionResult.CONSUME;
+        }
+    }
+}

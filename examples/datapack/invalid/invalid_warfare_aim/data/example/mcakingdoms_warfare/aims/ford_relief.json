@@ -1,0 +1,7 @@
+{
+  "schema": 2,
+  "goal_family": "crossing_rights",
+  "consequence_tier": 1,
+  "min_duration_ticks": 48000,
+  "allows_territorial_change": false
+}

@@ -299,11 +299,12 @@ public final class CampaignService implements WarfareApi.Provider {
                         && now() >= c.noticeUntil() && now() < c.expires() && (c.phase() == Phase.ACTIVE || c.phase() == Phase.NOTICE)
                         && RecruitsMilitary.relation(server, attacker, b.owner()) == Relation.ENEMY
                         && RecruitsMilitary.saved(server, attacker, b.owner(), Relation.ENEMY)));
-        if (!lawful || !dev.otectus.mcakingdoms.realm.RealmConfig.enabled()) return lawful;
+        if (!lawful || !dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().isCivicEnabled()) return lawful;
         // 0.4.0: a new siege is a major event; it begins only once an affiliated player near it has admitted it (handoff 13).
         var campaign = data.snapshot().campaigns.values().stream().filter(c -> c.claim().equals(claim) && c.defender().equals(b.owner())
                 && (c.phase() == Phase.ACTIVE || c.phase() == Phase.NOTICE)).findFirst();
-        return campaign.isPresent() && dev.otectus.mcakingdoms.realm.world.EventGate.nativeSiege(server, campaign.get().id(), resolve(b.settlement()), campaign.get().attacker(), b.owner());
+        return campaign.isPresent() && dev.otectus.mcakingdoms.core.OptionalRealmsHook.get()
+                .admitLegacyRecruitsSiege(server, campaign.get().id(), resolve(b.settlement()), campaign.get().attacker(), b.owner());
     }
     public void tick() {
         if (!WarfareConfig.enabled() || !data.writable()) return;
@@ -383,8 +384,20 @@ public final class CampaignService implements WarfareApi.Provider {
             return sections;
         }
         var held = control(viewer, current);
-        if (held.isEmpty()) control.add(w("no_claim", "Military control: no military claim is recorded here."));
-        else {
+        var nativeOverview = dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.get(server).queryOverview(viewer, current);
+        if (held.isEmpty()) {
+            if (nativeOverview.isPresent()) {
+                var o = nativeOverview.get();
+                control.add(w("native.polity", "Polity: %s (%s) · Leader: %s",
+                        o.polityName(), dev.otectus.mcakingdoms.interaction.Names.words(o.origin().name()), o.leaderName()));
+                control.add(o.foundingProtected()
+                        ? w("native.protection", "Founding protection: %s ticks left · Defends immediately", o.protectionRemainingTicks())
+                        : w("native.status", "War stance: %s · Preset: %s · Day %s",
+                        dev.otectus.mcakingdoms.interaction.Names.words(o.controlMode().name()), o.effectivePreset(), o.simDay()));
+            } else {
+                control.add(w("no_claim", "Military control: no military claim is recorded here."));
+            }
+        } else {
             var c = held.get();
             net.minecraft.network.chat.Component autonomy;
             try { autonomy = dev.otectus.mcakingdoms.interaction.ActionRegistry.enumLabel(Sovereignty.valueOf(c.autonomy())); }

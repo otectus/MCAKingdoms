@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "role": "engineer",
+  "tier": 1,
+  "food_per_day": 2.2,
+  "wage_per_day": 3,
+  "combat_power": 10,
+  "armor_class": "medium",
+  "ranged": false,
+  "mounted": false,
+  "tiers": [
+    1,
+    2,
+    3
+  ]
+}

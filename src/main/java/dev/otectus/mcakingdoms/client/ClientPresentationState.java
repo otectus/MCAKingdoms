@@ -82,6 +82,7 @@ public final class ClientPresentationState {
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         InteractionClient.tickKeys();
+        dev.otectus.mcakingdoms.client.warfare.FieldCommandClient.tickKeys();
         dev.otectus.mcakingdoms.client.guide.GuideKingdoms.tick();
         Minecraft minecraft = Minecraft.getInstance();
         ResourceLocation dimension = minecraft.level == null ? null : minecraft.level.dimension().location();
@@ -138,6 +139,7 @@ public final class ClientPresentationState {
         lastKingdom = null;
         overlayTicks = 0;
         ledgerPage = null;
+        dev.otectus.mcakingdoms.client.warfare.FieldHudOverlay.clear();
     }
 
     private static void clearAll() {

@@ -59,10 +59,28 @@
 **Why did taxes charge me while I was offline?**
 - Living Realms taxes advance on the server's simulation clock (`mcakingdoms_realms.dat`) whenever the server is running (`personalPeriodDays = 24` days, `graceIntervals = 2`). You can set up **Strongbox Autopay**, request **Installments**, **Appeal** a bill, or run **Work off tax** jobs.
 
+## Standalone Native Warfare (`0.5.0`) & Version Differences
+
+**Do I need Recruits installed to use campaigns, soldiers, or the Field Command wheel (`V`)?**
+- **No.** On **Forge `1.20.1` (`0.5.0+`)**, [Standalone Native Warfare](NATIVE_WARFARE.md) includes its own `mcakingdoms:soldier` companies, 6-stage sieges, supply convoys, Field Journal, War Horn, 5 military site blocks, War Room V2, and Field Command wheel (`V`). Installing **Recruits `1.15.2`** adds optional legacy claim mapping and recruit deployments alongside native warfare.
+
+**What is the difference between `mcakingdoms-0.5.0.jar` and `mcakingdoms-0.5.0-standalone.jar`? Can I switch safely?**
+- `mcakingdoms-0.5.0.jar` includes both **Living Realms** and **Native Warfare** (`9` TOMLs); `mcakingdoms-0.5.0-standalone.jar` excludes Living Realms (`8` TOMLs, no `mcakingdoms-realms-common.toml`).
+- Switching between them (or toggling `mcakingdoms-realms-common.toml` `[startup].enabled = false`) is safe: `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`) stay registered in core, `mcakingdoms_warfare_state.dat` keeps running independently, and reattaching Living Realms reconciles through `RealmsWarfareBridge` without overwriting newer native war outcomes.
+
+**Why didn't pressing `V` open the Field Command wheel, or why do my soldiers say "No company selected"?**
+- Make sure you are on **Forge `1.20.1` `0.5.0`** (Native Warfare is not in NeoForge `1.21.1` `0.4.2` yet), no other mod is consuming the `V` keybind (`key.mcakingdoms.field_command`), and you have enlisted or gained company command authority in a settlement (`War Room` → **Volunteer for Service** / `warfare.enlist`).
+
+**Does NeoForge `1.21.1` (`0.4.2`) have Standalone Native Warfare yet?**
+- Not yet. **NeoForge `1.21.1` currently runs `0.4.2`** (`11` items / `8` blocks), which includes Settlements, Politics, Dynasty, Development, Guilds, Evolving World, Living Realms, and companion integrations, while `0.5.0` Standalone Native Warfare is currently on **Forge `1.20.1`**.
+
+**How do I stop autonomous NPC wars without turning off civilian recovery or routes?**
+- In `config/mcakingdoms-warfare-common.toml`, set `[warfare_presets].preset = "PEACEFUL"` (and/or `[native_warfare].autonomousNpcWars = false`, `[political_warfare].militaryActions = false`), or copy `docs/presets/peaceful/mcakingdoms-warfare-common.toml`. War history, relief contracts, safe return, and non-lethal drills remain intact.
+
 ## Compatibility and Upgrades
 
-**I have Recruits installed, why are warfare campaigns unavailable?**
-- The 0.3.x Recruits military actions (`campaigns`, `accords`, `mobilization`) bind strictly to **Recruits `1.15.2`**. On **Recruits `1.16.0+`**, Living Realms' Governor integration works (`hire`/`fund`), while the 0.3.x military bridge stays off cleanly.
+**I have Recruits installed, why are legacy Recruits campaigns unavailable?**
+- The 0.3.x Recruits military bridge (`campaigns`, `accords`, `mobilization`) binds strictly to **Recruits `1.15.2`**. On **Recruits `1.16.0+`**, Living Realms' Governor integration works (`hire`/`fund`), while **Standalone Native Warfare (`0.5.0`)** uses native `mcakingdoms:soldier` companies regardless of whether Recruits is present.
 
 **Waystones inside settlements kept their random names.**
 - Waystones settlement naming binds strictly to **Waystones `14.1.21`** with **Balm `7.3.44`** (`waystones.settlementNames = true` and `compat.enableWaystonesCompat = true`). Furthermore, pre-existing stones that already had non-observed names are treated as player-named unless an operator runs `/kingdoms waystones backfill apply` on unnamed stones. Run `/kingdoms waystones status` to inspect.

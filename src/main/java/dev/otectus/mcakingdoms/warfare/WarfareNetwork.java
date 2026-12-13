@@ -97,7 +97,7 @@ public final class WarfareNetwork {
                 lines.add(json.length()<=LINE_LIMIT?json:Component.Serializer.toJson(Component.literal(line.getString().substring(0,Math.min(500,line.getString().length())))));}
             encoded.add(new Section(entry.getKey(),lines));
         }
-        long revision=campaigns.revision();
+        long revision=Math.max(campaigns.revision(), dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.get(server).store().current().revision);
         var commands=new ArrayList<Command>();
         var links=new ArrayList<>(List.of(new Command("Declare campaign","warfare.declare","military"),
                 new Command("Propose control agreement","warfare.accord","military"),new Command("Deploy nearby recruits","warfare.muster_nearby","military"),

@@ -1,0 +1,207 @@
+package dev.otectus.mcakingdoms.warfare.domain;
+
+import java.util.*;
+
+/**
+ * Deterministic 100-tick strategic engagement resolver and canonical 7-step turn ordering engine (§8).
+ */
+public final class RemoteEngagementResolver {
+    public static final long STEP_INTERVAL_TICKS = 100L;
+
+    private RemoteEngagementResolver() {
+    }
+
+    public record SideStrength(double power, int fitCount, double readinessNorm, double cohesionNorm, double supplyNorm) { }
+
+    public static SideStrength computeStrength(WarfareState state, EngagementModel.EngagementSide side) {
+        int fitCount = 0;
+        double readinessSum = 0.0;
+        double cohesionSum = 0.0;
+        for (UUID sid : side.rosterSoldierIds()) {
+            ForceModel.SoldierRecord s = state.soldiers.get(sid);
+            if (s == null || !s.fitForDuty()) continue;
+            fitCount++;
+            readinessSum += s.readiness() / 100.0;
+            cohesionSum += s.cohesion() / 100.0;
+        }
+        if (fitCount == 0) {
+            return new SideStrength(0.0, 0, 0.0, 0.0, 0.0);
+        }
+        double readinessNorm = Math.max(0.0, Math.min(1.0, readinessSum / fitCount));
+        double cohesionNorm = Math.max(0.0, Math.min(1.0, cohesionSum / fitCount));
+
+        long carriedNutrition = 0L;
+        for (UUID cid : side.companyIds()) {
+            ForceModel.Company c = state.companies.get(cid);
+            if (c != null) carriedNutrition += c.carriesNutritionUnits();
+        }
+        double supplyNorm = Math.max(0.15, Math.min(1.0, (double) carriedNutrition / Math.max(1.0, fitCount * 6.0)));
+        double factor = Math.max(0.8, Math.min(1.2, side.siteFactor()));
+        double power = fitCount * readinessNorm * cohesionNorm * supplyNorm * factor;
+        return new SideStrength(power, fitCount, readinessNorm, cohesionNorm, supplyNorm);
+    }
+
+    /**
+     * Executes one bounded deterministic step for every strategic engagement whose clock interval is due.
+     */
+    public static List<EngagementModel.Engagement> stepDueEngagements(
+            WarfareState state, boolean lethalProfessionals) {
+        long now = state.clock.simTick();
+        List<EngagementModel.Engagement> updatedList = new ArrayList<>();
+
+        for (UUID eid : new ArrayList<>(state.engagements.keySet())) {
+            EngagementModel.Engagement eng = state.engagements.get(eid);
+            if (eng == null || eng.concluded()
+                    || eng.representation() != ForceModel.RepresentationState.STRATEGIC
+                    || now < eng.nextStepTick()) {
+                continue;
+            }
+            DiplomacyModel.War war = state.wars.get(eng.warId());
+            if (war == null || war.phase() != DiplomacyModel.WarPhase.ACTIVE) {
+                continue;
+            }
+
+            SideStrength att = computeStrength(state, eng.attackers());
+            SideStrength def = computeStrength(state, eng.defenders());
+            double ratio = (att.power() - def.power()) / Math.max(1.0, att.power() + def.power());
+
+            SplittableRandom rng = new SplittableRandom(eng.seed() ^ (eng.step() * 0x9E3779B97F4A7C15L) ^ eng.randomCursor());
+            long cursor = eng.randomCursor() + 4L;
+
+            int woundsA = 0, woundsB = 0, withdrawsA = 0, withdrawsB = 0;
+            if (att.fitCount() > 0 && def.fitCount() > 0) {
+                if (ratio < 0.25 && (rng.nextDouble() < 0.30 || ratio < -0.10)) {
+                    if (applySingleStepCasualtyOrWithdrawal(state, eng.attackers(), lethalProfessionals, rng)) {
+                        woundsA++;
+                    } else {
+                        withdrawsA++;
+                    }
+                }
+                if (ratio > -0.25 && (rng.nextDouble() < 0.30 || ratio > 0.10)) {
+                    if (applySingleStepCasualtyOrWithdrawal(state, eng.defenders(), lethalProfessionals, rng)) {
+                        woundsB++;
+                    } else {
+                        withdrawsB++;
+                    }
+                }
+            }
+
+            int objDelta = 0;
+            if (Math.abs(ratio) >= 0.08) {
+                objDelta = (int) Math.round(ratio * 20.0);
+                if (objDelta == 0) objDelta = ratio > 0 ? 1 : -1;
+            } else if (def.fitCount() == 0 && att.fitCount() > 0) {
+                objDelta = 25;
+            } else if (att.fitCount() == 0 && def.fitCount() > 0) {
+                objDelta = -25;
+            }
+
+            int nextProgress = Math.max(-eng.objectiveTarget(),
+                    Math.min(eng.objectiveTarget(), eng.objectiveProgress() + objDelta));
+
+            SideStrength afterA = computeStrength(state, eng.attackers());
+            SideStrength afterB = computeStrength(state, eng.defenders());
+            boolean concluded = false;
+            UUID winner = null;
+            if (afterB.fitCount() == 0 || nextProgress >= eng.objectiveTarget()) {
+                concluded = true;
+                winner = eng.attackers().polityId();
+            } else if (afterA.fitCount() == 0 || nextProgress <= -eng.objectiveTarget()) {
+                concluded = true;
+                winner = eng.defenders().polityId();
+            }
+
+            long nextStep = eng.step() + 1L;
+            var trace = new EngagementModel.TraceEntry(
+                    nextStep, now, cursor, att.power(), def.power(),
+                    afterA.fitCount(), afterB.fitCount(), woundsA, woundsB,
+                    withdrawsA, withdrawsB, objDelta,
+                    concluded ? "concluded" : "step");
+            EngagementModel.Engagement nextEng = eng.withSteppedOutcome(
+                    cursor, nextStep, now + STEP_INTERVAL_TICKS, nextProgress, concluded, winner, trace);
+            state.engagements.put(eid, nextEng);
+            updatedList.add(nextEng);
+
+            if (concluded && winner != null) {
+                boolean attackerWon = winner.equals(war.primaryAttackerId());
+                DiplomacyModel.ScoreLedger nextScore = war.score()
+                        .recordReceipt(attackerWon, "engagement", "eng:" + eid, 15)
+                        .recordReceipt(attackerWon, "primary", "obj:" + eid, 25);
+                if (war.frozenGoal() == DiplomacyModel.WarGoal.CROSSING_ACCESS
+                        && state.routes.containsKey(eng.nodeId())) {
+                    var node = state.routes.get(eng.nodeId());
+                    if (attackerWon) {
+                        state.routes.put(eng.nodeId(), node.withController(winner, now).withAccessOpen(true, 0));
+                    }
+                }
+                state.wars.put(war.id(), war.withPhaseAndClock(
+                        DiplomacyModel.WarPhase.CEASEFIRE, now, war.recoveryUntilTick(),
+                        nextScore, war.exhaustion(), "warfare.mcakingdoms.outcome.engagement_decided"));
+            }
+        }
+        return updatedList;
+    }
+
+    /** Returns true if soldier was wounded/killed, false if soldier withdrew orderly. */
+    private static boolean applySingleStepCasualtyOrWithdrawal(
+            WarfareState state,
+            EngagementModel.EngagementSide side,
+            boolean lethalProfessionals,
+            SplittableRandom rng) {
+        List<ForceModel.SoldierRecord> fit = new ArrayList<>();
+        for (UUID sid : side.rosterSoldierIds()) {
+            ForceModel.SoldierRecord sr = state.soldiers.get(sid);
+            if (sr != null && sr.fitForDuty()) fit.add(sr);
+        }
+        if (fit.isEmpty()) return false;
+        fit.sort(Comparator.comparing(ForceModel.SoldierRecord::soldierId));
+        ForceModel.SoldierRecord target = fit.get(rng.nextInt(fit.size()));
+
+        boolean canDie = lethalProfessionals && target.source() == ForceModel.PersonnelSource.PROFESSIONAL_POOL
+                && target.morale() < 35 && rng.nextDouble() < 0.25;
+        ForceModel.SoldierStatus nextStatus;
+        if (canDie) {
+            nextStatus = ForceModel.SoldierStatus.DEAD;
+        } else if (target.morale() < 45 || rng.nextBoolean()) {
+            nextStatus = ForceModel.SoldierStatus.WITHDRAWN;
+        } else {
+            nextStatus = ForceModel.SoldierStatus.RECOVERING;
+        }
+        state.soldiers.put(target.soldierId(), target.withStatusAndMetrics(
+                nextStatus,
+                target.readiness() - 15,
+                target.cohesion() - 10,
+                target.fatigue() + 20,
+                target.morale() - 12,
+                nextStatus == ForceModel.SoldierStatus.DEAD ? 0.0 : 0.45,
+                nextStatus.name().toLowerCase(Locale.ROOT)));
+        return nextStatus != ForceModel.SoldierStatus.WITHDRAWN;
+    }
+
+    /**
+     * Canonical 7-step same-tick conflict resolution (§8): resolves ceasefire + threshold collisions
+     * identically regardless of network packet arrival order.
+     */
+    public static void resolveSimultaneousStep(
+            WarfareState state,
+            UUID warId,
+            boolean ceasefireSubmittedAtBoundary,
+            boolean captureThresholdReachedAtBoundary) {
+        DiplomacyModel.War war = state.wars.get(warId);
+        if (war == null || war.phase() != DiplomacyModel.WarPhase.ACTIVE) return;
+        long now = state.clock.simTick();
+        // Step 2 (revocations/ceasefires/lawful peace) runs BEFORE Step 5 (uncommitted objective captures)!
+        if (ceasefireSubmittedAtBoundary) {
+            state.wars.put(warId, war.withPhaseAndClock(
+                    DiplomacyModel.WarPhase.CEASEFIRE, now, war.recoveryUntilTick(),
+                    war.score(), war.exhaustion(), "warfare.mcakingdoms.outcome.ceasefire_preempts_capture"));
+            return;
+        }
+        if (captureThresholdReachedAtBoundary) {
+            DiplomacyModel.ScoreLedger nextScore = war.score().recordReceipt(true, "primary", "capture:" + warId + ":" + now, 50);
+            state.wars.put(warId, war.withPhaseAndClock(
+                    DiplomacyModel.WarPhase.SETTLEMENT_PENDING, now, war.recoveryUntilTick(),
+                    nextScore, war.exhaustion(), "warfare.mcakingdoms.outcome.objective_captured"));
+        }
+    }
+}

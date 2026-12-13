@@ -6,6 +6,7 @@ import dev.otectus.mcakingdoms.api.McaKingdomsApi;
 import dev.otectus.mcakingdoms.api.Registration;
 import dev.otectus.mcakingdoms.api.SettlementView;
 import dev.otectus.mcakingdoms.api.event.SettlementMergedEvent;
+import dev.otectus.mcakingdoms.api.warfare.v1.NativeWarfareApi;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.event.server.ServerStartedEvent;
@@ -45,6 +46,12 @@ final class KingdomsBridge {
         kingdoms.getKingdoms().stream().filter(KingdomView::defined).findFirst()
                 .flatMap(kingdom -> kingdoms.getSettlementPage(Optional.of(kingdom.id()), 0, 1).stream().findFirst())
                 .ifPresent(settlement -> remembered.put("example", settlement.id()));
+
+        // Native Warfare API v1 queries polities, wars, and companies with zero dependency on Living Realms.
+        NativeWarfareApi.get(event.getServer()).ifPresent(warfare -> {
+            warfare.polities();
+            warfare.activeWars();
+        });
     }
 
     /** After a merge the retired id still resolves, but stored copies should follow the surviving record. */

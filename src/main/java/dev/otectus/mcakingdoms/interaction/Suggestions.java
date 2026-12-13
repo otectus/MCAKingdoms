@@ -115,6 +115,17 @@ final class Suggestions {
         if (ActionRegistry.find("townstead.life").map(t -> TaskMeta.availability(t, server).available()).orElse(false))
             out.add(new Suggestion("task", "townstead.life", Map.of("settlement", settlement.id().toString()), s("life", "Village life in %s", settlement.displayName()),
                     s("life.reason", "Who lives here, what they need, and ways to help.")));
+        if (dev.otectus.mcakingdoms.warfare.WarfareConfig.enabled()) {
+            var state = dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(server).current();
+            if (!state.careers.containsKey(player.getUUID())) {
+                out.add(new Suggestion("task", "warfare.enlist", Map.of("settlement", settlement.id().toString()),
+                        s("enlist", "Volunteer in %s", settlement.displayName()),
+                        s("enlist.reason", "Enlist in local defense, scouting, logistics, or engineering.")));
+            }
+            out.add(new Suggestion("task", "warfare.service_contract", Map.of("settlement", settlement.id().toString()),
+                    s("service_contract", "Help %s civilians", settlement.displayName()),
+                    s("service_contract.reason", "Take a bounded relief, escort, delivery, or repair contract.")));
+        }
         return out;
     }
 

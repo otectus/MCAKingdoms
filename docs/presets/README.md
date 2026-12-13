@@ -2,26 +2,29 @@
 
 Two example configurations for modpacks. They are files to copy by hand: MCA: Kingdoms never applies them, never changes a value you set, and never opts a world into anything. Every key not listed in [Configuration](../CONFIGURATION.md) as changed here keeps its shipped default. Also see [Pack Authors](../PACK_AUTHORS.md#configuration-presets).
 
-To use one: stop the server (or edit while it runs; Forge reloads a saved file), back up `config/`, then copy the preset's files over the matching files in `config/`. Forge refreshes the comment text on the next start; the values stay as copied. Check the result in **Server health** (Kingdom Tasks, operators) or `/kingdoms health`.
+> [!NOTE]
+> The `[warfare_presets]`, `[native_warfare]`, `[warfare_policy]`, and `[warfare_limits]` sections in `mcakingdoms-warfare-common.toml` apply to **Forge `1.20.1` (`0.5.0+`)**. On **NeoForge `1.21.1` (`0.4.2`)**, only `[political_warfare]` is read.
+
+To use one: stop the server (or edit while it runs; Forge reloads a saved file), back up `config/`, then copy the preset's files over the matching files in `config/`. Check the result in **Server health** (Kingdom Tasks, operators) or `/kingdoms health`.
 
 ## Peaceful pack — `peaceful/`
 
-For packs without armies, or with Recruits installed but not meant for conquest.
+For builder/peaceful packs without conquest or autonomous NPC wars (whether Recruits is installed or not).
 
 | File | Change from the defaults |
 | --- | --- |
-| `mcakingdoms-warfare-common.toml` | `militaryActions = false`: no campaigns, settlement control agreements or recruit deployments. `civilianContracts`, `worldContext`, `targetProtection` and `protectCapitals` stay on, so civilian recovery work, world sites and routes keep working and recruits still may not attack villagers or allies. |
+| `mcakingdoms-warfare-common.toml` | Sets `militaryActions = false`, `warfare_presets.preset = "PEACEFUL"`, and `native_warfare.autonomousNpcWars = false`: no hostile campaigns, control accords, or recruit deployments. `civilianContracts`, `worldContext`, `targetProtection`, and `protectCapitals` stay on so civilian recovery, routes, and protection still run cleanly. |
 | `mcakingdoms-factions-common.toml` | None: synchronization stays `SHADOW` (observe only). |
 
-Existing campaigns, accords and deployments stay readable. Turning the whole file's `enabled` off instead would also stop civilian contracts and world context, which is a different choice.
+Existing campaigns, accords, and deployments stay readable. Turning `enabled = false` instead would also stop civilian contracts and world context.
 
 ## Warfare pack — `warfare/`
 
-For packs built around Recruits. Military actions need **Recruits exactly 1.15.2** on the server and every client; with another version they stay unavailable and Server health says why.
+For servers using **Standalone Native Warfare (`0.5.0` Forge `1.20.1`)** out of the box—no Recruits dependency is required. If optional **Recruits `1.15.2`** is installed on server and clients, legacy campaign claims and temporary deployments work alongside native warfare too.
 
 | File | Change from the defaults |
 | --- | --- |
-| `mcakingdoms-warfare-common.toml` | None; the defaults already enable every warfare feature. The file is the full list of knobs a pack may want to tune: `campaignNoticeTicks` (warning before a campaign starts), `campaignDurationTicks`, `mobilizationTicks`, `unitsPerCommander`, and the protections `protectCapitals` and `requireDefenderOnline`. |
+| `mcakingdoms-warfare-common.toml` | Shipped defaults with `warfare_presets.preset = "LIVING_WORLD"`, full `[native_warfare]`, `[warfare_policy]` safety gates (`allowPvpWarfare = false`, `casualtyMode = "REVERSIBLE_WOUNDS_FIRST"`), and all 14 `[warfare_limits]` caps exposed for tuning. |
 | `mcakingdoms-factions-common.toml` | None: synchronization stays `SHADOW`. |
 
 ## In both presets

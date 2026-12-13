@@ -223,6 +223,8 @@ final class IntegrationScenario {
     static void run(MinecraftServer server,BiConsumer<Long,Runnable> schedule,Consumer<String> finish)throws Exception {
         var kingdoms=McaKingdomsApi.get(server);var factions=(FactionServiceImpl)KingdomsFactionsApi.get(server);
         String phase=System.getProperty("mcakingdoms.acceptance.integration","initial");
+        if(phase.startsWith("warfare-standalone")){NativeWarfareM1Scenario.run(server,phase,schedule,finish);return;}
+        if(phase.startsWith("warfare-a")){NativeWarfareFullScenario.run(server,phase,schedule,finish);return;}
         if(phase.startsWith("split-village")){SplitVillageScenario.run(server,phase,schedule,finish);return;}
         if(phase.startsWith("townstead")){TownsteadScenario.run(server,phase,schedule,finish);return;}
         if(phase.equals("companions")){CompanionsScenario.run(server,schedule,finish);return;}

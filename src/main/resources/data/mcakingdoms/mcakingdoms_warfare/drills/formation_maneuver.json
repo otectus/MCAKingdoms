@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "drill": "formation_maneuver",
+  "readiness_gain": 8,
+  "cohesion_gain": 6,
+  "non_lethal": true
+}

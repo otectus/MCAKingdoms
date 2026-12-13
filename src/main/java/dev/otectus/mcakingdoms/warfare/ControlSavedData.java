@@ -36,6 +36,7 @@ public final class ControlSavedData extends dev.otectus.mcakingdoms.persistence.
         return data;
     }
     public boolean writable() { return preserved == null; }
+    public boolean hasActiveBindings() { return !state.bindings.isEmpty() || !state.retired.isEmpty(); }
     public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server) { var data = get(server); return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME, data.writable(), data.diagnostic); }
     public static java.util.List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(MinecraftServer server) {
         var s = get(server).state;
@@ -56,6 +57,7 @@ public final class ControlSavedData extends dev.otectus.mcakingdoms.persistence.
         var copy = new ControlState(); copy.revision = state.revision;
         copy.mappings.putAll(state.mappings); copy.bindings.putAll(state.bindings); copy.retired.putAll(state.retired); return copy;
     }
+    public ControlState currentSnapshot() { return snapshot(); }
     long revision() { return state.revision; }
     java.util.Optional<ControlState.Binding> binding(java.util.UUID id) { return java.util.Optional.ofNullable(state.bindings.get(id)); }
     java.util.Optional<ControlState.Mapping> mapping(String id) { return java.util.Optional.ofNullable(state.mappings.get(id)); }

@@ -45,7 +45,8 @@ public final class ReloadReport {
         DYNASTY(false, "Succession laws and court ranks"),
         DEVELOPMENT(false, "Development templates"),
         TOWNSTEAD(false, "Townstead mappings"),
-        REALMS(false, "Living Realms definitions");
+        REALMS(false, "Living Realms definitions"),
+        WARFARE(false, "Native warfare definitions");
 
         public final boolean fatal;
         final String english;

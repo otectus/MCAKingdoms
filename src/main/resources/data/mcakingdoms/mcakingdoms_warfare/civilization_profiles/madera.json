@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "succession_default": "COUNCIL_ELECTION",
+  "preferred_roles": ["engineer", "line_guard", "local_watch"],
+  "default_doctrine": "mcakingdoms:civic_militia"
+}

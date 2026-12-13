@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "formation": "ring",
+  "spacing": 1.6,
+  "compress_on_narrow": true
+}

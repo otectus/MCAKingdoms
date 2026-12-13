@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "weights": {
+    "diplomacy_first": 55,
+    "risk_aversion": 50,
+    "protect_civilians": 90,
+    "logistics_margin": 75
+  },
+  "spare_civilians": true,
+  "capture_civilians": false,
+  "damage_buildings": false
+}

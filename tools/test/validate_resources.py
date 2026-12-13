@@ -7,7 +7,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import outcome
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 problems = []
-for path in sorted((ROOT / 'src/main/resources').rglob('*.json')) + sorted((ROOT / 'examples').rglob('*.json')):
+for path in sorted((ROOT / 'src/main/resources').rglob('*.json')) + sorted((ROOT / 'src/realms/resources').rglob('*.json')) + sorted((ROOT / 'examples').rglob('*.json')):
     if '/invalid/' in path.as_posix(): continue  # the invalid examples are meant to fail their loaders, not JSON parsing
     try: json.loads(path.read_text(encoding='utf-8'))
     except (ValueError, UnicodeDecodeError) as failure: problems.append(f'{path.relative_to(ROOT)}: {failure}')
@@ -27,10 +27,12 @@ for locale in ('es_es', 'zh_cn'):
 call = re.compile(r'Keyed\.(?:text|refuse|require)\((?:[^"]*?[,(]\s*)??(?:([A-Z]+)\s*\+\s*)?"([a-z0-9_.]+)"\s*,\s*"((?:[^"\\]|\\.)*)"')
 constant = re.compile(r'static final String ([A-Z]+)\s*=\s*(?:([A-Za-z]+)\.([A-Z]+)\s*(?:\+\s*)?)?(?:"([a-z0-9_.]*)")?\s*;')
 prefixes, classes = {}, {}
-for path in (ROOT / 'src/main/java').rglob('*.java'):
-    classes.setdefault(path.stem, []).append(path)
-    for name, owner, outer, value in constant.findall(path.read_text(encoding='utf-8')):
-        prefixes.setdefault(path, {})[name] = (owner, outer, value)
+for java_root in (ROOT / 'src/main/java', ROOT / 'src/realms/java'):
+    if not java_root.is_dir(): continue
+    for path in java_root.rglob('*.java'):
+        classes.setdefault(path.stem, []).append(path)
+        for name, owner, outer, value in constant.findall(path.read_text(encoding='utf-8')):
+            prefixes.setdefault(path, {})[name] = (owner, outer, value)
 def prefix(path, name, depth=0):
     entry = prefixes.get(path, {}).get(name)
     if entry is None or depth > 8: return None
@@ -39,13 +41,15 @@ def prefix(path, name, depth=0):
     found = [p for p in classes.get(owner, []) if outer in prefixes.get(p, {})]
     head = prefix(found[0], outer, depth + 1) if len(found) == 1 else None
     return None if head is None else head + value
-for path in sorted((ROOT / 'src/main/java').rglob('*.java')):
-    for match in call.finditer(path.read_text(encoding='utf-8')):
-        head = prefix(path, match.group(1)) if match.group(1) else ''
-        if head is None: problems.append(f'{path.name}: keyed message uses unknown prefix {match.group(1)}'); continue
-        key, fallback = head + match.group(2), json.loads('"' + match.group(3) + '"')
-        if key not in lang['en_us']: problems.append(f'{path.name}: keyed message {key} has no en_us entry')
-        elif lang['en_us'][key] != fallback: problems.append(f'{path.name}: {key} fallback differs from en_us')
+for java_root in (ROOT / 'src/main/java', ROOT / 'src/realms/java'):
+    if not java_root.is_dir(): continue
+    for path in sorted(java_root.rglob('*.java')):
+        for match in call.finditer(path.read_text(encoding='utf-8')):
+            head = prefix(path, match.group(1)) if match.group(1) else ''
+            if head is None: problems.append(f'{path.name}: keyed message uses unknown prefix {match.group(1)}'); continue
+            key, fallback = head + match.group(2), json.loads('"' + match.group(3) + '"')
+            if key not in lang['en_us']: problems.append(f'{path.name}: keyed message {key} has no en_us entry')
+            elif lang['en_us'][key] != fallback: problems.append(f'{path.name}: {key} fallback differs from en_us')
 if problems:
     for problem in problems[:60]: print(problem)
     outcome.finish('FAIL', f'{len(problems)} resource problem(s)', 'resources')

@@ -27,9 +27,19 @@ class GuideTaskLinksTest {
     }
 
     private static List<Path> guideFiles() throws IOException {
+        List<Path> out = new ArrayList<>();
         try (var files = Files.walk(Path.of("src/main/resources/assets/mcakingdoms/guide"))) {
-            return files.filter(p -> p.toString().endsWith(".json")).sorted().toList();
+            files.filter(p -> p.toString().endsWith(".json")).sorted().forEach(out::add);
         }
+        if (dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().isModulePresent()) {
+            Path realmsGuide = Path.of("src/realms/resources/assets/mcakingdoms/guide");
+            if (Files.isDirectory(realmsGuide)) {
+                try (var files = Files.walk(realmsGuide)) {
+                    files.filter(p -> p.toString().endsWith(".json")).sorted().forEach(out::add);
+                }
+            }
+        }
+        return out;
     }
 
     @Test

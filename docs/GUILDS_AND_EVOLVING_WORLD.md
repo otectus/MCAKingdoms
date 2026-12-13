@@ -45,16 +45,16 @@ Stand within `contactRange` (`8` blocks, clear line of sight) of an appointed ad
 
 ## Warfare, Mobilization, Contracts, and World Context
 
-Warfare settings live in `mcakingdoms-warfare-common.toml` (all switches default `true`, while military actions require **Recruits 1.15.2**).
+Warfare settings live in `mcakingdoms-warfare-common.toml` (native warfare runs standalone out of the box under `[warfare_presets]` `LIVING_WORLD`, while optional **Recruits 1.15.2** and **Living Realms** add legacy claim/realm synchronization when installed).
 
-### Military Control & Campaigns
+### Standalone Native Warfare & Campaigns *(Forge `1.20.1` `0.5.0`)*
 
-- **Mapping & Binding:** Operators map a Recruits faction to a kingdom (`/kingdoms warfare map_here`) and bind a Recruits claim to a recognized settlement (`/kingdoms warfare bind_here`).
-- **Campaigns:** Players who are both the native Recruits faction leader and hold `PROPOSE`/`RATIFY` political authority can declare campaigns (`defend`, `relief_access`, `withdrawal`, `autonomy`, `transfer`).
-  - Notice period: `campaignNoticeTicks` (`1,200` ticks = 1 minute).
-  - Active window: `campaignDurationTicks` (`168,000` ticks = 2 hours 20 minutes).
-  - By default, kingdom capitals are protected (`protectCapitals = true`) and sieges on bound settlements require the defending native leader online (`requireDefenderOnline = true`).
-- **Sovereignty Accords:** Negotiate and dual-sign `recognized`, `autonomous`, or `independent` accords between settlements and native factions, establishing neutral safe conduct while preserving civic identity.
+*(See the dedicated [Standalone Native Warfare](NATIVE_WARFARE.md) guide for full mechanics, items, roles, formations, and config details. On **NeoForge `1.21.1` `0.4.2`**, warfare remains centered on legacy campaigns/accords, mobilization, civilian contracts, and world context.)*
+
+- **Standalone or Full:** Works in both `mcakingdoms-0.5.0.jar` and `mcakingdoms-0.5.0-standalone.jar`, and runs even when Living Realms (`[startup].enabled = false`) or Recruits is absent.
+- **Independent Enlistment & Service:** Players stand in any recognized settlement and open **Kingdom Tasks** (`K`), **War Room V2** (7 surfaces), or **Field Command** (`V`) to enlist (`warfare.enlist`), earn non-royal career rank (`CareerModel`: `VOLUNTEER` → `MARSHAL_RECOMMENDED`), accept service/relief contracts (`warfare.service_contract`), run non-lethal drills (`warfare.drill`), return borrowed equipment, and issue 19 tactical order kinds across 9 soldier role families (`3` tiers each) and 5+ formations (`FormationEngine`).
+- **6-Stage Sieges & Utility Campaigns:** Both autonomous NPC polities and authorized players wage bounded wars across 8 `WarGoal`s and 6 `WarPhase`s, surveying routes across land and ports, executing 6-stage `SiegeModel` sieges (`DEFAULT_SEAT_TICKS = 1200`) with journaled reversible fieldworks (`WorldEditJournal`) and `24,000`-tick offline-defender grace, and concluding via relief, timed seat contest, or versioned 10-clause treaties (`OfferClause`).
+- **Legacy Recruits Campaigns & Mapping:** With **Recruits `1.15.2`**, operators can also map Recruits faction claims (`/kingdoms warfare map_here`, `/kingdoms warfare bind_here`) under `protectCapitals = true` and `requireDefenderOnline = true`.
 
 ### Temporary Mobilization & Civilian Recovery Contracts
 

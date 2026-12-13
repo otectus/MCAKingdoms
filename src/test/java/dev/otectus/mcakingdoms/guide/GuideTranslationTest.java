@@ -24,13 +24,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class GuideTranslationTest {
     private static final Path GUIDE = Path.of("src/main/resources/assets/mcakingdoms/guide");
+    private static final Path REALMS_GUIDE = Path.of("src/realms/resources/assets/mcakingdoms/guide");
 
     private static Map<String, KingdomGuide.Entry> entries(String locale) throws IOException {
         Map<String, KingdomGuide.Entry> entries = new LinkedHashMap<>();
-        try (Stream<Path> files = Files.list(GUIDE.resolve(locale))) {
-            for (Path file : files.filter(p -> p.toString().endsWith(".json")).sorted().toList()) {
-                try (var reader = Files.newBufferedReader(file)) {
-                    for (KingdomGuide.Entry entry : KingdomGuide.read(reader)) entries.put(entry.id(), entry);
+        for (Path base : List.of(GUIDE, REALMS_GUIDE)) {
+            Path dir = base.resolve(locale);
+            if (!Files.isDirectory(dir)) continue;
+            try (Stream<Path> files = Files.list(dir)) {
+                for (Path file : files.filter(p -> p.toString().endsWith(".json")).sorted().toList()) {
+                    try (var reader = Files.newBufferedReader(file)) {
+                        for (KingdomGuide.Entry entry : KingdomGuide.read(reader)) entries.put(entry.id(), entry);
+                    }
                 }
             }
         }

@@ -9,8 +9,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class KingdomGuideTest {
     private List<KingdomGuide.Entry> shipped() throws IOException {
         var result=new ArrayList<KingdomGuide.Entry>();
-        try(var files=Files.list(Path.of("src/main/resources/assets/mcakingdoms/guide/en_us"))){
-            for(var path:files.filter(p->p.toString().endsWith(".json")).toList())try(var reader=Files.newBufferedReader(path)){result.addAll(KingdomGuide.read(reader));}
+        for (Path dir : List.of(Path.of("src/main/resources/assets/mcakingdoms/guide/en_us"), Path.of("src/realms/resources/assets/mcakingdoms/guide/en_us"))) {
+            if (!Files.isDirectory(dir)) continue;
+            try(var files=Files.list(dir)){
+                for(var path:files.filter(p->p.toString().endsWith(".json")).toList())try(var reader=Files.newBufferedReader(path)){result.addAll(KingdomGuide.read(reader));}
+            }
         }
         return result;
     }

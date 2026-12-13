@@ -28,6 +28,7 @@ public record StoreStatus(String name, boolean writable, String diagnostic) {
                 dev.otectus.mcakingdoms.compat.quests.receipts.QuestCompletionBridge::storeStatus,
                 dev.otectus.mcakingdoms.warfare.CampaignSavedData::status,
                 dev.otectus.mcakingdoms.warfare.ControlSavedData::status,
+                dev.otectus.mcakingdoms.warfare.service.WarfareStateData::status,
                 dev.otectus.mcakingdoms.warfare.contracts.CivilianContractService::storeStatus,
                 dev.otectus.mcakingdoms.warfare.mobilization.MobilizationSavedData::status,
                 dev.otectus.mcakingdoms.worldcontext.WorldContextSavedData::status,
@@ -43,8 +44,7 @@ public record StoreStatus(String name, boolean writable, String diagnostic) {
                 dev.otectus.mcakingdoms.compat.townstead.TownsteadSavedData::status,
                 dev.otectus.mcakingdoms.compat.waystones.WaystonesNamingData::status,
                 dev.otectus.mcakingdoms.external.ExternalSettlementData::status,
-                dev.otectus.mcakingdoms.core.KingdomsServiceImpl::storeStatus,
-                dev.otectus.mcakingdoms.realm.RealmStore::status);
+                dev.otectus.mcakingdoms.core.KingdomsServiceImpl::storeStatus);
         List<StoreStatus> out = new ArrayList<>();
         for (var store : stores) {
             try {
@@ -52,6 +52,11 @@ public record StoreStatus(String name, boolean writable, String diagnostic) {
             } catch (RuntimeException unreadable) {
                 out.add(new StoreStatus(store.toString(), false, "could not be inspected: " + unreadable.getMessage()));
             }
+        }
+        try {
+            dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().storeStatus(server).ifPresent(out::add);
+        } catch (RuntimeException unreadable) {
+            out.add(new StoreStatus("mcakingdoms_realms", false, "could not be inspected: " + unreadable.getMessage()));
         }
         return out;
     }

@@ -234,10 +234,30 @@ public final class WarfareRuntime {
     }
 
     private static void tickTimed(TickEvent.ServerTickEvent event) {
-        if (event.phase == TickEvent.Phase.END && WarfareConfig.enabled()
-                && event.getServer().getTickCount() % WarfareConfig.INTERVAL.get() == 0) {
-            get(event.getServer()).reconcile();
-            CampaignService.get(event.getServer()).tick();
+        if (event.phase != TickEvent.Phase.END || !WarfareConfig.enabled()) return;
+        var server = event.getServer();
+        dev.otectus.mcakingdoms.warfare.service.WarfareScheduler.tick(server);
+        if (server.getTickCount() % WarfareConfig.INTERVAL.get() == 0) {
+            get(server).reconcile();
+            CampaignService.get(server).tick();
+        }
+    }
+
+    @SubscribeEvent
+    public static void settlementCreated(dev.otectus.mcakingdoms.api.event.SettlementCreatedEvent event) {
+        var server = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (server != null && server.isSameThread() && WarfareConfig.enabled()
+                && WarfareConfig.get(WarfareConfig.NativeWarfare.ENABLED, Boolean.TRUE)) {
+            dev.otectus.mcakingdoms.warfare.service.PolityEnrollmentService.get(server).enqueue(event.settlement().id());
+        }
+    }
+
+    @SubscribeEvent
+    public static void settlementDiscovered(dev.otectus.mcakingdoms.api.event.SettlementDiscoveredEvent event) {
+        var server = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (server != null && server.isSameThread() && WarfareConfig.enabled()
+                && WarfareConfig.get(WarfareConfig.NativeWarfare.ENABLED, Boolean.TRUE)) {
+            dev.otectus.mcakingdoms.warfare.service.PolityEnrollmentService.get(server).enqueue(event.settlement().id());
         }
     }
     @SubscribeEvent public static void preflight(SettlementMutationPreflightEvent event) {

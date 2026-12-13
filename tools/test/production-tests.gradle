@@ -4,7 +4,7 @@ gradle.projectsEvaluated {
         runtimeTest {
             java.setSrcDirs(['tools/test/runtime/java'])
             resources.setSrcDirs(['tools/test/runtime/resources'])
-            compileClasspath += p.sourceSets.main.output + p.sourceSets.gameTest.output + p.sourceSets.main.compileClasspath
+            compileClasspath += p.sourceSets.main.output + p.sourceSets.realms.output + p.sourceSets.gameTest.output + p.sourceSets.main.compileClasspath
             runtimeClasspath += output + compileClasspath
         }
     }

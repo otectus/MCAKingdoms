@@ -1,0 +1,3 @@
+warfare
+data/example/mcakingdoms_warfare/aims/ford_relief.json
+unsupported schema 2

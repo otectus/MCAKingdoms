@@ -70,8 +70,39 @@ public final class MilitaryTargetPolicy {
         String a = faction(source), b = faction(victim);
         if (a.isEmpty()) a = faction(attacker);
         if (b.isEmpty()) b = faction(target);
-        boolean army = recruit(attacker) || !a.isEmpty() && WarfareRuntime.get(level.getServer()).mapping(a).isPresent();
+        boolean nativeSoldier = attacker instanceof dev.otectus.mcakingdoms.warfare.entity.SoldierEntity;
+        boolean army = nativeSoldier || recruit(attacker) || !a.isEmpty() && WarfareRuntime.get(level.getServer()).mapping(a).isPresent();
         if (!army) return true;
+        if (source instanceof dev.otectus.mcakingdoms.warfare.entity.SoldierEntity srcSoldier
+                && victim instanceof dev.otectus.mcakingdoms.warfare.entity.SoldierEntity dstSoldier) {
+            if (Objects.equals(srcSoldier.polityId(), dstSoldier.polityId())) return false;
+            if (srcSoldier.isWithdrawing() || dstSoldier.isWithdrawing()
+                    || "SURRENDERED".equalsIgnoreCase(dstSoldier.stance())) {
+                return dev.otectus.mcakingdoms.warfare.domain.WarfareProtectionPolicy.isEligibleHostileTarget(
+                        dev.otectus.mcakingdoms.warfare.domain.WarfareProtectionPolicy.ParticipantKind.SURRENDERED_UNIT,
+                        false, true, false);
+            }
+            // Enforce post-peace/ceasefire cutoff against delayed arrows or stale AI targets (A10).
+            if (srcSoldier.polityId() != null && dstSoldier.polityId() != null && srcSoldier.engagementId().isPresent()) {
+                var ws = dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(level.getServer()).current();
+                var eng = ws.engagements.get(srcSoldier.engagementId().get());
+                if (eng != null) {
+                    var war = ws.wars.get(eng.warId());
+                    if (eng.concluded() || (war != null
+                            && (war.phase() == dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarPhase.CEASEFIRE
+                            || war.phase() == dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarPhase.RECOVERY_TRUCE
+                            || war.phase() == dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarPhase.CLOSED))) {
+                        return false;
+                    }
+                }
+            }
+        }
+        // Protected pets / tamed animals never receive unauthorized military targeting (A10).
+        if (target instanceof OwnableEntity ownable && ownable.getOwnerUUID() != null) {
+            return dev.otectus.mcakingdoms.warfare.domain.WarfareProtectionPolicy.isEligibleHostileTarget(
+                    dev.otectus.mcakingdoms.warfare.domain.WarfareProtectionPolicy.ParticipantKind.PET_COMPANION,
+                    false, true, false);
+        }
         // Realms bound by a Living Villages peace, ceasefire or alliance do not fight, whatever their native relation reads.
         if (dev.otectus.mcakingdoms.compat.livingvillages.LvWarBridge.combatForbidden(level.getServer(), source, victim)) return false;
         if (source == victim || source.getUUID().equals(victim.getUUID())) return false;
@@ -79,6 +110,7 @@ public final class MilitaryTargetPolicy {
         // Civilians retain local law even if a provider puts their household on an enemy team.
         if (civilian(victim) && !(victim instanceof Player)) return legalEnforcement(attacker, target);
         if (victim instanceof net.minecraft.server.level.ServerPlayer player) {
+            if (nativeSoldier && !WarfareConfig.get(WarfareConfig.Policy.ALLOW_PVP_WARFARE, Boolean.FALSE)) return false;
             var residence = McaKingdomsApi.get(level.getServer()).getSettlementAt(level, target.blockPosition());
             if (residence.filter(v -> CampaignService.get(level.getServer()).safeConduct(player, v.id())).isPresent())
                 return legalEnforcement(attacker, target);

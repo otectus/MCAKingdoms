@@ -5,12 +5,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import environment
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--work-dir',required=True,type=pathlib.Path);p.add_argument('--mod',action='append',default=[],type=pathlib.Path);p.add_argument('--crash-replay',action='store_true');p.add_argument('--phase',default='initial');p.add_argument('--startup-only',action='store_true');p.add_argument('--seed-world',type=pathlib.Path);args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--work-dir',required=True,type=pathlib.Path);p.add_argument('--mod',action='append',default=[],type=pathlib.Path);p.add_argument('--crash-replay',action='store_true');p.add_argument('--standalone',action='store_true');p.add_argument('--phase',default='initial');p.add_argument('--startup-only',action='store_true');p.add_argument('--seed-world',type=pathlib.Path);args=p.parse_args()
     root=pathlib.Path(__file__).resolve().parents[2];work=args.work_dir.resolve()
     if work.exists():raise SystemExit(f'Refusing to reuse {work}')
     work.mkdir(parents=True);(work/'mods').mkdir();(work/'libraries').symlink_to(root/'build/forge-server/libraries',target_is_directory=True)
     props=dict(l.split('=',1) for l in (root/'gradle.properties').read_text().splitlines() if '=' in l and not l.startswith('#'))
-    jars=[*args.mod] if args.startup_only else [root/'build/libs'/f"{props['mod_id']}-{props['mod_version']}.jar",root/'build/test-artifacts'/f"{props['mod_id']}-{props['mod_version']}-acceptance.jar",*args.mod]
+    mod_jar=f"{props['mod_id']}-{props['mod_version']}-standalone.jar" if args.standalone else f"{props['mod_id']}-{props['mod_version']}.jar"
+    jars=[*args.mod] if args.startup_only else [root/'build/libs'/mod_jar,root/'build/test-artifacts'/f"{props['mod_id']}-{props['mod_version']}-acceptance.jar",*args.mod]
     for jar in jars:shutil.copy2(jar,work/'mods'/jar.name)
     (work/'artifacts.sha256').write_text(''.join(hashlib.sha256(j.read_bytes()).hexdigest()+'  '+j.name+'\n' for j in jars))
     environment.eula(work)  # an EULA you accepted (MCAKINGDOMS_EULA); acceptance is never assumed
@@ -34,6 +35,12 @@ def main():
         # The observation fixture bypasses campaign policy, so military actions are off from launch; toggling the
         # setting at runtime raced Forge's config watcher (F16).
         (work/'config/mcakingdoms-warfare-common.toml').write_text('[political_warfare]\nmilitaryActions = false\n')
+    if args.phase=='warfare-a02':
+        (work/'config').mkdir(exist_ok=True)
+        (work/'config/mcakingdoms-realms-common.toml').write_text('[startup]\nenabled = false\n')
+    if args.phase=='warfare-a21':
+        (work/'config').mkdir(exist_ok=True)
+        (work/'config/mcakingdoms-warfare-common.toml').write_text('[warfare_presets]\npreset = "PEACEFUL"\n')
     if args.phase in ('waystones-unsupported','waystones-untested-build'):
         # WAY-01, unsupported providers on real bytes: the tested jar reporting another version must be refused; the same
         # version with different bytes binds naming but not the edit observer (mixin/WaystonesGate checks the SHA-256).
@@ -94,6 +101,18 @@ def main():
         before=[hashlib.sha256(save.read_bytes()).hexdigest() for save in saves];boot('r4-future')
         assert before==[hashlib.sha256(save.read_bytes()).hexdigest() for save in saves]
         print('PASS R4 future sidecars unchanged across save/shutdown',flush=True)
+    if args.phase=='warfare-standalone':
+        assert not (work/'world/data/mcakingdoms_realms.dat').exists(),'mcakingdoms_realms.dat created in standalone mode'
+        assert (work/'world/data/mcakingdoms_warfare_state.dat').is_file(),'mcakingdoms_warfare_state.dat missing'
+        boot('warfare-standalone-restart')
+        assert not (work/'world/data/mcakingdoms_realms.dat').exists(),'mcakingdoms_realms.dat created on standalone restart'
+    if args.phase=='warfare-a01':
+        assert not (work/'world/data/mcakingdoms_realms.dat').exists(),'mcakingdoms_realms.dat created in A01 standalone mode'
+        assert (work/'world/data/mcakingdoms_warfare_state.dat').is_file(),'mcakingdoms_warfare_state.dat missing in A01'
+        boot('warfare-a01-restart')
+        assert not (work/'world/data/mcakingdoms_realms.dat').exists(),'mcakingdoms_realms.dat created on A01 restart'
+    if args.phase=='warfare-a16':
+        boot('warfare-a16-restart')
     if args.phase=='military':boot('military-restart')
     if args.phase=='lv':
         # Recruits: Living Villages: restart, provider absent, reinstalled, future schema, then an unaudited jar.

@@ -43,7 +43,7 @@ class RealmDefinitionsTest {
     @Test
     void shippedDefinitionsLoadAndArePlayable() throws IOException {
         List<String> problems = new ArrayList<>();
-        var snapshot = RealmDefinitions.parse(read(Path.of("src/main/resources/data")), problems);
+        var snapshot = RealmDefinitions.parse(read(Path.of("src/realms/resources/data")), problems);
         assertTrue(problems.isEmpty(), problems.toString());
         assertTrue(snapshot.chains().size() >= 18, "every required chain family ships");
         Set<String> categories = new HashSet<>();
@@ -70,7 +70,7 @@ class RealmDefinitionsTest {
     @Test
     void examplePackLoadsAlongsideTheShippedContent() throws IOException {
         List<String> problems = new ArrayList<>();
-        var snapshot = RealmDefinitions.parse(read(Path.of("src/main/resources/data"), Path.of("examples/datapack/mcakingdoms-example/data")), problems);
+        var snapshot = RealmDefinitions.parse(read(Path.of("src/realms/resources/data"), Path.of("examples/datapack/mcakingdoms-example/data")), problems);
         assertTrue(problems.isEmpty(), problems.toString());
         var seed = snapshot.seeds().get(new ResourceLocation("example", "harbor_league"));
         assertNotNull(seed);

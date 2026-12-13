@@ -46,6 +46,8 @@ public final class IdentityConsumers {
                 (server, op) -> { dev.otectus.mcakingdoms.warfare.CampaignSavedData.settlementMerged(server, op.source(), op.target()); return true; });
         merge("military_control", dev.otectus.mcakingdoms.warfare.ControlSavedData::status,
                 (server, op) -> { dev.otectus.mcakingdoms.warfare.ControlSavedData.settlementMerged(server, op.source(), op.target()); return true; });
+        merge("native_warfare", dev.otectus.mcakingdoms.warfare.service.WarfareStateData::status,
+                (server, op) -> { dev.otectus.mcakingdoms.warfare.service.WarfareStateData.settlementMerged(server, op.source(), op.target()); return true; });
         merge("civilian_contracts", dev.otectus.mcakingdoms.warfare.contracts.CivilianContractService::storeStatus,
                 (server, op) -> { dev.otectus.mcakingdoms.warfare.contracts.CivilianContractService.settlementMerged(server, op.source(), op.target()); return true; });
         merge("world_evolution", dev.otectus.mcakingdoms.evolution.EvolutionSavedData::status,
@@ -63,8 +65,7 @@ public final class IdentityConsumers {
         });
         merge("development", dev.otectus.mcakingdoms.development.DevelopmentSavedData::status,
                 (server, op) -> dev.otectus.mcakingdoms.development.DevelopmentService.settlementMerged(server, op.source(), op.target(), op.label()));
-        merge("realms", dev.otectus.mcakingdoms.realm.RealmStore::status,
-                (server, op) -> dev.otectus.mcakingdoms.realm.world.RealmService.settlementMerged(server, op.source(), op.target()));
+        OptionalRealmsHook.get().registerIdentityConsumers((name, fn) -> MERGE.put(name, fn::apply));
         REASSIGN.put("development", guarded(dev.otectus.mcakingdoms.development.DevelopmentSavedData::status,
                 (server, op) -> dev.otectus.mcakingdoms.development.DevelopmentService.settlementReassigned(server, op.target(), op.kingdomBefore(), op.kingdomAfter())));
     }

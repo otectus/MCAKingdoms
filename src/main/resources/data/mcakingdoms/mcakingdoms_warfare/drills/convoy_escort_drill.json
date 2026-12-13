@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "drill": "convoy_escort_drill",
+  "readiness_gain": 10,
+  "cohesion_gain": 8,
+  "non_lethal": true
+}

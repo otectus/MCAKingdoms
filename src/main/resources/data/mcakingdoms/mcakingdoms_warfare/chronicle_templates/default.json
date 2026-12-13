@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "templates": {
+    "war_declared": "warfare.mcakingdoms.chronicle.war_declared",
+    "battle_resolved": "warfare.mcakingdoms.chronicle.battle_resolved",
+    "siege_lifted": "warfare.mcakingdoms.chronicle.siege_lifted",
+    "treaty_signed": "warfare.mcakingdoms.chronicle.treaty_signed",
+    "occupation_ended": "warfare.mcakingdoms.chronicle.occupation_ended",
+    "reconstruction_complete": "warfare.mcakingdoms.chronicle.reconstruction_complete"
+  }
+}
