@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "function": "WELL",
+  "capacity": 1,
+  "cultures": [
+    "*"
+  ],
+  "palette": {
+    "S": "minecraft:stone_bricks",
+    "w": "minecraft:water",
+    "f": "minecraft:oak_fence",
+    "s": "minecraft:stone_brick_slab"
+  },
+  "layers": [
+    [
+      "SSS",
+      "SwS",
+      "SSS"
+    ],
+    [
+      "f.f",
+      "...",
+      "f.f"
+    ],
+    [
+      "sss",
+      "sss",
+      "sss"
+    ]
+  ],
+  "stages": [
+    {
+      "name": "basin",
+      "layers": [
+        0
+      ]
+    },
+    {
+      "name": "frame",
+      "layers": [
+        1,
+        2
+      ]
+    }
+  ],
+  "functional": [
+    "minecraft:water"
+  ],
+  "builders": 1,
+  "step_ticks": 40
+}

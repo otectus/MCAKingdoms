@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "category": "goods",
+  "professions": ["minecraft:shepherd", "minecraft:fisherman"],
+  "workers": 1,
+  "cycle_ticks": 8000,
+  "store": "GENERAL",
+  "inputs": [{"item": "minecraft:string", "count": 4}],
+  "outputs": [{"item": "minecraft:lead", "count": 1}]
+}

@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "formation": "compact_guard",
+  "spacing": 1.0,
+  "compress_on_narrow": true
+}

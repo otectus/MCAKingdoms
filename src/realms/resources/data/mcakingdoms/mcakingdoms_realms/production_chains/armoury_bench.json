@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "category": "equipment",
+  "professions": [
+    "minecraft:armorer"
+  ],
+  "workers": 1,
+  "cycle_ticks": 24000,
+  "store": "ARMORY",
+  "priority": 35,
+  "inputs": [
+    {
+      "item": "minecraft:iron_ingot",
+      "count": 8
+    }
+  ],
+  "tools": [],
+  "fuel": [],
+  "outputs": [
+    {
+      "item": "minecraft:iron_chestplate",
+      "count": 1
+    }
+  ]
+}

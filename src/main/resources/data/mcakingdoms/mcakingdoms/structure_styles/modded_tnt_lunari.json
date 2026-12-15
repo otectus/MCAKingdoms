@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "kingdom": "mcakingdoms:lunari",
+  "priority": 105,
+  "styles": [
+    "towns_and_towers:village_snowy_slopes",
+    "towns_and_towers:village_snowy_taiga",
+    "towns_and_towers:village_grove"
+  ]
+}

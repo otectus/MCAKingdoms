@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "function": "CROSSING",
+  "capacity": 1,
+  "cultures": [
+    "*"
+  ],
+  "palette": {
+    "S": "minecraft:stone_bricks",
+    "s": "minecraft:stone_brick_slab",
+    "f": "minecraft:cobblestone_wall"
+  },
+  "layers": [
+    [
+      "SSSSSSS",
+      "SSSSSSS",
+      "SSSSSSS"
+    ],
+    [
+      "fffffff",
+      ".......",
+      "fffffff"
+    ]
+  ],
+  "stages": [
+    {
+      "name": "deck",
+      "layers": [
+        0
+      ]
+    },
+    {
+      "name": "rails",
+      "layers": [
+        1
+      ]
+    }
+  ],
+  "functional": [
+    "minecraft:cobblestone_wall"
+  ],
+  "builders": 1,
+  "step_ticks": 40
+}

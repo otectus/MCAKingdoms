@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "mcakingdoms:block/muster_post"
+    },
+    "facing=east": {
+      "model": "mcakingdoms:block/muster_post",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "mcakingdoms:block/muster_post",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "mcakingdoms:block/muster_post",
+      "y": 270
+    }
+  }
+}

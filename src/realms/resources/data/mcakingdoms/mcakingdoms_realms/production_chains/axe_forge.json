@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "category": "tools",
+  "professions": [
+    "minecraft:toolsmith",
+    "minecraft:weaponsmith"
+  ],
+  "workers": 1,
+  "cycle_ticks": 12000,
+  "store": "GENERAL",
+  "priority": 55,
+  "inputs": [
+    {
+      "item": "minecraft:iron_ingot",
+      "count": 3
+    },
+    {
+      "item": "minecraft:stick",
+      "count": 2
+    }
+  ],
+  "tools": [],
+  "fuel": [],
+  "outputs": [
+    {
+      "item": "minecraft:iron_axe",
+      "count": 1
+    }
+  ]
+}

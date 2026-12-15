@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "type": "kidnapping",
+  "equipment": [
+    {
+      "item": "minecraft:lead",
+      "count": 1
+    }
+  ],
+  "difficulty": 60,
+  "detection": 60,
+  "prepare_ticks": 2400,
+  "deadline_ticks": 72000
+}

@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "goal_family": "border_raid",
+  "consequence_tier": 1,
+  "min_duration_ticks": 48000,
+  "allows_territorial_change": false
+}

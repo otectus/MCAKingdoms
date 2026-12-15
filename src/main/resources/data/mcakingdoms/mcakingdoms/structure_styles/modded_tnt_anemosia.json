@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "kingdom": "mcakingdoms:anemosia",
+  "priority": 105,
+  "styles": [
+    "towns_and_towers:village_badlands",
+    "towns_and_towers:village_wooded_badlands"
+  ]
+}

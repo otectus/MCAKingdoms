@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "mcakingdoms:block/market_stall_front",
+    "side": "mcakingdoms:block/market_stall_side",
+    "top": "mcakingdoms:block/market_stall_top"
+  }
+}

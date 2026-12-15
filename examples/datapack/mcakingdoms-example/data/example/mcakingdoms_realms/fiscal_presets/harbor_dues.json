@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "purpose": "Harbor dues: low residence dues, a higher share of trade.",
+  "production_levy_bp": 600,
+  "trade_tax_bp": 900,
+  "business_tax_bp": 600,
+  "residence_due": 1,
+  "services": {"MAINTENANCE": 3000, "PUBLIC_WORKS": 3000, "RELIEF": 2000, "FOOD_RESERVE": 2000}
+}

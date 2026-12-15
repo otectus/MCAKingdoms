@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "type": "cargo_theft",
+  "equipment": [],
+  "difficulty": 35,
+  "detection": 45,
+  "prepare_ticks": 2400,
+  "deadline_ticks": 72000
+}

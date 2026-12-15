@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "role": "ranged_guard",
+  "tier": 1,
+  "food_per_day": 2.0,
+  "wage_per_day": 2,
+  "combat_power": 11,
+  "armor_class": "light",
+  "ranged": true,
+  "mounted": false,
+  "tiers": [
+    1,
+    2,
+    3
+  ]
+}

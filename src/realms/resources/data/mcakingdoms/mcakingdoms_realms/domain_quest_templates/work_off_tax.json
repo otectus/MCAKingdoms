@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "kind": "work_off_tax",
+  "title": "realm.mcakingdoms.job.title.build",
+  "detail": "realm.mcakingdoms.job.detail.build",
+  "reward_per_unit": 0,
+  "deadline_ticks": 144000
+}

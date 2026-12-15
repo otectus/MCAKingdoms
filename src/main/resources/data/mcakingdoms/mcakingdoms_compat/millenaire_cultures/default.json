@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "priority": 0,
+  "cultures": {
+    "millenaire:norman": "mcakingdoms:serenum",
+    "millenaire:japanese": "mcakingdoms:shimaguni",
+    "millenaire:inuits": "mcakingdoms:lunari",
+    "millenaire:byzantines": "mcakingdoms:anemosia",
+    "millenaire:seljuk": "mcakingdoms:anemosia",
+    "millenaire:indian": "mcakingdoms:madera",
+    "millenaire:mayan": "mcakingdoms:madera"
+  }
+}

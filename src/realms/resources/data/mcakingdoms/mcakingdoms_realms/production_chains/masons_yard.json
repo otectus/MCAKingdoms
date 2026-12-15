@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "category": "stone",
+  "professions": [
+    "minecraft:mason",
+    "morevillagers:miner",
+    "villagersplus:miner"
+  ],
+  "workers": 1,
+  "cycle_ticks": 12000,
+  "store": "MATERIALS",
+  "priority": 45,
+  "inputs": [
+    {
+      "tag": "minecraft:stone_crafting_materials",
+      "count": 4
+    }
+  ],
+  "tools": [],
+  "fuel": [
+    {
+      "tag": "minecraft:coals",
+      "count": 1
+    }
+  ],
+  "outputs": [
+    {
+      "item": "minecraft:stone_bricks",
+      "count": 4
+    }
+  ]
+}

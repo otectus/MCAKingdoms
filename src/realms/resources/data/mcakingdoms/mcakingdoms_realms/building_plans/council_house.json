@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "function": "ADMINISTRATION",
+  "capacity": 1,
+  "cultures": [
+    "*"
+  ],
+  "palette": {
+    "F": "minecraft:stone_bricks",
+    "W": "minecraft:oak_planks",
+    "L": "minecraft:oak_log",
+    "C": "minecraft:lectern",
+    "B": "minecraft:barrel",
+    "D": "minecraft:oak_door[half=lower,facing=north]",
+    "U": "minecraft:oak_door[half=upper,facing=north]",
+    "R": "minecraft:oak_slab",
+    "T": "minecraft:torch"
+  },
+  "layers": [
+    [
+      "FFFFF",
+      "FFFFF",
+      "FFFFF",
+      "FFFFF",
+      "FFFFF"
+    ],
+    [
+      "LWDWL",
+      "WT.TW",
+      "W.C.W",
+      "WB.BW",
+      "LWWWL"
+    ],
+    [
+      "LWUWL",
+      "W...W",
+      "W...W",
+      "W...W",
+      "LWWWL"
+    ],
+    [
+      "RRRRR",
+      "RRRRR",
+      "RRRRR",
+      "RRRRR",
+      "RRRRR"
+    ]
+  ],
+  "stages": [
+    {
+      "name": "floor",
+      "layers": [
+        0
+      ]
+    },
+    {
+      "name": "walls",
+      "layers": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "roof",
+      "layers": [
+        3
+      ]
+    }
+  ],
+  "functional": [
+    "minecraft:lectern"
+  ],
+  "builders": 1,
+  "step_ticks": 40
+}

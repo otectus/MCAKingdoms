@@ -1,0 +1,44 @@
+{
+  "warfare.horn_rally": {
+    "category": "neutral",
+    "subtitle": "subtitles.mcakingdoms.warfare.horn_rally",
+    "sounds": [
+      "mcakingdoms:warfare/horn_rally"
+    ]
+  },
+  "warfare.horn_retreat": {
+    "category": "neutral",
+    "subtitle": "subtitles.mcakingdoms.warfare.horn_retreat",
+    "sounds": [
+      "mcakingdoms:warfare/horn_retreat"
+    ]
+  },
+  "warfare.standard_plant": {
+    "category": "neutral",
+    "subtitle": "subtitles.mcakingdoms.warfare.standard_plant",
+    "sounds": [
+      "mcakingdoms:warfare/standard_plant"
+    ]
+  },
+  "warfare.march_cadence": {
+    "category": "neutral",
+    "subtitle": "subtitles.mcakingdoms.warfare.march_cadence",
+    "sounds": [
+      "mcakingdoms:warfare/march_cadence"
+    ]
+  },
+  "warfare.signal_chime": {
+    "category": "neutral",
+    "subtitle": "subtitles.mcakingdoms.warfare.signal_chime",
+    "sounds": [
+      "mcakingdoms:warfare/signal_chime"
+    ]
+  },
+  "warfare.ceasefire_bell": {
+    "category": "neutral",
+    "subtitle": "subtitles.mcakingdoms.warfare.ceasefire_bell",
+    "sounds": [
+      "mcakingdoms:warfare/ceasefire_bell"
+    ]
+  }
+}

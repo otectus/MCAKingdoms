@@ -1,0 +1,358 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "ledger_and_discovery",
+      "task": "settlement.inspect",
+      "category": "settlements",
+      "title": "Find and use settlements",
+      "summary": "The Village Ledger is your starting point for places, guilds, and government.",
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "The mod examines loaded chunks for village structures and clusters of village points of interest, such as homes and job sites. Supported MCA village records can also supply settlement evidence. An operator can register a place manually. Discovering a place does not generate a town or paste buildings into the world."
+        },
+        {
+          "id": "diagram",
+          "type": "image",
+          "texture": "mcakingdoms:textures/gui/guide/discovery_map.png",
+          "width": 192,
+          "height": 96,
+          "alt": "A map: from your mark, a dotted path leads to two settlements you discovered; the hatched side is land you have not discovered, which the Ledger never reveals.",
+          "caption": "You see the settlements you discovered, never the rest."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "Use the Village Ledger to browse the settlements you have discovered, plus any the server made public. Search by name (aliases count), choose a kingdom with the kingdom button, and sort by name or by distance in your dimension. Select a settlement to see its kingdom, dimension and location; More details shows how it was recognized. Kingdom opens its political pages, Guilds opens your own guild service view, and War Room shows its control and civilian options."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "Discovery is personal. An ordinary player does not receive all remote coordinates merely because the server knows them. Visiting and supported introductions can expand what you know. A private introduction is not a global map reveal, and external map mods still own their own explored terrain."
+        },
+        {
+          "id": "p4",
+          "type": "paragraph",
+          "text": "If the ledger is empty, you have not discovered a settlement yet: walk into a village (opening the ledger inside one also records it) and refresh. With a kingdom filter or a search, an empty list only means nothing you know matches; choose All kingdoms or clear the search. If the entry banner appeared but a page seems stale, refresh before trying an administrative repair. If Read this settlement reports no recognized settlement, you may be outside its saved bounds or the settlement may not yet be recognized. An operator can investigate; creating a second identity blindly can make duplicates."
+        },
+        {
+          "id": "p_scan",
+          "type": "paragraph",
+          "text": "A village you build yourself is recognized without leaving the area: placing a village bed, bell or workstation has its chunk looked at again a moment later. If Read this settlement still finds nothing, it says how many village points of interest are nearby and how many a settlement needs; Look for a settlement around me asks the server to look at the loaded area around you now (at most every 30 seconds). Nothing is generated or loaded for it."
+        }
+      ],
+      "commands": [
+        "/kingdoms village here",
+        "/kingdoms village info [village]",
+        "/kingdoms kingdom info mcakingdoms:serenum"
+      ]
+    },
+    {
+      "id": "kingdoms",
+      "task": "kingdom.list",
+      "category": "settlements",
+      "title": "Kingdoms and their heraldry",
+      "summary": "Kingdom identity is persistent and can be extended by a datapack.",
+      "keywords": [
+        "kingdom",
+        "heraldry",
+        "banner",
+        "Serenum",
+        "Lunari",
+        "Madera",
+        "Anemosia",
+        "Yew",
+        "Shimaguni"
+      ],
+      "blocks": [
+        {
+          "id": "gallery",
+          "type": "kingdoms",
+          "caption": "Every kingdom this server defines, with its heraldry and how many of its settlements you know."
+        },
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "The bundled kingdoms are Serenum, Lunari, Madera, Anemosia, Yew, and Shimaguni. Their command IDs use mcakingdoms: followed by the lowercase name. Names, heraldry, biome preferences, structure associations, and naming pools come from definitions."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "Biome and structure evidence help choose an initial kingdom for a newly recognized settlement. Existing settlements keep their saved assignments when definitions or nearby terrain change. A jungle biome is not a live military border, and recoloring a banner does not transfer sovereignty."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "Shimaguni draws on the pack's island-empire history, Island Covenant, and Tide Archive. New jungle, sparse-jungle, and bamboo-jungle settlements use its supplied biome preference. Akatsura is reserved from random naming so a deliberate capital can use it; the mod does not automatically create that city, capital, or historical alliance."
+        },
+        {
+          "id": "p4",
+          "type": "paragraph",
+          "text": "A kingdom's cultural name is not a constituted government. A government is founded separately with a capital, charter, and leader. Likewise, military control is recorded from its owning provider, not inferred from a cultural settlement name."
+        },
+        {
+          "id": "p5",
+          "type": "paragraph",
+          "text": "Use kingdom list to see the server's definitions, including any additions. Server datapacks may extend or replace the shipped defaults; the current ledger is the authoritative description of a saved settlement."
+        }
+      ],
+      "commands": [
+        "/kingdoms kingdom list",
+        "/kingdoms kingdom info mcakingdoms:serenum"
+      ]
+    },
+    {
+      "id": "identity_government_control",
+      "task": "warfare.here",
+      "category": "settlements",
+      "title": "Kingdom, government and control",
+      "summary": "Three different questions about one settlement: who its people are, who leads, and who holds it now.",
+      "keywords": [
+        "occupation",
+        "conquest",
+        "owner",
+        "who controls",
+        "allegiance",
+        "sovereignty",
+        "identity"
+      ],
+      "blocks": [
+        {
+          "id": "comparison",
+          "type": "comparison",
+          "alt": "A settlement's kingdom says who its people are. A government is who leads that kingdom. Military control is who holds the settlement's claim right now. Each can change separately.",
+          "columns": [
+            {
+              "title": "Settlement's kingdom",
+              "points": [
+                "Who its people are; shown on the banner and in the Ledger.",
+                "Set when the settlement is recognized; operators can reclassify it.",
+                "Conquest does not change it."
+              ]
+            },
+            {
+              "title": "Government",
+              "points": [
+                "Who leads the kingdom: leader, offices, agreements.",
+                "Optional; founded once per kingdom.",
+                "Read it on the Kingdom page."
+              ]
+            },
+            {
+              "title": "Military control",
+              "points": [
+                "Who holds the settlement's claim now, from Recruits.",
+                "Changes through sieges and campaigns.",
+                "Never rewrites families, homes, reputation or identity."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "occupation",
+          "type": "paragraph",
+          "text": "During an occupation the controlling side and the recognized civilian government can differ. Civilian guild services and recovery contracts keep their own rules, and an agreement on who governs the settlement (a sovereignty accord) is negotiated separately."
+        },
+        {
+          "id": "links",
+          "type": "links",
+          "links": [
+            {
+              "kind": "task",
+              "target": "warfare.here",
+              "label": "See who controls where you stand"
+            },
+            {
+              "kind": "guide",
+              "target": "political_pages"
+            },
+            {
+              "kind": "guide",
+              "target": "occupation_and_civilian_safety"
+            }
+          ]
+        }
+      ],
+      "commands": []
+    },
+    {
+      "id": "npc_identity",
+      "category": "settlements",
+      "title": "Residents, origins, and visitors",
+      "summary": "Civic identity records a home without taking over a person’s life.",
+      "body": [
+        "MCA: Kingdoms adds separate origin and residence records to eligible entities. Positive evidence of a current home can update civic residence. A first known home can establish origin; newborns in a recognized settlement can also receive that settlement as an initial origin.",
+        "An origin remains historical when a resident moves. A current residence must be supported; seeing an NPC walk through a market is not enough to declare that they moved there. Unknown home evidence is different from homelessness, death, or hostile allegiance.",
+        "With MCA installed, personal names, genetics, hearts, family, personality, and the MCA home remain MCA's data. Renaming an MCA: Kingdoms settlement changes the civic label without renaming residents or rewriting family history. An office appointment does not replace a profession or start a new AI schedule.",
+        "Some roles require a living, loaded adult with a confirmed residence. An unknown life stage or an unloaded NPC can block an appointment without implying that the NPC is dead. Operators can inspect identity and make deliberate origin/residence corrections, but those commands are not ordinary player relocation tools. Players register or move their own residence with Register my residence and Move my residence."
+      ],
+      "commands": [
+        "/kingdoms citizen info <entity selector>",
+        "/kingdoms citizen setorigin <entity selector> \"<settlement name>\"",
+        "/kingdoms citizen setresidence <entity selector> \"<settlement name>\""
+      ],
+      "task": "citizen.inspect",
+      "operator": true
+    },
+    {
+      "id": "register_residence",
+      "task": "citizen.register_residence",
+      "category": "settlements",
+      "title": "Register your residence",
+      "summary": "Record a settlement as your civic home, verified by the server.",
+      "keywords": [
+        "residence",
+        "home",
+        "bed",
+        "register",
+        "move house"
+      ],
+      "commands": [
+        "/kingdoms residence status",
+        "/kingdoms residence register",
+        "/kingdoms residence move"
+      ],
+      "blocks": [
+        {
+          "id": "journey_heading",
+          "type": "heading",
+          "text": "Registering, at a glance"
+        },
+        {
+          "id": "journey",
+          "type": "diagram",
+          "alt": "Set your respawn point by sleeping in a bed inside the settlement, stand in that settlement, review what the server found, and your civic residence is recorded.",
+          "nodes": [
+            {
+              "id": "n0",
+              "label": "Sleep in a bed there",
+              "item": "minecraft:red_bed"
+            },
+            {
+              "id": "n1",
+              "label": "Stand in the settlement",
+              "item": "minecraft:compass"
+            },
+            {
+              "id": "n2",
+              "label": "Review the evidence",
+              "item": "minecraft:writable_book"
+            },
+            {
+              "id": "n3",
+              "label": "Residence recorded",
+              "item": "minecraft:name_tag"
+            }
+          ],
+          "edges": [
+            {
+              "from": "n0",
+              "to": "n1"
+            },
+            {
+              "from": "n1",
+              "to": "n2"
+            },
+            {
+              "from": "n2",
+              "to": "n3"
+            }
+          ]
+        },
+        {
+          "id": "text_0",
+          "type": "paragraph",
+          "text": "A civic residence is the settlement MCA: Kingdoms records as your home. Resident founding and resident electorates read it. It is a record, not property: registering grants no office, land, building, NPC home, guild membership or war duty, and it claims nothing that belongs to anyone else."
+        },
+        {
+          "id": "text_1",
+          "type": "paragraph",
+          "text": "1. Sleep in a bed inside the settlement so it becomes your respawn point; a spawn point set by a command does not count. 2. Stand inside the same settlement. 3. Open Register my residence in Kingdom Tasks. Its review shows the settlement, the bed the server found and what will change, including your origin when you have none yet. The server checks everything again when you apply."
+        },
+        {
+          "id": "text_2",
+          "type": "paragraph",
+          "text": "The server reads only loaded chunks and its own records. If the bed is in an unloaded area, was broken or lies outside every recognized settlement, or if you are not standing in the settlement, the request is refused with the reason and the next step. Visiting, sleeping or trading on their own never change your residence; only your explicit request does. When a provider that records an authoritative player home is installed, it is used instead of the bed."
+        },
+        {
+          "id": "text_3",
+          "type": "paragraph",
+          "text": "To change it later, set your bed in the new settlement and open Move my residence. A move waits for the server's cooldown after your last residence change (one Minecraft day of server time by default); your origin stays. Registering the settlement you already have changes nothing. Check my residence shows your record, the current evidence and any wait. Moving never rewrites an election that is already open or a mandate already given."
+        },
+        {
+          "id": "operators",
+          "type": "callout",
+          "tone": "note",
+          "text": "Operators can still set anyone's residence with Set civic residence, and can skip the cooldown for their own move. A server can turn player registration off; then only operators and addons record residences."
+        },
+        {
+          "id": "more",
+          "type": "links",
+          "links": [
+            {
+              "kind": "guide",
+              "target": "found_a_government"
+            },
+            {
+              "kind": "guide",
+              "target": "npc_identity"
+            },
+            {
+              "kind": "task",
+              "target": "citizen.residence_status"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settlement_changes",
+      "category": "settlements",
+      "title": "Rename, reassign, or merge places",
+      "summary": "Operator tools change saved identity; they do not rebuild the settlement.",
+      "body": [
+        "These commands require operator permission level 2. Start by inspecting the existing record and backing up the world before a consequential merge or reassignment. Use the actual settlement selector; the new name may contain spaces without quotes.",
+        "Create registers an identity at your current location, with a radius from 16 to 512 blocks (default 64). Rename changes its civic display name. Setkingdom explicitly assigns a kingdom. Reclassify asks current classification rules to reconsider an eligible record. Lock and unlock control the settlement's automatic identity locks; inspect debug output before relying on a reclassification.",
+        "Discover scans a bounded nearby chunk area, with radius 1–32 chunks (default 8). It is a recognition tool, not a command to build towns. Use ordinary travel and discovery for everyday play. Reconcile nearby village records merges records that turn out to be pieces of one generated village, for records in loaded chunks around you; its review shows how many records are in scope.",
+        "Merge directs the source identity into the target and keeps canonical references rather than treating a renamed place as new. Merge duplicate settlement records shows, before Apply, which record is kept and which is retired, any locks, what moves to the kept record, what is not rewritten, and any reference that blocks the merge. This is different from merging guilds or annexing a military claim. Capital and institution references are checked: move a seat before reassignment, resolve conflicting local office holders, and explicitly suspend conflicting institution charters before retrying a blocked merge.",
+        "Changing an assignment does not transfer all historical standing or deeds into the new kingdom. Historical evidence keeps its original context. Do not use repeated reassignment as a reward-reset mechanism.",
+        "To name a newly created settlement in the command, supply its radius first, then its name."
+      ],
+      "commands": [
+        "/kingdoms village create [radius [name...]]",
+        "/kingdoms village rename \"<settlement name>\" <new name...>",
+        "/kingdoms village setkingdom \"<settlement name>\" <kingdom definition id>",
+        "/kingdoms village reclassify \"<settlement name>\"",
+        "/kingdoms village lock \"<settlement name>\"",
+        "/kingdoms village unlock \"<settlement name>\"",
+        "/kingdoms village discover [radiusChunks]",
+        "/kingdoms village merge \"<source settlement name>\" \"<target settlement name>\"",
+        "/kingdoms village debug [village]"
+      ],
+      "task": "settlement.rename",
+      "operator": true,
+      "player_task": "settlement.inspect"
+    },
+    {
+      "id": "settlement_development",
+      "category": "settlements",
+      "title": "Develop a settlement with public works",
+      "summary": "Off unless the server turns it on; works are funded with real deliveries and built only where allowed.",
+      "body": [
+        "Settlement development is off unless an operator sets development.mode. Observe only explains a settlement's development from its recognized buildings and completed works. Projects lets officials post public works that players fund; a funded work is a recorded milestone and nothing is built. Managed growth also builds small works, and Full economy adds an abstract goods ledger. The Development tab of the Kingdom page shows the mode and every work; Check a public work reads one work: what it still needs, why it waits and what comes next.",
+        "An official with the Appoint officials responsibility in the settlement's current kingdom opens Propose a public work, then Approve a public work. Anyone then uses Deliver to a public work inside that settlement: only plain items the work still needs are taken, never more than it needs. A delivery counts at once and is confirmed when your player data is saved; until then the work starts nothing it could not undo, and if the server stops first, your saved inventory decides, so nothing is taken twice or lost.",
+        "A work proposed as construction stays construction: it is built only in managed growth, in a settlement that allows it (Allow construction in a settlement), never completed as a milestone. Before every block the server checks the mode, the settlement's consent, the approver's authority, the dimension, protected homes, recognized buildings and land claims; any change stops the next block and says why. Resume a public work surveys every block not yet built. A work completes after two world saves have shown every block on disk.",
+        "Survey a public work again continues only if every remaining cell is clear; a block someone else placed, even one like the work's, is never built over or taken as the work's. Roll back a public work removes only blocks that are still exactly the work's and that your rights allow, and closes once the removals are saved. Cancelling before any block is built refunds every delivery; once a block is built, the materials count as used. Pausing, cancelling, rolling back, Stop construction in a settlement and Claim development refunds all work while development is turned down.",
+        "Protect your home from construction keeps every work away from the land around your bed. Claim development refunds returns what fits in your inventory and keeps the rest owed; refunds for items from a removed mod stay owed. In full economy, the abstract ledger and its trade between settlements of kingdoms with an agreement are labelled abstract everywhere: no real item or coin is ever created or moved by them, and there is no tax."
+      ],
+      "commands": [
+        "/kingdoms development inspect <settlement>",
+        "/kingdoms development operations",
+        "/kingdoms economy diagnose"
+      ],
+      "task": "development.read"
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "function": "DEFENSE",
+  "capacity": 1,
+  "cultures": [
+    "*"
+  ],
+  "palette": {
+    "L": "minecraft:spruce_log",
+    "P": "minecraft:spruce_planks",
+    "f": "minecraft:spruce_fence",
+    "l": "minecraft:ladder[facing=north]",
+    "B": "minecraft:bell"
+  },
+  "layers": [
+    [
+      "L.L",
+      "...",
+      "L.L"
+    ],
+    [
+      "L.L",
+      "...",
+      "L.L"
+    ],
+    [
+      "L.L",
+      "...",
+      "L.L"
+    ],
+    [
+      "PPP",
+      "PPP",
+      "PPP"
+    ],
+    [
+      "fff",
+      "fPf",
+      "fff"
+    ],
+    [
+      "...",
+      ".B.",
+      "..."
+    ]
+  ],
+  "stages": [
+    {
+      "name": "posts",
+      "layers": [
+        0,
+        1,
+        2
+      ]
+    },
+    {
+      "name": "platform",
+      "layers": [
+        3,
+        4
+      ]
+    },
+    {
+      "name": "alarm",
+      "layers": [
+        5
+      ]
+    }
+  ],
+  "functional": [
+    "minecraft:bell"
+  ],
+  "builders": 1,
+  "step_ticks": 60
+}

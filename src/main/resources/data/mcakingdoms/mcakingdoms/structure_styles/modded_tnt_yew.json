@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "kingdom": "mcakingdoms:yew",
+  "priority": 105,
+  "styles": [
+    "towns_and_towers:village_birch_forest",
+    "towns_and_towers:village_forest",
+    "towns_and_towers:village_flower_forest",
+    "towns_and_towers:village_old_growth_taiga",
+    "towns_and_towers:village_swamp"
+  ]
+}

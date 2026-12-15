@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "allows": [
+    "audience",
+    "consideration",
+    "concession"
+  ],
+  "expires_days": 30
+}

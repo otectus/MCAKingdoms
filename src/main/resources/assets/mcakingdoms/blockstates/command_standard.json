@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "mcakingdoms:block/command_standard"
+    },
+    "facing=east": {
+      "model": "mcakingdoms:block/command_standard",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "mcakingdoms:block/command_standard",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "mcakingdoms:block/command_standard",
+      "y": 270
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "succession_default": "COUNCIL_ELECTION",
+  "preferred_roles": ["ranged_guard", "scout_courier", "local_watch"],
+  "default_doctrine": "mcakingdoms:disciplined_siege"
+}

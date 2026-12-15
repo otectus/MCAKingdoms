@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "category": "timber",
+  "professions": [
+    "any"
+  ],
+  "workers": 1,
+  "cycle_ticks": 12000,
+  "store": "GENERAL",
+  "priority": 70,
+  "inputs": [],
+  "tools": [
+    {
+      "tag": "minecraft:axes",
+      "count": 1,
+      "wear": 4
+    }
+  ],
+  "fuel": [],
+  "outputs": [
+    {
+      "item": "minecraft:oak_log",
+      "count": 4
+    }
+  ],
+  "site": "GROVE",
+  "site_units": 4
+}

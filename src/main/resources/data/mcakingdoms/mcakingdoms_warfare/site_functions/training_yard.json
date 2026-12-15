@@ -1,0 +1,5 @@
+{
+  "schema": 1,
+  "function": "training_yard",
+  "default_capacity": 12
+}

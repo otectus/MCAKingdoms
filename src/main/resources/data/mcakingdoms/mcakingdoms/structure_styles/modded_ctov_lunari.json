@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "kingdom": "mcakingdoms:lunari",
+  "priority": 105,
+  "styles": [
+    "ctov:small/village_christmas",
+    "ctov:medium/village_christmas",
+    "ctov:large/village_christmas",
+    "ctov:small/village_snowy_igloo",
+    "ctov:medium/village_snowy_igloo",
+    "ctov:large/village_snowy_igloo",
+    "ctov:small/village_mountain_alpine",
+    "ctov:medium/village_mountain_alpine",
+    "ctov:large/village_mountain_alpine"
+  ]
+}

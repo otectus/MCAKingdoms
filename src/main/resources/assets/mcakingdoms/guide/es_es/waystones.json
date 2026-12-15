@@ -1,0 +1,29 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "waystone_names",
+      "category": "settlements",
+      "task": "waystones.status",
+      "title": "Nombres de piedras de viaje",
+      "summary": "Con Waystones instalado, una piedra de viaje nueva dentro de un asentamiento toma el nombre del asentamiento; el nombre que tú le des siempre se conserva.",
+      "keywords": [
+        "waystones",
+        "piedra de viaje",
+        "nombre",
+        "renombrar",
+        "teletransporte",
+        "viaje"
+      ],
+      "body": [
+        "Cuando una piedra de viaje normal dentro de un asentamiento reconocido necesita un nombre por primera vez, toma el del asentamiento: una piedra encontrada en el mundo al activarla por primera vez, y una piedra que colocas antes de que se abra su pantalla de ajustes, para que puedas cambiarlo enseguida. Las aldeas de Millénaire y las colonias de MineColonies también cuentan como asentamientos. Si otra piedra ya tiene ese nombre, la nueva recibe un número, como Robledal (2), o, si el servidor lo eligió, su dirección desde el centro, como Robledal Norte. El servidor también puede añadir al nombre el reino o el bioma, y contar piedras a unos bloques fuera de la frontera.",
+        "El nombre que des a una piedra en la pantalla de ajustes de Waystones es tuyo para siempre: nunca se vuelve a poner el del asentamiento, aunque escribas las mismas palabras. Cuando un asentamiento cambia de nombre, las piedras que aún llevan el nombre que les dio siguen el nombre nuevo; una piedra que tú renombraste no lo hace. Una piedra a la que Waystones dio un nombre al azar antes de que su aldea fuera reconocida toma el nombre del asentamiento cuando la aldea se reconoce, si nadie la renombró. Las piedras compartidas, las placas de teletransporte y las piedras de puerto mantienen el comportamiento propio de Waystones.",
+        "Activar una piedra de viaje, o viajar a ella, cuenta como encontrar su asentamiento, y la página del asentamiento en el Registro muestra las piedras que has activado allí. Un servidor puede avisar, cobrar más o negar el viaje a un asentamiento ocupado o asediado; los jugadores en creativo y los operadores nunca se ven afectados, y un salvoconducto o un acuerdo de hospitalidad lo anulan. Por qué esta piedra de viaje tiene su nombre explica la que tienes al lado; Poner a esta piedra el nombre del asentamiento le da el nombre cuando Waystones te deja editarla."
+      ],
+      "commands": [
+        "/kingdoms waystones status",
+        "/kingdoms waystones backfill"
+      ]
+    }
+  ]
+}

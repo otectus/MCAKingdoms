@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "purpose": "The ordinary budget.",
+  "production_levy_bp": 1000,
+  "trade_tax_bp": 500,
+  "business_tax_bp": 500,
+  "residence_due": 1,
+  "services": {
+    "FOOD_RESERVE": 2000,
+    "MAINTENANCE": 2000,
+    "PUBLIC_WORKS": 2500,
+    "MILITARY": 1500,
+    "RELIEF": 2000
+  }
+}

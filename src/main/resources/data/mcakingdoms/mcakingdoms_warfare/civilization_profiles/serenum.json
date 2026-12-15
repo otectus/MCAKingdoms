@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "succession_default": "COUNCIL_ELECTION",
+  "preferred_roles": ["line_guard", "officer_standard", "ranged_guard"],
+  "default_doctrine": "mcakingdoms:balanced"
+}

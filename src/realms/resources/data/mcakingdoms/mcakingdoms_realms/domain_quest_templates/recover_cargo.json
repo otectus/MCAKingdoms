@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "kind": "recover_cargo",
+  "title": "realm.mcakingdoms.job.title.recover",
+  "detail": "realm.mcakingdoms.job.detail.recover",
+  "reward_per_unit": 1,
+  "deadline_ticks": 144000
+}

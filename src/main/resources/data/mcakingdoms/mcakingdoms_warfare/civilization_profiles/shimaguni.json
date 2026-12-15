@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "succession_default": "COUNCIL_ELECTION",
+  "preferred_roles": ["scout_courier", "quartermaster_carrier", "ranged_guard"],
+  "default_doctrine": "mcakingdoms:maritime_convoy"
+}

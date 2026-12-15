@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "mcakingdoms:block/strongbox"
+    },
+    "facing=east": {
+      "model": "mcakingdoms:block/strongbox",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "mcakingdoms:block/strongbox",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "mcakingdoms:block/strongbox",
+      "y": 270
+    }
+  }
+}

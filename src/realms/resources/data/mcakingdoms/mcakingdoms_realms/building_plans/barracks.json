@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "function": "BARRACKS",
+  "capacity": 4,
+  "cultures": [
+    "*"
+  ],
+  "palette": {
+    "F": "minecraft:cobblestone",
+    "W": "minecraft:spruce_planks",
+    "L": "minecraft:spruce_log",
+    "b": "minecraft:blue_bed[part=foot,facing=south]",
+    "h": "minecraft:blue_bed[part=head,facing=south]",
+    "D": "minecraft:spruce_door[half=lower,facing=north]",
+    "U": "minecraft:spruce_door[half=upper,facing=north]",
+    "R": "minecraft:spruce_slab",
+    "T": "minecraft:torch"
+  },
+  "layers": [
+    [
+      "FFFFFFF",
+      "FFFFFFF",
+      "FFFFFFF",
+      "FFFFFFF",
+      "FFFFFFF"
+    ],
+    [
+      "LWWDWWL",
+      "Wb.b.bW",
+      "Wh.h.hW",
+      "WT...TW",
+      "LWWWWWL"
+    ],
+    [
+      "LWWUWWL",
+      "W.....W",
+      "W.....W",
+      "W.....W",
+      "LWWWWWL"
+    ],
+    [
+      "RRRRRRR",
+      "RRRRRRR",
+      "RRRRRRR",
+      "RRRRRRR",
+      "RRRRRRR"
+    ]
+  ],
+  "stages": [
+    {
+      "name": "floor",
+      "layers": [
+        0
+      ]
+    },
+    {
+      "name": "walls",
+      "layers": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "roof",
+      "layers": [
+        3
+      ]
+    }
+  ],
+  "functional": [
+    "minecraft:blue_bed"
+  ],
+  "builders": 2,
+  "step_ticks": 40
+}

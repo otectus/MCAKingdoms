@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "goal_family": "protection_vassalage",
+  "consequence_tier": 3,
+  "min_duration_ticks": 72000,
+  "allows_territorial_change": false
+}

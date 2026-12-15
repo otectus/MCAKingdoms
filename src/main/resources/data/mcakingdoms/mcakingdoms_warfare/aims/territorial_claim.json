@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "goal_family": "territorial_claim",
+  "consequence_tier": 4,
+  "min_duration_ticks": 96000,
+  "allows_territorial_change": true
+}

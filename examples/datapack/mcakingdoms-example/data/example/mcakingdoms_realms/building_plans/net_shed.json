@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "function": "WORKSHOP",
+  "capacity": 1,
+  "cultures": ["example:harbor_league"],
+  "palette": {"F": "minecraft:spruce_planks", "W": "minecraft:spruce_planks", "B": "minecraft:barrel", "R": "minecraft:spruce_slab"},
+  "layers": [["FFF", "FFF", "FFF"], ["W.W", "B..", "WWW"], ["RRR", "RRR", "RRR"]],
+  "stages": [{"name": "floor", "layers": [0]}, {"name": "walls", "layers": [1]}, {"name": "roof", "layers": [2]}],
+  "functional": ["minecraft:barrel"]
+}

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "description": "A fixed sum and a share of collected taxes, with a short protection duty.",
+  "tribute_fixed": 2,
+  "tribute_share_bp": 1500,
+  "max_extraction_bp": 3000,
+  "aid_soldiers": 4,
+  "protection_response_days": 4,
+  "subsistence_days": 2,
+  "term_days": 96,
+  "review_days": 24,
+  "garrison": true
+}

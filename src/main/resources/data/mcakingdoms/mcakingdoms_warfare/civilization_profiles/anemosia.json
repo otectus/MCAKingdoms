@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "succession_default": "COUNCIL_ELECTION",
+  "preferred_roles": ["mounted_patrol", "scout_courier", "ranged_guard"],
+  "default_doctrine": "mcakingdoms:border_warden"
+}

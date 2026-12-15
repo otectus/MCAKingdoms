@@ -1,0 +1,34 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "package": "dev.otectus.mcakingdoms.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "RecruitsDiplomacyPacketMixin",
+    "RecruitsTreatyPacketMixin",
+    "RecruitsSiegeRegistrationMixin",
+    "RecruitsDetectionMixin",
+    "RecruitsSiegeSuccessMixin",
+    "RecruitsDelayedExecutorMixin",
+    "RecruitsTransferAccountingMixin",
+    "RecruitsTransferNativeWriteMixin",
+    "LvWarManagerMixin",
+    "LvRelationsMixin",
+    "LvCivilianMixin",
+    "LvMaterializationMixin",
+    "LvResidentGuardMixin",
+    "LvRecruitStateMixin",
+    "LvExpansionMixin",
+    "LvPlacementMixin",
+    "LvDeferredWorkMixin",
+    "LvLecternMixin",
+    "LvLivestockMixin",
+    "LvFoundingMixin",
+    "WaystonesEditMixin",
+    "FlushSaveMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "plugin": "dev.otectus.mcakingdoms.mixin.RecruitsMixinPlugin"
+}

@@ -1,0 +1,5 @@
+{
+  "schema": 1,
+  "function": "supply_depot",
+  "default_capacity": 64
+}

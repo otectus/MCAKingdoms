@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "function": "ARMORY",
+  "capacity": 54,
+  "cultures": [
+    "*"
+  ],
+  "palette": {
+    "F": "minecraft:stone_bricks",
+    "W": "minecraft:stone_bricks",
+    "S": "minecraft:smithing_table",
+    "B": "minecraft:barrel",
+    "D": "minecraft:iron_door[half=lower,facing=north]",
+    "U": "minecraft:iron_door[half=upper,facing=north]",
+    "R": "minecraft:stone_brick_slab",
+    "p": "minecraft:stone_pressure_plate"
+  },
+  "layers": [
+    [
+      "FFFFF",
+      "FFFFF",
+      "FFFFF",
+      "FFFFF",
+      "FFFFF"
+    ],
+    [
+      "WWDWW",
+      "Wp..W",
+      "WS.BW",
+      "WBBBW",
+      "WWWWW"
+    ],
+    [
+      "WWUWW",
+      "W...W",
+      "W...W",
+      "W...W",
+      "WWWWW"
+    ],
+    [
+      "RRRRR",
+      "RRRRR",
+      "RRRRR",
+      "RRRRR",
+      "RRRRR"
+    ]
+  ],
+  "stages": [
+    {
+      "name": "floor",
+      "layers": [
+        0
+      ]
+    },
+    {
+      "name": "walls",
+      "layers": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "roof",
+      "layers": [
+        3
+      ]
+    }
+  ],
+  "functional": [
+    "minecraft:smithing_table"
+  ],
+  "builders": 2,
+  "step_ticks": 40
+}

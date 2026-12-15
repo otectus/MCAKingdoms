@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "kingdom": "mcakingdoms:serenum",
+  "priority": 105,
+  "styles": [
+    "towns_and_towers:village_meadow",
+    "towns_and_towers:village_sunflower_plains"
+  ]
+}

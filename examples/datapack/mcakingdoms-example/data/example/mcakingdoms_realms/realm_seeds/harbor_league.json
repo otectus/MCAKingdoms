@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "name": "The Harbor League",
+  "culture": "example:harbor_league",
+  "settlements": ["Saltmere", "Gullhaven"],
+  "capital": "Saltmere",
+  "treasury": 24,
+  "stock": [{"item": "minecraft:bread", "count": 32}, {"item": "minecraft:oak_planks", "count": 64}],
+  "preset": "example:harbor_dues",
+  "ruler": ""
+}

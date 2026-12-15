@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "role": "quartermaster_carrier",
+  "tier": 1,
+  "food_per_day": 2.2,
+  "wage_per_day": 2,
+  "combat_power": 8,
+  "armor_class": "light",
+  "ranged": false,
+  "mounted": false,
+  "tiers": [
+    1,
+    2,
+    3
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "function": "GRANARY",
+  "capacity": 54,
+  "cultures": [
+    "*"
+  ],
+  "palette": {
+    "F": "minecraft:cobblestone",
+    "W": "minecraft:spruce_planks",
+    "B": "minecraft:barrel",
+    "H": "minecraft:hay_block",
+    "D": "minecraft:spruce_door[half=lower,facing=north]",
+    "U": "minecraft:spruce_door[half=upper,facing=north]",
+    "R": "minecraft:spruce_slab"
+  },
+  "layers": [
+    [
+      "FFFFF",
+      "FFFFF",
+      "FFFFF",
+      "FFFFF",
+      "FFFFF"
+    ],
+    [
+      "WWDWW",
+      "WB.BW",
+      "WB.HW",
+      "WBBBW",
+      "WWWWW"
+    ],
+    [
+      "WWUWW",
+      "W...W",
+      "W...W",
+      "W...W",
+      "WWWWW"
+    ],
+    [
+      "RRRRR",
+      "RRRRR",
+      "RRRRR",
+      "RRRRR",
+      "RRRRR"
+    ]
+  ],
+  "stages": [
+    {
+      "name": "floor",
+      "layers": [
+        0
+      ]
+    },
+    {
+      "name": "walls",
+      "layers": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "roof",
+      "layers": [
+        3
+      ]
+    }
+  ],
+  "functional": [
+    "minecraft:barrel"
+  ],
+  "builders": 1,
+  "step_ticks": 40
+}

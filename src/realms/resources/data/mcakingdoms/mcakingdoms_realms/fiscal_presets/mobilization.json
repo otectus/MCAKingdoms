@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "purpose": "A temporary war levy with a stated end; it lapses unless renewed.",
+  "production_levy_bp": 2000,
+  "trade_tax_bp": 800,
+  "business_tax_bp": 800,
+  "residence_due": 2,
+  "emergency": true,
+  "services": {
+    "FOOD_RESERVE": 2500,
+    "MILITARY": 5000,
+    "MAINTENANCE": 1500,
+    "RELIEF": 1000
+  }
+}

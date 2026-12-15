@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "category": "fuel",
+  "professions": [
+    "any"
+  ],
+  "workers": 1,
+  "cycle_ticks": 12000,
+  "store": "GENERAL",
+  "priority": 45,
+  "inputs": [
+    {
+      "tag": "minecraft:logs_that_burn",
+      "count": 4
+    }
+  ],
+  "tools": [],
+  "fuel": [
+    {
+      "tag": "minecraft:planks",
+      "count": 1
+    }
+  ],
+  "outputs": [
+    {
+      "item": "minecraft:charcoal",
+      "count": 4
+    }
+  ]
+}

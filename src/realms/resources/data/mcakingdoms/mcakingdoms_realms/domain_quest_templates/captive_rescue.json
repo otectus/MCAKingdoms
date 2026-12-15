@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "kind": "rescue",
+  "title": "realm.mcakingdoms.job.title.rescue",
+  "detail": "realm.mcakingdoms.job.detail.rescue",
+  "reward_per_unit": 12,
+  "deadline_ticks": 144000
+}

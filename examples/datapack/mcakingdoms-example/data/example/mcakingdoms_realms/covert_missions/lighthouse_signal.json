@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "type": "sabotage",
+  "equipment": [{"item": "minecraft:flint_and_steel", "count": 1}],
+  "difficulty": 40,
+  "detection": 60,
+  "prepare_ticks": 1200,
+  "deadline_ticks": 48000
+}

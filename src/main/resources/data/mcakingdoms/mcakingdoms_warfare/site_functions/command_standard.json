@@ -1,0 +1,5 @@
+{
+  "schema": 1,
+  "function": "command_standard",
+  "default_capacity": 32
+}

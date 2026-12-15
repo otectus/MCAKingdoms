@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "category": "metal",
+  "professions": [
+    "minecraft:toolsmith",
+    "minecraft:armorer",
+    "minecraft:weaponsmith",
+    "morevillagers:engineer",
+    "villagersplus:alchemist"
+  ],
+  "workers": 1,
+  "cycle_ticks": 8000,
+  "store": "GENERAL",
+  "priority": 50,
+  "inputs": [
+    {
+      "item": "minecraft:raw_iron",
+      "count": 2
+    }
+  ],
+  "tools": [],
+  "fuel": [
+    {
+      "tag": "minecraft:coals",
+      "count": 1
+    }
+  ],
+  "outputs": [
+    {
+      "item": "minecraft:iron_ingot",
+      "count": 2
+    }
+  ]
+}

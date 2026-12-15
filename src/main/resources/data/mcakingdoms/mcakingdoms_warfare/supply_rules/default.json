@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "food_per_soldier_per_day": 2.0,
+  "horse_food_multiplier": 2.0,
+  "carrier_capacity_units": 120,
+  "starvation_grace_ticks": 24000
+}

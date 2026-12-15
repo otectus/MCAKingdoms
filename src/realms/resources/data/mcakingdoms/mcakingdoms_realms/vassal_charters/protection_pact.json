@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "description": "Light tribute for real protection; everything else stays local.",
+  "tribute_share_bp": 800,
+  "max_extraction_bp": 2000,
+  "aid_soldiers": 2,
+  "protection_response_days": 3,
+  "subsistence_days": 3,
+  "term_days": 72,
+  "review_days": 24
+}

@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "kind": "festival",
+  "interval_days": 16,
+  "consumes": [{"item": "minecraft:cooked_cod", "count": 8}],
+  "satisfaction": 8
+}

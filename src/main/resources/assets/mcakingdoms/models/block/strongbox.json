@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "mcakingdoms:block/strongbox_front",
+    "side": "mcakingdoms:block/strongbox_side",
+    "top": "mcakingdoms:block/strongbox_top"
+  }
+}

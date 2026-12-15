@@ -1,0 +1,499 @@
+plugins {
+    id 'java-library'
+    id 'eclipse'
+    id 'idea'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+
+version = mod_version
+group = mod_group_id
+def configuredRunDirectory = providers.gradleProperty('runDir').getOrElse('run')
+def explicitLocalRuntimeDirectory = layout.buildDirectory.dir('local-runtime').get().asFile
+def stageExplicitRuntimeJar = { String propertyName, String moduleName ->
+    def configuredPath = providers.gradleProperty(propertyName).orNull
+    if (configuredPath == null) return null
+
+    def sourceJar = file(configuredPath)
+    if (!sourceJar.isFile()) {
+        throw new GradleException("-P${propertyName} does not name a readable jar file: ${sourceJar}")
+    }
+    explicitLocalRuntimeDirectory.mkdirs()
+    def stagedJar = new File(explicitLocalRuntimeDirectory, "${moduleName}-1.0.jar")
+    java.nio.file.Files.copy(sourceJar.toPath(), stagedJar.toPath(),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    return "explicit.local:${moduleName}:1.0"
+}
+def localMcaModule = stageExplicitRuntimeJar('mcaJar', 'minecraft-comes-alive')
+def localTownsteadModule = stageExplicitRuntimeJar('townsteadJar', 'townstead')
+
+base {
+    archivesName = mod_id
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+    withSourcesJar()
+}
+
+sourceSets {
+    realms {
+        java.setSrcDirs(['src/realms/java'])
+        resources.setSrcDirs(['src/realms/resources'])
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += output + sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+    test {
+        compileClasspath += sourceSets.realms.output
+        runtimeClasspath += sourceSets.realms.output
+    }
+    gameTest {
+        java.setSrcDirs(['src/gameTest/java'])
+        resources.setSrcDirs(['src/gameTest/resources'])
+        compileClasspath += sourceSets.main.output + sourceSets.realms.output + sourceSets.main.compileClasspath
+        runtimeClasspath += output + sourceSets.main.output + sourceSets.realms.output + sourceSets.main.runtimeClasspath
+    }
+    addonExample {
+        java.setSrcDirs(['examples/addon/src/main/java'])
+        resources.setSrcDirs([])
+    }
+}
+
+configurations {
+    companionCompile
+    realmsCompileOnly.extendsFrom companionCompile
+    gameTestImplementation.extendsFrom implementation
+    gameTestRuntimeOnly.extendsFrom runtimeOnly
+    townsteadPublished {
+        canBeConsumed = false
+        transitive = false
+    }
+    journeymapPublished {
+        canBeConsumed = false
+        transitive = false
+    }
+}
+
+neoForge {
+    version = project.neo_version
+
+    addModdingDependenciesTo sourceSets.realms
+    addModdingDependenciesTo sourceSets.test
+    addModdingDependenciesTo sourceSets.gameTest
+    addModdingDependenciesTo sourceSets.addonExample
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+            sourceSet(sourceSets.realms)
+        }
+        "${mod_id}_standalone" {
+            sourceSet(sourceSets.main)
+        }
+        "${mod_id}_gametest" {
+            sourceSet(sourceSets.main)
+            sourceSet(sourceSets.realms)
+            sourceSet(sourceSets.gameTest)
+        }
+    }
+
+    runs {
+        configureEach {
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            logLevel = org.slf4j.event.Level.INFO
+        }
+
+        client {
+            client()
+            gameDirectory = project.file(configuredRunDirectory)
+            loadedMods = [mods."${mod_id}"]
+        }
+
+        server {
+            server()
+            gameDirectory = project.file(configuredRunDirectory)
+            programArgument '--nogui'
+            loadedMods = [mods."${mod_id}"]
+        }
+
+        standaloneServer {
+            server()
+            gameDirectory = project.file(configuredRunDirectory)
+            programArgument '--nogui'
+            loadedMods = [mods."${mod_id}_standalone"]
+        }
+
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = project.file(configuredRunDirectory)
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+            loadedMods = [mods."${mod_id}_gametest"]
+            sourceSet = sourceSets.gameTest
+        }
+
+        data {
+            data()
+            gameDirectory = project.file(providers.gradleProperty('dataRunDir').getOrElse('run-data'))
+            programArguments.addAll '--mod', mod_id, '--all', '--output', file('src/generated/resources/').absolutePath, '--existing', file('src/main/resources/').absolutePath
+            loadedMods = [mods."${mod_id}"]
+        }
+    }
+}
+
+sourceSets.main.resources { srcDir 'src/generated/resources' }
+
+repositories {
+    if (localMcaModule != null || localTownsteadModule != null) {
+        flatDir {
+            name = 'ExplicitLocalRuntime'
+            dirs explicitLocalRuntimeDirectory
+        }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Modrinth'
+                url = 'https://api.modrinth.com/maven'
+            }
+        }
+        filter {
+            includeGroup 'maven.modrinth'
+        }
+    }
+}
+
+def extractedApiDir = layout.buildDirectory.dir('extracted-apis')
+def extractedTownsteadJar = extractedApiDir.map { it.file("townstead-api-${townstead_modrinth_version}-v1.jar") }
+def extractedJourneyMapJar = extractedApiDir.map { it.file('journeymap-api-neoforge-2.0.0-1.21.1.jar') }
+
+tasks.register('extractTownsteadApi', Jar) {
+    description = 'Extracts Townstead api/v1 from the pinned 1.21.1 Townstead release for compile-only and contract verification.'
+    def published = configurations.named('townsteadPublished')
+    inputs.files(published)
+    inputs.property('sha1', townstead_published_sha1)
+    destinationDirectory = extractedApiDir
+    archiveFileName = "townstead-api-${townstead_modrinth_version}-v1.jar"
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    from(published.map { zipTree(it.singleFile) }) {
+        include 'com/aetherianartificer/townstead/api/v1/**'
+    }
+    doFirst {
+        def jarFile = published.get().singleFile
+        def sha1 = java.security.MessageDigest.getInstance('SHA-1').digest(jarFile.bytes).encodeHex().toString()
+        if (sha1 != townstead_published_sha1) {
+            throw new GradleException("Townstead jar SHA-1 ${sha1} != pinned ${townstead_published_sha1}")
+        }
+    }
+}
+
+tasks.register('extractJourneyMapApi') {
+    description = 'Extracts JourneyMap API 2.0.0 from the pinned 1.21.1 JourneyMap release for compile-only usage.'
+    def published = configurations.named('journeymapPublished')
+    def outFile = extractedJourneyMapJar
+    inputs.files(published)
+    inputs.property('sha1', journeymap_published_sha1)
+    outputs.file(outFile)
+    doLast {
+        def jarFile = published.get().singleFile
+        def sha1 = java.security.MessageDigest.getInstance('SHA-1').digest(jarFile.bytes).encodeHex().toString()
+        if (sha1 != journeymap_published_sha1) {
+            throw new GradleException("JourneyMap jar SHA-1 ${sha1} != pinned ${journeymap_published_sha1}")
+        }
+        def target = outFile.get().asFile
+        target.parentFile.mkdirs()
+        new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+            def entry = zip.getEntry('META-INF/jarjar/journeymap-api-neoforge-2.0.0-1.21.1.jar')
+            if (entry == null) {
+                throw new GradleException("JourneyMap jar does not contain expected API jarjar entry")
+            }
+            zip.getInputStream(entry).withStream { input ->
+                target.bytes = input.bytes
+            }
+        }
+    }
+}
+
+tasks.register('verifyRecruitsCompileJar') {
+    description = 'Verifies the pinned 1.21.1 Recruits compile-only jar SHA-1.'
+    def recruitsFiles = configurations.named('companionCompile')
+    inputs.files(recruitsFiles)
+    inputs.property('sha1', recruits_published_sha1)
+    doLast {
+        def jarFile = recruitsFiles.get().singleFile
+        def sha1 = java.security.MessageDigest.getInstance('SHA-1').digest(jarFile.bytes).encodeHex().toString()
+        if (sha1 != recruits_published_sha1) {
+            throw new GradleException("Recruits jar SHA-1 ${sha1} != pinned ${recruits_published_sha1}")
+        }
+    }
+}
+
+tasks.named('compileJava').configure {
+    dependsOn tasks.named('extractTownsteadApi')
+    dependsOn tasks.named('extractJourneyMapApi')
+}
+
+tasks.named('compileRealmsJava').configure {
+    dependsOn tasks.named('verifyRecruitsCompileJar')
+}
+
+dependencies {
+    if (localMcaModule != null) {
+        runtimeOnly localMcaModule
+    } else if (project.findProperty('withMcaRuntime')?.toBoolean()) {
+        runtimeOnly "maven.modrinth:minecraft-comes-alive-reborn:${mca_version}"
+    }
+    if (localTownsteadModule != null) {
+        runtimeOnly localTownsteadModule
+    }
+
+    townsteadPublished "maven.modrinth:townstead:${townstead_modrinth_version}"
+    journeymapPublished "maven.modrinth:journeymap:${journeymap_modrinth_version}"
+    companionCompile("maven.modrinth:villager-recruits:${recruits_modrinth_version}") {
+        transitive = false
+    }
+
+    compileOnly files(tasks.named('extractTownsteadApi').flatMap { it.archiveFile })
+    compileOnly files(extractedJourneyMapJar) { builtBy 'extractJourneyMapApi' }
+    testImplementation files(tasks.named('extractTownsteadApi').flatMap { it.archiveFile })
+
+    testImplementation 'org.junit.jupiter:junit-jupiter-api:5.10.2'
+    testImplementation 'org.junit.jupiter:junit-jupiter-params:5.10.2'
+    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// GameTest runs never see compile-only Townstead/JourneyMap/Recruits jars.
+sourceSets.gameTest.runtimeClasspath = sourceSets.gameTest.runtimeClasspath
+        .minus(files(extractedTownsteadJar))
+        .minus(files(extractedJourneyMapJar))
+        .minus(configurations.companionCompile)
+
+tasks.named('test', Test).configure {
+    useJUnitPlatform()
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+    }
+    def published = configurations.named('townsteadPublished')
+    def apiTask = tasks.named('extractTownsteadApi')
+    inputs.files(published)
+    inputs.files(apiTask.flatMap { it.archiveFile })
+    doFirst {
+        systemProperty 'mcakingdoms.townstead.published', published.get().singleFile.absolutePath
+        systemProperty 'mcakingdoms.townstead.publishedSha1', townstead_published_sha1
+        systemProperty 'mcakingdoms.townstead.apiJar', apiTask.get().archiveFile.get().asFile.absolutePath
+        systemProperty 'mcakingdoms.mainClasses', sourceSets.main.output.classesDirs.asPath + File.pathSeparator + sourceSets.realms.output.classesDirs.asPath
+    }
+}
+
+tasks.register('standaloneTest', Test) {
+    description = 'Runs core and warfare unit tests with the optional realms module and companion compile jars excluded.'
+    group = 'verification'
+    useJUnitPlatform()
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.output + sourceSets.main.output + configurations.testRuntimeClasspath
+    exclude '**/realm/**'
+    exclude '**/NumismaticPurseBridgeTest*'
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+    }
+    def published = configurations.named('townsteadPublished')
+    def apiTask = tasks.named('extractTownsteadApi')
+    inputs.files(published)
+    inputs.files(apiTask.flatMap { it.archiveFile })
+    doFirst {
+        systemProperty 'mcakingdoms.townstead.published', published.get().singleFile.absolutePath
+        systemProperty 'mcakingdoms.townstead.publishedSha1', townstead_published_sha1
+        systemProperty 'mcakingdoms.townstead.apiJar', apiTask.get().archiveFile.get().asFile.absolutePath
+        systemProperty 'mcakingdoms.mainClasses', sourceSets.main.output.classesDirs.asPath
+    }
+}
+
+def generateModMetadata = tasks.named('processResources', ProcessResources).configure {
+    def replaceProperties = [
+            minecraft_version              : minecraft_version,
+            minecraft_version_range        : minecraft_version_range,
+            neo_version                    : neo_version,
+            neo_version_range              : neo_version_range,
+            loader_version_range           : loader_version_range,
+            mca_version_range              : mca_version_range,
+            mcaquests_version_range        : mcaquests_version_range,
+            townstead_version_range        : townstead_version_range,
+            recruits_version_range         : recruits_version_range,
+            workers_version_range          : workers_version_range,
+            recruitsvillages_version_range : recruitsvillages_version_range,
+            waystones_version_range        : waystones_version_range,
+            balm_version_range             : balm_version_range,
+            mcacrime_version_range         : mcacrime_version_range,
+            mcareputation_version_range    : mcareputation_version_range,
+            politics_townstead_version     : politics_townstead_version,
+            townstead_validated_tuples     : townstead_validated_tuples,
+            mod_id                         : mod_id,
+            mod_name                       : mod_name,
+            mod_license                    : mod_license,
+            mod_version                    : mod_version,
+            mod_authors                    : mod_authors,
+            mod_description                : mod_description,
+    ]
+    inputs.properties replaceProperties
+
+    filesMatching(['META-INF/neoforge.mods.toml', 'pack.mcmeta', 'mcakingdoms-politics.properties']) {
+        expand replaceProperties + [project: project]
+    }
+}
+
+tasks.named('jar', Jar).configure {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from sourceSets.realms.output
+    manifest {
+        attributes([
+                'Specification-Title'    : mod_id,
+                'Specification-Vendor'   : mod_authors,
+                'Specification-Version'  : '1',
+                'Implementation-Title'   : project.name,
+                'Implementation-Version' : project.jar.archiveVersion,
+                'Implementation-Vendor'  : mod_authors,
+        ])
+    }
+}
+
+tasks.register('standaloneJar', Jar) {
+    dependsOn tasks.named('classes')
+    archiveClassifier = 'standalone'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from sourceSets.main.output
+    manifest {
+        attributes([
+                'Specification-Title'    : mod_id,
+                'Specification-Vendor'   : mod_authors,
+                'Specification-Version'  : '1',
+                'Implementation-Title'   : "${project.name}-standalone",
+                'Implementation-Version' : mod_version,
+                'Implementation-Vendor'  : mod_authors,
+        ])
+    }
+}
+
+tasks.register('verifyStandaloneJar') {
+    dependsOn tasks.named('standaloneJar')
+    doLast {
+        def jarFile = tasks.named('standaloneJar').get().archiveFile.get().asFile
+        def forbiddenEntries = []
+        def domainLeaks = []
+        def forbiddenDomainRefs = ['net/minecraft/', 'dev/otectus/mcakingdoms/realm/', 'dev/otectus/mcakingdoms/client/',
+                                   'com/talhanation/', 'forge/net/mca/', 'neoforge/net/mca/', 'net/conczin/mca/']
+        new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+            zip.entries().each { entry ->
+                String name = entry.name
+                if (name.startsWith('dev/otectus/mcakingdoms/realm/') || name.startsWith('data/mcakingdoms/mcakingdoms_realms/')
+                        || name == 'dev/otectus/mcakingdoms/interaction/RealmTasks.class'
+                        || name.startsWith('dev/otectus/mcakingdoms/compat/companions/')) {
+                    forbiddenEntries << name
+                }
+                if (name.startsWith('dev/otectus/mcakingdoms/warfare/domain/') && name.endsWith('.class')) {
+                    def constants = new String(zip.getInputStream(entry).bytes, java.nio.charset.StandardCharsets.ISO_8859_1)
+                    if (forbiddenDomainRefs.any { constants.contains(it) }) domainLeaks << name
+                }
+            }
+        }
+        if (!forbiddenEntries.isEmpty()) {
+            throw new GradleException("${jarFile.name} contains optional realms entries: ${forbiddenEntries.take(20)}")
+        }
+        if (!domainLeaks.isEmpty()) {
+            throw new GradleException("${jarFile.name} warfare/domain classes leak world/client/realm/companion refs: ${domainLeaks.take(20)}")
+        }
+    }
+}
+
+tasks.register('apiJar', Jar) {
+    dependsOn tasks.named('compileJava')
+    archiveClassifier = 'api'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+
+    from(sourceSets.main.output.classesDirs) {
+        include 'dev/otectus/mcakingdoms/api/**'
+        exclude 'dev/otectus/mcakingdoms/api/ApiBootstrap.class'
+    }
+
+    manifest {
+        attributes([
+                'Specification-Title'  : "${mod_id}-api",
+                'Specification-Version': mod_version,
+                'Implementation-Title' : "${mod_id}-api",
+        ])
+    }
+}
+
+tasks.register('verifyApiJar') {
+    dependsOn tasks.named('apiJar')
+    doLast {
+        def jarFile = tasks.named('apiJar').get().archiveFile.get().asFile
+        def entries = []
+        new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+            zip.entries().each { entry -> entries << entry.name }
+        }
+
+        if (!entries.any { it.startsWith('dev/otectus/mcakingdoms/api/') && it.endsWith('.class') }) {
+            throw new GradleException("${jarFile.name} contains no public API classes")
+        }
+
+        def nonApiClasses = entries.findAll {
+            it.endsWith('.class') && !it.startsWith('dev/otectus/mcakingdoms/api/')
+        }
+        if (!nonApiClasses.isEmpty()) {
+            throw new GradleException("${jarFile.name} contains implementation classes: ${nonApiClasses.take(20)}")
+        }
+
+        def resources = entries.findAll {
+            it.endsWith('.json') || it.endsWith('.toml') || it.endsWith('.mcmeta')
+        }
+        if (!resources.isEmpty()) {
+            throw new GradleException("${jarFile.name} must be classes only: ${resources.take(20)}")
+        }
+
+        def forbiddenReferences = ['dev/otectus/mcakingdoms/core/', 'dev/otectus/mcakingdoms/client/',
+                                   'dev/otectus/mcakingdoms/compat/', 'forge/net/mca/', 'neoforge/net/mca/',
+                                   'net/conczin/mca/', 'com/aetherianartificer/']
+        def linking = []
+        new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+            zip.entries().each { entry ->
+                if (entry.name.endsWith('.class')) {
+                    def constants = new String(zip.getInputStream(entry).bytes, java.nio.charset.StandardCharsets.ISO_8859_1)
+                    if (forbiddenReferences.any { constants.contains(it) }) linking << entry.name
+                }
+            }
+        }
+        if (!linking.isEmpty()) {
+            throw new GradleException("${jarFile.name} API classes reference implementation/client/MCA classes: ${linking.take(20)}")
+        }
+    }
+}
+
+artifacts {
+    archives tasks.named('apiJar')
+    archives tasks.named('standaloneJar')
+}
+
+tasks.named('assemble').configure {
+    dependsOn tasks.named('apiJar')
+    dependsOn tasks.named('standaloneJar')
+}
+
+tasks.named('check').configure {
+    dependsOn tasks.named('verifyApiJar')
+    dependsOn tasks.named('verifyStandaloneJar')
+    dependsOn tasks.named('standaloneTest')
+    dependsOn tasks.named('compileAddonExampleJava')
+    dependsOn tasks.named('compileGameTestJava')
+}
+
+sourceSets.addonExample {
+    compileClasspath += files(tasks.named('apiJar').flatMap { it.archiveFile })
+}
+
+tasks.named('compileAddonExampleJava').configure {
+    dependsOn tasks.named('apiJar')
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "function": "ROAD",
+  "capacity": 1,
+  "cultures": [
+    "*"
+  ],
+  "palette": {
+    "g": "minecraft:gravel",
+    "c": "minecraft:cobblestone"
+  },
+  "layers": [
+    [
+      "cgggggggc",
+      "cgggggggc",
+      "cgggggggc"
+    ]
+  ],
+  "stages": [
+    {
+      "name": "bed",
+      "layers": [
+        0
+      ]
+    }
+  ],
+  "functional": [
+    "minecraft:gravel"
+  ],
+  "builders": 1,
+  "step_ticks": 20
+}

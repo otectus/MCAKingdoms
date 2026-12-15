@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "category": "equipment",
+  "professions": [
+    "minecraft:fletcher"
+  ],
+  "workers": 1,
+  "cycle_ticks": 8000,
+  "store": "ARMORY",
+  "priority": 40,
+  "inputs": [
+    {
+      "item": "minecraft:flint",
+      "count": 2
+    },
+    {
+      "item": "minecraft:stick",
+      "count": 2
+    },
+    {
+      "item": "minecraft:feather",
+      "count": 2
+    }
+  ],
+  "tools": [],
+  "fuel": [],
+  "outputs": [
+    {
+      "item": "minecraft:arrow",
+      "count": 8
+    }
+  ]
+}

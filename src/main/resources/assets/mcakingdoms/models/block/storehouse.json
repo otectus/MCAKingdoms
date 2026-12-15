@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "mcakingdoms:block/storehouse_front",
+    "side": "mcakingdoms:block/storehouse_side",
+    "top": "mcakingdoms:block/storehouse_top"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "criteria": {
+    "event": {
+      "trigger": "mcakingdoms:kingdoms_event",
+      "conditions": {
+        "event": "settlement_discovered",
+        "source": "mcakingdoms:native"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "event"
+    ]
+  ]
+}
