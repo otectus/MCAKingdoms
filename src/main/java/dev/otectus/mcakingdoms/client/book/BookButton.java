@@ -42,12 +42,12 @@ public final class BookButton extends Button {
             overflowTooltip = font.width(getMessage()) > width - (kind == Kind.INDEX ? 18 : 8) ? Tooltip.create(getMessage()) : null;
             setTooltip(overflowTooltip);
         }
-        int color = BookSkin.CONTROL_TEXT;
+        int color = active ? BookSkin.CONTROL_TEXT : 0x8F8A7E;
         if (glyph != null) {
             g.drawString(font, glyph, getX() + (width - font.width(glyph)) / 2, getY() + (height - 8) / 2, color, true);
         } else if (kind == Kind.INDEX) {
             var line = net.minecraft.locale.Language.getInstance().getVisualOrder(font.ellipsize(getMessage(), width - 18));
-            g.drawString(font, BookSkin.controlText(line), getX() + 10, getY() + (height - 8) / 2, color, true);
+            g.drawString(font, active ? BookSkin.controlText(line) : line, getX() + 10, getY() + (height - 8) / 2, color, true);
         } else renderScrollingString(g, font, 4, color);
         if (isFocused()) BookSkin.focus(g, getX(), getY(), width, height);
     }

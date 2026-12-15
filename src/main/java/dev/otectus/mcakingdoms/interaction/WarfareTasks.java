@@ -62,43 +62,51 @@ public final class WarfareTasks {
 
         nativeTask("enlist","Volunteer or enlist in native service",true,List.of(pick("settlement","Settlement","settlement")),c->{
             var res=dev.otectus.mcakingdoms.warfare.service.CareerService.enlist(c.player,UUID.randomUUID(),c.uuid("settlement"),Set.of("service_pack"));
-            if(!res.ok())throw new IllegalArgumentException(res.fallbackMessage());
-            return dev.otectus.mcakingdoms.warfare.domain.RoleCatalog.profile("line_guard",1).armorClass()+" recruit enlisted as "+res.value().rank().name();});
+            if(!res.ok())throw new InteractionNetwork.FormException(w(res.reasonKey(),res.fallbackMessage()));
+            return w("native.enlisted","Enlisted in garrison service as %s.",nativeRank(res.value().rank()));});
         nativeTask("career","Inspect your military service record",false,List.of(),c->{
             var state=dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(c.server()).current();
             var career=state.careers.get(c.player.getUUID());
-            if(career==null)return List.of("No military service record recorded yet. Enlist at a recognized settlement first.");
-            return List.of("Rank: "+career.rank().name()+" · Merit: "+career.meritPoints()+" · Active: "+career.activeDuty(),
-                    "Deliveries: "+career.verifiedDeliveries()+" · Rescues: "+career.verifiedRescues()+" · Defenses: "+career.verifiedDefenses(),
-                    "Borrowed gear owed: "+career.borrowedEquipmentOutstanding()+" · Pension: "+career.pensionAccrued());});
+            if(career==null)return List.of(w("native.career.none","No military service record recorded yet. Enlist at a recognized settlement first."));
+            return List.of(
+                    w("native.career.summary","Rank: %s · Merit: %s · Status: %s",
+                            nativeRank(career.rank()),career.meritPoints(),
+                            career.activeDuty()?w("native.active_duty.yes","Active duty"):w("native.active_duty.no","Inactive")),
+                    w("native.career.deeds","Deliveries: %s · Rescues: %s · Defenses: %s",
+                            career.verifiedDeliveries(),career.verifiedRescues(),career.verifiedDefenses()),
+                    w("native.career.gear","Borrowed gear owed: %s · Pension: %s",
+                            career.borrowedEquipmentOutstanding(),career.pensionAccrued()));});
         nativeTask("return_equipment","Return borrowed service equipment",true,List.of(),c->{
             var res=dev.otectus.mcakingdoms.warfare.service.CareerService.returnBorrowedEquipment(c.player);
-            if(!res.ok())throw new IllegalArgumentException(res.fallbackMessage());
-            return "Borrowed service equipment reconciled cleanly.";});
+            if(!res.ok())throw new InteractionNetwork.FormException(w(res.reasonKey(),res.fallbackMessage()));
+            return w("native.returned_equipment","Borrowed service equipment reconciled cleanly.");});
         nativeTask("discharge","Request honorable discharge",true,List.of(),c->{
             var res=dev.otectus.mcakingdoms.warfare.service.CareerService.discharge(c.player,false);
-            if(!res.ok())throw new IllegalArgumentException(res.fallbackMessage());
-            return "Honorable discharge recorded. Pension balance: "+res.value().pensionAccrued();});
+            if(!res.ok())throw new InteractionNetwork.FormException(w(res.reasonKey(),res.fallbackMessage()));
+            return w("native.discharged","Honorable discharge recorded. Pension balance: %s.",res.value().pensionAccrued());});
         nativeTask("service_contract","Accept a military or relief contract",true,List.of(
                 pick("settlement","Settlement","settlement"),
                 pick("service_kind","Contract role",c2->Arrays.stream(dev.otectus.mcakingdoms.warfare.domain.ServiceEngine.ServiceKind.values())
-                        .map(k->new Choice(k.name(),words(k.id))).toList())),c->{
+                        .map(k->Choice.of(k.name(),w("service_kind."+k.id,words(k.id)))).toList())),c->{
             var kind=dev.otectus.mcakingdoms.warfare.domain.ServiceEngine.ServiceKind.valueOf(c.text("service_kind"));
             var res=dev.otectus.mcakingdoms.warfare.service.CareerService.acceptContract(c.player,UUID.randomUUID(),kind,c.uuid("settlement"),false);
-            if(!res.ok())throw new IllegalArgumentException(res.fallbackMessage());
-            return "Accepted "+words(kind.id)+" service contract.";});
+            if(!res.ok())throw new InteractionNetwork.FormException(w(res.reasonKey(),res.fallbackMessage()));
+            return w("native.contract_accepted","Accepted %s service contract.",w("service_kind."+kind.id,words(kind.id)));});
         nativeTask("drill","Run a repeatable training drill",true,List.of(
                 pick("drill","Training drill",c2->Arrays.stream(dev.otectus.mcakingdoms.warfare.domain.ServiceEngine.DrillKind.values())
-                        .map(k->new Choice(k.name(),words(k.id))).toList())),c->{
+                        .map(k->Choice.of(k.name(),w("drill_kind."+k.id,words(k.id)))).toList())),c->{
             var state=dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(c.server()).current();
             UUID companyId=state.companies.values().stream()
                     .filter(co->c.player.hasPermissions(2)||c.player.getUUID().equals(co.commanderId()))
                     .map(dev.otectus.mcakingdoms.warfare.domain.ForceModel.Company::id).findFirst().orElse(null);
-            if(companyId==null)throw new IllegalArgumentException("Command or form a company before drilling.");
+            if(companyId==null)throw new InteractionNetwork.FormException(w("native.no_company","Command or form a company before drilling."));
             var drill=dev.otectus.mcakingdoms.warfare.domain.ServiceEngine.DrillKind.valueOf(c.text("drill"));
             var res=dev.otectus.mcakingdoms.warfare.service.CareerService.runTrainingDrill(c.player,companyId,drill);
-            if(!res.ok())throw new IllegalArgumentException(res.fallbackMessage());
-            return "Completed non-lethal "+words(drill.id)+" drill across "+res.value()+" soldiers.";});
+            if(!res.ok())throw new InteractionNetwork.FormException(w(res.reasonKey(),res.fallbackMessage()));
+            return w("native.drill_done","Completed non-lethal %s drill across %s soldiers.",w("drill_kind."+drill.id,words(drill.id)),res.value());});
+    }
+    private static net.minecraft.network.chat.Component nativeRank(dev.otectus.mcakingdoms.warfare.domain.CareerModel.MilitaryRank rank){
+        return w("rank."+rank.name().toLowerCase(Locale.ROOT),words(rank.name()));
     }
     private static void nativeTask(String id,String title,boolean change,List<Field> fields,Handler handler){
         add(new Task("warfare."+id,"Warfare",title,change?"Native military service action verified on the server without requiring optional mods.":"Inspect your native warfare career or standing record. Read-only.",false,change,fields,c->""+dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(c.server()).current().revision,handler));

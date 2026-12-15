@@ -168,7 +168,7 @@ public final class EvolutionTasks {
         task("organization.merge_novate","Organizations","Transfer accepted work","Move one accepted commission of the merging organization to the organization it joins, with the required authority and consent.",false,true,
                 List.of(pick("merge","Merge proposal","merge"),pick("obligation","Accepted commission","merge_obligation")),EvolutionTasks::mergeVersion,
                 c->organizationResult(organizations(c).novateMergeObligation(c.player,c.uuid("merge"),c.uuid("obligation"),organizations(c).revision())));
-        task("organization.dissolve","Organizations","Dissolve organization","Freeze benefits and retain a historical tombstone after obligations are cleared.",false,true,
+        task("organization.dissolve","Organizations","Dissolve organization","Freeze benefits and keep a historical record after obligations are cleared.",false,true,
                 List.of(pick("organization","Organization",EvolutionTasks::activeLifecycleChoices)),EvolutionTasks::organizationVersion,
                 c->organizationResult(organizations(c).dissolve(c.player,c.id("organization"),organizations(c).revision())));
     }

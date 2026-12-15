@@ -30,7 +30,8 @@ public final class WarRoomV2Screen extends Screen {
         LOGISTICS("logistics"),
         DIPLOMACY("diplomacy"),
         FIELD("field"),
-        CHRONICLE("chronicle");
+        CHRONICLE("chronicle"),
+        LEGACY("legacy");
 
         public final String id;
 
@@ -46,6 +47,12 @@ public final class WarRoomV2Screen extends Screen {
     private Surface activeSurface = Surface.OVERVIEW;
     private BookLayout folio;
     private boolean mapRequested = false;
+    private boolean v2Requested = false;
+    private UUID legacyRequest = null;
+    private dev.otectus.mcakingdoms.warfare.WarfareNetwork.Snapshot legacySnapshot = null;
+    private int surfaceScroll = 0;
+    private int maxSurfaceScroll = 0;
+    private int visibleSurfaceRows = 2;
 
     public WarRoomV2Screen(Screen parent, UUID settlementId, String settlementName) {
         super(t("title", "War Room · Campaign Headquarters"));
@@ -65,53 +72,123 @@ public final class WarRoomV2Screen extends Screen {
         }
     }
 
+    public static void onV2Snapshot(FieldCommandNetwork.WarRoomV2SnapshotPacket ignored) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof WarRoomV2Screen screen) {
+            screen.rebuildWidgets();
+        }
+    }
+
+    public static boolean onLegacySnapshot(dev.otectus.mcakingdoms.warfare.WarfareNetwork.Snapshot snap) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof WarRoomV2Screen screen
+                && screen.legacyRequest != null
+                && screen.legacyRequest.equals(snap.request())) {
+            screen.legacySnapshot = snap;
+            screen.rebuildWidgets();
+            return true;
+        }
+        return false;
+    }
+
+    private Surface[] visibleTabs() {
+        var v2 = FieldCommandNetwork.latestV2Snapshot().orElse(null);
+        boolean showLegacy = settlementId != null
+                && (legacySnapshot != null || (v2 != null && v2.legacyRecruitsPresent()));
+        if (showLegacy) return Surface.values();
+        return new Surface[]{
+                Surface.OVERVIEW, Surface.MAP, Surface.FORCES,
+                Surface.LOGISTICS, Surface.DIPLOMACY, Surface.FIELD, Surface.CHRONICLE
+        };
+    }
+
     @Override
     protected void init() {
         super.init();
         clearWidgets();
+        if (!v2Requested) {
+            v2Requested = true;
+            FieldCommandNetwork.requestWarRoomV2(settlementId);
+        }
         folio = BookLayout.folio(width, height, 620, 430);
         int lx = Math.max(4, folio.x() + 18);
         int ty = Math.max(4, folio.y() + 42);
-        int usableW = Math.max(200, folio.width() - 36);
-        int bodyY = ty + 26;
-        int bodyH = Math.max(80, folio.bottom() - 48 - bodyY);
-
-        // Top 7 surface tabs (also accessible via 1-7 keys & Tab navigation)
-        Surface[] tabs = Surface.values();
+        int usableW = Math.max(180, folio.width() - 36);
+        Surface[] tabs = visibleTabs();
+        if (activeSurface == Surface.LEGACY && tabs.length < Surface.values().length) {
+            activeSurface = Surface.OVERVIEW;
+        }
+        int perRow = tabsPerRow(usableW, tabs.length);
         int tabGap = 3;
-        int tabW = Math.max(28, (usableW - tabGap * (tabs.length - 1)) / tabs.length);
+        int tabW = Math.max(28, (usableW - tabGap * (perRow - 1)) / perRow);
         for (int i = 0; i < tabs.length; i++) {
             Surface s = tabs[i];
-            int bx = lx + i * (tabW + tabGap);
+            int row = i / perRow;
+            int col = i % perRow;
+            int bx = lx + col * (tabW + tabGap);
+            int by = ty + row * 22;
             Component label = t("tab." + s.id, (i + 1) + ". " + capitalize(s.id));
             Button btn = BookButton.builder(label, b -> switchSurface(s))
-                    .bounds(bx, ty, tabW, 20)
-                    .build();
+                    .bounds(bx, by, tabW, 20)
+                    .build()
+                    .selected(s == activeSurface);
             btn.active = s != activeSurface;
             addRenderableWidget(btn);
         }
 
-        buildSurfaceControls(lx, bodyY, usableW, bodyH);
+        int fy = Math.max(ty + tabRows(usableW, tabs.length) * 22 + 28, folio.bottom() - 34);
+        int bodyY = bodyTop(usableW, tabs.length);
+        int bodyH = Math.max(48, fy - 6 - bodyY);
+        buildSurfaceControls(lx, bodyY, usableW, bodyH, fy);
 
         // Footer navigation bar
         int fw = (usableW - 12) / 3;
-        int fy = Math.max(bodyY + 24, folio.bottom() - 34);
         addRenderableWidget(BookButton.builder(Component.translatable("gui.back"), b -> onClose())
                 .bounds(lx, fy, fw, 20).build());
         addRenderableWidget(BookButton.builder(t("guide", "Warfare Guide"),
                 b -> minecraft.setScreen(new KingdomGuideScreen(this, "native_warfare_standalone")))
                 .bounds(lx + fw + 6, fy, fw, 20).build());
-        addRenderableWidget(BookButton.builder(t("refresh", "Refresh Intel"), b -> requestMapSync())
+        addRenderableWidget(BookButton.builder(t("refresh", "Refresh Intel"), b -> requestAllSync())
                 .bounds(lx + (fw + 6) * 2, fy, usableW - (fw + 6) * 2, 20).build());
 
         if (activeSurface == Surface.MAP && !mapRequested) {
             requestMapSync();
         }
+        if (activeSurface == Surface.LEGACY && settlementId != null && legacyRequest == null && legacySnapshot == null) {
+            requestLegacySync();
+        }
+    }
+
+    private int tabsPerRow(int usableW, int count) {
+        return usableW >= 360 ? count : Math.min(count, Math.max(2, usableW / 68));
+    }
+
+    private int tabRows(int usableW, int count) {
+        int perRow = tabsPerRow(usableW, count);
+        return (count + perRow - 1) / perRow;
+    }
+
+    private int bodyTop(int usableW, int count) {
+        return Math.max(4, folio.y() + 42) + tabRows(usableW, count) * 22 + 4;
     }
 
     private void switchSurface(Surface next) {
         this.activeSurface = next;
+        this.surfaceScroll = 0;
         rebuildWidgets();
+    }
+
+    private void requestAllSync() {
+        this.v2Requested = true;
+        FieldCommandNetwork.requestWarRoomV2(settlementId);
+        if (activeSurface == Surface.MAP) requestMapSync();
+        if (activeSurface == Surface.LEGACY && settlementId != null) requestLegacySync();
+    }
+
+    private void requestLegacySync() {
+        if (settlementId == null) return;
+        this.legacyRequest = UUID.randomUUID();
+        dev.otectus.mcakingdoms.warfare.WarfareNetwork.request(legacyRequest, settlementId);
     }
 
     private void requestMapSync() {
@@ -123,97 +200,240 @@ public final class WarRoomV2Screen extends Screen {
         return settlementId == null ? "" : InteractionClient.prefill("settlement", settlementId);
     }
 
-    private void buildSurfaceControls(int lx, int bodyY, int usableW, int bodyH) {
-        int colW = Math.min(240, Math.max(110, (usableW - 8) / 2));
+    private record ActionSpec(Component label, Runnable onPress) { }
+
+    private Component surfaceSummary() {
+        var v2 = FieldCommandNetwork.latestV2Snapshot().orElse(null);
+        if (v2 == null) {
+            return t("body." + activeSurface.id, defaultBodyFor(activeSurface));
+        }
+        return switch (activeSurface) {
+            case OVERVIEW -> {
+                String kStr = v2.kingdomName().isBlank() ? "-" : Component.translatable(v2.kingdomName()).getString();
+                String pStr = v2.controllingPolity().isBlank() ? "-" : v2.controllingPolity();
+                yield t("summary.overview", "Government: %s · Realm Council: %s · %s · Wars: %s · Pacts: %s",
+                        kStr, pStr, v2.underSiege() ? t("status.siege", "Under siege").getString() : t("status.calm", "At peace").getString(),
+                        v2.activeWars(), v2.activePacts());
+            }
+            case FORCES -> t("summary.forces", "Companies: %s · Ready soldiers: %s · Rank: %s (%s merit, %s gear owed)",
+                    v2.companyCount(), v2.activeSoldiers(), v2.careerRank(), v2.careerMerit(), v2.borrowedGear());
+            case LOGISTICS -> t("summary.logistics", "Service credits: %s · Food reserves: %s",
+                    v2.serviceCredits(), v2.foodReserve());
+            case DIPLOMACY -> t("summary.diplomacy", "Active wars: %s · Defense & treaty pacts: %s",
+                    v2.activeWars(), v2.activePacts());
+            case FIELD -> t("summary.field", "Native warfare: %s · Ready soldiers: %s",
+                    v2.nativeActive() ? t("status.active", "Active").getString() : t("status.off", "Inactive").getString(),
+                    v2.activeSoldiers());
+            case CHRONICLE -> t("summary.chronicle", "State record #%s · %s",
+                    v2.revision(), v2.presetSource());
+            case LEGACY -> {
+                if (legacySnapshot == null) yield t("summary.legacy.loading", "Requesting Recruits control and campaign details…");
+                var sb = new StringBuilder();
+                int count = 0;
+                for (var sec : legacySnapshot.sections()) {
+                    for (String line : sec.lines()) {
+                        if (count++ >= 4) break;
+                        if (sb.length() > 0) sb.append(" · ");
+                        sb.append(dev.otectus.mcakingdoms.interaction.InteractionNetwork.component(line).getString());
+                    }
+                    if (count >= 4) break;
+                }
+                yield sb.length() > 0 ? Component.literal(sb.toString()) : t("body.legacy", defaultBodyFor(Surface.LEGACY));
+            }
+            case MAP -> t("body.map", defaultBodyFor(Surface.MAP));
+        };
+    }
+
+    private int buttonsTop(int bodyY, int usableW, int bodyH) {
+        Component body = surfaceSummary();
+        int lineCount = font == null ? 2 : font.split(body, usableW).size();
+        int maxLines = Math.max(1, Math.min(lineCount, Math.max(1, (bodyH - 42) / 10)));
+        return bodyY + 14 + maxLines * 10 + 4;
+    }
+
+    private void buildSurfaceControls(int lx, int bodyY, int usableW, int bodyH, int fy) {
+        maxSurfaceScroll = 0;
+        if (activeSurface == Surface.MAP) {
+            int ctrlY = fy - 24;
+            int bw = Math.max(24, Math.min(68, (usableW - 28) / 8));
+            int cx = lx;
+            addRenderableWidget(BookButton.builder(t("map.west", "W"), b -> mapWidget.panBy(-80, 0))
+                    .bounds(cx, ctrlY, bw, 20).build());
+            cx += bw + 3;
+            addRenderableWidget(BookButton.builder(t("map.east", "E"), b -> mapWidget.panBy(80, 0))
+                    .bounds(cx, ctrlY, bw, 20).build());
+            cx += bw + 3;
+            addRenderableWidget(BookButton.builder(t("map.north", "N"), b -> mapWidget.panBy(0, -80))
+                    .bounds(cx, ctrlY, bw, 20).build());
+            cx += bw + 3;
+            addRenderableWidget(BookButton.builder(t("map.south", "S"), b -> mapWidget.panBy(0, 80))
+                    .bounds(cx, ctrlY, bw, 20).build());
+            cx += bw + 6;
+            addRenderableWidget(BookButton.builder(Component.literal("+"), b -> mapWidget.adjustZoom(1.4))
+                    .bounds(cx, ctrlY, bw, 20).build());
+            cx += bw + 3;
+            addRenderableWidget(BookButton.builder(Component.literal("-"), b -> mapWidget.adjustZoom(0.7))
+                    .bounds(cx, ctrlY, bw, 20).build());
+            cx += bw + 6;
+            addRenderableWidget(BookButton.builder(
+                    t(mapWidget.isListMode() ? "map.view_canvas" : "map.view_list",
+                            mapWidget.isListMode() ? "Map View" : "List View"),
+                    b -> { mapWidget.toggleListMode(); rebuildWidgets(); })
+                    .bounds(cx, ctrlY, Math.max(48, usableW - (cx - lx)), 20).build());
+            return;
+        }
+
+        List<ActionSpec> actions = new ArrayList<>();
         switch (activeSurface) {
             case OVERVIEW -> {
-                int y = bodyY + 58;
-                addTaskButton(lx, y, colW, "action.inspect_here", "Inspect Local Control", "warfare.here", "");
-                addTaskButton(lx + colW + 8, y, colW, "action.enlist", "Volunteer for Service", "warfare.enlist", settlementPrefill());
-                addTaskButton(lx, y + 24, colW, "action.contract", "Service & Relief Contracts", "warfare.service_contract", settlementPrefill());
-                addTaskButton(lx + colW + 8, y + 24, colW, "action.features", "Server Features & Access", "help.available", "");
-            }
-            case MAP -> {
-                int ctrlY = bodyY + bodyH - 22;
-                int bw = Math.max(36, Math.min(68, (usableW - 28) / 8));
-                int cx = lx;
-                addRenderableWidget(BookButton.builder(Component.literal("W"), b -> mapWidget.panBy(-80, 0))
-                        .bounds(cx, ctrlY, bw, 20).build());
-                cx += bw + 3;
-                addRenderableWidget(BookButton.builder(Component.literal("E"), b -> mapWidget.panBy(80, 0))
-                        .bounds(cx, ctrlY, bw, 20).build());
-                cx += bw + 3;
-                addRenderableWidget(BookButton.builder(Component.literal("N"), b -> mapWidget.panBy(0, -80))
-                        .bounds(cx, ctrlY, bw, 20).build());
-                cx += bw + 3;
-                addRenderableWidget(BookButton.builder(Component.literal("S"), b -> mapWidget.panBy(0, 80))
-                        .bounds(cx, ctrlY, bw, 20).build());
-                cx += bw + 6;
-                addRenderableWidget(BookButton.builder(Component.literal("+"), b -> mapWidget.adjustZoom(1.4))
-                        .bounds(cx, ctrlY, bw, 20).build());
-                cx += bw + 3;
-                addRenderableWidget(BookButton.builder(Component.literal("-"), b -> mapWidget.adjustZoom(0.7))
-                        .bounds(cx, ctrlY, bw, 20).build());
-                cx += bw + 6;
-                addRenderableWidget(BookButton.builder(
-                        t(mapWidget.isListMode() ? "map.view_canvas" : "map.view_list",
-                                mapWidget.isListMode() ? "Map View" : "List View"),
-                        b -> { mapWidget.toggleListMode(); rebuildWidgets(); })
-                        .bounds(cx, ctrlY, Math.max(60, usableW - (cx - lx)), 20).build());
+                actions.add(taskAction("action.inspect_here", "Inspect Local Control", "warfare.here", ""));
+                actions.add(taskAction("action.enlist", "Volunteer for Service", "warfare.enlist", settlementPrefill()));
+                actions.add(taskAction("action.contract", "Service & Relief Contracts", "warfare.service_contract", settlementPrefill()));
+                actions.add(taskAction("action.features", "Server Features & Access", "help.available", ""));
             }
             case FORCES -> {
-                int y = bodyY + 58;
-                addTaskButton(lx, y, colW, "action.enlist", "Volunteer / Enlist", "warfare.enlist", settlementPrefill());
-                addTaskButton(lx + colW + 8, y, colW, "action.career", "Inspect Service Record", "warfare.career", "");
-                addTaskButton(lx, y + 24, colW, "action.drill", "Run Training Drill", "warfare.drill", "");
-                addTaskButton(lx + colW + 8, y + 24, colW, "action.return_gear", "Return Borrowed Gear", "warfare.return_equipment", "");
-                addTaskButton(lx, y + 48, colW, "action.discharge", "Honorable Discharge", "warfare.discharge", "");
+                actions.add(taskAction("action.enlist", "Volunteer / Enlist", "warfare.enlist", settlementPrefill()));
+                actions.add(taskAction("action.career", "Inspect Service Record", "warfare.career", ""));
+                actions.add(taskAction("action.drill", "Run Training Drill", "warfare.drill", ""));
+                actions.add(taskAction("action.return_gear", "Return Borrowed Gear", "warfare.return_equipment", ""));
+                actions.add(taskAction("action.discharge", "Honorable Discharge", "warfare.discharge", ""));
             }
             case LOGISTICS -> {
-                int y = bodyY + 58;
-                addTaskButton(lx, y, colW, "action.contract", "Deliver / Escort Contract", "warfare.service_contract", settlementPrefill());
-                addTaskButton(lx + colW + 8, y, colW, "action.routes", "Browse Known Routes", "world.routes", "");
-                addTaskButton(lx, y + 24, colW, "action.resource", "Neutral Resource Access", "world.resource", "");
+                actions.add(taskAction("action.contract", "Deliver / Escort Contract", "warfare.service_contract", settlementPrefill()));
+                actions.add(taskAction("action.routes", "Browse Known Routes", "world.routes", ""));
+                actions.add(taskAction("action.resource", "Neutral Resource Access", "world.resource", ""));
             }
             case DIPLOMACY -> {
-                int y = bodyY + 58;
-                addTaskButton(lx, y, colW, "action.campaigns", "Local Campaigns & Accords", "warfare.campaign_overview", settlementPrefill());
-                addTaskButton(lx + colW + 8, y, colW, "action.declare", "Declare Campaign", "warfare.declare", settlementPrefill());
-                addTaskButton(lx, y + 24, colW, "action.accord", "Propose Sovereignty Accord", "warfare.accord", settlementPrefill());
+                actions.add(taskAction("action.campaigns", "Local Campaigns & Accords", "warfare.campaign_overview", settlementPrefill()));
+                actions.add(taskAction("action.declare", "Declare Campaign", "warfare.declare", settlementPrefill()));
+                actions.add(taskAction("action.accord", "Propose Sovereignty Accord", "warfare.accord", settlementPrefill()));
             }
             case FIELD -> {
-                int y = bodyY + 58;
-                addRenderableWidget(BookButton.builder(t("action.open_wheel", "Open Field Command Wheel"),
-                        b -> minecraft.setScreen(new FieldCommandWheelScreen(
-                                new FieldCommandNetwork.OpenWheelPacket(new UUID(0L, 0L), List.of(), 1L, 0L))))
-                        .bounds(lx, y, colW, 20).build());
-                addRenderableWidget(BookButton.builder(
-                        t(FieldHudOverlay.isQuietMode() ? "action.hud_normal" : "action.hud_quiet",
-                                FieldHudOverlay.isQuietMode() ? "Field HUD: Quiet (Click for Normal)" : "Field HUD: Normal (Click for Quiet)"),
-                        b -> { FieldHudOverlay.setQuietMode(!FieldHudOverlay.isQuietMode()); rebuildWidgets(); })
-                        .bounds(lx + colW + 8, y, colW, 20).build());
+                actions.add(new ActionSpec(t("action.open_wheel", "Command Wheel"),
+                        () -> FieldCommandClient.requestOpenWheelFrom(this)));
+                boolean quiet = FieldHudOverlay.isQuietMode();
+                actions.add(new ActionSpec(
+                        t(quiet ? "action.hud_quiet" : "action.hud_normal",
+                                quiet ? "Field HUD: Quiet" : "Field HUD: Normal"),
+                        () -> { FieldHudOverlay.setQuietMode(!FieldHudOverlay.isQuietMode()); rebuildWidgets(); }));
             }
             case CHRONICLE -> {
-                int y = bodyY + 58;
-                addTaskButton(lx, y, colW, "action.civilian", "Civilian Recovery Work", "warfare.contract", "");
-                addTaskButton(lx + colW + 8, y, colW, "action.features", "Companion & Server Health", "help.available", "");
+                actions.add(taskAction("action.civilian", "Civilian Recovery Work", "warfare.contract", ""));
+                actions.add(taskAction("action.features", "Companion & Server Health", "help.available", ""));
             }
+            case LEGACY -> {
+                if (legacySnapshot != null) {
+                    for (var cmd : legacySnapshot.commands()) {
+                        if (actions.size() >= 6) break;
+                        actions.add(taskAction("action.legacy_" + actions.size(), cmd.label(), cmd.value(), settlementPrefill()));
+                    }
+                } else if (settlementId != null) {
+                    actions.add(new ActionSpec(t("action.legacy_screen", "Open Classic War Room"),
+                            () -> minecraft.setScreen(new dev.otectus.mcakingdoms.client.WarRoomScreen(this, settlementId, settlementName))));
+                }
+            }
+            case MAP -> { }
+        }
+
+        int btnsTop = buttonsTop(bodyY, usableW, bodyH);
+        int cols = usableW >= 250 ? 2 : 1;
+        int totalRows = (actions.size() + cols - 1) / cols;
+        visibleSurfaceRows = Math.max(1, (fy - 4 - btnsTop) / 22);
+        maxSurfaceScroll = Math.max(0, totalRows - visibleSurfaceRows);
+        surfaceScroll = Math.max(0, Math.min(surfaceScroll, maxSurfaceScroll));
+        int gridW = maxSurfaceScroll > 0 ? usableW - 24 : usableW;
+        int colW = cols == 2 ? (gridW - 8) / 2 : gridW;
+
+        for (int row = 0; row < visibleSurfaceRows && surfaceScroll + row < totalRows; row++) {
+            int y = btnsTop + row * 22;
+            for (int col = 0; col < cols; col++) {
+                int idx = (surfaceScroll + row) * cols + col;
+                if (idx >= actions.size()) break;
+                ActionSpec spec = actions.get(idx);
+                addRenderableWidget(BookButton.builder(spec.label(), b -> spec.onPress().run())
+                        .bounds(lx + col * (colW + 8), y, colW, 20).build());
+            }
+        }
+        if (maxSurfaceScroll > 0) {
+            var up = addRenderableWidget(BookButton.builder(Component.translatable("gui.mcakingdoms.scroll_up"),
+                    b -> { surfaceScroll = Math.max(0, surfaceScroll - 1); rebuildWidgets(); })
+                    .bounds(lx + usableW - 20, btnsTop, 20, 20).build());
+            up.active = surfaceScroll > 0;
+            var down = addRenderableWidget(BookButton.builder(Component.translatable("gui.mcakingdoms.scroll_down"),
+                    b -> { surfaceScroll = Math.min(maxSurfaceScroll, surfaceScroll + 1); rebuildWidgets(); })
+                    .bounds(lx + usableW - 20, Math.max(btnsTop + 22, fy - 24), 20, 20).build());
+            down.active = surfaceScroll < maxSurfaceScroll;
         }
     }
 
-    private void addTaskButton(int x, int y, int w, String key, String fallback, String taskId, String prefill) {
-        addRenderableWidget(BookButton.builder(t(key, fallback),
-                b -> InteractionClient.open(this, taskId, "", prefill))
-                .bounds(x, y, w, 20).build());
+    private ActionSpec taskAction(String key, String fallback, String taskId, String prefill) {
+        return new ActionSpec(t(key, fallback), () -> InteractionClient.open(this, taskId, "", prefill));
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (delta != 0) {
+            int dir = delta > 0 ? -1 : 1;
+            if (activeSurface == Surface.MAP) {
+                var snap = FieldCommandNetwork.latestMapSnapshot().orElse(null);
+                if (mapWidget.isListMode()) {
+                    mapWidget.scrollList(dir);
+                    rebuildWidgets();
+                } else {
+                    mapWidget.adjustZoom(delta > 0 ? 1.2 : 0.85);
+                }
+                return true;
+            }
+            if (maxSurfaceScroll > 0) {
+                surfaceScroll = Math.max(0, Math.min(maxSurfaceScroll, surfaceScroll + dir));
+                rebuildWidgets();
+                return true;
+            }
+        }
+        return super.mouseScrolled(mouseX, mouseY, delta);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && activeSurface == Surface.MAP && folio != null) {
+            int lx = Math.max(4, folio.x() + 18);
+            int usableW = Math.max(180, folio.width() - 36);
+            int tabCount = visibleTabs().length;
+            int ty = Math.max(4, folio.y() + 42);
+            int fy = Math.max(ty + tabRows(usableW, tabCount) * 22 + 28, folio.bottom() - 34);
+            int bodyY = bodyTop(usableW, tabCount);
+            int mapH = Math.max(48, fy - 28 - bodyY);
+            var snap = FieldCommandNetwork.latestMapSnapshot().orElse(null);
+            if (mapWidget.handleClick(snap, lx, bodyY, usableW, mapH, mouseX, mouseY)) {
+                return true;
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_7) {
+        if (keyCode == GLFW.GLFW_KEY_LEFT && (Screen.hasAltDown() || (modifiers & GLFW.GLFW_MOD_ALT) != 0)) {
+            onClose();
+            return true;
+        }
+        if (keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_8) {
             int idx = keyCode - GLFW.GLFW_KEY_1;
-            Surface[] values = Surface.values();
+            Surface[] values = visibleTabs();
             if (idx < values.length) {
                 switchSurface(values[idx]);
+                return true;
+            }
+        }
+        if (keyCode == GLFW.GLFW_KEY_PAGE_UP || keyCode == GLFW.GLFW_KEY_PAGE_DOWN) {
+            int dir = keyCode == GLFW.GLFW_KEY_PAGE_DOWN ? 1 : -1;
+            if (activeSurface == Surface.MAP) {
+                mapWidget.scrollList(dir * 4);
+                return true;
+            }
+            if (maxSurfaceScroll > 0) {
+                surfaceScroll = Math.max(0, Math.min(maxSurfaceScroll, surfaceScroll + dir * Math.max(1, visibleSurfaceRows)));
+                rebuildWidgets();
                 return true;
             }
         }
@@ -225,23 +445,33 @@ public final class WarRoomV2Screen extends Screen {
         renderBackground(gfx);
         BookSkin.cover(gfx, folio.x(), folio.y(), folio.width(), folio.height(), false, BookSkin.Binding.CHRONICLE);
         int lx = Math.max(4, folio.x() + 18);
-        int usableW = Math.max(200, folio.width() - 36);
+        int usableW = Math.max(180, folio.width() - 36);
         BookSkin.title(gfx, font, getTitle(), lx, folio.y() + 14, usableW);
+        var v2 = FieldCommandNetwork.latestV2Snapshot().orElse(null);
+        String presetName = v2 != null ? v2.effectivePreset()
+                : WarfareConfig.get(WarfareConfig.Presets.PRESET, WarfareConfig.Presets.WarfarePreset.LIVING_WORLD).name();
         String subtitle = settlementName.isEmpty()
-                ? t("preset_line", "Ruleset preset: %s", WarfareConfig.get(WarfareConfig.Presets.PRESET, WarfareConfig.Presets.WarfarePreset.LIVING_WORLD).name()).getString()
-                : settlementName;
+                ? t("preset_line", "Ruleset preset: %s", presetName).getString()
+                : settlementName + " · " + presetName;
         gfx.drawString(font, font.plainSubstrByWidth(subtitle, usableW), lx, folio.y() + 28, BookSkin.MUTED, false);
 
-        int bodyY = folio.y() + 70;
-        int bodyH = Math.max(80, folio.bottom() - 48 - bodyY);
+        int tabCount = visibleTabs().length;
+        int ty = Math.max(4, folio.y() + 42);
+        int fy = Math.max(ty + tabRows(usableW, tabCount) * 22 + 28, folio.bottom() - 34);
+        int bodyY = bodyTop(usableW, tabCount);
+        int bodyH = Math.max(48, fy - 6 - bodyY);
         if (activeSurface == Surface.MAP) {
             IntelSnapshot.ViewerMapSnapshot snap = FieldCommandNetwork.latestMapSnapshot().orElse(null);
-            mapWidget.render(gfx, font, snap, lx, bodyY, usableW, Math.max(60, bodyH - 26));
+            mapWidget.render(gfx, font, snap, lx, bodyY, usableW, Math.max(48, fy - 28 - bodyY));
         } else {
             Component heading = t("heading." + activeSurface.id, capitalize(activeSurface.id));
-            Component body = t("body." + activeSurface.id, defaultBodyFor(activeSurface));
-            gfx.drawString(font, heading, lx, bodyY + 4, BookSkin.INK, false);
-            gfx.drawWordWrap(font, body, lx, bodyY + 18, usableW, BookSkin.MUTED);
+            Component body = surfaceSummary();
+            gfx.drawString(font, heading, lx, bodyY + 2, BookSkin.INK, false);
+            var lines = font.split(body, usableW);
+            int maxLines = Math.max(1, Math.min(lines.size(), Math.max(1, (bodyH - 42) / 10)));
+            for (int i = 0; i < maxLines; i++) {
+                gfx.drawString(font, lines.get(i), lx, bodyY + 14 + i * 10, BookSkin.MUTED, false);
+            }
         }
 
         super.render(gfx, mouseX, mouseY, partialTick);
@@ -253,9 +483,10 @@ public final class WarRoomV2Screen extends Screen {
             case MAP -> "Server-filtered schematic map with confirmed and dated sighting markers, plus keyboard-sortable list fallback.";
             case FORCES -> "Enlist at a recognized settlement, inspect your military career, run non-lethal drills, return borrowed gear, or request honorable discharge.";
             case LOGISTICS -> "Monitor local stocks, wages, escorted supply routes, neutral resource access, and paid civilian contracts.";
-            case DIPLOMACY -> "Inspect active campaigns, sovereign treaties, war goals, and reasons for policy refusals across known polities.";
+            case DIPLOMACY -> "Inspect active campaigns, sovereign treaties, war goals, and reasons for policy refusals across known realms.";
             case FIELD -> "Switch between quiet HUD notifications and the Field Command Wheel without typing commands.";
             case CHRONICLE -> "Inspect recovery work, companion module compatibility status, and the Book of Kingdoms reference.";
+            case LEGACY -> "Optional Recruits campaigns, settlements control agreements, and temporary troop deployments.";
         };
     }
 

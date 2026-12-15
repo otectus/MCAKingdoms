@@ -9,7 +9,7 @@
         {
           "id": "p1",
           "type": "paragraph",
-          "text": "MCA: Kingdoms 0.5.0 开箱即自带完整独立战争系统，不再依赖 Living Realms、Recruits、Living Villages 或 MCA Reborn 即可独立运行。每个已发现的聚居地默认以独立议会身份登记，除非已受同一王冠或宪章统辖。当 Recruits 1.15.2 或 Living Realms 等可选模组存在时，系统会以单一权威写入方进行安全协同。"
+          "text": "MCA: Kingdoms 0.5.1 在 Forge 1.20.1 与 NeoForge 1.21.1 上均开箱即自带独立原生战事系统，无需依赖生息王国、Recruits、Living Villages 或 MCA Reborn。每个已发现的聚居地默认以独立议会身份登记，除非归属同一王冠或宪章。若同时安装 Recruits 1.15.2 或生息王国，系统会以单一权威安全协同。"
         },
         {
           "id": "diagram",
@@ -318,7 +318,14 @@
       "category": "warfare",
       "title": "独立原生战争与服役系统",
       "summary": "无需输入聊天命令，即可在聚居地志愿服役、承接救援合同、下达阵前指令并统筹战役。",
-      "keywords": ["战争", "参军", "兵团", "围城", "沙盘", "预设"],
+      "keywords": [
+        "战争",
+        "参军",
+        "兵团",
+        "围城",
+        "沙盘",
+        "预设"
+      ],
       "blocks": [
         {
           "id": "p1",
@@ -334,6 +341,53 @@
           "id": "p3",
           "type": "paragraph",
           "text": "城镇围城严格经历六个阶段并附带可撤销工事及离线保护机制，只能通过救援解围、体面条约或计时议事厅争夺定胜负。每项占领、伤员疗养、战俘归还与重建均留存严格守恒凭证。"
+        },
+        {
+          "id": "p4",
+          "type": "paragraph",
+          "text": "当你率领或服役于一支连队时，可按 {key:field_command} 打开战场指挥轮盘，也可制作下列七项军备物品与可部署工事（战地日志、号角、指挥军旗、征召柱、补给站、战地营帐、战地拒马）。"
+        },
+        {
+          "id": "recipe_field_journal",
+          "type": "recipe",
+          "recipe": "mcakingdoms:field_journal",
+          "output": "mcakingdoms:field_journal"
+        },
+        {
+          "id": "recipe_war_horn",
+          "type": "recipe",
+          "recipe": "mcakingdoms:war_horn",
+          "output": "mcakingdoms:war_horn"
+        },
+        {
+          "id": "recipe_command_standard",
+          "type": "recipe",
+          "recipe": "mcakingdoms:command_standard",
+          "output": "mcakingdoms:command_standard"
+        },
+        {
+          "id": "recipe_muster_post",
+          "type": "recipe",
+          "recipe": "mcakingdoms:muster_post",
+          "output": "mcakingdoms:muster_post"
+        },
+        {
+          "id": "recipe_supply_depot",
+          "type": "recipe",
+          "recipe": "mcakingdoms:supply_depot",
+          "output": "mcakingdoms:supply_depot"
+        },
+        {
+          "id": "recipe_field_camp",
+          "type": "recipe",
+          "recipe": "mcakingdoms:field_camp",
+          "output": "mcakingdoms:field_camp"
+        },
+        {
+          "id": "recipe_field_barricade",
+          "type": "recipe",
+          "recipe": "mcakingdoms:field_barricade",
+          "output": "mcakingdoms:field_barricade"
         }
       ],
       "commands": [

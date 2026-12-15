@@ -40,7 +40,7 @@ public final class DramaCommands {
                 dev.otectus.mcakingdoms.interaction.NamedTargets.uuid(c,"settlement","settlement"), subject); });
     }
     private static int page(CommandContext<CommandSourceStack> c, int offset) {
-        return run(c, () -> { var player = c.getSource().getPlayerOrException(); DramaRuntime.get(player.getServer()).page(player, offset).forEach(s -> player.sendSystemMessage(dev.otectus.mcakingdoms.interaction.Keyed.component(s))); return dev.otectus.mcakingdoms.interaction.Keyed.text("evolution.mcakingdoms.drama.inspect_hint", "Use /kingdoms-drama inspect <id> for the fixed terms and evidence."); });
+        return run(c, () -> { var player = c.getSource().getPlayerOrException(); DramaRuntime.get(player.getServer()).page(player, offset).forEach(s -> player.sendSystemMessage(dev.otectus.mcakingdoms.interaction.Keyed.component(s))); return dev.otectus.mcakingdoms.interaction.Keyed.text("evolution.mcakingdoms.drama.inspect_hint", "Use /kingdoms drama inspect <id> for the fixed terms and evidence."); });
     }
     private interface Work { String run() throws com.mojang.brigadier.exceptions.CommandSyntaxException; }
     private interface Action { String run(DramaService service, net.minecraft.server.level.ServerPlayer player, UUID id, long revision); }

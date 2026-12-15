@@ -59,20 +59,20 @@
 **Why did taxes charge me while I was offline?**
 - Living Realms taxes advance on the server's simulation clock (`mcakingdoms_realms.dat`) whenever the server is running (`personalPeriodDays = 24` days, `graceIntervals = 2`). You can set up **Strongbox Autopay**, request **Installments**, **Appeal** a bill, or run **Work off tax** jobs.
 
-## Standalone Native Warfare (`0.5.0`) & Version Differences
+## Standalone Native Warfare & Editions
 
 **Do I need Recruits installed to use campaigns, soldiers, or the Field Command wheel (`V`)?**
-- **No.** On **Forge `1.20.1` (`0.5.0+`)**, [Standalone Native Warfare](NATIVE_WARFARE.md) includes its own `mcakingdoms:soldier` companies, 6-stage sieges, supply convoys, Field Journal, War Horn, 5 military site blocks, War Room V2, and Field Command wheel (`V`). Installing **Recruits `1.15.2`** adds optional legacy claim mapping and recruit deployments alongside native warfare.
+- **No.** On both **Forge `1.20.1`** and **NeoForge `1.21.1`**, [Standalone Native Warfare](NATIVE_WARFARE.md) includes its own `mcakingdoms:soldier` companies, 6-stage sieges, supply convoys, Field Journal, War Horn, 5 military site blocks, War Room V2, and Field Command wheel (`V`). Installing **Recruits `1.15.2`** adds optional legacy claim mapping and recruit deployments alongside native warfare.
 
-**What is the difference between `mcakingdoms-0.5.0.jar` and `mcakingdoms-0.5.0-standalone.jar`? Can I switch safely?**
-- `mcakingdoms-0.5.0.jar` includes both **Living Realms** and **Native Warfare** (`9` TOMLs); `mcakingdoms-0.5.0-standalone.jar` excludes Living Realms (`8` TOMLs, no `mcakingdoms-realms-common.toml`).
+**What is the difference between `mcakingdoms-0.5.1.jar` and `mcakingdoms-0.5.1-standalone.jar`? Can I switch safely?**
+- `mcakingdoms-0.5.1.jar` includes both **Living Realms** and **Native Warfare** (`9` TOMLs); `mcakingdoms-0.5.1-standalone.jar` excludes Living Realms (`8` TOMLs, no `mcakingdoms-realms-common.toml`).
 - Switching between them (or toggling `mcakingdoms-realms-common.toml` `[startup].enabled = false`) is safe: `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`) stay registered in core, `mcakingdoms_warfare_state.dat` keeps running independently, and reattaching Living Realms reconciles through `RealmsWarfareBridge` without overwriting newer native war outcomes.
 
 **Why didn't pressing `V` open the Field Command wheel, or why do my soldiers say "No company selected"?**
-- Make sure you are on **Forge `1.20.1` `0.5.0`** (Native Warfare is not in NeoForge `1.21.1` `0.4.2` yet), no other mod is consuming the `V` keybind (`key.mcakingdoms.field_command`), and you have enlisted or gained company command authority in a settlement (`War Room` → **Volunteer for Service** / `warfare.enlist`).
+- Make sure you are on **MCA: Kingdoms `0.5.1`** (Forge `1.20.1` or NeoForge `1.21.1`), no other mod is consuming the `V` keybind (`key.mcakingdoms.field_command`), and you have enlisted or gained company command authority in a settlement (`War Room` → **Volunteer for Service** / `warfare.enlist`).
 
-**Does NeoForge `1.21.1` (`0.4.2`) have Standalone Native Warfare yet?**
-- Not yet. **NeoForge `1.21.1` currently runs `0.4.2`** (`11` items / `8` blocks), which includes Settlements, Politics, Dynasty, Development, Guilds, Evolving World, Living Realms, and companion integrations, while `0.5.0` Standalone Native Warfare is currently on **Forge `1.20.1`**.
+**Does NeoForge `1.21.1` have Standalone Native Warfare?**
+- Yes. **NeoForge `1.21.1` ships `0.5.1`** at full parity with Forge `1.20.1` (`18` items / `13` blocks, Standalone Native Warfare, `WarRoomV2Screen`, `FieldCommandWheelScreen`, and both `mcakingdoms-0.5.1.jar` and `mcakingdoms-0.5.1-standalone.jar`).
 
 **How do I stop autonomous NPC wars without turning off civilian recovery or routes?**
 - In `config/mcakingdoms-warfare-common.toml`, set `[warfare_presets].preset = "PEACEFUL"` (and/or `[native_warfare].autonomousNpcWars = false`, `[political_warfare].militaryActions = false`), or copy `docs/presets/peaceful/mcakingdoms-warfare-common.toml`. War history, relief contracts, safe return, and non-lethal drills remain intact.
@@ -80,13 +80,13 @@
 ## Compatibility and Upgrades
 
 **I have Recruits installed, why are legacy Recruits campaigns unavailable?**
-- The 0.3.x Recruits military bridge (`campaigns`, `accords`, `mobilization`) binds strictly to **Recruits `1.15.2`**. On **Recruits `1.16.0+`**, Living Realms' Governor integration works (`hire`/`fund`), while **Standalone Native Warfare (`0.5.0`)** uses native `mcakingdoms:soldier` companies regardless of whether Recruits is present.
+- The 0.3.x Recruits military bridge (`campaigns`, `accords`, `mobilization`) binds strictly to **Recruits `1.15.2`**. On **Recruits `1.16.0+`**, Living Realms' Governor integration works (`hire`/`fund`), while **Standalone Native Warfare (`0.5.1`)** uses native `mcakingdoms:soldier` companies regardless of whether Recruits is present.
 
 **Waystones inside settlements kept their random names.**
 - Waystones settlement naming binds strictly to **Waystones `14.1.21`** with **Balm `7.3.44`** (`waystones.settlementNames = true` and `compat.enableWaystonesCompat = true`). Furthermore, pre-existing stones that already had non-observed names are treated as player-named unless an operator runs `/kingdoms waystones backfill apply` on unnamed stones. Run `/kingdoms waystones status` to inspect.
 
 **Townstead 0.8.0 crashed or refused to load at startup.**
-- Townstead `0.8.0` requires **MCA Reborn `7.7.1-beta.5+1.20.1`** (and `0.8.1` requires `7.7.1-beta.6+1.20.1`) in its own mod metadata; Forge refuses to launch it alongside MCA `7.6.26`. See [Compatibility](COMPATIBILITY.md) for certified pairings.
+- Townstead `0.8.0` requires **MCA Reborn `7.7.1-beta.5+1.20.1`** (and `0.8.1` requires `7.7.1-beta.6+1.20.1` on `1.20.1`, or `7.8.x` / `[7.7,)` on `1.21.1` NeoForge); Forge/NeoForge refuses to launch it alongside incompatible MCA builds. In `0.5.1`, `ConfigEnumCanonicalizer` also canonicalizes live config enum casing across Jupiter/Townstead and Kingdoms configs. See [Compatibility](COMPATIBILITY.md) for certified pairings.
 
 **The server refused to start after upgrading from Ultima Kingdoms or restoring a backup!**
 - MCA: Kingdoms **fails closed** if `world/data/mcakingdoms_settlements.dat` is corrupt/truncated/from a newer version, or if Ultima Kingdoms migration failed (`world/data/mcakingdoms_migration_report.txt`), or if a **Living Villages** world loads without its audited `1.1.0` protection hooks (`allowUnprotectedResidents = false`).

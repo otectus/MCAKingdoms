@@ -53,6 +53,18 @@ public final class WarfareItems {
         }
 
         @Override
+        public void appendHoverText(
+                net.minecraft.world.item.ItemStack stack,
+                net.minecraft.world.level.Level level,
+                java.util.List<net.minecraft.network.chat.Component> lines,
+                net.minecraft.world.item.TooltipFlag flag) {
+            lines.add(net.minecraft.network.chat.Component.translatableWithFallback(
+                    "tooltip.mcakingdoms.field_journal",
+                    "Use to open the War Room or review field reports.")
+                    .withStyle(net.minecraft.ChatFormatting.GRAY));
+        }
+
+        @Override
         public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
             ItemStack stack = player.getItemInHand(hand);
             if (player instanceof ServerPlayer sp) {
@@ -68,15 +80,28 @@ public final class WarfareItems {
         }
 
         @Override
+        public void appendHoverText(
+                net.minecraft.world.item.ItemStack stack,
+                net.minecraft.world.level.Level level,
+                java.util.List<net.minecraft.network.chat.Component> lines,
+                net.minecraft.world.item.TooltipFlag flag) {
+            lines.add(net.minecraft.network.chat.Component.translatableWithFallback(
+                    "tooltip.mcakingdoms.war_horn",
+                    "Sound to open Field Command for active soldiers nearby.")
+                    .withStyle(net.minecraft.ChatFormatting.GRAY));
+        }
+
+        @Override
         public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
             ItemStack stack = player.getItemInHand(hand);
             if (player instanceof ServerPlayer sp) {
-                level.playSound(null, sp.blockPosition(), WarfareSounds.HORN_RALLY.get(),
-                        SoundSource.PLAYERS, 1.0F, 1.0F);
-                sp.getCooldowns().addCooldown(this, 60);
-                sp.sendSystemMessage(Component.translatableWithFallback("warfare.mcakingdoms.horn.sounded",
-                        "Sounded the rally horn across nearby companies."));
-                FieldCommandNetwork.sendOpenToPlayer(sp);
+                if (FieldCommandNetwork.sendOpenToPlayer(sp)) {
+                    level.playSound(null, sp.blockPosition(), WarfareSounds.HORN_RALLY.get(),
+                            SoundSource.PLAYERS, 1.0F, 1.0F);
+                    sp.getCooldowns().addCooldown(this, 60);
+                    sp.sendSystemMessage(Component.translatableWithFallback("warfare.mcakingdoms.horn.sounded",
+                            "Sounded the rally horn across nearby companies."));
+                }
             }
             return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
         }

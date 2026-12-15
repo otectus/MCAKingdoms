@@ -72,8 +72,8 @@ class TaskIntentTest {
         assertTrue(TaskMeta.features(task("warfare.muster")).contains(TaskMeta.Feature.MILITARY));
         assertTrue(TaskMeta.features(task("evolution.contribute")).contains(TaskMeta.Feature.EVOLUTION));
         assertTrue(TaskMeta.features(task("drama.propose")).contains(TaskMeta.Feature.DRAMA));
-        assertTrue(TaskMeta.features(task("drama.recover")).contains(TaskMeta.Feature.DRAMA), "world-event recovery is stricter than exit");
-        assertTrue(TaskMeta.features(task("warfare.withdraw")).contains(TaskMeta.Feature.MILITARY), "campaign withdrawal needs military actions, as its service does");
+        assertFalse(TaskMeta.features(task("drama.recover")).contains(TaskMeta.Feature.DRAMA), "world-event recovery stays usable without drama creation switch");
+        assertEquals(List.of(TaskMeta.Feature.RECRUITS), TaskMeta.features(task("warfare.withdraw")), "campaign withdrawal keeps provider gate without military switch");
     }
 
     @Test

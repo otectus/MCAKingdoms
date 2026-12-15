@@ -1,9 +1,9 @@
 # Standalone Native Warfare
 
-MCA: Kingdoms `0.5.0` introduces **Standalone Native Warfare** on **Forge `1.20.1`**: a complete polity, diplomacy, supply, garrison, 6-stage siege, tactical command, and aftermath loop that runs out of the box with no external army or economy mod required.
+MCA: Kingdoms `0.5.1` ships **Standalone Native Warfare** on both **Forge `1.20.1`** and **NeoForge `1.21.1`**: a complete polity, diplomacy, supply, garrison, 6-stage siege, tactical command, and aftermath loop that runs out of the box with no external army or economy mod required.
 
 > [!NOTE]
-> **Version Availability:** Standalone Native Warfare (`mcakingdoms:soldier`, the 5 military site blocks, the 2 field items, the 7-surface War Room V2, and the `V` Field Command wheel) is part of **`0.5.0` on Forge `1.20.1`**. **NeoForge `1.21.1`** currently ships **`0.4.2`**, which includes Settlements, Politics, Dynasty, Development, Guilds, Evolving World, and companion integrations, but does **not** yet include `0.5.0` standalone native warfare.
+> **Version Availability:** Standalone Native Warfare (`mcakingdoms:soldier`, the 5 military site blocks, the 2 field items, the unified 7-surface War Room V2, and the `V` Field Command wheel) runs identically across both **Forge `1.20.1`** and **NeoForge `1.21.1`** (`mcakingdoms-0.5.1.jar` and `mcakingdoms-0.5.1-standalone.jar`).
 
 ---
 
@@ -11,12 +11,12 @@ MCA: Kingdoms `0.5.0` introduces **Standalone Native Warfare** on **Forge `1.20.
 
 | Release Artifact | Included Systems | Config & Data Notes |
 | --- | --- | --- |
-| `mcakingdoms-0.5.0.jar` | Settlements, Politics, Guilds, Native Warfare, **Living Realms**, Companion Bridges | Generates all **9** TOML config files (including `mcakingdoms-realms-common.toml`). |
-| `mcakingdoms-0.5.0-standalone.jar` | Settlements, Politics, Guilds, **Native Warfare**, Companion Bridges *(excludes Living Realms)* | Generates **8** TOML config files (omits `mcakingdoms-realms-common.toml`). Core still registers the four `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`) so existing blocks never disappear when switching jars. |
-| `mcakingdoms-0.5.0-api.jar` | Developer `compileOnly` API (`dev.otectus.mcakingdoms.api.*`, including `NativeWarfareApi` v1) | Zero runtime dependency; **do not** place in `mods/`. |
+| `mcakingdoms-0.5.1.jar` | Settlements, Politics, Guilds, Native Warfare, **Living Realms**, Companion Bridges | Generates all **9** TOML config files (including `mcakingdoms-realms-common.toml`). |
+| `mcakingdoms-0.5.1-standalone.jar` | Settlements, Politics, Guilds, **Native Warfare**, Companion Bridges *(excludes Living Realms)* | Generates **8** TOML config files (omits `mcakingdoms-realms-common.toml`). Core still registers the four `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`) so existing blocks never disappear when switching jars. |
+| `mcakingdoms-0.5.1-api.jar` | Developer `compileOnly` API (`dev.otectus.mcakingdoms.api.*`, including `NativeWarfareApi` v1) | Zero runtime dependency; **do not** place in `mods/`. |
 
-- **Living Realms Decoupling (`RealmsWarfareBridge`):** Whether you run `mcakingdoms-0.5.0-standalone.jar` or set `[startup].enabled = false` in `config/mcakingdoms-realms-common.toml`, native warfare continues running cleanly from `<world>/data/mcakingdoms_warfare_state.dat` without corrupting dormant `mcakingdoms_realms.dat`. When Living Realms is active, it supplies civic sovereignty, residents, and supplies; reattaching Living Realms later reconciles by deterministic revision so an older civic snapshot never overwrites newer native treaties or war results.
-- **No Recruits Requirement:** Native warfare provides its own soldiers, equipment custody, convoys, and command wheel without requiring **Recruits**. If **Recruits `1.15.2`** is also installed, legacy claim mapping, accords, and temporary deployments remain available alongside or under server policy.
+- **Living Realms Decoupling (`RealmsWarfareBridge`):** Whether you run `mcakingdoms-0.5.1-standalone.jar` or set `[startup].enabled = false` in `config/mcakingdoms-realms-common.toml`, native warfare continues running cleanly from `<world>/data/mcakingdoms_warfare_state.dat` without corrupting dormant `mcakingdoms_realms.dat`. When Living Realms is active, it supplies civic sovereignty, residents, and supplies; reattaching Living Realms later reconciles by deterministic revision so an older civic snapshot never overwrites newer native treaties or war results.
+- **No Recruits Requirement (Optional Legacy Recruits `1.15.2`):** Native warfare provides its own soldiers, equipment custody, convoys, and command wheel without requiring **Recruits**. If **Recruits `1.15.2`** is installed, legacy 0.3.x claim mapping, accords, and temporary recruit deployments remain available alongside (or under) server policy, surfaced directly inside the unified War Room; see [Compatibility](COMPATIBILITY.md).
 
 ---
 
@@ -79,11 +79,11 @@ Active sieges reject flag-only instant capture and advance through six ordered s
 3. `CONTEST_ACCESS` — Contests perimeter gates, bridges, or approaches.
 4. `OUTER_OBJECTIVE` — Contests outer districts or defensive posts.
 5. `CONTEST_SEAT` — Contests the town seat for `requiredSeatTicks` while supply and access remain open.
-6. `CONCLUDE_LIFT` — Concludes either by attacker capture, defender relief, or bounded withdrawal when `[native_warfare].offlineGraceTicks` (`24000` default) expires.
+6. `CONCLUDE_LIFT` — Concludes either by attacker capture, defender relief, or bounded withdrawal on offline-defender protection.
 
 ### Reversible Fieldworks (`WorldEditJournal`)
 - When `[native_warfare].allowTemporaryFieldworks = true`, siege/camp temporary placements only touch already-loaded replaceable/air blocks, respect block interaction and `mobGriefing` rules, and record each prior block in `WorldEditRecord`.
-- On siege conclusion or cancellation, cleanup restores up to `[warfare_limits].worldEditBlocksPerTick` (`32`) blocks per tick—wait-listing unloaded chunks instead of force-loading them—and **never overwrites** blocks subsequently modified by a player (`preservedPlayerEdit = true`).
+- On siege conclusion or cancellation, bounded cleanup restores recorded blocks cleanly without force-loading unloaded chunks and **never overwrites** blocks subsequently modified by a player (`preservedPlayerEdit = true`).
 
 ### Conservation & Aftermath (`AftermathModel`)
 - **Casualties & Medical Care:** `[warfare_policy].casualtyMode` defaults to `REVERSIBLE_WOUNDS_FIRST` (`LIGHT_WOUND` → `CONVALESCING` → `RECOVERED`, with `DECEASED` as final fallback), alongside `BALANCED` and `LETHAL`.
@@ -110,17 +110,7 @@ Active sieges reject flag-only instant capture and advance through six ordered s
 | `mcakingdoms:officer_standard` | Standard | `heavy` | No / No | `14` | `12` | — |
 
 ### Functional Site Domains (`SiteFunction`) & 5 Craftable Marker Blocks
-Native warfare defines **9** logical `SiteFunction` capacities: `command_standard` (`32`), `muster_point` (`16`), `supply_depot` (`64`), `field_camp` (`24`), `watch_post` (`8`), `training_yard` (`12`), `barracks` (`24`), `infirmary` (`10`), and `refuge` (`32`). **5** of those have craftable physical marker blocks in world: breaking any marker block preserves stored assets and triggers safe fallback relocation without halting active campaigns.
-
-| Item / Block ID | Mapped Role / Function | Crafting Recipe |
-| --- | --- | --- |
-| `mcakingdoms:command_standard` *(Block)* | `COMMAND_STANDARD` (cap `32`) — Command & rallying hub | **Shaped:** Gold Ingot (top center), `#minecraft:banners` (center), Stick (bottom center) |
-| `mcakingdoms:muster_post` *(Block)* | `MUSTER_POINT` (cap `16`) — Troop muster & staging anchor | **Shaped:** Iron Ingot (top center), `#minecraft:planks` (center & bottom center) |
-| `mcakingdoms:supply_depot` *(Block)* | `SUPPLY_DEPOT` (cap `64`) — Convoys & ration reserves | **Shaped:** `#minecraft:planks` top/bottom rows; `Iron Nugget` + `Chest` + `Iron Nugget` middle row |
-| `mcakingdoms:field_camp` *(Block)* | `FIELD_CAMP` (cap `24`) — Expeditionary tent & rest site | **Shaped:** `#minecraft:wool` top row, `#minecraft:wool` left/right middle, Stick left/right bottom |
-| `mcakingdoms:field_barricade` *(Block)* | `WATCH_POST` (cap `8`) — Defensive perimeter & picket marker | **Shaped:** Stick left/right top, `#minecraft:planks` middle row, Iron Nugget left/right bottom |
-| `mcakingdoms:field_journal` *(Item)* | Opens the **Field Command** screen cleanly on use | **Shapeless:** `Book` + `Compass` + `Feather` |
-| `mcakingdoms:war_horn` *(Item)* | Sounds `warfare.horn_rally` (`60`-tick cooldown) and opens **Field Command** | **Shaped:** ` _ G _ ` / ` G _ G ` / ` _ G G ` (`G` = Gold Ingot) |
+Native warfare defines **9** logical `SiteFunction` capacities: `command_standard` (`32`), `muster_point` (`16`), `supply_depot` (`64`), `field_camp` (`24`), `watch_post` (`8`), `training_yard` (`12`), `barracks` (`24`), `infirmary` (`10`), and `refuge` (`32`). **5** of those have craftable physical marker blocks in world (`command_standard`, `muster_post`, `supply_depot`, `field_camp`, `field_barricade`), paired with two portable field items (`field_journal`, `war_horn`): breaking any marker block preserves stored assets and triggers safe fallback relocation without halting active campaigns. See [Tasks, Books & Blocks](KINGDOM_TASKS_AND_BOOKS.md#native-warfare-field-items--military-site-blocks) for full item summaries and crafting grids.
 
 ### Positional Audio (`sounds.json`)
 `warfare.horn_rally`, `warfare.horn_retreat`, `warfare.standard_plant`, `warfare.march_cadence`, `warfare.signal_chime`, and `warfare.ceasefire_bell` (all in category `neutral` with `subtitles.mcakingdoms.warfare.*` closed-caption subtitles).

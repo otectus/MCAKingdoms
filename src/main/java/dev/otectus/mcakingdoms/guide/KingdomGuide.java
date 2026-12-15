@@ -29,9 +29,9 @@ public final class KingdomGuide {
     static final Pattern ID = Pattern.compile("[a-z0-9_]{1,80}");
     static final Pattern BLOCK_ID = Pattern.compile("[a-z0-9_]{1,40}");
     static final Pattern TASK = Pattern.compile("[a-z0-9_.]{1,64}");
-    /** {@code {key:tasks}} in article text shows the player's current Kingdom Tasks key; no other placeholder exists. */
+    /** {@code {key:tasks}}, {@code {key:field_command}}, and {@code {key:pinned}} expand to the player's current keybindings. */
     public static final Pattern PLACEHOLDER = Pattern.compile("\\{key:([a-z_]+)}");
-    public static final Set<String> KEY_PLACEHOLDERS = Set.of("tasks");
+    public static final Set<String> KEY_PLACEHOLDERS = Set.of("tasks", "field_command", "pinned");
     static final int MAX_BLOCKS = 64;
 
     /**

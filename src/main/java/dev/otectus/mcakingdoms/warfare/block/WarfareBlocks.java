@@ -64,10 +64,44 @@ public final class WarfareBlocks {
     private WarfareBlocks() {
     }
 
+    private static final class TooltipBlockItem extends BlockItem {
+        private final String tooltipKey;
+        private final String tooltipFallback;
+
+        TooltipBlockItem(Block block, Item.Properties properties, String tooltipKey, String tooltipFallback) {
+            super(block, properties);
+            this.tooltipKey = tooltipKey;
+            this.tooltipFallback = tooltipFallback;
+        }
+
+        @Override
+        public void appendHoverText(
+                net.minecraft.world.item.ItemStack stack,
+                net.minecraft.world.level.Level level,
+                java.util.List<net.minecraft.network.chat.Component> lines,
+                net.minecraft.world.item.TooltipFlag flag) {
+            lines.add(net.minecraft.network.chat.Component.translatableWithFallback(tooltipKey, tooltipFallback)
+                    .withStyle(net.minecraft.ChatFormatting.GRAY));
+        }
+    }
+
+    private static String tooltipFallback(String id) {
+        return switch (id) {
+            case "command_standard" -> "Marks a settlement field headquarters for command rally points.";
+            case "muster_post" -> "Musters garrison and field-company recruits at a settlement.";
+            case "supply_depot" -> "Stores and distributes rations and supplies to companies in the field.";
+            case "field_camp" -> "Establishes a temporary campaign camp near active fronts.";
+            case "field_barricade" -> "Defensive timber barricade erected along approaches and camps.";
+            default -> "";
+        };
+    }
+
     private static RegistryObject<Block> registerBlock(
             String id, MilitarySiteModel.SiteFunction function, BlockBehaviour.Properties props) {
         RegistryObject<Block> block = BLOCKS.register(id, () -> new SiteMarkerBlock(id, function, props));
-        ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
+        String fallback = tooltipFallback(id);
+        ITEMS.register(id, () -> new TooltipBlockItem(
+                block.get(), new Item.Properties(), "tooltip.mcakingdoms." + id, fallback));
         return block;
     }
 

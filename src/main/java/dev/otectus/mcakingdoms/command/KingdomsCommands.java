@@ -44,6 +44,19 @@ public final class KingdomsCommands {
     public static void register(RegisterCommandsEvent event) {
         CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
         dispatcher.register(Commands.literal("kingdoms")
+                .then(Commands.literal("open")
+                        .executes(context -> {
+                            dev.otectus.mcakingdoms.interaction.InteractionNetwork.openTask(
+                                    context.getSource().getPlayerOrException(), "", "", "");
+                            return 1;
+                        })
+                        .then(Commands.argument("task", StringArgumentType.word())
+                                .executes(context -> {
+                                    dev.otectus.mcakingdoms.interaction.InteractionNetwork.openTask(
+                                            context.getSource().getPlayerOrException(),
+                                            StringArgumentType.getString(context, "task"), "", "");
+                                    return 1;
+                                })))
                 .then(Commands.literal("kingdom")
                         .then(Commands.literal("list").executes(KingdomsCommands::kingdomList))
                         .then(Commands.literal("info")

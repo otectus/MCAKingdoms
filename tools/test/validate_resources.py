@@ -2,10 +2,12 @@
 """Fast resource checks that need no Minecraft (H04): every bundled JSON parses; the three bundled languages have the
 same keys and the same placeholders; every keyed message in the Java sources names a key that exists, with an English
 fallback equal to en_us. Run: python3 -I tools/test/validate_resources.py"""
-import json, pathlib, re, sys
+import argparse, json, pathlib, re, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import outcome
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+parser = argparse.ArgumentParser(description='Validate bundled JSONs and localization files.')
+parser.add_argument('--root', default=str(pathlib.Path(__file__).resolve().parents[2]), help='Mod subproject root (default: repo root)')
+ROOT = pathlib.Path(parser.parse_args().root).resolve()
 problems = []
 for path in sorted((ROOT / 'src/main/resources').rglob('*.json')) + sorted((ROOT / 'src/realms/resources').rglob('*.json')) + sorted((ROOT / 'examples').rglob('*.json')):
     if '/invalid/' in path.as_posix(): continue  # the invalid examples are meant to fail their loaders, not JSON parsing

@@ -5,10 +5,14 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Who stands on one side of an agreement. A {@link Kingdom} is the government of one civic kingdom, as every existing
- * political record names it; a {@link Realm} is a sovereign Recruits: Living Villages faction, which may share a civic
- * kingdom with independent rivals. The two never stand for each other: same-culture realms are separate parties, and a
- * kingdom government represents a realm only through an explicit, recorded association.
+ * Identifies one party to a political agreement or truce.
+ * <ul>
+ *   <li>{@link Kingdom}: a civic kingdom government identified by namespaced kingdom ID ({@code kingdom:<id>}).</li>
+ *   <li>{@link Realm}: a Recruits: Living Villages faction identified by its provider UUID ({@code realm:<uuid>}).
+ *       This is a separate party even when it shares a culture with a civic kingdom or with Living Realms.</li>
+ *   <li>{@link Polity}: a Living Realms autonomous realm ({@code Polity.Realm}) identified by its realm UUID
+ *       ({@code polity:<uuid>}); never interchangeable with {@link Realm} or {@link Kingdom}.</li>
+ * </ul>
  */
 public sealed interface PoliticalPartyRef permits PoliticalPartyRef.Kingdom, PoliticalPartyRef.Realm, PoliticalPartyRef.Polity {
     /** {@code kingdom:<id>} or {@code realm:<uuid>}, the stable form stored in records and sent to clients. */
@@ -26,6 +30,7 @@ public sealed interface PoliticalPartyRef permits PoliticalPartyRef.Kingdom, Pol
         }
     }
 
+    /** A sovereign Recruits: Living Villages faction by UUID ({@code realm:<uuid>}); distinct from Living Realms {@link Polity}. */
     record Realm(UUID realmId) implements PoliticalPartyRef {
         public Realm {
             Objects.requireNonNull(realmId, "realmId");

@@ -390,8 +390,11 @@ public final class FiscalService {
             n.deliveredAt = s.clock;
             n.channel = "chat";
             fx.changed();
-            Component text = notice(s, n);
-            fx.later(srv -> { var p = srv.getPlayerList().getPlayer(n.player); if (p != null) p.sendSystemMessage(text); });
+            Component text = notice(s, n).copy().append(" ")
+                    .append(dev.otectus.mcakingdoms.interaction.InteractionNetwork.openLink(
+                            Component.translatableWithFallback("interaction.mcakingdoms.chat.open", "[Open]"),
+                            "taxes.status"));
+            fx.later(srv -> { var p = srv.getPlayerList().getPlayer(n.player); if (p != null) dev.otectus.mcakingdoms.network.NetworkHandler.sendAmbientNotice(p, text); });
         }
         if (!RealmConfig.get(RealmConfig.AMBIENT_NOTICES, true) || s.news.isEmpty()) return;
         long cooldown = RealmConfig.get(RealmConfig.NOTICE_SECONDS, 30) * 20L;
@@ -414,9 +417,20 @@ public final class FiscalService {
                     || RealmService.residenceRealms(player).contains(event.realm);
             if (!relevant) continue;
             LAST_AMBIENT.put(player.getUUID(), s.clock);
-            Component msg = RealmText.day(event.tick).copy().append(": ")
-                    .append(RealmText.stored(event.key, event.args)).withStyle(ChatFormatting.GRAY);
-            fx.later(srv -> { var p = srv.getPlayerList().getPlayer(player.getUUID()); if (p != null) p.sendSystemMessage(msg); });
+            String realmLabel = event.realm == null || s.realms.get(event.realm) == null
+                    ? (standingIn.isPresent() ? standingIn.get().name : "Settlement")
+                    : s.realms.get(event.realm).name;
+            String task = (event.key != null && (event.key.contains("job") || event.key.contains("short") || event.key.contains("food")))
+                    ? "jobs.accept" : "realm.overview";
+            Component msg = Component.translatableWithFallback("realm.mcakingdoms.notice.prefix", "[%s] ", realmLabel)
+                    .copy().withStyle(ChatFormatting.GOLD)
+                    .append(RealmText.day(event.tick).copy().append(": ")
+                            .append(RealmText.stored(event.key, event.args)).withStyle(ChatFormatting.GRAY))
+                    .append(" ")
+                    .append(dev.otectus.mcakingdoms.interaction.InteractionNetwork.openLink(
+                            Component.translatableWithFallback("interaction.mcakingdoms.chat.open", "[Open]"),
+                            task));
+            fx.later(srv -> { var p = srv.getPlayerList().getPlayer(player.getUUID()); if (p != null) dev.otectus.mcakingdoms.network.NetworkHandler.sendAmbientNotice(p, msg); });
         }
     }
 
@@ -436,8 +450,12 @@ public final class FiscalService {
         int unread = 0;
         for (Notice n : s.notices.values()) if (player.getUUID().equals(n.player) && !n.delivered) unread++;
         if (unread > 0) out.add(Component.translatableWithFallback("realm.mcakingdoms.notice.digest",
-                "While you were away, %s realm notices were served. Their deadlines ran on the simulation clock. Open Kingdom Tasks › My taxes and obligations.", unread)
-                .withStyle(ChatFormatting.GOLD));
+                "While you were away, %s realm notices were served. Their deadlines ran on the simulation clock. Open Kingdom Hub › My taxes and obligations.", unread)
+                .copy().withStyle(ChatFormatting.GOLD)
+                .append(" ")
+                .append(dev.otectus.mcakingdoms.interaction.InteractionNetwork.openLink(
+                        Component.translatableWithFallback("interaction.mcakingdoms.chat.open", "[Open]"),
+                        "taxes.status")));
         return out;
     }
 

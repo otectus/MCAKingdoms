@@ -24,7 +24,7 @@ public final class WarfareCommands {
         root.then(Commands.literal("here").executes(c -> run(c, () -> {
             var player = c.getSource().getPlayerOrException();
             WarfareRuntime.get(player.getServer()).here(player).forEach(line -> player.sendSystemMessage(dev.otectus.mcakingdoms.interaction.Keyed.component(line)));
-            return "Campaigns and accords use /kingdoms warfare. Temporary orders use /kingdoms-mobilization; civilian work uses /kingdoms-contract.";
+            return "Campaigns and accords use /kingdoms warfare. Temporary orders use /kingdoms mobilization; civilian work uses /kingdoms contract.";
         })));
         root.then(Commands.literal("inspect").then(dev.otectus.mcakingdoms.interaction.NamedTargets.argument("settlement","settlement").executes(c -> run(c, () -> {
             var player = c.getSource().getPlayerOrException();

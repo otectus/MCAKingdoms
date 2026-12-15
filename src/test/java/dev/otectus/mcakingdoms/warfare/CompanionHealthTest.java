@@ -16,11 +16,11 @@ class CompanionHealthTest {
         assertEquals(CompanionHealthService.HealthStatus.ABSENT_NATIVE_FALLBACK, absent.status());
         assertEquals("mcakingdoms_native", absent.authoritativeOwner());
 
-        var supported = CompanionHealthService.evaluateRow(recruitsDesc, true, "1.16.0");
+        var supported = CompanionHealthService.evaluateRow(recruitsDesc, true, "1.15.2");
         assertEquals(CompanionHealthService.HealthStatus.ACTIVE, supported.status());
         assertEquals("recruits", supported.authoritativeOwner());
 
-        var unsupportedOld = CompanionHealthService.evaluateRow(recruitsDesc, true, "1.15.2");
+        var unsupportedOld = CompanionHealthService.evaluateRow(recruitsDesc, true, "1.14.0");
         assertEquals(CompanionHealthService.HealthStatus.REFUSED_UNSUPPORTED, unsupportedOld.status());
         assertEquals("warfare.mcakingdoms.companion.unsupported_version", unsupportedOld.refusalReasonKey());
         assertEquals("mcakingdoms_native", unsupportedOld.authoritativeOwner());

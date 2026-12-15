@@ -20,6 +20,11 @@ public final class WarfareScheduler {
     private WarfareScheduler() {
     }
 
+    public static void clearServerState() {
+        lastCheckedTick = -1L;
+        councilCursor = 0;
+    }
+
     public static void tick(MinecraftServer server) {
         if (!server.isSameThread() || !WarfareConfig.enabled()) {
             return;
@@ -69,6 +74,8 @@ public final class WarfareScheduler {
         }
 
         // Step 2-5: Execute canonical bounded domain simulation pass.
+        java.util.Map<UUID, DiplomacyModel.WarPhase> prevPhases = new java.util.HashMap<>();
+        next.wars.forEach((id, w) -> prevPhases.put(id, w.phase()));
         long cadence = Math.max(100L, WarfareConfig.get(WarfareConfig.Limits.AI_CADENCE_TICKS, 200));
         boolean lethalProfessionals = WarfareConfig.get(WarfareConfig.Policy.CASUALTY_MODE,
                 WarfareConfig.Policy.CasualtyMode.REVERSIBLE_WOUNDS_FIRST) == WarfareConfig.Policy.CasualtyMode.LETHAL;
@@ -81,9 +88,33 @@ public final class WarfareScheduler {
         // Step 6: Persist durable outcomes atomically; coalesce routine trace updates cleanly.
         if (durableChanged) {
             next.revision = Math.addExact(next.revision, 1L);
-            data.commit(server, next);
+            if (data.commit(server, next)) {
+                playCeasefireBells(server, next, prevPhases);
+            }
         } else if (traceChanged) {
             data.commitCoalesced(server, next);
+        }
+    }
+
+    private static void playCeasefireBells(
+            MinecraftServer server, WarfareState state, java.util.Map<UUID, DiplomacyModel.WarPhase> prevPhases) {
+        for (var entry : state.wars.entrySet()) {
+            DiplomacyModel.War war = entry.getValue();
+            if ((war.phase() == DiplomacyModel.WarPhase.CEASEFIRE || war.phase() == DiplomacyModel.WarPhase.RECOVERY_TRUCE)
+                    && prevPhases.get(entry.getKey()) != war.phase()
+                    && war.contestedSettlementId() != null) {
+                var profile = state.settlements.get(war.contestedSettlementId());
+                if (profile == null) continue;
+                var rl = net.minecraft.resources.ResourceLocation.tryParse(profile.dimensionId());
+                if (rl == null) continue;
+                var key = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, rl);
+                var level = server.getLevel(key);
+                var pos = new net.minecraft.core.BlockPos(profile.anchorX(), profile.anchorY(), profile.anchorZ());
+                if (level != null && dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, pos)) {
+                    level.playSound(null, pos, dev.otectus.mcakingdoms.warfare.sound.WarfareSounds.CEASEFIRE_BELL.get(),
+                            net.minecraft.sounds.SoundSource.NEUTRAL, 1.0F, 1.0F);
+                }
+            }
         }
     }
 

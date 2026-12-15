@@ -10,7 +10,6 @@ public final class IntegrationConfig {
     public static final ForgeConfigSpec SPEC;
     public static final ForgeConfigSpec.BooleanValue KINGDOM_GATING_ENABLED;
     public static final ForgeConfigSpec.EnumValue<UnknownKingdomPolicy> DEFAULT_UNKNOWN_POLICY;
-    public static final ForgeConfigSpec.BooleanValue CACHE_BY_SETTLEMENT_REVISION;
 
     /** Recruits: Living Villages integration. Every switch here shapes Kingdoms' side; the provider's own config stays its own. */
     public static final class LivingVillages {
@@ -80,9 +79,6 @@ public final class IntegrationConfig {
                         "conditions that omit when_unknown. A predicate that states when_unknown keeps it. Gates parsed by an addon through",
                         "KingdomGateApi keep that API's documented DENY default. Read when gates are parsed: a change applies at the next data pack reload.")
                 .defineEnum("unknownKingdomPolicy", UnknownKingdomPolicy.DENY);
-        CACHE_BY_SETTLEMENT_REVISION = builder
-                .comment("Reserved: no current integration adapter caches settlement contexts, so this has no effect; every check reads current records.")
-                .define("cacheBySettlementRevision", true);
         builder.pop();
         builder.comment("Recruits: Living Villages integration. Active only with Recruits 1.15.2 and the audited Living Villages 1.1.0 jar;",
                 "any other tuple keeps saved bridge records read-only and makes no new bindings. Changing a switch never erases",
@@ -140,7 +136,7 @@ public final class IntegrationConfig {
                 "hooks are not active (an unaudited Living Villages build). Living Villages may then discard those residents.")
                 .define("allowUnprotectedResidents", false);
         builder.pop();
-        builder.comment("Optional integrations with other mods (0.4.0). Each master switch turns one integration off completely; nothing",
+        builder.comment("Optional integrations with other mods. Each master switch turns one integration off completely; nothing",
                 "of the other mod's own data is ever changed by turning one on or off.").push("compat");
         Compat.WAYSTONES = builder.comment("Waystones: settlement names, Ledger lines, discovery on use and the optional travel rule.",
                 "waystones.settlementNames in mcakingdoms-common.toml still turns naming alone off.").define("enableWaystonesCompat", true);

@@ -1,6 +1,7 @@
 package dev.otectus.mcakingdoms.warfare;
 
 import dev.otectus.mcakingdoms.api.McaKingdomsApi;
+import dev.otectus.mcakingdoms.interaction.Keyed;
 import dev.otectus.mcakingdoms.warfare.domain.FieldOrderModel;
 import dev.otectus.mcakingdoms.warfare.domain.ForceModel;
 import dev.otectus.mcakingdoms.warfare.domain.IntelSnapshot;
@@ -32,7 +33,7 @@ import java.util.function.Consumer;
  */
 @Mod.EventBusSubscriber(modid = McaKingdomsApi.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class FieldCommandNetwork {
-    private static final String PROTOCOL = "1";
+    private static final String PROTOCOL = "3";
     private static final int MAX_LIST = 16;
     private static SimpleChannel CHANNEL;
     private static boolean initialized;
@@ -41,7 +42,9 @@ public final class FieldCommandNetwork {
     private static Consumer<HudSyncPacket> hudReceiver = ignored -> { };
     private static Consumer<OpenWheelPacket> openReceiver = ignored -> { };
     private static Consumer<IntelSnapshot.ViewerMapSnapshot> mapReceiver = ignored -> { };
+    private static Consumer<WarRoomV2SnapshotPacket> v2Receiver = ignored -> { };
     private static volatile IntelSnapshot.ViewerMapSnapshot latestMapSnapshot;
+    private static volatile WarRoomV2SnapshotPacket latestV2Snapshot;
 
     public record CompanySummary(UUID id, String name, String formation, String order, int morale, long nutrition) {
         public CompanySummary {
@@ -82,6 +85,39 @@ public final class FieldCommandNetwork {
     public record RequestMapPacket(boolean includeOpOverride, UUID preferredPolityId) {
     }
 
+    public record RequestOpenWheelPacket() {
+    }
+
+    public record RequestWarRoomV2Packet(boolean hasSettlement, UUID settlementId) {
+    }
+
+    public record WarRoomV2SnapshotPacket(
+            String effectivePreset,
+            String presetSource,
+            boolean nativeActive,
+            boolean legacyRecruitsPresent,
+            String kingdomName,
+            String controllingPolity,
+            boolean underSiege,
+            int companyCount,
+            int activeSoldiers,
+            long serviceCredits,
+            long foodReserve,
+            int activeWars,
+            int activePacts,
+            String careerRank,
+            int careerMerit,
+            int borrowedGear,
+            long revision) {
+        public WarRoomV2SnapshotPacket {
+            effectivePreset = clamp(effectivePreset, 32);
+            presetSource = clamp(presetSource, 48);
+            kingdomName = clamp(kingdomName, 80);
+            controllingPolity = clamp(controllingPolity, 80);
+            careerRank = clamp(careerRank, 32);
+        }
+    }
+
     public record MapSnapshotPacket(
             boolean hasPolity,
             UUID viewerPolityId,
@@ -109,7 +145,7 @@ public final class FieldCommandNetwork {
             companyName = clamp(companyName, 80);
             activeOrder = clamp(activeOrder, 48);
             formation = clamp(formation, 32);
-            statusLine = clamp(statusLine, 160);
+            statusLine = clamp(statusLine, 256);
         }
     }
 
@@ -211,14 +247,14 @@ public final class FieldCommandNetwork {
                     b.writeUtf(p.formation(), 32);
                     b.writeVarInt(p.morale());
                     b.writeVarLong(p.nutrition());
-                    b.writeUtf(p.statusLine(), 160);
+                    b.writeUtf(p.statusLine(), 256);
                     b.writeVarLong(p.revision());
                 })
                 .decoder(b -> {
                     boolean hasSel = b.readBoolean();
                     UUID hid = b.readBoolean() ? b.readUUID() : null;
                     return new HudSyncPacket(hasSel, hid, b.readUtf(80), b.readUtf(48),
-                            b.readUtf(32), b.readVarInt(), b.readVarLong(), b.readUtf(160), b.readVarLong());
+                            b.readUtf(32), b.readVarInt(), b.readVarLong(), b.readUtf(256), b.readVarLong());
                 })
                 .consumerMainThread((pkt, ctx) -> hudReceiver.accept(pkt))
                 .add();
@@ -249,6 +285,61 @@ public final class FieldCommandNetwork {
                 })
                 .add();
 
+        CHANNEL.messageBuilder(RequestOpenWheelPacket.class, 6, NetworkDirection.PLAY_TO_SERVER)
+                .encoder((p, b) -> { })
+                .decoder(b -> new RequestOpenWheelPacket())
+                .consumerMainThread((pkt, ctx) -> {
+                    ServerPlayer sp = ctx.get().getSender();
+                    if (sp == null || !allowPacket(sp)) return;
+                    sendOpenToPlayer(sp);
+                })
+                .add();
+
+        CHANNEL.messageBuilder(RequestWarRoomV2Packet.class, 7, NetworkDirection.PLAY_TO_SERVER)
+                .encoder((p, b) -> {
+                    b.writeBoolean(p.hasSettlement() && p.settlementId() != null);
+                    if (p.hasSettlement() && p.settlementId() != null) b.writeUUID(p.settlementId());
+                })
+                .decoder(b -> new RequestWarRoomV2Packet(b.readBoolean(), b.readBoolean() ? b.readUUID() : null))
+                .consumerMainThread((pkt, ctx) -> {
+                    ServerPlayer sp = ctx.get().getSender();
+                    if (sp == null || !allowPacket(sp)) return;
+                    sendWarRoomV2Snapshot(sp, pkt);
+                })
+                .add();
+
+        CHANNEL.messageBuilder(WarRoomV2SnapshotPacket.class, 8, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder((p, b) -> {
+                    b.writeUtf(p.effectivePreset(), 32);
+                    b.writeUtf(p.presetSource(), 48);
+                    b.writeBoolean(p.nativeActive());
+                    b.writeBoolean(p.legacyRecruitsPresent());
+                    b.writeUtf(p.kingdomName(), 80);
+                    b.writeUtf(p.controllingPolity(), 80);
+                    b.writeBoolean(p.underSiege());
+                    b.writeVarInt(p.companyCount());
+                    b.writeVarInt(p.activeSoldiers());
+                    b.writeVarLong(p.serviceCredits());
+                    b.writeVarLong(p.foodReserve());
+                    b.writeVarInt(p.activeWars());
+                    b.writeVarInt(p.activePacts());
+                    b.writeUtf(p.careerRank(), 32);
+                    b.writeVarInt(p.careerMerit());
+                    b.writeVarInt(p.borrowedGear());
+                    b.writeVarLong(p.revision());
+                })
+                .decoder(b -> new WarRoomV2SnapshotPacket(
+                        b.readUtf(32), b.readUtf(48), b.readBoolean(), b.readBoolean(),
+                        b.readUtf(80), b.readUtf(80), b.readBoolean(),
+                        b.readVarInt(), b.readVarInt(), b.readVarLong(), b.readVarLong(),
+                        b.readVarInt(), b.readVarInt(), b.readUtf(32),
+                        b.readVarInt(), b.readVarInt(), b.readVarLong()))
+                .consumerMainThread((pkt, ctx) -> {
+                    latestV2Snapshot = pkt;
+                    v2Receiver.accept(pkt);
+                })
+                .add();
+
         MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> RATE_STATE.remove(e.getEntity().getUUID()));
     }
 
@@ -265,8 +356,40 @@ public final class FieldCommandNetwork {
         return true;
     }
 
-    public static void sendOpenToPlayer(ServerPlayer sp) {
-        if (!initialized || CHANNEL == null) return;
+    public static boolean activeNativeWarfare() {
+        return WarfareConfig.enabled()
+                && WarfareConfig.get(WarfareConfig.NativeWarfare.ENABLED, Boolean.TRUE)
+                && WarfareConfig.get(WarfareConfig.Presets.PRESET, WarfareConfig.Presets.WarfarePreset.LIVING_WORLD)
+                != WarfareConfig.Presets.WarfarePreset.PEACEFUL;
+    }
+
+    public static void setV2Receiver(Consumer<WarRoomV2SnapshotPacket> receiver) {
+        v2Receiver = receiver == null ? ignored -> { } : receiver;
+    }
+
+    public static Optional<WarRoomV2SnapshotPacket> latestV2Snapshot() {
+        return Optional.ofNullable(latestV2Snapshot);
+    }
+
+    public static void requestWarRoomV2(UUID settlementId) {
+        sendToServer(new RequestWarRoomV2Packet(settlementId != null, settlementId));
+    }
+
+    public static void requestOpenWheel() {
+        sendToServer(new RequestOpenWheelPacket());
+    }
+
+    public static void clearClientState() {
+        latestMapSnapshot = null;
+        latestV2Snapshot = null;
+    }
+
+    public static void clearServerState() {
+        RATE_STATE.clear();
+    }
+
+    public static boolean sendOpenToPlayer(ServerPlayer sp) {
+        if (!initialized || CHANNEL == null) return false;
         var state = WarfareStateData.get(sp.getServer()).current();
         List<CompanySummary> visible = new ArrayList<>();
         Set<UUID> ownedOrCommanded = new LinkedHashSet<>();
@@ -285,23 +408,47 @@ public final class FieldCommandNetwork {
             ownedOrCommanded.add(company.id());
             visible.add(new CompanySummary(
                     company.id(), company.name(), company.formation().name(),
-                    company.order().name(), 80, company.carriesNutritionUnits()));
+                    company.order().name(), averageMorale(state, company), company.carriesNutritionUnits()));
             if (visible.size() >= MAX_LIST) break;
         }
-        UUID handleId = ownedOrCommanded.isEmpty()
-                ? new UUID(0L, 0L)
-                : FieldOrderService.createSelection(sp, ownedOrCommanded).ok()
-                ? FieldOrderService.createSelection(sp, ownedOrCommanded).value().handleId()
-                : new UUID(0L, 0L);
+        if (!activeNativeWarfare() && ownedOrCommanded.isEmpty()) {
+            sp.sendSystemMessage(net.minecraft.network.chat.Component.translatableWithFallback(
+                    "warfare.mcakingdoms.field_command.inactive",
+                    "Field command is inactive on this world."), true);
+            return false;
+        }
+        UUID handleId = new UUID(0L, 0L);
+        if (!ownedOrCommanded.isEmpty()) {
+            var selection = FieldOrderService.createSelection(sp, ownedOrCommanded);
+            if (selection.ok()) {
+                handleId = selection.value().handleId();
+            }
+        }
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> sp),
                 new OpenWheelPacket(handleId, visible, state.clock.dayNumber(), state.revision));
+        return true;
+    }
+
+    private static int averageMorale(WarfareState state, ForceModel.Company company) {
+        if (company == null || company.soldierIds().isEmpty()) return 80;
+        int sum = 0;
+        int count = 0;
+        for (UUID sid : company.soldierIds()) {
+            ForceModel.SoldierRecord sr = state.soldiers.get(sid);
+            if (sr != null && sr.fitForDuty()) {
+                sum += sr.morale();
+                count++;
+            }
+        }
+        return count == 0 ? 80 : Math.max(0, Math.min(100, Math.round((float) sum / count)));
     }
 
     private static void sendHudSnapshot(ServerPlayer sp, List<UUID> requestedCompanies) {
         var res = FieldOrderService.createSelection(sp, new LinkedHashSet<>(requestedCompanies));
         if (!res.ok()) {
+            String msg = res.reasonKey().isEmpty() ? res.fallbackMessage() : Keyed.text(res.reasonKey(), res.fallbackMessage());
             CHANNEL.send(PacketDistributor.PLAYER.with(() -> sp),
-                    new HudSyncPacket(false, null, "", "", "", 0, 0L, res.fallbackMessage(), res.currentRevision()));
+                    new HudSyncPacket(false, null, "", "", "", 0, 0L, msg, res.currentRevision()));
             return;
         }
         var handle = res.value();
@@ -313,9 +460,9 @@ public final class FieldCommandNetwork {
                 company == null ? "" : company.name(),
                 company == null ? "" : company.order().name(),
                 company == null ? "" : company.formation().name(),
-                80,
+                averageMorale(state, company),
                 company == null ? 0L : company.carriesNutritionUnits(),
-                "Ready (" + handle.soldierIds().size() + " soldiers)",
+                Keyed.text("warfare.mcakingdoms.hud.ready", "Ready (%s soldiers)", handle.soldierIds().size()),
                 res.currentRevision()));
     }
 
@@ -324,19 +471,48 @@ public final class FieldCommandNetwork {
             FieldOrderModel.OrderKind kind = FieldOrderModel.OrderKind.valueOf(pkt.kind().toUpperCase(Locale.ROOT));
             FieldOrderModel.OrderMode mode = FieldOrderModel.OrderMode.valueOf(pkt.mode().toUpperCase(Locale.ROOT));
             ForceModel.Formation formation = ForceModel.Formation.valueOf(pkt.formation().toUpperCase(Locale.ROOT));
+            boolean cleanupOrder = mode == FieldOrderModel.OrderMode.CANCEL
+                    || mode == FieldOrderModel.OrderMode.RETURN_STANDING
+                    || kind == FieldOrderModel.OrderKind.WITHDRAW
+                    || kind == FieldOrderModel.OrderKind.RETURN_STANDING;
+            if (!activeNativeWarfare() && !cleanupOrder) {
+                CHANNEL.send(PacketDistributor.PLAYER.with(() -> sp), new HudSyncPacket(
+                        false, null, "", "", "", 0, 0L,
+                        Keyed.text("warfare.mcakingdoms.field_command.inactive", "Field command is inactive on this world."),
+                        WarfareStateData.get(sp.getServer()).current().revision));
+                return;
+            }
             BlockPos dest = new BlockPos(pkt.targetX(), pkt.targetY(), pkt.targetZ());
             var result = FieldOrderService.submitOrder(sp, pkt.requestId(), pkt.handleId(),
                     kind, mode, formation, dest, pkt.facingYaw());
             if (result.ok()) {
-                sp.serverLevel().playSound(null, sp.blockPosition(),
-                        kind == FieldOrderModel.OrderKind.WITHDRAW ? WarfareSounds.HORN_RETREAT.get() : WarfareSounds.SIGNAL_CHIME.get(),
-                        SoundSource.PLAYERS, 0.85F, 1.0F);
+                var sound = switch (kind) {
+                    case WITHDRAW -> WarfareSounds.HORN_RETREAT.get();
+                    case MOVE -> WarfareSounds.MARCH_CADENCE.get();
+                    default -> WarfareSounds.SIGNAL_CHIME.get();
+                };
+                sp.serverLevel().playSound(null, sp.blockPosition(), sound, SoundSource.PLAYERS, 0.85F, 1.0F);
+                WarfareState state = WarfareStateData.get(sp.getServer()).current();
+                var handle = state.selectionHandles.get(pkt.handleId());
+                ForceModel.Company firstCompany = null;
+                if (handle != null && !handle.companyIds().isEmpty()) {
+                    firstCompany = state.companies.get(handle.companyIds().iterator().next());
+                }
+                String activeOrder = firstCompany != null ? firstCompany.order().name() : kind.name();
+                String activeFormation = firstCompany != null ? firstCompany.formation().name() : formation.name();
                 CHANNEL.send(PacketDistributor.PLAYER.with(() -> sp), new HudSyncPacket(
-                        true, pkt.handleId(), "", kind.name(), formation.name(), 80, 0L,
-                        "Order acknowledged", result.currentRevision()));
+                        true, pkt.handleId(),
+                        firstCompany == null ? "" : firstCompany.name(),
+                        activeOrder, activeFormation,
+                        averageMorale(state, firstCompany),
+                        firstCompany == null ? 0L : firstCompany.carriesNutritionUnits(),
+                        Keyed.text("warfare.mcakingdoms.hud.acknowledged", "Order acknowledged"),
+                        result.currentRevision()));
             } else {
+                String msg = result.reasonKey().isEmpty() ? result.fallbackMessage()
+                        : Keyed.text(result.reasonKey(), result.fallbackMessage());
                 CHANNEL.send(PacketDistributor.PLAYER.with(() -> sp), new HudSyncPacket(
-                        false, null, "", "", "", 0, 0L, result.fallbackMessage(), result.currentRevision()));
+                        false, null, "", "", "", 0, 0L, msg, result.currentRevision()));
             }
         } catch (IllegalArgumentException invalidEnum) {
             // Silently refuse malformed client packet enums without side effects (§12).
@@ -404,6 +580,94 @@ public final class FieldCommandNetwork {
         if (!initialized || CHANNEL == null) return;
         IntelSnapshot.ViewerMapSnapshot view = buildViewerMapSnapshot(sp, pkt.preferredPolityId(), pkt.includeOpOverride());
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> sp), toPacket(view));
+    }
+
+    private static void sendWarRoomV2Snapshot(ServerPlayer sp, RequestWarRoomV2Packet pkt) {
+        if (!initialized || CHANNEL == null) return;
+        var server = sp.getServer();
+        var cmdService = dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.get(server);
+        var policy = cmdService.effectivePolicy();
+        boolean legacyRecruits = WarfareConfig.enabled()
+                && WarfareConfig.get(WarfareConfig.MILITARY, Boolean.TRUE)
+                && net.minecraftforge.fml.ModList.get().isLoaded("recruits");
+        var api = McaKingdomsApi.get(server);
+        var knowledge = dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.get(server);
+        Optional<dev.otectus.mcakingdoms.api.SettlementView> settlementOpt = pkt.hasSettlement() && pkt.settlementId() != null
+                ? api.getSettlement(pkt.settlementId()).filter(s -> knowledge.visible(sp, s.id()))
+                : api.getSettlementAt(sp.serverLevel(), sp.blockPosition());
+        var state = WarfareStateData.get(server).current();
+        String kingdomName = "";
+        String polityName = "";
+        UUID polityId = null;
+        long serviceCredits = 0L;
+        long foodReserve = 0L;
+        if (settlementOpt.isPresent()) {
+            var s = settlementOpt.get();
+            kingdomName = api.getKingdom(s.kingdomId()).map(k -> k.translationKey()).orElse("");
+            var profile = state.settlements.get(s.id());
+            if (profile != null) {
+                polityId = profile.sovereignPolityId();
+                var pol = state.polities.get(polityId);
+                if (pol != null) polityName = pol.displayName();
+            }
+            var ledger = state.ledgers.get(s.id());
+            if (ledger != null) {
+                serviceCredits = ledger.serviceCredits();
+                foodReserve = ledger.foodReserveUnits();
+            }
+        }
+        int companyCount = 0;
+        int activeSoldiers = 0;
+        for (var co : state.companies.values()) {
+            boolean owns = sp.getUUID().equals(co.commanderId()) || (polityId != null && polityId.equals(co.polityId()));
+            if (!owns) continue;
+            companyCount++;
+            for (UUID sid : co.soldierIds()) {
+                var sr = state.soldiers.get(sid);
+                if (sr != null && sr.status() == ForceModel.SoldierStatus.FIT) activeSoldiers++;
+            }
+        }
+        int activeWars = 0;
+        boolean underSiege = false;
+        for (var w : state.wars.values()) {
+            if (w.phase() == dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarPhase.CLOSED
+                    || w.phase() == dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarPhase.RECOVERY_TRUCE) continue;
+            if (polityId == null || w.isAttackerSide(polityId) || w.isDefenderSide(polityId)) {
+                activeWars++;
+                underSiege = true;
+            }
+        }
+        int activePacts = 0;
+        if (polityId != null) {
+            var pol = state.polities.get(polityId);
+            if (pol != null) activePacts = pol.defensePactIds().size() + pol.tributaryIds().size();
+        } else {
+            for (var p : state.pacts.values()) {
+                if (p.active()) activePacts++;
+            }
+        }
+        var career = state.careers.get(sp.getUUID());
+        String careerRank = career != null ? career.rank().name() : "NONE";
+        int careerMerit = career != null ? career.meritPoints() : 0;
+        int borrowed = career != null && career.borrowedEquipmentOutstanding() ? career.borrowedItemTags().size() : 0;
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> sp), new WarRoomV2SnapshotPacket(
+                policy.preset().name(),
+                policy.source(),
+                policy.nativeWarfareActive(),
+                legacyRecruits,
+                kingdomName,
+                polityName,
+                underSiege,
+                companyCount,
+                activeSoldiers,
+                serviceCredits,
+                foodReserve,
+                activeWars,
+                activePacts,
+                careerRank,
+                careerMerit,
+                borrowed,
+                state.revision));
     }
 
     private static void encodeMap(MapSnapshotPacket p, FriendlyByteBuf b) {

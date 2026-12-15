@@ -42,12 +42,23 @@ public final class CampaignService implements WarfareApi.Provider {
     }
     private static void require(boolean value, String reason) { if (!value) throw Keyed.of(reason); }
     private void actor(ServerPlayer actor) {
-        require(server.isSameThread() && actor.getServer() == server && !actor.hasDisconnected(), Keyed.text("warfare.mcakingdoms.campaign.connected","You must be connected to this server."));
+        cleanupActor(actor);
         require(WarfareConfig.enabled() && WarfareConfig.MILITARY.get(), Keyed.text("warfare.mcakingdoms.campaign.military_off","Military actions are turned off on this server."));
+    }
+    private void cleanupActor(ServerPlayer actor) {
+        require(server.isSameThread() && actor.getServer() == server && !actor.hasDisconnected(), Keyed.text("warfare.mcakingdoms.campaign.connected","You must be connected to this server."));
         require(data.writable(), Keyed.text("warfare.mcakingdoms.campaign.read_only","Campaign records are kept read-only."));
     }
     private String authority(ServerPlayer actor, Politics.Permission permission) {
-        actor(actor); String nativeId = RecruitsMilitary.commandedFaction(actor);
+        actor(actor);
+        return checkAuthority(actor, permission);
+    }
+    private String cleanupAuthority(ServerPlayer actor, Politics.Permission permission) {
+        cleanupActor(actor);
+        return checkAuthority(actor, permission);
+    }
+    private String checkAuthority(ServerPlayer actor, Politics.Permission permission) {
+        String nativeId = RecruitsMilitary.commandedFaction(actor);
         var mapping = controls().mapping(nativeId).orElseThrow(() -> Keyed.refuse("warfare.mcakingdoms.campaign.faction_unmapped","Your Recruits faction is not linked to a kingdom."));
         if (!politics().authorized(actor, mapping.kingdom(), permission)) throw Keyed.refuse("warfare.mcakingdoms.campaign.mandate", "You also need the %s responsibility in your faction's kingdom.", permission);
         // A crown MCA Capitals governs declares its own wars; a second declaration here would double the war and its rewards (C1).
@@ -190,6 +201,8 @@ public final class CampaignService implements WarfareApi.Provider {
         next.campaigns.replaceAll((id, c) -> resolve(c.settlement()).equals(accordSettlement) && c.phase() != Phase.EXPIRED
                 ? c.phase(Phase.RESOLVED, Keyed.text("warfare.mcakingdoms.campaign.decision_ratified","Both governments ratified the settlement decision.")) : c);
         notice(next, accord.settlement(), "accord_operational", requester.getUUID(), Keyed.text("warfare.mcakingdoms.campaign.accord_notice", "%s · %s", accord.sovereignty(), dev.otectus.mcakingdoms.interaction.Names.kingdomName(server, accord.recognizedKingdom()))); save(next);
+        requester.serverLevel().playSound(null, requester.blockPosition(), dev.otectus.mcakingdoms.warfare.sound.WarfareSounds.CEASEFIRE_BELL.get(),
+                net.minecraft.sounds.SoundSource.NEUTRAL, 1.0F, 1.0F);
         return Keyed.text("warfare.mcakingdoms.campaign.accord_operational", "The accord is in effect. Recognized government: %s; civic identity and ownership are unchanged.", dev.otectus.mcakingdoms.interaction.Names.kingdomName(server, accord.recognizedKingdom()));
     }
     private void accordControl(Accord accord) {
@@ -197,7 +210,7 @@ public final class CampaignService implements WarfareApi.Provider {
         require(current.claim().equals(accord.claim()) && current.owner().equals(accord.controller()), Keyed.text("warfare.mcakingdoms.campaign.control_changed","Physical control changed; agree fresh settlement terms."));
     }
     public String withdraw(ServerPlayer actor, UUID campaignId) {
-        String faction = authority(actor, Politics.Permission.PROPOSE); var next = data.snapshot(); var c = next.campaigns.get(campaignId);
+        String faction = cleanupAuthority(actor, Politics.Permission.PROPOSE); var next = data.snapshot(); var c = next.campaigns.get(campaignId);
         require(c != null && c.attacker().equals(faction) && c.commander().equals(actor.getUUID()), Keyed.text("warfare.mcakingdoms.campaign.commander_withdraw","Only this campaign's commander may withdraw."));
         require(c.phase() != Phase.RESOLVED, Keyed.text("warfare.mcakingdoms.campaign.already_closed","This campaign is already closed."));
         next.campaigns.put(campaignId, c.phase(Phase.SUSPENDED, Keyed.text("warfare.mcakingdoms.campaign.withdrawal_requested","Withdrawal requested; waiting for Recruits to confirm it."))); save(next);

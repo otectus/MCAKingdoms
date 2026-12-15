@@ -137,6 +137,25 @@ public final class GuildScreen extends Screen {
         if(pending!=null)BookSkin.title(graphics,font,Component.translatable("civic.mcakingdoms.loading"),x+22,bottom()-56,w-44);
         super.render(graphics,mouseX,mouseY,partialTick);
     }
+    @Override public boolean keyPressed(int key, int scan, int modifiers) {
+        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT && (Screen.hasAltDown() || (modifiers & org.lwjgl.glfw.GLFW.GLFW_MOD_ALT) != 0)) {
+            onClose();
+            return true;
+        }
+        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP || key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN) {
+            int dir = key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN ? 1 : -1;
+            if (record != null && record.turnPage(dir)) return true;
+            if (pending == null && view != null && view.total() > 0) {
+                int target = index + dir;
+                if (target >= 0 && target < view.total()) {
+                    request(target);
+                    return true;
+                }
+            }
+        }
+        return super.keyPressed(key, scan, modifiers);
+    }
+
     @Override public void onClose() { minecraft.setScreen(parent); }
     @Override public boolean isPauseScreen() { return false; }
 }

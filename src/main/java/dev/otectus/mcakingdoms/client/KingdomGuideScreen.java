@@ -144,9 +144,10 @@ public final class KingdomGuideScreen extends Screen implements GuideArticle.Rea
                 .tooltip(Tooltip.create(label("home.help", "Open Start here and the chapter list."))).build());
         home.active = !"start_here".equals(selected) || contents != Contents.CHAPTERS || !query.isEmpty();
         var back = control("back", BookButton.builder(label("back", "Back"), b -> back()).bounds(navX + navWidth + 4, navY, navWidth, 20)
-                .tooltip(Tooltip.create(history.isEmpty() ? label("back.none", "Nothing to go back to yet.")
+                .tooltip(Tooltip.create(history.isEmpty()
+                        ? (parent != null ? label("back.parent", "Return to the previous screen.") : label("back.none", "Nothing to go back to yet."))
                         : label("back.help", "Return to %s, with its search, chapter and reading position.", title(history.peek().topic())))).build());
-        back.active = !history.isEmpty();
+        back.active = !history.isEmpty() || parent != null;
         int searchX = narrow ? navX + 2 * (navWidth + 4) : x;
         int searchY = narrow ? navY : y + 42, searchWidth = narrow ? x + w - searchX : w;
         if (search == null) {
@@ -348,7 +349,10 @@ public final class KingdomGuideScreen extends Screen implements GuideArticle.Rea
     }
 
     private void back() {
-        if (history.isEmpty()) return;
+        if (history.isEmpty()) {
+            if (parent != null) onClose();
+            return;
+        }
         Place place = history.pop();
         query = place.query();
         category = place.category();
@@ -453,6 +457,6 @@ public final class KingdomGuideScreen extends Screen implements GuideArticle.Rea
     }
 
     @Override public boolean isPauseScreen() {
-        return false;
+        return parent == null;
     }
 }

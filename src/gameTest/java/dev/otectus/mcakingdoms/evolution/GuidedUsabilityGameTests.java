@@ -45,7 +45,10 @@ public final class GuidedUsabilityGameTests {
         check(!start.value().contains(hidden.displayName()), "An undiscovered settlement reached the start view: " + start.value());
         var targets = new ArrayList<String>();
         json.getAsJsonArray("suggestions").forEach(e -> targets.add(e.getAsJsonObject().get("target").getAsString()));
-        check(targets.contains("settlement.here"), "Standing in a settlement suggests reading it: " + targets);
+        check(json.has("here"), "Standing in a settlement populates the here card");
+        check(!targets.contains("settlement.here"), "Here card already owns settlement.here: " + targets);
+        check(!targets.contains("warfare.enlist") && !targets.contains("warfare.service_contract"),
+                "Peaceful visitors are not prompted with premature military tasks: " + targets);
         check(targets.size() <= 3, "At most three suggestions: " + targets);
         for (String target : targets) ActionRegistry.find(target).ifPresent(task -> check(!task.operator(), "An operator task was suggested to a player: " + target));
 

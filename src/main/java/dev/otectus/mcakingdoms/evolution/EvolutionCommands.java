@@ -50,7 +50,7 @@ public final class EvolutionCommands {
         return run(c, () -> EvolutionRuntime.get(c.getSource().getServer()).resolve(c.getSource().getPlayerOrException(), dev.otectus.mcakingdoms.interaction.NamedTargets.uuid(c,"scenario","scenario"), LongArgumentType.getLong(c, "revision"), outcome, counterpart));
     }
     private static int page(CommandContext<CommandSourceStack> c, int offset) {
-        return run(c, () -> { var p = c.getSource().getPlayerOrException(); EvolutionRuntime.get(p.getServer()).page(p, offset).forEach(s -> p.sendSystemMessage(dev.otectus.mcakingdoms.interaction.Keyed.component(s))); return dev.otectus.mcakingdoms.interaction.Keyed.text("evolution.mcakingdoms.world.inspect_hint", "Use /kingdoms-evolution inspect <scenario> for causes and choices."); });
+        return run(c, () -> { var p = c.getSource().getPlayerOrException(); EvolutionRuntime.get(p.getServer()).page(p, offset).forEach(s -> p.sendSystemMessage(dev.otectus.mcakingdoms.interaction.Keyed.component(s))); return dev.otectus.mcakingdoms.interaction.Keyed.text("evolution.mcakingdoms.world.inspect_hint", "Use /kingdoms evolution inspect <scenario> for causes and choices."); });
     }
     private interface Work { String run() throws com.mojang.brigadier.exceptions.CommandSyntaxException; }
     private static int run(CommandContext<CommandSourceStack> c, Work work) {

@@ -88,6 +88,7 @@ public final class RealmRuntime {
                 return null;
             });
             EventGate.resume(server, store.read());
+            dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().onRealmsReattached(server);
         } catch (RuntimeException failure) {
             LogUtils.getLogger().error("[MCA: Kingdoms] Living Realms could not start its records; the simulation waits", failure);
         }

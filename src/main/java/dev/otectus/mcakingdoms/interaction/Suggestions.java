@@ -38,16 +38,51 @@ final class Suggestions {
         var here = api.getSettlementAt(player.serverLevel(), player.blockPosition());
         Component kingdomName = here.flatMap(settlement -> api.getKingdom(settlement.kingdomId()))
                 .<Component>map(k -> Component.translatable(k.translationKey())).orElse(Component.empty());
+        boolean nativeActive = dev.otectus.mcakingdoms.warfare.FieldCommandNetwork.activeNativeWarfare();
+        boolean legacyMilitary = dev.otectus.mcakingdoms.warfare.WarfareConfig.enabled()
+                && dev.otectus.mcakingdoms.warfare.WarfareConfig.MILITARY.get();
+        boolean warfareAvailable = nativeActive || legacyMilitary;
+        boolean enlisted = false;
+        boolean commanding = false;
+        try {
+            var wf = dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(server).current();
+            enlisted = wf.careers.containsKey(player.getUUID());
+            commanding = wf.companies.values().stream().anyMatch(co -> player.getUUID().equals(co.commanderId()));
+        } catch (RuntimeException ignored) { }
+        boolean warfareRelevant = enlisted || commanding;
+        var realmCtx = dev.otectus.mcakingdoms.core.OptionalRealmsHook.get()
+                .playerRealmContext(server, player, here.map(s -> s.id()).orElse(null));
+        var residence = api.getResidence(player);
+        var bedEvidence = dev.otectus.mcakingdoms.citizen.ResidenceRegistration.evidence(player);
+        boolean bedInHere = here.isPresent() && bedEvidence.settlement().map(s -> s.id().equals(here.get().id())).orElse(false);
+
         here.ifPresent(settlement -> {
             JsonObject place = new JsonObject();
             place.addProperty("id", settlement.id().toString());
             place.addProperty("name", settlement.displayName());
             place.addProperty("kingdom", InteractionNetwork.encode(kingdomName));
-            // UX-01: the start page's second action follows the server: the War Room only where conflict is on.
-            place.addProperty("warRoom", dev.otectus.mcakingdoms.warfare.WarfareConfig.enabled());
+            place.addProperty("warRoom", warfareAvailable);
+            place.addProperty("warfareRelevant", warfareRelevant);
+            place.addProperty("realmsActive", realmCtx.present());
             place.addProperty("life", ActionRegistry.find("townstead.life").map(t -> TaskMeta.availability(t, server).available()).orElse(false));
             out.add("here", place);
         });
+        JsonObject pInfo = new JsonObject();
+        pInfo.addProperty("hasResidence", residence.isPresent());
+        residence.ifPresent(res -> {
+            pInfo.addProperty("residenceId", res.id().toString());
+            pInfo.addProperty("residenceName", res.displayName());
+        });
+        pInfo.addProperty("bedInHere", bedInHere);
+        pInfo.addProperty("ruler", realmCtx.ruler());
+        pInfo.addProperty("official", realmCtx.official());
+        pInfo.addProperty("soldier", warfareRelevant);
+        pInfo.addProperty("warfareActive", warfareAvailable);
+        pInfo.addProperty("realmsActive", realmCtx.present());
+        pInfo.addProperty("openJobs", realmCtx.openJobs());
+        pInfo.addProperty("unpaidTax", realmCtx.unpaidTax());
+        out.add("player", pInfo);
+
         if (here.isEmpty() && api instanceof dev.otectus.mcakingdoms.core.KingdomsServiceImpl impl)
             out.addProperty("pending", impl.scanPending(player.serverLevel(), player.blockPosition()));
         List<Suggestion> suggestions = new ArrayList<>();
@@ -56,21 +91,19 @@ final class Suggestions {
         add(suggestions, () -> signatures(player));
         add(suggestions, () -> votes(player));
         add(suggestions, () -> worldEvents(player));
-        here.ifPresent(settlement -> suggestions.add(new Suggestion("task", "settlement.here", Map.of(),
-                s("here", "Read %s", settlement.displayName()), s("here.reason", "You are in %s, a settlement of %s.", settlement.displayName(), kingdomName))));
         // A01: someone with no civic residence who stands in a settlement is offered the way to record one.
-        if (here.isPresent() && api.getResidence(player).isEmpty() && dev.otectus.mcakingdoms.config.McaKingdomsConfig.PLAYER_REGISTRATION.get()) {
-            boolean ready = dev.otectus.mcakingdoms.citizen.ResidenceRegistration.evidence(player).found();
+        if (here.isPresent() && residence.isEmpty() && dev.otectus.mcakingdoms.config.McaKingdomsConfig.PLAYER_REGISTRATION.get()) {
             String name = here.get().displayName();
-            suggestions.add(ready
+            suggestions.add(bedEvidence.found()
                     ? new Suggestion("task", "citizen.register_residence", Map.of(), s("residence", "Register %s as your residence", name),
                             s("residence.reason", "Your bed is in %s and you have no civic residence yet.", name))
                     : new Suggestion("task", "citizen.residence_status", Map.of(), s("residence.check", "How to make %s your residence", name),
                             s("residence.check.reason", "You have no civic residence yet. Founding and civic services need one.")));
         }
         add(suggestions, () -> guildContacts(player));
-        // UX-01: what can be done here, now: a public work of this settlement taking deliveries, the village's own life.
-        here.ifPresent(settlement -> add(suggestions, () -> localGoals(player, settlement)));
+        // UX-01: peaceful local tasks first (Realms bills/jobs, public works, Townstead life); drills only for enlisted soldiers.
+        boolean isEnlisted = enlisted;
+        here.ifPresent(settlement -> add(suggestions, () -> localGoals(player, settlement, realmCtx, isEnlisted && nativeActive)));
         if (SettlementKnowledge.get(server).all(player, api, Optional.empty(), 1).isEmpty())
             suggestions.add(new Suggestion("guide", "ledger_recipe", Map.of(), s("first_village", "Find and record your first village"),
                     s("first_village.reason", "You do not know any settlement yet. Walk into a village; a Village Ledger lists the ones you find.")));
@@ -100,10 +133,29 @@ final class Suggestions {
                 List.of(), out.toString(), 0, false, false, false);
     }
 
-    /** Goals in the settlement the player stands in: deliveries an open public work still needs, and its village life. */
-    private static List<Suggestion> localGoals(ServerPlayer player, dev.otectus.mcakingdoms.api.SettlementView settlement) {
+    /** Goals in the settlement the player stands in: peaceful Realms duties/jobs, public works, Townstead life, and drill only when enlisted. */
+    private static List<Suggestion> localGoals(
+            ServerPlayer player,
+            dev.otectus.mcakingdoms.api.SettlementView settlement,
+            dev.otectus.mcakingdoms.core.OptionalRealmsHook.PlayerRealmContext realmCtx,
+            boolean activeEnlisted) {
         var out = new ArrayList<Suggestion>();
         var server = player.getServer();
+        if (realmCtx.present()) {
+            if (realmCtx.unpaidTax() > 0L) {
+                out.add(new Suggestion("task", "taxes.status", Map.of(),
+                        s("taxes", "Review taxes & obligations"),
+                        s("taxes.reason", "You have unpaid settlement tax bills awaiting payment or review.")));
+            } else if (realmCtx.openJobs() > 0) {
+                out.add(new Suggestion("task", "jobs.list", Map.of(),
+                        s("jobs", "Browse open local jobs"),
+                        s("jobs.reason", "%s has paid supply or workshop jobs waiting.", settlement.displayName())));
+            } else if (realmCtx.ruler() || realmCtx.official()) {
+                out.add(new Suggestion("task", "realm.overview", Map.of(),
+                        s("realm_overview", "Check settlement realm"),
+                        s("realm_overview.reason", "Review treasury, food stores, and active realm matters in %s.", settlement.displayName())));
+            }
+        }
         if (dev.otectus.mcakingdoms.development.DevelopmentMode.current().atLeast(dev.otectus.mcakingdoms.development.DevelopmentMode.PROJECTS)) {
             var api = McaKingdomsApi.get(server);
             dev.otectus.mcakingdoms.development.DevelopmentSavedData.get(server).records().projects().stream()
@@ -115,16 +167,10 @@ final class Suggestions {
         if (ActionRegistry.find("townstead.life").map(t -> TaskMeta.availability(t, server).available()).orElse(false))
             out.add(new Suggestion("task", "townstead.life", Map.of("settlement", settlement.id().toString()), s("life", "Village life in %s", settlement.displayName()),
                     s("life.reason", "Who lives here, what they need, and ways to help.")));
-        if (dev.otectus.mcakingdoms.warfare.WarfareConfig.enabled()) {
-            var state = dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(server).current();
-            if (!state.careers.containsKey(player.getUUID())) {
-                out.add(new Suggestion("task", "warfare.enlist", Map.of("settlement", settlement.id().toString()),
-                        s("enlist", "Volunteer in %s", settlement.displayName()),
-                        s("enlist.reason", "Enlist in local defense, scouting, logistics, or engineering.")));
-            }
-            out.add(new Suggestion("task", "warfare.service_contract", Map.of("settlement", settlement.id().toString()),
-                    s("service_contract", "Help %s civilians", settlement.displayName()),
-                    s("service_contract.reason", "Take a bounded relief, escort, delivery, or repair contract.")));
+        if (activeEnlisted) {
+            out.add(new Suggestion("task", "warfare.career", Map.of(),
+                    s("career", "Review military service"),
+                    s("career.reason", "Check your active service record, drills, or equipment return.")));
         }
         return out;
     }

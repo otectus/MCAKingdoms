@@ -62,7 +62,7 @@ public final class RealmConfig {
 
     static {
         var b = new ForgeConfigSpec.Builder();
-        b.comment("Living Realms (0.4.0): autonomous rulers, a physical economy, taxation, law, vassalage, warfare and covert operations.").push("startup");
+        b.comment("Living Realms: autonomous rulers, a physical economy, taxation, law, vassalage, warfare and covert operations.").push("startup");
         ENABLED = b.comment("Run the Living Realms simulation. Off stops new dependent work; payments, release, refunds and cancellation stay available.")
                 .define("enabled", true);
         POLITICAL_START = b.comment("How settlements without an existing kingdom government are enrolled: INDEPENDENT (each its own realm, the default)",
@@ -117,8 +117,8 @@ public final class RealmConfig {
         VASSAL_DEPTH = b.comment("Longest liege chain (no cycles, no automatic transitive rights).").defineInRange("vassalDepth", 3, 1, 6);
         b.pop().push("warfare");
         ARMIES = b.comment("Realm armies of real residents equipped from real armouries.").define("armies", true);
-        CIVILIAN_CAPTURE = b.comment("Admitted conflicts may capture civilians (identity preserved).").define("civilianCapture", true);
-        PROPERTY_DAMAGE = b.comment("Admitted conflicts may damage eligible buildings within their frozen footprint (journaled).").define("propertyDamage", true);
+        CIVILIAN_CAPTURE = b.comment("Admitted conflicts may capture civilians (identity preserved; false by default).").define("civilianCapture", false);
+        PROPERTY_DAMAGE = b.comment("Admitted conflicts may damage eligible buildings within their frozen footprint (journaled; false by default).").define("propertyDamage", false);
         BATTLE_MINUTES = b.comment("Longest an admitted battle runs before it ends in retreat or stalemate.").defineInRange("battleMinutes", 10, 2, 60);
         MAX_SOLDIERS = b.comment("Most soldiers one realm army may field.").defineInRange("maxSoldiers", 12, 1, 64);
         b.pop().push("missions");

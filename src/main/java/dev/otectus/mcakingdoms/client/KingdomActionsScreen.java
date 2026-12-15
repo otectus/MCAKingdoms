@@ -47,7 +47,7 @@ public final class KingdomActionsScreen extends Screen {
     private InteractionNetwork.Reply start;
     private UUID pending,lateRequest,actionRequest;
     private InteractionNetwork.Request lastSent;
-    private int timeout,localPage,debounce;
+    private int timeout,localPage,categoryPage,debounce;
     private EditBox input;
     /** What the player typed in a choice search since the last request, kept over a reply for an older query. */
     private String typedSearch;
@@ -63,7 +63,8 @@ public final class KingdomActionsScreen extends Screen {
     /** The authorized catalogue from the server, searched locally; null until it arrives. */
     private List<IndexEntry> index;
     private boolean operatorIndex,showHelp,choosingEdit,showingCategories,wantStart;
-    private String catalogueSearch="",relatedPrefix="",group="";
+    private String catalogueSearch="",group="";
+    private Set<String> relatedPrefixes=Set.of();
     /** What had keyboard focus before a request, restored by stable identity after the reply. */
     private String focusedRow,focusedControl;
     private int caret=-1,highlight=-1;
@@ -71,7 +72,7 @@ public final class KingdomActionsScreen extends Screen {
     public KingdomActionsScreen(Screen parent,String initialTask,String initialSearch){this(parent,initialTask,initialSearch,"");}
     /** {@code prefill} is a JSON object of task field keys to values known by the opening screen, such as the settlement it shows. */
     public KingdomActionsScreen(Screen parent,String initialTask,String initialSearch,String prefill){
-        super(text("catalogue.title","Kingdom Tasks"));this.parent=parent;this.initialTask=initialTask;this.initialSearch=initialSearch==null?"":initialSearch;this.prefill=prefill;this.catalogueSearch=this.initialSearch;
+        super(text("hub.title","Kingdom Hub"));this.parent=parent;this.initialTask=initialTask;this.initialSearch=initialSearch==null?"":initialSearch;this.prefill=prefill;this.catalogueSearch=this.initialSearch;
         wantStart=initialTask.isEmpty()&&this.initialSearch.isEmpty()&&PresentationConfig.TASKS_START.get()==PresentationConfig.TasksStart.START;
     }
     static MutableComponent text(String key,String fallback,Object... args){return Component.translatableWithFallback("interaction.mcakingdoms."+key,fallback,args);}
@@ -91,10 +92,12 @@ public final class KingdomActionsScreen extends Screen {
     }
     private <T extends AbstractWidget> T control(String role,T widget){controls.put(role,widget instanceof Button button?button:null);addPageWidget(widget);return widget;}
     private boolean listing(){return reply!=null&&!showHelp&&!showingCategories&&(reply.mode().equals("tasks")||reply.mode().equals("choice"));}
+    private boolean compactLayout(){return pageHeight<210;}
+    private int listRowTop(){return compactLayout()?74:87;}
     @Override protected void init(){
         input=null;rowButtons.clear();rowIds.clear();controls.clear();startPanel=null;shortcutPanel=null;
-        folio=BookLayout.fit(width,height);pageHeight=folio.height()-8;
-        w=folio.width()-28;left=folio.x()+14;rows=Math.max(1,(pageHeight-166)/ROW);int third=(w-32)/3;
+        folio=BookLayout.fit(width,height);pageHeight=folio.height()-8;boolean compact=compactLayout();int rowTop=listRowTop();
+        w=folio.width()-28;left=folio.x()+14;rows=Math.max(1,(pageHeight-(rowTop+66))/ROW);int third=(w-32)/3;
         if(reply==null){detail=addPageWidget(new MenuTextPanel(left+8,42,w-16,pageHeight-84,text("connecting","Connecting")).manuscript());detail.setContent(List.of(notice==null?text("requesting","Requesting your available tasks…"):notice));
             control("close",BookButton.builder(text("close","Close"),b->onClose()).bounds(left+8,pageHeight-32,80,20).build());
             if(pending==null)send(initialTask.isEmpty()?"INDEX":"TASK",initialTask,"",0);return;}
@@ -102,17 +105,18 @@ public final class KingdomActionsScreen extends Screen {
         if(showingCategories){initCategories(third);restoreFocus(false);return;}
         if(reply.mode().equals("start")){initStart(third);restoreFocus(false);return;}
         boolean tasks=reply.mode().equals("tasks"),listing=listing();
+        int searchY=compactLayout()?32:37;
         if(listing){
             localPage=Math.min(localPage,Math.max(0,(reply.options().size()-1)/rows));
-            input=addPageWidget(new BookSearchBox(font,left+8,37,w-162,20,text("search.hint","Search by name or task")));input.setMaxLength(100);
+            input=addPageWidget(new BookSearchBox(font,left+8,searchY,w-162,20,text("search.hint","Search by name or task")));input.setMaxLength(100);
             input.setValue(!tasks&&typedSearch!=null?typedSearch:reply.value());input.setHint(text("search.hint","Search by name or task"));
             if(caret>=0&&input.getValue().length()>=caret){input.setCursorPosition(caret);input.setHighlightPos(Math.min(Math.max(0,highlight),input.getValue().length()));}
             input.setResponder(value->{var clear=controls.get("clear");if(clear!=null)clear.active=!value.isEmpty()&&pending==null;
                 // The catalogue is searched here as you type; record choices are searched on the server after a pause.
                 if(reply!=null&&reply.mode().equals("tasks")){if(!value.equals(catalogueSearch)){catalogueSearch=value;caret=input.getCursorPosition();highlight=caret;focusedControl="search_box";localPage=0;showCatalogue();}}
                 else{typedSearch=value;debounce=8;}});
-            var clear=control("clear",BookButton.builder(text("search.clear","Clear"),b->clearSearch()).bounds(left+w-150,37,60,20).tooltip(Tooltip.create(text("search.clear.help","Clear the search and show every entry again."))).build());clear.active=!input.getValue().isEmpty();
-            control("search",BookButton.builder(text("search","Search"),b->search()).bounds(left+w-86,37,78,20).build());
+            var clear=control("clear",BookButton.builder(text("search.clear","Clear"),b->clearSearch()).bounds(left+w-150,searchY,60,20).tooltip(Tooltip.create(text("search.clear.help","Clear the search and show every entry again."))).build());clear.active=!input.getValue().isEmpty();
+            control("search",BookButton.builder(text("search","Search"),b->search()).bounds(left+w-86,searchY,78,20).build());
             int start=localPage*rows;
             for(int i=0;i<rows&&start+i<reply.options().size();i++){
                 var option=reply.options().get(start+i);
@@ -120,12 +124,12 @@ public final class KingdomActionsScreen extends Screen {
                 Component first=tasks?label:option.selected()?Component.literal("✓ ").append(label):label;
                 Component second=tasks&&option.selected()?text("changes","Changes records").append(" · ").append(detailText):detailText;
                 var row=BookButton.builder(first,b->{if(!reply.multi())localPage=0;if(tasks)open(option.key());else send("PICK",option.key(),"",0);})
-                        .bounds(left+8,87+i*ROW,w-16,20)
+                        .bounds(left+8,rowTop+i*ROW,w-16,20)
                         .tooltip(Tooltip.create(label.copy().append("\n").append(second)))
                         .createNarration(supplier->supplier.get().append(". ").append(second)).build().kind(BookButton.Kind.INDEX).selected(!tasks&&option.selected());
                 rowButtons.add(addPageWidget(row));rowIds.put(row,option.id()==null?option.key():option.id());
             }
-            if(reply.options().isEmpty()){detail=addPageWidget(new MenuTextPanel(left+8,87,w-16,pageHeight-160,emptyHeading()).manuscript());detail.setContent(paragraphs(reply.detailComponent()));}
+            if(reply.options().isEmpty()){detail=addPageWidget(new MenuTextPanel(left+8,rowTop,w-16,Math.max(36,pageHeight-(rowTop+73)),emptyHeading()).manuscript());detail.setContent(paragraphs(reply.detailComponent()));}
             int y=pageHeight-61;
             var previous=control("previous",BookButton.builder(text("previous","Previous page"),b->{if(localPage>0){localPage--;rebuildWidgets();}else send("FILTER","",input.getValue(),reply.page()-1);}).bounds(left+8,y,Math.min(125,third),20).build());previous.active=localPage>0||!tasks&&reply.page()>0;
             var next=control("next",BookButton.builder(text("next","Next page"),b->{if((localPage+1)*rows<reply.options().size()){localPage++;rebuildWidgets();}else{localPage=0;send("FILTER","",input.getValue(),reply.page()+1);}}).bounds(left+w-Math.min(125,third)-8,y,Math.min(125,third),20).build());next.active=(localPage+1)*rows<reply.options().size()||!tasks&&reply.more();
@@ -161,24 +165,40 @@ public final class KingdomActionsScreen extends Screen {
             }
             if(reply.mode().equals("unavailable")){
                 String learn=reply.learnOrEmpty();
-                var learnButton=control("learn",BookButton.builder(text("learn_more","Learn more in the Book"),b->minecraft.setScreen(new KingdomGuideScreen(this,learn))).bounds(left+8,y,third,20)
+                var learnButton=control("learn",BookButton.builder(text("learn_more","Learn more in the Book"),b->openGuide(learn)).bounds(left+8,y,third,20)
                         .tooltip(Tooltip.create(text("learn_more.help","Opens the Book topic about this feature."))).build());learnButton.active=!learn.isEmpty();
                 control("copy",copyButton(left+16+third,y,third));
             }
             if(reply.mode().equals("review")){
+                boolean blocked="blocked".equals(reply.statusOrEmpty());
                 boolean editable=!reply.options().isEmpty();
+                int gap=8;
+                int leftW=editable?third:blocked?third:0;
                 if(editable)control("edit",BookButton.builder(text("edit","Edit an answer"),b->{choosingEdit=true;rebuildWidgets();}).bounds(left+8,y,third,20)
                         .tooltip(Tooltip.create(text("edit.help","Change one answer without starting over."))).build());
+                if(blocked){
+                    int checkX=editable?left+16+third:left+8;
+                    int checkW=editable?(w-16-gap*2)/3:third;
+                    control("check_requirements",BookButton.builder(text("review.recheck","Check again"),b->{localPage=0;open(reply.value());}).bounds(checkX,y,checkW,20)
+                            .tooltip(Tooltip.create(text("review.recheck.help","Re-checks the requirements above without leaving this screen."))).build());
+                    leftW=editable?third+checkW+gap:third;
+                }
                 Component action=reply.actionComponent().getString().isBlank()?text("apply","Apply reviewed action"):reply.actionComponent();
-                control("apply",BookButton.builder(action,b->send("APPLY","","",0)).bounds(editable?left+16+third:left+w/2-100,y,editable?2*third+8:200,20)
-                        .tooltip(Tooltip.create(text("apply.help","Performs this action once, as reviewed above. The server checks everything again."))).build());
+                int applyX=leftW>0?left+8+leftW+gap:left+w/2-100;
+                int applyW=leftW>0?w-16-leftW-gap:200;
+                var applyBtn=control("apply",BookButton.builder(action,b->send("APPLY","","",0)).bounds(applyX,y,applyW,20)
+                        .tooltip(Tooltip.create(blocked
+                                ?text("review.blocked","Meet the requirements listed above before confirming.")
+                                :text("apply.help","Performs this action once, as reviewed above. The server checks everything again."))).build());
+                applyBtn.active=!blocked;
             }
             if(reply.mode().equals("result")){
                 String task=reply.value();
-                // Only an action has an outcome to check; a read-only result is already the current record.
-                boolean action=!reply.statusOrEmpty().equals("read");
-                int cells=action?5:4,cell=(w-16-8*(cells-1))/cells,at=0;
-                if(action)control("check",BookButton.builder(text("check","Check this action"),b->send("CHECK",(actionRequest==null?lastSent.request():actionRequest).toString(),"",0)).bounds(left+8+(cell+8)*at++,y,cell,20)
+                String status=reply.statusOrEmpty();
+                boolean canCheck=status.equals("waiting")||status.equals("unknown");
+                boolean action=!status.equals("read");
+                int cells=canCheck?5:4,cell=(w-16-8*(cells-1))/cells,at=0;
+                if(canCheck)control("check",BookButton.builder(text("check","Check this action"),b->send("CHECK",(actionRequest==null?lastSent.request():actionRequest).toString(),"",0)).bounds(left+8+(cell+8)*at++,y,cell,20)
                         .tooltip(Tooltip.create(text("check.help","Asks for the outcome of the action you sent, without sending it again."))).build()).active=lastSent!=null;
                 control("again",BookButton.builder(action?text("again","Same task again"):text("again.read","Read again"),b->{localPage=0;open(task);}).bounds(left+8+(cell+8)*at++,y,cell,20).build()).active=!task.isEmpty();
                 control("related",BookButton.builder(text("related","Related tasks"),b->{localPage=0;showRelated(task);}).bounds(left+8+(cell+8)*at++,y,cell,20).build()).active=!task.isEmpty();
@@ -193,16 +213,25 @@ public final class KingdomActionsScreen extends Screen {
         // Help for the task on screen: the Book topic that explains it, returning here when closed.
         String taskId=reply.mode().equals("tasks")?"":reply.mode().equals("review")||reply.mode().equals("result")||reply.mode().equals("unavailable")?reply.value():lastTask;
         var topic=taskId==null||taskId.isEmpty()?Optional.<String>empty():dev.otectus.mcakingdoms.client.guide.GuideLibrary.topicForTask(taskId);
-        if(topic.isPresent())control("help_topic",BookButton.builder(text("help.topic","Help"),b->minecraft.setScreen(new KingdomGuideScreen(this,topic.get()))).bounds(left+w-58,10,50,20)
+        if(topic.isPresent())control("help_topic",BookButton.builder(text("help.topic","Help"),b->openGuide(topic.get())).bounds(left+w-58,10,50,20)
                 .tooltip(Tooltip.create(text("help.topic.tip","Opens the Book topic about this task; you return here when you close it."))).build());
-        var back=control("back",BookButton.builder(listing&&reply.mode().equals("tasks")?text("start.button","Start"):text("back","Back"),b->{localPage=0;if(reply.mode().equals("tasks"))showStart();else send("BACK","","",0);}).bounds(left+8,pageHeight-32,third,20)
-                .tooltip(Tooltip.create(reply.mode().equals("tasks")?text("start.button.help","Where you are, suggested next steps and your shortcuts."):text("back.help","The previous question; your answers are kept."))).build());
-        back.active=reply.mode().equals("tasks")||reply.back();
+        boolean backToParent=!reply.mode().equals("tasks")&&!reply.back()&&parent!=null;
+        var back=control("back",BookButton.builder(listing&&reply.mode().equals("tasks")?text("start.button","Start"):text("back","Back"),b->{localPage=0;if(reply.mode().equals("tasks"))showStart();else if(reply.back())send("BACK","","",0);else onClose();}).bounds(left+8,pageHeight-32,third,20)
+                .tooltip(Tooltip.create(reply.mode().equals("tasks")?text("start.button.help","Where you are, suggested next steps and your shortcuts."):backToParent?text("back.parent","Return to the previous screen."):text("back.help","The previous question; your answers are kept."))).build());
+        back.active=reply.mode().equals("tasks")||reply.back()||parent!=null;
         control("all",BookButton.builder(text("all_tasks","All tasks"),b->{localPage=0;allTasks();}).bounds(left+16+third,pageHeight-32,third,20).build());
         control("close",BookButton.builder(text("close","Close"),b->onClose()).bounds(left+24+2*third,pageHeight-32,third,20)
                 .tooltip(Tooltip.create(parent==null?text("close.game","Return to the game. An action already sent still completes."):text("close.parent","Return to the previous screen. An action already sent still completes."))).build());
         if(pending!=null)children().stream().filter(AbstractWidget.class::isInstance).map(AbstractWidget.class::cast).forEach(widget->widget.active=false);
         restoreFocus(listing);
+    }
+    private void openGuide(String topic) {
+        if (parent instanceof KingdomGuideScreen guide) {
+            minecraft.setScreen(guide);
+            if (topic != null && !topic.isEmpty()) guide.openTopic(topic);
+        } else {
+            minecraft.setScreen(new KingdomGuideScreen(this, topic));
+        }
     }
     private Button copyButton(int x,int y,int width){
         return BookButton.builder(text("copy","Copy support details"),b->copySupportDetails()).bounds(x,y,width,20)
@@ -235,17 +264,20 @@ public final class KingdomActionsScreen extends Screen {
     }
     /** The start view: where you are, next steps from your own state, favourites, recent tasks and the main destinations. */
     private void initStart(int third){
-        input=addPageWidget(new BookSearchBox(font,left+8,37,w-102,20,text("search.hint","Search by name or task")));input.setMaxLength(100);input.setHint(text("start.search.hint","Search for a goal, such as paid work or where am I"));
-        input.setResponder(value->{if(!value.isEmpty()){catalogueSearch=value;caret=value.length();highlight=caret;focusedControl="search_box";group="";relatedPrefix="";localPage=0;showCatalogue();}});
-        control("search",BookButton.builder(text("search","Search"),b->search()).bounds(left+w-86,37,78,20).build());
+        boolean compact=compactLayout();
+        int searchY=compact?31:37,panelTop=compact?55:62,footerReserve=compact?54:66;
+        int startH=Math.max(36,pageHeight-panelTop-footerReserve);
+        input=addPageWidget(new BookSearchBox(font,left+8,searchY,w-102,20,text("search.hint","Search by name or task")));input.setMaxLength(100);input.setHint(text("start.search.hint","Search for a goal, such as paid work or where am I"));
+        input.setResponder(value->{if(!value.isEmpty()){catalogueSearch=value;caret=value.length();highlight=caret;focusedControl="search_box";group="";relatedPrefixes=Set.of();localPage=0;showCatalogue();}});
+        control("search",BookButton.builder(text("search","Search"),b->search()).bounds(left+w-86,searchY,78,20).build());
         boolean columns=folio.spread();
         int panelWidth=columns?(w-40)/2:w-16;
-        startPanel=addPageWidget(new RichPanel(left+8,62,panelWidth,pageHeight-62-66,text("start.title","Start")).manuscript());
+        startPanel=addPageWidget(new RichPanel(left+8,panelTop,panelWidth,startH,text("start.title","Start")).manuscript());
         var pieces=startPieces();
         int split=pieces.size();
         if(columns){
             for(int i=0;i<pieces.size();i++)if(Set.of("favorites_heading","recent_heading","server_heading").contains(pieces.get(i).anchorId())){split=i;break;}
-            shortcutPanel=addPageWidget(new RichPanel(left+32+panelWidth,62,panelWidth,pageHeight-62-66,text("start.shortcuts","Your shortcuts")).manuscript());
+            shortcutPanel=addPageWidget(new RichPanel(left+32+panelWidth,panelTop,panelWidth,startH,text("start.shortcuts","Your shortcuts")).manuscript());
             var shortcuts=new ArrayList<RichPanel.Piece>();
             shortcuts.add(Pieces.heading("shortcuts_heading",text("start.shortcuts","Your shortcuts")));
             if(folio.height()>=320)shortcuts.add(BookIllustrations.TASKS.piece("landscape",panelWidth-16));
@@ -253,15 +285,15 @@ public final class KingdomActionsScreen extends Screen {
             shortcutPanel.setPieces(shortcuts);
         }
         startPanel.setPieces(pieces.subList(0,split));
-        int y=pageHeight-56,quarter=(w-40)/4;
+        int y=pageHeight-(compact?48:56),quarter=(w-40)/4;
         control("all",BookButton.builder(text("all_tasks","All tasks"),b->{localPage=0;allTasks();}).bounds(left+8,y,third,20).build());
-        control("categories",BookButton.builder(text("categories","Categories…"),b->{showingCategories=true;localPage=0;rebuildWidgets();}).bounds(left+16+third,y,third,20)
+        control("categories",BookButton.builder(text("categories","Categories…"),b->{showingCategories=true;categoryPage=0;localPage=0;rebuildWidgets();}).bounds(left+16+third,y,third,20)
                 .tooltip(Tooltip.create(text("categories.help","Show only one kind of task: places, guilds and jobs, government, exploration, conflict or world events."))).build());
-        control("help",BookButton.builder(text("help.open","Getting started"),b->{showHelp=true;rebuildWidgets();}).bounds(left+24+2*third,y,third,20)
-                .tooltip(Tooltip.create(text("help.open.tooltip","First steps: what to read first, the two books and their recipes."))).build());
-        y=pageHeight-32;
-        control("guide",BookButton.builder(text("guide","Guide"),b->minecraft.setScreen(new KingdomGuideScreen(this,"start_here"))).bounds(left+8,y,quarter,20)
+        control("guide",BookButton.builder(text("guide_recipes","Guide & Recipes"),b->openGuide("start_here")).bounds(left+24+2*third,y,third,20)
                 .tooltip(Tooltip.create(text("guide.help","Opens the Book of Kingdoms here; you do not need to own the book."))).build());
+        y=pageHeight-(compact?25:32);
+        control("ledger",BookButton.builder(text("known_settlements","Known Settlements"),b->ClientPresentationState.openLedger(this)).bounds(left+8,y,quarter,20)
+                .tooltip(Tooltip.create(text("known_settlements.help","Opens your Settlement Directory without needing a crafted ledger."))).build());
         control("guilds",BookButton.builder(Component.translatable("civic.mcakingdoms.title"),b->minecraft.setScreen(new GuildScreen(this))).bounds(left+16+quarter,y,quarter,20)
                 .tooltip(Tooltip.create(text("guilds.help","Your guild memberships, progress and the services you qualify for."))).build());
         control("settings",BookButton.builder(text("settings","Settings"),b->minecraft.setScreen(new KingdomsSettingsScreen(this))).bounds(left+24+2*quarter,y,quarter,20)
@@ -281,25 +313,45 @@ public final class KingdomActionsScreen extends Screen {
         }
         try{
             var json=JsonParser.parseString(start.value()).getAsJsonObject();
+            com.google.gson.JsonObject pInfo=json.has("player")&&json.get("player").isJsonObject()?json.getAsJsonObject("player"):new com.google.gson.JsonObject();
+            boolean hasRes=pInfo.has("hasResidence")&&pInfo.get("hasResidence").getAsBoolean();
+            boolean bedInHere=pInfo.has("bedInHere")&&pInfo.get("bedInHere").getAsBoolean();
+            boolean isRuler=pInfo.has("ruler")&&pInfo.get("ruler").getAsBoolean();
+            boolean isOfficial=pInfo.has("official")&&pInfo.get("official").getAsBoolean();
+            boolean isSoldier=pInfo.has("soldier")&&pInfo.get("soldier").getAsBoolean();
             pieces.add(Pieces.heading("where_heading",text("start.where","Where you are")));
             if(json.has("here")){var here=json.getAsJsonObject("here");
                 pieces.add(Pieces.text("where",text("start.here.line","%s, a settlement of %s.",here.get("name").getAsString(),InteractionNetwork.component(here.get("kingdom").getAsString()))));
+                if(hasRes){
+                    String rName=pInfo.has("residenceName")?pInfo.get("residenceName").getAsString():"";
+                    Component suffix=isRuler?text("start.role.ruler"," · Ruler")
+                            :isOfficial?text("start.role.official"," · Official")
+                            :isSoldier?text("start.role.service"," · In service"):Component.empty();
+                    pieces.add(Pieces.text("role_line",text("start.role.resident","Home: %s%s",rName,suffix),Pieces.MUTED,0));
+                }else if(bedInHere){
+                    pieces.add(Pieces.text("role_line",text("start.role.bed","Your bed is here, not yet recorded as your residence."),Pieces.MUTED,0));
+                }
                 String id=here.get("id").getAsString();
-                // UX-01: the second action follows what this server offers: the War Room only where conflict is on;
-                // otherwise the village's own life, when Townstead reads it, or how the settlement is developing.
                 var actions=new ArrayList<RichPanel.Target>();
                 actions.add(Pieces.button("inspect_here",text("start.inspect","Read this settlement"),text("start.inspect.help","Its kingdom, location and what you can do there."),()->open("settlement.here"),true));
-                boolean warRoom=!here.has("warRoom")||here.get("warRoom").getAsBoolean();
-                if(warRoom)actions.add(Pieces.button("ledger_here",text("start.war_room","Open its War Room"),text("start.war_room.help","Who controls it, current campaigns and civilian options."),()->minecraft.setScreen(new WarRoomScreen(this,UUID.fromString(id),here.get("name").getAsString())),true));
-                else if(here.has("life")&&here.get("life").getAsBoolean())actions.add(Pieces.button("life_here",text("start.life_here","Village life here"),text("start.life_here.help","Its residents, needs and news, as Townstead knows them."),()->sendTask("townstead.life","{\"settlement\":\""+id+"\"}"),true));
-                else actions.add(Pieces.button("development_here",text("start.development","How it is developing"),text("start.development.help","Its public works and what they still need."),()->sendTask("development.read","{\"settlement\":\""+id+"\"}"),true));
+                if(!hasRes&&bedInHere)actions.add(Pieces.button("make_home",text("start.make_home","Make this my home"),text("start.make_home.help","Records this settlement as your civic residence."),()->open("citizen.register_residence"),true));
+                boolean realmsActive=here.has("realmsActive")&&here.get("realmsActive").getAsBoolean();
+                boolean warRoom=here.has("warRoom")&&here.get("warRoom").getAsBoolean();
+                boolean warfareRelevant=here.has("warfareRelevant")&&here.get("warfareRelevant").getAsBoolean();
+                if(here.has("life")&&here.get("life").getAsBoolean())actions.add(Pieces.button("life_here",text("start.life_here","Village life here"),text("start.life_here.help","Its residents, needs and news, as Townstead knows them."),()->sendTask("townstead.life","{\"settlement\":\""+id+"\"}"),true));
+                else if(realmsActive)actions.add(Pieces.button("realm_here",text("start.realm_here","Realm overview"),text("start.realm_here.help","Treasury, taxes, laws, and local services for this realm."),()->open("realm.overview"),true));
+                if(warfareRelevant||warRoom)actions.add(Pieces.button("ledger_here",text("start.war_room","Open its War Room"),text("start.war_room.help","Who controls it, current campaigns and civilian options."),()->minecraft.setScreen(new dev.otectus.mcakingdoms.client.warfare.WarRoomV2Screen(this,UUID.fromString(id),here.get("name").getAsString())),true));
+                else if(!realmsActive&&!(here.has("life")&&here.get("life").getAsBoolean()))actions.add(Pieces.button("development_here",text("start.development","How it is developing"),text("start.development.help","Its public works and what they still need."),()->sendTask("development.read","{\"settlement\":\""+id+"\"}"),true));
                 pieces.add(Pieces.actions("where_actions",actions));
             }else{
                 boolean pending=json.has("pending")&&json.get("pending").getAsBoolean();
                 pieces.add(Pieces.text("where",pending?text("start.nowhere.pending","You are not inside a recognized settlement yet. A look at this area is on its way; check again in a few seconds.")
                         :text("start.nowhere","You are not inside a recognized settlement. Walk into a village; the first time, a banner names it."),Pieces.MUTED,0));
-                pieces.add(Pieces.actions("where_actions",List.of(Pieces.button("why_here",text("start.nowhere.why","Why not here?"),text("start.nowhere.why.help","What a settlement needs, and how close this place is."),()->open("settlement.here"),true),
-                        Pieces.button("scan_here",text("start.nowhere.scan","Look for a settlement around me"),text("start.nowhere.scan.help","The server looks at the loaded area around you now. Nothing is generated."),()->open("settlement.scan_here"),true))));
+                pieces.add(Pieces.actions("where_actions",List.of(
+                        Pieces.button("scan_here",text("start.nowhere.scan","Look for a settlement around me"),text("start.nowhere.scan.help","The server looks at the loaded area around you now. Nothing is generated."),()->open("settlement.scan_here"),true),
+                        Pieces.button("why_here",text("start.nowhere.why","Why not here?"),text("start.nowhere.why.help","What a settlement needs, and how close this place is."),()->open("settlement.here"),true),
+                        Pieces.button("wild_ledger",text("known_settlements","Known Settlements"),text("known_settlements.help","Opens your Settlement Directory without needing a crafted ledger."),()->ClientPresentationState.openLedger(this),true),
+                        Pieces.button("wild_guide",text("guide_recipes","Guide & Recipes"),text("guide.help","Opens the Book of Kingdoms here; you do not need to own the book."),()->openGuide("start_here"),true))));
             }
             pieces.addAll(intro);intro.clear();
             pieces.add(Pieces.heading("next_heading",text("start.next","Suggested next steps")));
@@ -328,22 +380,38 @@ public final class KingdomActionsScreen extends Screen {
         return out;
     }
     private void initCategories(int third){
-        // Two columns, so every category fits even at the compact 240-pixel height.
-        int top=56,half=(w-20)/2;
-        var all=BookButton.builder(text("category.all","All categories"),b->{group="";showingCategories=false;catalogueSearch="";relatedPrefix="";showCatalogue();}).bounds(left+8,top,half,20).build();
-        rowButtons.add(addPageWidget(all));rowIds.put(all,"group:");
-        int i=1;
+        boolean compact=compactLayout();
+        int top=compact?46:56,half=(w-20)/2,footerY=pageHeight-32;
+        record CatEntry(String key,Component label,boolean active){}
+        var entries=new ArrayList<CatEntry>();
+        entries.add(new CatEntry("",text("category.all","All categories"),true));
         for(String g:GROUPS){
             long count=index==null?0:index.stream().filter(e->e.group().equals(g)).count();
             if(count==0)continue;
-            var row=BookButton.builder(text("category.row","%s (%s)",groupLabel(g),count),b->{group=g;showingCategories=false;catalogueSearch="";relatedPrefix="";localPage=0;showCatalogue();})
-                    .bounds(left+8+(i%2)*(half+4),top+(i/2)*ROW,half,20).build();
-            row.active=!g.equals(group);
-            rowButtons.add(addPageWidget(row));rowIds.put(row,"group:"+g);i++;
+            entries.add(new CatEntry(g,text("category.row","%s (%s)",groupLabel(g),count),!g.equals(group)));
         }
-        control("back",BookButton.builder(text("back","Back"),b->{showingCategories=false;rebuildWidgets();}).bounds(left+8,pageHeight-32,third,20).build());
-        control("all",BookButton.builder(text("all_tasks","All tasks"),b->{group="";showingCategories=false;allTasks();}).bounds(left+16+third,pageHeight-32,third,20).build());
-        control("close",BookButton.builder(text("close","Close"),b->onClose()).bounds(left+24+2*third,pageHeight-32,third,20).build());
+        int availRowsNoPager=Math.max(1,(footerY-4-top)/ROW);
+        boolean paged=entries.size()>availRowsNoPager*2;
+        int catRows=paged?Math.max(1,(footerY-28-top)/ROW):availRowsNoPager;
+        int perPage=Math.max(2,catRows*2);
+        int maxCatPage=Math.max(0,(entries.size()-1)/perPage);
+        categoryPage=Math.max(0,Math.min(categoryPage,maxCatPage));
+        int start=categoryPage*perPage;
+        for(int i=0;i<perPage&&start+i<entries.size();i++){
+            CatEntry cat=entries.get(start+i);
+            var row=BookButton.builder(cat.label(),b->{group=cat.key();showingCategories=false;catalogueSearch="";relatedPrefixes=Set.of();localPage=0;showCatalogue();})
+                    .bounds(left+8+(i%2)*(half+4),top+(i/2)*ROW,half,20).build();
+            row.active=cat.active();
+            rowButtons.add(addPageWidget(row));rowIds.put(row,"group:"+cat.key());
+        }
+        if(paged){
+            int py=footerY-24;
+            control("previous",BookButton.builder(text("previous","Previous page"),b->{categoryPage=Math.max(0,categoryPage-1);rebuildWidgets();}).bounds(left+8,py,third,20).build()).active=categoryPage>0;
+            control("next",BookButton.builder(text("next","Next page"),b->{categoryPage=Math.min(maxCatPage,categoryPage+1);rebuildWidgets();}).bounds(left+w-8-third,py,third,20).build()).active=categoryPage<maxCatPage;
+        }
+        control("back",BookButton.builder(text("back","Back"),b->{showingCategories=false;rebuildWidgets();}).bounds(left+8,footerY,third,20).build());
+        control("all",BookButton.builder(text("all_tasks","All tasks"),b->{group="";showingCategories=false;allTasks();}).bounds(left+16+third,footerY,third,20).build());
+        control("close",BookButton.builder(text("close","Close"),b->onClose()).bounds(left+24+2*third,footerY,third,20).build());
         if(focusedRow==null&&focusedControl==null&&!rowButtons.isEmpty())focusedRow=rowIds.get(rowButtons.get(0));
     }
     private static Component groupLabel(String group){
@@ -362,7 +430,7 @@ public final class KingdomActionsScreen extends Screen {
                 .tooltip(Tooltip.create(text("help.known.tooltip","Lists the settlements you have discovered or that are public."))).build());
         control("help_kingdom",BookButton.builder(text("help.kingdom","Read a kingdom"),b->{showHelp=false;open("kingdom.inspect");}).bounds(left+24+2*quarter,y,quarter,20)
                 .tooltip(Tooltip.create(text("help.kingdom.tooltip","Describes a kingdom and how many of its settlements you know."))).build());
-        control("help_book",BookButton.builder(text("help.book","First steps in the Book"),b->{showHelp=false;minecraft.setScreen(new KingdomGuideScreen(this,"start_here"));}).bounds(left+32+3*quarter,y,w-40-3*quarter,20)
+        control("help_book",BookButton.builder(text("help.book","First steps in the Book"),b->openGuide("start_here")).bounds(left+32+3*quarter,y,w-40-3*quarter,20)
                 .tooltip(Tooltip.create(text("help.book.tooltip","Opens the Book's first steps, with both recipes; you do not need to own the book."))).build());
         control("controls",BookButton.builder(text("help.controls","Controls…"),b->minecraft.setScreen(new KeyBindsScreen(this,minecraft.options))).bounds(left+8,pageHeight-32,third,20)
                 .tooltip(Tooltip.create(text("help.controls.tooltip","Opens Minecraft's key bindings; the Kingdom Tasks key is under MCA: Kingdoms."))).build());
@@ -393,7 +461,7 @@ public final class KingdomActionsScreen extends Screen {
     }
     private void search(){
         localPage=0;
-        if(reply.mode().equals("tasks")||reply.mode().equals("start")){catalogueSearch=input.getValue();relatedPrefix="";caret=input.getCursorPosition();highlight=caret;showCatalogue();return;}
+        if(reply.mode().equals("tasks")||reply.mode().equals("start")){catalogueSearch=input.getValue();relatedPrefixes=Set.of();caret=input.getCursorPosition();highlight=caret;showCatalogue();return;}
         caret=input.getCursorPosition();highlight=caret;debounce=0;typedSearch=null;send("FILTER","",input.getValue(),0);
     }
     private void clearSearch(){if(input!=null)input.setValue("");caret=0;highlight=0;focusedControl="search_box";search();}
@@ -406,9 +474,25 @@ public final class KingdomActionsScreen extends Screen {
         lastSent=new InteractionNetwork.Request(pending,InteractionNetwork.NONE,InteractionNetwork.NONE,"TASK",task,"",0,prefillJson==null||prefillJson.isBlank()?prefill:prefillJson);
         actionRequest=pending;ClientState.get().taskOpened(task);InteractionNetwork.send(lastSent);disable();
     }
-    private void allTasks(){catalogueSearch="";relatedPrefix="";showHelp=false;choosingEdit=false;showingCategories=false;if(index!=null)showCatalogue();else send("INDEX","","",0);}
-    private void showStart(){showHelp=false;choosingEdit=false;showingCategories=false;if(start!=null){reply=start;rebuildWidgets();}send("START","","",0);}
-    private void showRelated(String task){relatedPrefix=task.contains(".")?task.substring(0,task.indexOf('.')+1):"";catalogueSearch="";group="";send("INDEX","","",0);}
+    private void allTasks(){catalogueSearch="";relatedPrefixes=Set.of();group="";showHelp=false;choosingEdit=false;showingCategories=false;if(index!=null)showCatalogue();else send("INDEX","","",0);}
+    private void showStart(){group="";relatedPrefixes=Set.of();showHelp=false;choosingEdit=false;showingCategories=false;if(start!=null){reply=start;rebuildWidgets();}send("START","","",0);}
+    private void showRelated(String task){relatedPrefixes=semanticGroupFor(task);catalogueSearch="";group="";showHelp=false;choosingEdit=false;showingCategories=false;if(index!=null)showCatalogue();else send("INDEX","","",0);}
+    private static Set<String> semanticGroupFor(String task){
+        if(task==null||task.isBlank())return Set.of();
+        String p=task.contains(".")?task.substring(0,task.indexOf('.')+1):task;
+        if(Set.of("citizen.","taxes.","justice.").contains(p))return Set.of("citizen.","taxes.","justice.","settlement.");
+        if(Set.of("settlement.","townstead.","development.","realm.").contains(p)){
+            if(task.equals("realm.muster")||task.equals("realm.army_home"))return Set.of("warfare.","protection.","transfer.","realm.","covert.");
+            if(task.startsWith("realm.charter")||task.equals("realm.petition")||task.equals("realm.preset"))return Set.of("politics.","dynasty.","documents.","heraldry.","realm.");
+            return Set.of("settlement.","townstead.","development.","realm.","jobs.");
+        }
+        if(Set.of("economy.","market.","waystones.","external.").contains(p))return Set.of("economy.","market.","jobs.","waystones.","taxes.");
+        if(Set.of("civic.","organization.","jobs.").contains(p))return Set.of("civic.","organization.","jobs.","economy.");
+        if(Set.of("politics.","dynasty.","documents.","heraldry.").contains(p))return Set.of("politics.","dynasty.","documents.","heraldry.");
+        if(Set.of("warfare.","protection.","transfer.","covert.").contains(p))return Set.of("warfare.","protection.","transfer.","covert.","villages.");
+        if(Set.of("evolution.","drama.","world.").contains(p))return Set.of("evolution.","drama.","world.");
+        return Set.of(p);
+    }
     private void send(String operation,String value,String search,int page){
         if(pending!=null)return;rememberFocus();if(operation.equals("TASK")){sendTask(value,"");return;}
         lateRequest=null;pending=UUID.randomUUID();timeout=200;notice=null;
@@ -450,31 +534,31 @@ public final class KingdomActionsScreen extends Screen {
         int order=0;
         for(var entry:index){
             order++;
-            if(!relatedPrefix.isEmpty()&&!entry.id().startsWith(relatedPrefix))continue;
+            if(!relatedPrefixes.isEmpty()&&relatedPrefixes.stream().noneMatch(entry.id()::startsWith))continue;
             if(!group.isEmpty()&&!entry.group().equals(group))continue;
             Component title=taskTitle(entry);
             Component category=Component.translatableWithFallback("task.mcakingdoms.category."+slug(entry.category()),entry.category());
             Component help=helpText(entry);
             String aliasKey="task.mcakingdoms."+entry.id()+".aliases";
             var aliases=new ArrayList<String>();String translatedAliases=Component.translatableWithFallback(aliasKey,"").getString();if(!translatedAliases.isBlank())aliases.add(translatedAliases);if(PlayerWords.isKey(aliasKey))aliases.add(PlayerWords.text(aliasKey));
-            var other=new ArrayList<String>(List.of(help.getString(),english("task.mcakingdoms."+entry.id()+".help",entry.help())));if(operatorIndex)other.add(entry.id());
+            var other=new ArrayList<String>(List.of(help.getString(),english("task.mcakingdoms."+entry.id()+".help",entry.help()),groupLabel(entry.group()).getString()));if(operatorIndex)other.add(entry.id());
             var rank=SearchText.rank(tokens,List.of(title.getString(),english("task.mcakingdoms."+entry.id()+".title",entry.title())),aliases,
-                    List.of(category.getString(),english("task.mcakingdoms.category."+slug(entry.category()),entry.category()),groupLabel(entry.group()).getString()),other);
+                    List.of(category.getString(),english("task.mcakingdoms.category."+slug(entry.category()),entry.category())),other);
             if(rank==SearchText.Rank.NONE)continue;
             // AUD-14: "could not check" is neither available nor refused; the task opens and its service decides.
             boolean unknown=entry.unavailable().equals("UNKNOWN");
             boolean unavailable=!entry.unavailable().isEmpty()&&!unknown;
             Component label=unknown?text("unknown.row","%s — could not check here",title):unavailable?text("unavailable.row","%s — not available here",title):title;
             Component detailLine=unavailable||unknown?InteractionNetwork.component(entry.reason()):category.copy().append(" · ").append(help);
-            // Unavailable tasks sort after available ones of the same rank; they stay listed so players learn why.
+            // Unavailable tasks sort below available title/alias matches so players see working options first.
             int score=SearchText.phrase(catalogueSearch,aliases)?-1:rank.ordinal();
-            ranked.add(Map.entry(score*100_000+(unavailable?50_000:0)+order,new InteractionNetwork.Option(entry.id(),InteractionNetwork.encode(label),InteractionNetwork.encode(detailLine),entry.consequential()&&!unavailable,entry.id())));
+            ranked.add(Map.entry(score*100_000+(unavailable?150_000:0)+order,new InteractionNetwork.Option(entry.id(),InteractionNetwork.encode(label),InteractionNetwork.encode(detailLine),entry.consequential()&&!unavailable,entry.id())));
         }
         ranked.sort(Map.Entry.comparingByKey());
         var options=ranked.stream().map(Map.Entry::getValue).toList();
         Component body=options.isEmpty()&&!tokens.isEmpty()?text("catalogue.no_match","No tasks match “%s”. Try fewer or different words, or clear the search.",catalogueSearch)
                 :options.isEmpty()&&!group.isEmpty()?text("catalogue.no_group","No tasks in %s are available to you.",groupLabel(group))
-                :!relatedPrefix.isEmpty()?text("catalogue.related","Tasks related to the one you just used. Use All tasks to see everything.")
+                :!relatedPrefixes.isEmpty()?text("catalogue.related","Tasks related to the one you just used. Use All tasks to see everything.")
                 :text("catalogue.help","Choose a task. Search by what you want to do. No commands are entered or sent.");
         reply=new InteractionNetwork.Reply(UUID.randomUUID(),InteractionNetwork.NONE,InteractionNetwork.NONE,"tasks",InteractionNetwork.encode(text("catalogue.title","Kingdom Tasks")),InteractionNetwork.encode(body),options,catalogueSearch,0,false,false,false);
         rebuildWidgets();
@@ -528,6 +612,24 @@ public final class KingdomActionsScreen extends Screen {
         if(pending!=null&&--timeout<=0){lateRequest=pending;pending=null;notice=text("timeout","No reply yet. Inspect current status before repeating an action.");reply=new InteractionNetwork.Reply(UUID.randomUUID(),reply==null?InteractionNetwork.NONE:reply.session(),reply==null?InteractionNetwork.NONE:reply.state(),"error",InteractionNetwork.encode(text("timeout.title","No result received yet")),InteractionNetwork.encode(text("timeout.body","No result received yet. Check this action before trying again; sending it again could repeat it.")),List.of(),"",0,false,false,false);rebuildWidgets();announce();}
     }
     @Override public boolean keyPressed(int key,int scan,int modifiers){
+        if(key==GLFW.GLFW_KEY_LEFT&&(Screen.hasAltDown()||(modifiers&GLFW.GLFW_MOD_ALT)!=0)){
+            if(showHelp||showingCategories){showHelp=false;showingCategories=false;rebuildWidgets();return true;}
+            if(reply!=null&&reply.back()){localPage=0;send("BACK","","",0);return true;}
+            if(parent!=null){onClose();return true;}
+        }
+        if(key==GLFW.GLFW_KEY_PAGE_UP||key==GLFW.GLFW_KEY_PAGE_DOWN){
+            int dir=key==GLFW.GLFW_KEY_PAGE_DOWN?1:-1;
+            if(startPanel!=null&&reply!=null&&reply.mode().equals("start"))return startPanel.turnPage(dir);
+            if(showingCategories&&controls.containsKey(dir<0?"previous":"next")){
+                var btn=controls.get(dir<0?"previous":"next");if(btn!=null&&btn.active){btn.onPress();return true;}
+            }
+            if(listing()&&controls.containsKey(dir<0?"previous":"next")){
+                var btn=controls.get(dir<0?"previous":"next");if(btn!=null&&btn.active){btn.onPress();return true;}
+            }
+            if(detail!=null){
+                if(detail.keyPressed(key,scan,modifiers))return true;
+            }
+        }
         if(key==GLFW.GLFW_KEY_F&&(Screen.hasControlDown()||(modifiers&GLFW.GLFW_MOD_CONTROL)!=0)&&input!=null&&pending==null){focus(input);return true;}
         if((key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_KP_ENTER)&&input!=null&&input.isFocused()&&pending==null){if(reply.mode().equals("text"))send("NEXT",input.getValue(),"",0);else search();return true;}
         if(key==GLFW.GLFW_KEY_DOWN&&input!=null&&input.isFocused()&&!rowButtons.isEmpty()){setFocused(rowButtons.get(0));rowButtons.get(0).setFocused(true);input.setFocused(false);return true;}
@@ -540,18 +642,19 @@ public final class KingdomActionsScreen extends Screen {
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         renderBackground(g);
         BookSkin.cover(g,folio.x(),folio.y(),folio.width(),folio.height(),false,BookSkin.Binding.TASKS);
-        Component heading=reply==null?text("catalogue.title","Kingdom Tasks"):showHelp?text("help.title","Getting started"):showingCategories?text("categories.title","Choose a category")
-                :reply.mode().equals("start")?text("start.heading","Kingdom Tasks"):reply.steps()>0?reply.titleComponent().copy().append(" · ").append(stepLabel()):reply.titleComponent();
+        boolean compact=compactLayout();
+        Component heading=reply==null?text("hub.title","Kingdom Hub"):showHelp?text("help.title","Getting started"):showingCategories?text("categories.title","Choose a category")
+                :reply.mode().equals("start")?text("hub.heading","Kingdom Hub"):reply.steps()>0?reply.titleComponent().copy().append(" · ").append(stepLabel()):reply.titleComponent();
         int headingWidth=w-24-(controls.containsKey("help_topic")?100:0);
-        paperTitle(g,heading.copy().withStyle(ChatFormatting.BOLD),18,Math.max(80,headingWidth));
-        BookSkin.divider(g,left+8,folio.y()+30,w-16);
-        BookSkin.divider(g,left+8,folio.y()+pageHeight-65,w-16);
+        paperTitle(g,heading.copy().withStyle(ChatFormatting.BOLD),compact?13:18,Math.max(80,headingWidth));
+        BookSkin.divider(g,left+8,folio.y()+(compact?26:30),w-16);
+        BookSkin.divider(g,left+8,folio.y()+pageHeight-(compact?54:65),w-16);
         if(shortcutPanel!=null)g.fill(left+w/2,folio.y()+66,left+w/2+1,folio.y()+pageHeight-70,0x55000000|BookSkin.LINE);
-        if(reply!=null&&!showHelp&&!showingCategories&&choosingEdit&&reply.mode().equals("review"))paperTitle(g,text("edit.choose","Choose the answer to change"),67,w-24);
+        if(reply!=null&&!showHelp&&!showingCategories&&choosingEdit&&reply.mode().equals("review"))paperTitle(g,text("edit.choose","Choose the answer to change"),compact?58:67,w-24);
         if(listing())paperTitle(g,pending!=null?text("loading","Loading…"):notice!=null?notice:reply.multi()?text("hint.multi","Select choices, then use selections")
                 :!group.isEmpty()&&reply.mode().equals("tasks")?text("hint.category","%s · choose a task; arrow keys move, Enter selects",groupLabel(group))
-                :text("hint.choose","Choose an entry; arrow keys move, Enter selects"),67,w-24);
-        if(showingCategories)paperTitle(g,text("categories.hint","Tasks are grouped by what they are about."),38,w-24);
+                :text("hint.choose","Choose an entry; arrow keys move, Enter selects"),compact?58:67,w-24);
+        if(showingCategories)paperTitle(g,text("categories.hint","Tasks are grouped by what they are about."),compact?34:38,w-24);
         super.render(g,mx,my,partial);
         if(pending!=null&&lastSent!=null&&lastSent.operation().equals("APPLY")&&reply!=null){
             Component action=reply.actionComponent().getString().isBlank()?reply.titleComponent():reply.actionComponent();

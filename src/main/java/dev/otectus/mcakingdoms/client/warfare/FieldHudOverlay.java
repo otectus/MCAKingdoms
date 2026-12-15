@@ -1,5 +1,7 @@
 package dev.otectus.mcakingdoms.client.warfare;
 
+import dev.otectus.mcakingdoms.interaction.Keyed;
+import dev.otectus.mcakingdoms.presentation.PresentationConfig;
 import dev.otectus.mcakingdoms.warfare.FieldCommandNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -7,13 +9,14 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.client.gui.overlay.ForgeGui;
 
+import java.util.Locale;
+
 /**
  * Compact, accessible Field Command HUD overlay positioned cleanly away from vanilla hotbars,
  * boss bars, and chat.
  */
 public final class FieldHudOverlay {
     private static FieldCommandNetwork.HudSyncPacket latest;
-    private static boolean quietMode = false;
 
     private FieldHudOverlay() {
     }
@@ -27,19 +30,55 @@ public final class FieldHudOverlay {
     }
 
     public static void setQuietMode(boolean quiet) {
-        quietMode = quiet;
+        try {
+            PresentationConfig.FIELD_HUD_QUIET.set(quiet);
+            PresentationConfig.SPEC.save();
+        } catch (IllegalStateException ignored) {
+        }
     }
 
     public static boolean isQuietMode() {
-        return quietMode;
+        try {
+            return PresentationConfig.FIELD_HUD_QUIET.get();
+        } catch (IllegalStateException unloaded) {
+            return false;
+        }
+    }
+
+    public static Component formatOrder(String raw) {
+        if (raw == null || raw.isEmpty()) return Component.empty();
+        String lower = raw.toLowerCase(Locale.ROOT);
+        String key = switch (lower) {
+            case "defend_area", "escort_convoy", "hold_crossing", "assault_objective", "withdraw" ->
+                    "warfare.mcakingdoms.soldier_order." + lower;
+            default -> "warfare.mcakingdoms.order.kind." + lower;
+        };
+        return Component.translatableWithFallback(key, words(lower));
+    }
+
+    public static Component formatFormation(String raw) {
+        if (raw == null || raw.isEmpty()) return Component.empty();
+        String lower = raw.toLowerCase(Locale.ROOT);
+        return Component.translatableWithFallback("warfare.mcakingdoms.formation." + lower, words(lower));
+    }
+
+    private static String words(String lower) {
+        String[] parts = lower.split("_");
+        StringBuilder sb = new StringBuilder();
+        for (String p : parts) {
+            if (p.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(Character.toUpperCase(p.charAt(0))).append(p.substring(1));
+        }
+        return sb.toString();
     }
 
     public static void render(ForgeGui gui, GuiGraphics gfx, float partialTick, int screenWidth, int screenHeight) {
-        if (quietMode) return;
+        if (isQuietMode()) return;
         FieldCommandNetwork.HudSyncPacket pkt = latest;
         if (pkt == null || (!pkt.hasSelection() && pkt.statusLine().isEmpty())) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.options.hideGui || mc.player == null) return;
+        if (mc.options.hideGui || mc.player == null || mc.screen != null || mc.options.renderDebug) return;
 
         Font font = mc.font;
         int w = Math.min(180, Math.max(120, screenWidth / 3));
@@ -47,19 +86,26 @@ public final class FieldHudOverlay {
         int x = 8;
         int y = Math.max(8, screenHeight - h - 56);
 
-        gfx.fill(x, y, x + w, y + h, 0xA8181410);
-        gfx.fill(x, y, x + w, y + 1, 0xFFB89652);
-        gfx.fill(x, y + h - 1, x + w, y + h, 0xFFB89652);
+        gfx.fill(x, y, x + w, y + h, 0xF2242629);
+        gfx.renderOutline(x, y, w, h, 0xFF111315);
+        gfx.renderOutline(x + 1, y + 1, w - 2, h - 2, 0xFF55595C);
+        gfx.fill(x + 2, y + 2, x + 4, y + 4, 0xFF797C7B);
+        gfx.fill(x + w - 4, y + 2, x + w - 2, y + 4, 0xFF797C7B);
+        gfx.fill(x + 2, y + h - 4, x + 4, y + h - 2, 0xFF797C7B);
+        gfx.fill(x + w - 4, y + h - 4, x + w - 2, y + h - 2, 0xFF797C7B);
 
         String title = pkt.hasSelection()
                 ? (pkt.companyName().isEmpty() ? Component.translatableWithFallback("hud.mcakingdoms.command_active", "Command Active").getString() : pkt.companyName())
                 : Component.translatableWithFallback("hud.mcakingdoms.command_notice", "Field Notice").getString();
-        gfx.drawString(font, title, x + 6, y + 5, 0xF5E7C1, false);
+        gfx.drawString(font, font.plainSubstrByWidth(title, w - 12), x + 6, y + 5, 0xFFE3DFD4, true);
         if (pkt.hasSelection()) {
-            String orderLine = pkt.activeOrder() + " · " + pkt.formation() + " · " + pkt.morale() + "%";
-            gfx.drawString(font, font.plainSubstrByWidth(orderLine, w - 12), x + 6, y + 17, 0xC8D8B0, false);
+            String orderLine = formatOrder(pkt.activeOrder()).getString()
+                    + " · " + formatFormation(pkt.formation()).getString()
+                    + " · " + pkt.morale() + "%";
+            gfx.drawString(font, font.plainSubstrByWidth(orderLine, w - 12), x + 6, y + 17, 0xFFBDBAB1, true);
         }
-        String status = font.plainSubstrByWidth(pkt.statusLine(), w - 12);
-        gfx.drawString(font, status, x + 6, y + 29, 0xD8D0C0, false);
+        String statusText = Keyed.component(pkt.statusLine()).getString();
+        String status = font.plainSubstrByWidth(statusText, w - 12);
+        gfx.drawString(font, status, x + 6, y + 29, 0xFFE3DFD4, true);
     }
 }

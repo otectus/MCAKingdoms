@@ -60,8 +60,8 @@ public final class CoreTasks {
                     return joined?t("joined","This place is part of %s, a recognized village, so no second settlement was registered.",s.displayName()):t("registered","Registered %s.",s.displayName());});
         task("settlement.rename","Rename a settlement","Changes a settlement's civic name. Residents and their MCA names are not renamed; the old name stays searchable.",true,true,List.of(pick("settlement","Settlement","settlement"),text("name","New name")),
                 c->t("renamed","Renamed to %s.",api(c).rename(c.uuid("settlement"),c.text("name")).displayName()));
-        task("settlement.kingdom","Change civic kingdom","Assigns a settlement to another kingdom. A capital seat or charter can block it; troop ownership and standing history stay as they are.",true,true,List.of(pick("settlement","Settlement","settlement"),pick("kingdom","New kingdom","kingdom")),
-                c->{api(c).setKingdom(c.uuid("settlement"),c.id("kingdom"));return List.of(t("kingdom_changed","Civic kingdom changed to %s.",c.choice("kingdom").shown()),t("kingdom_changed.note","Native troop ownership, faction standing and recorded origin kingdoms are separate and did not change."));});
+        task("settlement.kingdom","Change kingdom","Assigns a settlement to another kingdom. A capital seat or charter can block it; troop ownership and standing history stay as they are.",true,true,List.of(pick("settlement","Settlement","settlement"),pick("kingdom","New kingdom","kingdom")),
+                c->{api(c).setKingdom(c.uuid("settlement"),c.id("kingdom"));return List.of(t("kingdom_changed","Kingdom changed to %s.",c.choice("kingdom").shown()),t("kingdom_changed.note","Native troop ownership, faction standing and recorded origin kingdoms are separate and did not change."));});
         effects("settlement.kingdom",c->{var s=api(c).getSettlement(c.uuid("settlement")).orElseThrow();var lines=new ArrayList<Object>();
             lines.add(t("reassign.from_to","Kingdom: %s → %s.",kingdomName(c,s.kingdomId()),c.choice("kingdom").shown()));
             lines.add(t("reassign.moves","Residents whose civic residence is this settlement now belong to the new kingdom. Their recorded origin kingdom is kept."));
@@ -127,7 +127,7 @@ public final class CoreTasks {
     }
     /** A settlement's details, translated on the reader's client; its name is the player-authored literal. */
     static List<Object> describe(Context c,SettlementView s){return List.of(Component.literal(s.displayName()),
-            t("kingdom","Civic kingdom: %s",kingdomName(c,s.kingdomId())),t("location","Location: %s",s.anchor().toShortString()),
+            t("kingdom","Kingdom: %s",kingdomName(c,s.kingdomId())),t("location","Location: %s",s.anchor().toShortString()),
             t("dimension","Dimension: %s",dimensionName(s.dimension().location())),
             t("assignment","Assignment: %s",Component.translatableWithFallback("assignment.mcakingdoms."+s.assignmentSource().name().toLowerCase(Locale.ROOT),ActionRegistry.words(s.assignmentSource().name()))));}
     static Component kingdomName(Context c,ResourceLocation id){return api(c).getKingdom(id).map(k->(Component)Component.translatableWithFallback(k.translationKey(),PlayerWords.text(k.translationKey()))).orElse(Component.literal(id.toString()));}

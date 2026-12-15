@@ -27,7 +27,7 @@ public final class NetworkHandler {
      * 8 (0.4.0): settlement summaries carry other mods' settlements and waystone lines; the Ledger's external filter; the
      * discovered settlements for client-side maps (MapPointsPacket).
      */
-    private static final String PROTOCOL = "8";
+    private static final String PROTOCOL = "9";
     /** The Ledger filter that lists other mods' settlements (Millénaire, MineColonies) the reader has discovered. */
     public static final ResourceLocation EXTERNAL_FILTER = new ResourceLocation("mcakingdoms", "external");
     private static final int PAGE_SIZE_WITH_SENTINEL = 21;
@@ -52,6 +52,7 @@ public final class NetworkHandler {
     private static volatile Consumer<PoliticalNoticePacket> noticeReceiver = ignored -> { };
     private static volatile Consumer<OfficeBadgePacket> badgeReceiver = ignored -> { };
     private static volatile Consumer<MapPointsPacket> mapPointsReceiver = ignored -> { };
+    private static volatile Consumer<AmbientNoticePacket> ambientNoticeReceiver = ignored -> { };
     private static boolean initialized;
 
     private NetworkHandler() {
@@ -105,10 +106,15 @@ public final class NetworkHandler {
                 .decoder(OfficeBadgePacket::decode)
                 .consumerMainThread((packet, ignored) -> badgeReceiver.accept(packet))
                 .add();
-        CHANNEL.messageBuilder(MapPointsPacket.class, id, NetworkDirection.PLAY_TO_CLIENT)
+        CHANNEL.messageBuilder(MapPointsPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(MapPointsPacket::encode)
                 .decoder(MapPointsPacket::decode)
                 .consumerMainThread((packet, ignored) -> mapPointsReceiver.accept(packet))
+                .add();
+        CHANNEL.messageBuilder(AmbientNoticePacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(AmbientNoticePacket::encode)
+                .decoder(AmbientNoticePacket::decode)
+                .consumerMainThread((packet, ignored) -> ambientNoticeReceiver.accept(packet))
                 .add();
         dev.otectus.mcakingdoms.politics.PoliticalNetwork.init();
         initialized = true;
@@ -125,6 +131,26 @@ public final class NetworkHandler {
     /** Client-side map markers (JourneyMap, Xaero's); set by the client bootstrap. */
     public static void setMapPointsReceiver(Consumer<MapPointsPacket> receiver) {
         mapPointsReceiver = receiver;
+    }
+
+    public static void setAmbientNoticeReceiver(Consumer<AmbientNoticePacket> receiver) {
+        ambientNoticeReceiver = receiver;
+    }
+
+    public static void sendAmbientNotice(ServerPlayer player, net.minecraft.network.chat.Component message) {
+        if (player == null || message == null) return;
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+                new AmbientNoticePacket(net.minecraft.network.chat.Component.Serializer.toJson(message)));
+    }
+
+    public record AmbientNoticePacket(String json) {
+        static void encode(AmbientNoticePacket packet, net.minecraft.network.FriendlyByteBuf buf) {
+            buf.writeUtf(packet.json() == null ? "" : packet.json(), 16384);
+        }
+
+        static AmbientNoticePacket decode(net.minecraft.network.FriendlyByteBuf buf) {
+            return new AmbientNoticePacket(buf.readUtf(16384));
+        }
     }
 
     public static void sendMapPoints(ServerPlayer player, MapPointsPacket packet) {

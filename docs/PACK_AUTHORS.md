@@ -349,95 +349,15 @@ All 15 families validate together under domain `REALMS` (`"schema": 1` required)
 
 ## Configuration Presets
 
-Ready-to-copy TOML files also live in [docs/presets/](presets/README.md). Back up `config/` before overwriting.
+Ready-to-copy TOML files live in [docs/presets/](presets/README.md). Back up `config/` before overwriting.
 
-### Peaceful Preset (`config/mcakingdoms-warfare-common.toml`)
-
-Disables hostile campaigns, accords, autonomous NPC wars, and recruit deployments while keeping civilian contracts, world sites/routes, target protection, and safe recovery enabled:
-
-```toml
-[political_warfare]
-	enabled = true
-	militaryActions = false
-	civilianContracts = true
-	targetProtection = true
-	worldContext = true
-	protectCapitals = true
-	requireDefenderOnline = true
-	campaignNoticeTicks = 1200
-	campaignDurationTicks = 168000
-	mobilizationTicks = 6000
-	unitsPerCommander = 16
-	reconcileInterval = 100
-	claimsPerBatch = 8
-
-[warfare_presets]
-	preset = "PEACEFUL"
-
-[native_warfare]
-	enabled = true
-	autonomousNpcWars = false
-	useCivicBridgeIfAvailable = true
-	foundingProtectionDays = 3
-	offlineGraceTicks = 24000
-	allowTemporaryFieldworks = true
-
-[warfare_policy]
-	allowPvpWarfare = false
-	allowCapitalTransfer = false
-	allowOfflineTerritorialLoss = false
-	allowPropertyDamage = false
-	allowCivilianCapture = false
-	playerProtectionDefault = true
-	casualtyMode = "REVERSIBLE_WOUNDS_FIRST"
-```
-
-*(Full copyable files including all `[warfare_limits]` defaults live in [docs/presets/peaceful/](presets/README.md). Both peaceful and warfare presets leave `mcakingdoms-factions-common.toml` at `mode = "SHADOW"` until you review `/kingdoms faction diagnostics`.)*
-
-### Warfare Preset (`config/mcakingdoms-warfare-common.toml`)
-
-Full warfare configuration for **`0.5.0` Forge `1.20.1`**, enabling Standalone Native Warfare (`LIVING_WORLD`) out of the box with **no Recruits dependency** (optional **Recruits `1.15.2`** also activates legacy campaign claims, accords, and recruit mobilization alongside native soldiers; see [docs/presets/warfare/](presets/README.md) for the complete file including `[warfare_limits]`):
-
-```toml
-[political_warfare]
-	enabled = true
-	militaryActions = true
-	civilianContracts = true
-	targetProtection = true
-	worldContext = true
-	protectCapitals = true
-	requireDefenderOnline = true
-	campaignNoticeTicks = 1200
-	campaignDurationTicks = 168000
-	mobilizationTicks = 6000
-	unitsPerCommander = 16
-	reconcileInterval = 100
-	claimsPerBatch = 8
-
-[warfare_presets]
-	preset = "LIVING_WORLD"
-
-[native_warfare]
-	enabled = true
-	autonomousNpcWars = true
-	useCivicBridgeIfAvailable = true
-	foundingProtectionDays = 3
-	offlineGraceTicks = 24000
-	allowTemporaryFieldworks = true
-
-[warfare_policy]
-	allowPvpWarfare = false
-	allowCapitalTransfer = false
-	allowOfflineTerritorialLoss = false
-	allowPropertyDamage = false
-	allowCivilianCapture = false
-	playerProtectionDefault = true
-	casualtyMode = "REVERSIBLE_WOUNDS_FIRST"
-```
+- **Peaceful Preset ([`docs/presets/peaceful/`](presets/README.md)):** Disables hostile campaigns, accords, autonomous NPC wars, recruit deployments, and Living Realms army mobilization/capture/property damage (`mcakingdoms-warfare-common.toml` + `mcakingdoms-realms-common.toml`) while keeping civilian contracts, routes, target protection, and safe recovery active.
+- **Warfare Preset ([`docs/presets/warfare/`](presets/README.md)):** Enables Standalone Native Warfare (`preset = "LIVING_WORLD"`) across Forge `1.20.1` and NeoForge `1.21.1` with no Recruits dependency (and optional **Recruits `1.15.2`** support when installed).
+- Both presets leave `mcakingdoms-factions-common.toml` at `mode = "SHADOW"` until you review `/kingdoms faction diagnostics`.
 
 ---
 
-## Native Warfare Datapack Definitions (`data/<ns>/mcakingdoms_warfare/`) *(Forge `1.20.1` `0.5.0+`)*
+## Native Warfare Datapack Definitions (`data/<ns>/mcakingdoms_warfare/`)
 
 Native warfare reads `schema: 1` definitions from 13 families under `data/<namespace>/mcakingdoms_warfare/` (also see [Standalone Native Warfare](NATIVE_WARFARE.md)):
 - `unit_roles/`, `formations/`, `doctrines/`, `civilization_profiles/`, `aims/`, `service_templates/`, `drills/`, `site_functions/`, `siege_layouts/`, `supply_rules/`, `diplomacy_rules/`, `chronicle_templates/`, `scenarios/`.
@@ -448,7 +368,7 @@ Native warfare reads `schema: 1` definitions from 13 families under `data/<names
 
 Compile addons against `mcakingdoms-<version>-api.jar` (`compileOnly` in Gradle—never place the API jar in `mods/`). The API artifact carries only `dev.otectus.mcakingdoms.api.*` classes with zero MCA, Townstead, or Recruits class references.
 
-- **Server-thread entry points:** `McaKingdomsApi.get(server)`, `KingdomsPoliticsApi.get(server)`, `KingdomsFactionsApi.get(server)`, `OrganizationApi.get(server)`, `KingdomsTownsteadApi.get(server)`, `KingdomsRealmsApi.get(server)`, `ExternalSettlementsApi.register(provider)`, `KingdomGateApi`, `WarfareApi.get(server)`, `WorldContextApi.get(server)`, and *(in `0.5.0` Forge)* `NativeWarfareApi.get(server)` (`dev.otectus.mcakingdoms.api.warfare.v1.NativeWarfareApi` exposing `polities()`, `polityForSettlement(uuid)`, `activeWars()`, `companiesForPolity(uuid)`, `revision()`, `simTick()`, plus `WarfareEvents.WarDeclaredEvent`, `TreatyRatifiedEvent`, and `SiegeConcludedEvent` on `MinecraftForge.EVENT_BUS`).
+- **Server-thread entry points:** `McaKingdomsApi.get(server)`, `KingdomsPoliticsApi.get(server)`, `KingdomsFactionsApi.get(server)`, `OrganizationApi.get(server)`, `KingdomsTownsteadApi.get(server)`, `KingdomsRealmsApi.get(server)`, `ExternalSettlementsApi.register(provider)`, `KingdomGateApi`, `WarfareApi.get(server)`, `WorldContextApi.get(server)`, and `NativeWarfareApi.get(server)` (`dev.otectus.mcakingdoms.api.warfare.v1.NativeWarfareApi` exposing `polities()`, `polityForSettlement(uuid)`, `activeWars()`, `companiesForPolity(uuid)`, `revision()`, `simTick()`, plus `WarfareEvents.WarDeclaredEvent`, `TreatyRatifiedEvent`, and `SiegeConcludedEvent` on `MinecraftForge.EVENT_BUS` in Forge `1.20.1` and `NeoForge.EVENT_BUS` in NeoForge `1.21.1`).
 - Call all service methods on the server thread after `ServerStartedEvent` and close registrations by `ServerStoppingEvent`.
 - Always pass stored settlement IDs through `resolveSettlementId(uuid)` so merged settlements resolve seamlessly.
 
@@ -471,14 +391,14 @@ Run `/kingdoms maintenance capacity` to inspect bounded collections (Server heal
   - `/kingdoms maintenance compact opportunities [apply]` — Archives resolved/declined/expired opportunities past 3 days and prunes lapsed cooldowns and unsubscribed digests.
 - Other referenced collections (`governments`, `agreements`, `campaigns`, `discoveries`, etc.) refuse new records cleanly at their cap rather than dropping referenced evidence.
 
-### Upgrading, Stopping, Civic Removal & Reattachment (0.4.2 -> 0.5.0)
+### Upgrading and Clean Removal
 
-- **From `0.4.2` / `0.3.x` to `0.5.0`:**
+- **From `0.4.2` / `0.3.x` to `0.5.1`:**
   1. Stop the server completely and back up the **entire** stopped world (`world/data/`, `world/entities/`, `world/region/`, `config/`).
-  2. Start `0.5.0` and run `/kingdoms warfare migrate preview` (read-only) to inspect legacy `mcakingdoms_campaigns.dat`, `mcakingdoms_control.dat`, `mcakingdoms_mobilization.dat`, and `mcakingdoms_realms.dat` counts, aliases, and expected deadlines.
+  2. Start `0.5.1` and run `/kingdoms warfare migrate preview` (read-only) to inspect legacy `mcakingdoms_campaigns.dat`, `mcakingdoms_control.dat`, `mcakingdoms_mobilization.dat`, and `mcakingdoms_realms.dat` counts, aliases, and expected deadlines.
   3. Apply migration once with `/kingdoms warfare migrate apply <revision> <reason...>` — writes deterministic idempotent `importReceiptId` receipts while keeping legacy `.dat` stores intact and preserving remaining-tick deadlines and restrictive policy choices (`PEACEFUL`/`WITNESSED`). Replaying import produces zero duplicates.
 - **Removing or Disabling Living Realms (`mcakingdoms_realms`):**
-  1. Switch `config/mcakingdoms-realms-common.toml` `[startup].enabled = false` or replace `mcakingdoms-0.5.0.jar` with `mcakingdoms-0.5.0-standalone.jar` on a stopped server.
+  1. Switch `config/mcakingdoms-realms-common.toml` `[startup].enabled = false` or replace `mcakingdoms-0.5.1.jar` with `mcakingdoms-0.5.1-standalone.jar` on a stopped server.
   2. Native warfare continues running independently from `mcakingdoms_warfare_state.dat` without touching or corrupting dormant `mcakingdoms_realms.dat`.
   3. Reattaching Living Realms later reconciles by deterministic revision (`RealmsWarfareBridge`) so an older civic snapshot never overwrites newer native treaties or outcomes.
 - **From Ultima Kingdoms (`0.1.x`):** Files `ultima_kingdoms_*.dat` and old configs copy automatically once to `mcakingdoms_*.dat` / `mcakingdoms-*.toml` without touching originals (`world/data/mcakingdoms_migration_report.txt` logs results). Set `migration.legacyProgress = true` to migrate old advancements/stats once. Move pack folders from `data/ultima_kingdoms/` to `data/mcakingdoms/`.

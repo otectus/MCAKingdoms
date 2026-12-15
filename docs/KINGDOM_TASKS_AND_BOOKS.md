@@ -1,14 +1,14 @@
 # Kingdom Tasks, Books, and Blocks
 
-MCA: Kingdoms provides interactive manuscript and tactical interfaces—**Kingdom Tasks**, the **Book of Kingdoms**, the **Village Ledger**, and *(on Forge `1.20.1` `0.5.0+`)* **War Room V2** and the **Field Command Wheel**—along with **18 items and 13 blocks** on Forge `0.5.0` (**11 items and 8 blocks** on NeoForge `1.21.1` `0.4.2`) for heraldry, charters, custody, law enforcement, and field camps.
+MCA: Kingdoms provides interactive manuscript and tactical interfaces—**Kingdom Hub**, the **Book of Kingdoms**, the **Village Ledger**, **War Room V2**, and the **Field Command Wheel**—along with **18 items and 13 blocks** on both Forge `1.20.1` and NeoForge `1.21.1` (`0.5.1`) for heraldry, charters, custody, law enforcement, and field camps.
 
-## Kingdom Tasks (`K`)
+## Kingdom Hub (`K`)
 
-Press **`K`** (rebindable under Controls → **MCA: Kingdoms**) to open **Kingdom Tasks**, the primary player and operator interface. Everything major in the mod can be done through Kingdom Tasks without memorizing UUIDs or chat commands.
+Press **`K`** (**Open Kingdom Hub**, rebindable under Controls → **MCA: Kingdoms**) to open the primary player and operator interface. Everything major in the mod can be done through Kingdom Hub without memorizing UUIDs or chat commands.
 
-### Start View, Search, and Categories
+### Hub View, Search, and Categories
 
-- **Start View:** Shows the settlement and realm where you are standing, up to three context-aware **suggested next steps**, your **favourites** (`☆`, up to 16), your **recent tasks** (up to 8), and **What is available here?** (live feature and companion availability).
+- **Kingdom Hub Start View:** Peaceful-first bearings card showing your settlement and home/realm status, contextual buttons (**Make this my home**, **Browse open local jobs**, **Guilds**, **Known Settlements**, and optional **War Room** once opted in), your **favourites** (`☆`, up to 16), your **recent tasks** (up to 8), and **Features on this server** (live feature and companion availability).
 - **Search (`Ctrl + F`):** Search by words in any order or by goal phrases (such as *"join guild"*, *"rename village"*, *"paid work"*, *"make peace"*, or *"where am I"*) in English, Spanish, or Simplified Chinese.
 - **Categories:** Browse **All tasks** or filter by the 8 built-in groups:
   1. **Places** — Settlements, kingdoms, residence, development, Living Realms overview/news/budget, storehouses/markets/taxes/justice, Townstead village pages, Waystones, and external settlements.
@@ -17,7 +17,7 @@ Press **`K`** (rebindable under Controls → **MCA: Kingdoms**) to open **Kingdo
   4. **Exploration** — Discovered world sites, institution routes, encounters, and neutral resource sites.
   5. **Conflict** — Military control, campaigns, sovereignty accords, mobilization, civilian contracts, recruit transfers, realm armies, and covert operations.
   6. **World events** — Evolving-world opportunities, protection pacts, family introductions, and authored world drama.
-  7. **Help** — Getting started, What is available here?, and Settings.
+  7. **Help** — Getting started, Features on this server, and Settings.
   8. **Operator tools** — Server health, integrations, village administration, definition reloads, standing maintenance, Capitals/Townstead/Waystones/Living Villages tools.
 
 ### How a Task Executes Safely
@@ -42,20 +42,20 @@ Right-click the **Village Ledger** to browse settlements you have discovered (pl
 - Selecting a settlement shows its cultural kingdom, dimension, coordinates, distance, activated waystones (up to 8), and recognition details, plus buttons for:
   - **Kingdom** — Overview, Council, Agreements, Petitions, Institutions, Honors, Succession, History.
   - **Guilds** — Membership, standing, rank progress, nearby contact, services, and recent deeds.
-  - **War Room** — On Forge `1.20.1` (`0.5.0+`), opens the 7-surface **War Room V2** folio (**Overview**, **Campaign Map** with fog-of-war `IntelSnapshot` sightings, **Forces & Roster**, **Logistics**, **Council & Diplomacy**, **Field Display**, **Recovery & Chronicle**) covering native companies, territorial control, campaigns, accords, mobilization, civilian contracts, and Living Villages realms (every mutation flows into server-reviewed Kingdom Tasks). Press **`V`** *(rebindable `key.mcakingdoms.field_command`)* anytime outside a GUI for the accessible **Field Command Wheel / List**—see [Standalone Native Warfare](NATIVE_WARFARE.md). *(On NeoForge `1.21.1` `0.4.2`, the War Room shows control, campaigns, mobilization, and civilian recovery.)*
+  - **War Room** — Opens the 7-surface **War Room V2** folio (**Overview**, **Campaign Map** with fog-of-war `IntelSnapshot` sightings, **Forces & Roster**, **Logistics**, **Council & Diplomacy**, **Field Display**, **Recovery & Chronicle**) covering native companies, territorial control, campaigns, accords, mobilization, civilian contracts, and Living Villages realms (every mutation flows into server-reviewed Kingdom Tasks). Press **`V`** *(rebindable `key.mcakingdoms.field_command`)* anytime outside a GUI for the accessible **Field Command Wheel / List**—see [Standalone Native Warfare](NATIVE_WARFARE.md).
   - **Townstead Pages** *(when Townstead 0.8.x is installed)* — Village life, Village work, Village news, and Government & services.
   - **Add Waypoint** *(when JourneyMap or Xaero's Minimap is installed)* — Creates or pre-fills a waypoint for that settlement.
 
 ## Client Settings (`MCA: Kingdoms Settings`)
 
-Open **Kingdom Tasks → Settings** (or **Mods → MCA: Kingdoms → Config**):
+Open **Kingdom Hub → Settings** (or **Mods → MCA: Kingdoms → Config**):
 - **Entry Overlay:** Toggle settlement entry titles, choose *First visit only* vs. *Every visit*, filter to *Kingdom borders only*, adjust display duration (`20`–`400` ticks) and vertical `Y` position (`0`–`1000`).
-- **Tasks & Guide:** Toggle the start-view intro, set `K` to open to **Start** or **All tasks**, toggle **Reduced motion** (stops recipe ingredient cycling), and **Clear history** (wipes local bookmarks, favourites, and recents in `config/mcakingdoms-client-state.json`).
+- **Tasks & Guide:** Toggle the start-view intro, set `K` to open to **Start** or **All tasks**, toggle **Reduced motion** (stops recipe ingredient cycling), toggle **Living Realms ambient notices** (`realms.ambientNotices`), toggle **Field HUD quiet mode** (`fieldHud.quietMode`), and **Clear history** (wipes local bookmarks, favourites, recents, and pinned task in `config/mcakingdoms-client-state.json`).
 - **Politics Tab:** Set **Political notices** (`OFF`, `CHAT`, or silent `BANNER` + chat for foundings, accessions, vacancies, and memorials), toggle **Office badges** above nearby holders (`♛` leader, `⚑` office, `+N` extra offices), and set badge render range (`4`–`48` blocks).
 
 ## Items, Blocks, and Crafting Recipes
 
-MCA: Kingdoms registers **18 items and 13 blocks** on Forge `1.20.1` (`0.5.0+`)—the 11 core/custody items (`8` blocks) also present on NeoForge `1.21.1` (`0.4.2`), plus **5 military site blocks and 2 field items** added in `0.5.0`.
+MCA: Kingdoms registers **18 items and 13 blocks** across `0.5.x` on both Forge `1.20.1` and NeoForge `1.21.1`—the 11 core/custody items (`8` blocks) plus **5 military site blocks and 2 field items**.
 
 ### Reference Books & Heraldic Blocks
 
@@ -158,9 +158,9 @@ Iron Bars   Iron Bars     Iron Bars
 
 ---
 
-### Native Warfare Field Items & Military Site Blocks *(Forge `1.20.1` `0.5.0+`)*
+### Native Warfare Field Items & Military Site Blocks *(Forge `1.20.1` & NeoForge `1.21.1`)*
 
-In `0.5.0` on Forge `1.20.1`, breaking any military site block preserves stored assets and logs fallback relocation cleanly—see [Standalone Native Warfare](NATIVE_WARFARE.md) for how all **9 logical `SiteFunction` domains** (`command_standard`, `muster_point`, `supply_depot`, `field_camp`, `watch_post`, `training_yard`, `barracks`, `infirmary`, `refuge`) operate.
+Breaking any military site block preserves stored assets and logs fallback relocation cleanly—see [Standalone Native Warfare](NATIVE_WARFARE.md) for how all **9 logical `SiteFunction` domains** (`command_standard`, `muster_point`, `supply_depot`, `field_camp`, `watch_post`, `training_yard`, `barracks`, `infirmary`, `refuge`) operate.
 
 | Item / Block | Registry ID | Stack | Tab | Purpose |
 | --- | --- | ---: | --- | --- |

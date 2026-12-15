@@ -52,10 +52,42 @@ public final class CustodyCompatBlocks {
     public static final RegistryObject<Block> DETENTION_CELL = BLOCKS.register("detention_cell", () -> new CellBlock(
             BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(5.0F).sound(SoundType.STONE).requiresCorrectToolForDrops().pushReaction(PushReaction.BLOCK)));
 
-    public static final RegistryObject<Item> STOREHOUSE_ITEM = ITEMS.register("storehouse", () -> new BlockItem(STOREHOUSE.get(), new Item.Properties()));
-    public static final RegistryObject<Item> STRONGBOX_ITEM = ITEMS.register("strongbox", () -> new BlockItem(STRONGBOX.get(), new Item.Properties()));
-    public static final RegistryObject<Item> MARKET_STALL_ITEM = ITEMS.register("market_stall", () -> new BlockItem(MARKET_STALL.get(), new Item.Properties()));
-    public static final RegistryObject<Item> DETENTION_CELL_ITEM = ITEMS.register("detention_cell", () -> new BlockItem(DETENTION_CELL.get(), new Item.Properties()));
+    private static final class TooltipBlockItem extends BlockItem {
+        private final String tooltipKey;
+        private final String tooltipFallback;
+
+        TooltipBlockItem(Block block, Item.Properties properties, String tooltipKey, String tooltipFallback) {
+            super(block, properties);
+            this.tooltipKey = tooltipKey;
+            this.tooltipFallback = tooltipFallback;
+        }
+
+        @Override
+        public void appendHoverText(
+                net.minecraft.world.item.ItemStack stack,
+                net.minecraft.world.level.Level level,
+                java.util.List<Component> lines,
+                net.minecraft.world.item.TooltipFlag flag) {
+            lines.add(Component.translatableWithFallback(tooltipKey, tooltipFallback).withStyle(ChatFormatting.GRAY));
+        }
+    }
+
+    public static final RegistryObject<Item> STOREHOUSE_ITEM = ITEMS.register("storehouse", () -> new TooltipBlockItem(
+            STOREHOUSE.get(), new Item.Properties(),
+            "tooltip.mcakingdoms.storehouse",
+            "Settlement storehouse used by Living Realms. Breaking preserves stored records rather than dropping contents."));
+    public static final RegistryObject<Item> STRONGBOX_ITEM = ITEMS.register("strongbox", () -> new TooltipBlockItem(
+            STRONGBOX.get(), new Item.Properties(),
+            "tooltip.mcakingdoms.strongbox",
+            "Personal purse chest for Living Realms taxes and wages. Breaking preserves stored records rather than dropping contents."));
+    public static final RegistryObject<Item> MARKET_STALL_ITEM = ITEMS.register("market_stall", () -> new TooltipBlockItem(
+            MARKET_STALL.get(), new Item.Properties(),
+            "tooltip.mcakingdoms.market_stall",
+            "Civic trading stall used for settlement markets. Breaking preserves stored records rather than dropping contents."));
+    public static final RegistryObject<Item> DETENTION_CELL_ITEM = ITEMS.register("detention_cell", () -> new TooltipBlockItem(
+            DETENTION_CELL.get(), new Item.Properties(),
+            "tooltip.mcakingdoms.detention_cell",
+            "Custody cell for captured captives or criminals in Living Realms."));
 
     private CustodyCompatBlocks() {
     }
@@ -67,6 +99,9 @@ public final class CustodyCompatBlocks {
     }
 
     private static void tabs(BuildCreativeModeTabContentsEvent event) {
+        if (!OptionalRealmsHook.get().isModulePresent()) {
+            return;
+        }
         if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
             event.accept(STOREHOUSE_ITEM);
             event.accept(STRONGBOX_ITEM);
@@ -118,7 +153,7 @@ public final class CustodyCompatBlocks {
             var result = OptionalRealmsHook.get().onStoreUse(kind, sp, (ServerLevel) level, pos);
             if (result != null) return result;
             sp.sendSystemMessage(Component.translatableWithFallback("realm.mcakingdoms.block.civic_inactive",
-                    "Civic custody is inactive or excluded on this server; dormant records remain untouched.").withStyle(ChatFormatting.GRAY));
+                    "Storage blocks require the Full edition of MCA: Kingdoms (Living Realms) to work.").withStyle(ChatFormatting.GRAY));
             return InteractionResult.CONSUME;
         }
     }
@@ -144,7 +179,7 @@ public final class CustodyCompatBlocks {
             var result = OptionalRealmsHook.get().onCellUse(sp, (ServerLevel) level, pos);
             if (result != null) return result;
             sp.sendSystemMessage(Component.translatableWithFallback("realm.mcakingdoms.block.civic_inactive",
-                    "Civic custody is inactive or excluded on this server; dormant records remain untouched.").withStyle(ChatFormatting.GRAY));
+                    "Storage blocks require the Full edition of MCA: Kingdoms (Living Realms) to work.").withStyle(ChatFormatting.GRAY));
             return InteractionResult.CONSUME;
         }
     }

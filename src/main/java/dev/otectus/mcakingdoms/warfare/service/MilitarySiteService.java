@@ -24,38 +24,91 @@ public final class MilitarySiteService {
     public static Optional<MilitarySiteModel.MilitarySite> onMarkerPlaced(
             ServerPlayer placer, ServerLevel level, BlockPos pos,
             MilitarySiteModel.SiteFunction function, String blockId) {
-        var settlement = McaKingdomsApi.get(level.getServer()).getSettlementAt(level, pos);
-        if (settlement.isEmpty()) return Optional.empty();
-        SettlementView view = settlement.get();
-        PolityEnrollmentService.get(level.getServer()).ensureEnrolled(view.id());
-        WarfareStateData data = WarfareStateData.get(level.getServer());
+        if (!dev.otectus.mcakingdoms.warfare.WarfareConfig.enabled()
+                || !dev.otectus.mcakingdoms.warfare.WarfareConfig.get(
+                        dev.otectus.mcakingdoms.warfare.WarfareConfig.NativeWarfare.ENABLED, Boolean.TRUE)) {
+            return Optional.empty();
+        }
+        MinecraftServer server = level.getServer();
+        var api = McaKingdomsApi.get(server);
+        var settlement = api.getSettlementAt(level, pos);
+        WarfareStateData data = WarfareStateData.get(server);
         if (!data.writable()) return Optional.empty();
 
         WarfareState next = data.snapshot();
-        var profile = next.settlements.get(view.id());
-        UUID polityId = profile != null ? profile.sovereignPolityId() : WarfareIds.polityForSettlement(view.id());
+        UUID settlementId;
+        UUID polityId;
+        BlockPos anchor;
+        if (settlement.isPresent()) {
+            SettlementView view = settlement.get();
+            PolityEnrollmentService.get(server).ensureEnrolled(view.id());
+            next = data.snapshot();
+            var profile = next.settlements.get(view.id());
+            settlementId = view.id();
+            polityId = profile != null ? profile.sovereignPolityId() : WarfareIds.polityForSettlement(view.id());
+            anchor = view.anchor();
+        } else {
+            boolean tempFieldwork = function == MilitarySiteModel.SiteFunction.FIELD_CAMP
+                    || function == MilitarySiteModel.SiteFunction.WATCH_POST;
+            if (!tempFieldwork || !dev.otectus.mcakingdoms.warfare.WarfareConfig.get(
+                    dev.otectus.mcakingdoms.warfare.WarfareConfig.NativeWarfare.ALLOW_TEMPORARY_FIELDWORKS, Boolean.TRUE)) {
+                return Optional.empty();
+            }
+            UUID foundSettlement = null;
+            UUID foundPolity = null;
+            var career = next.careers.get(placer.getUUID());
+            if (career != null && career.activeDuty() && next.polities.containsKey(career.polityId())) {
+                foundPolity = career.polityId();
+                foundSettlement = career.homeSettlementId();
+            } else {
+                double bestDist = 512.0 * 512.0;
+                for (var profile : next.settlements.values()) {
+                    var viewOpt = api.getSettlement(profile.settlementId());
+                    if (viewOpt.isEmpty()) continue;
+                    var view = viewOpt.get();
+                    if (!view.dimension().equals(level.dimension())) continue;
+                    double d = view.anchor().distSqr(pos);
+                    if (d <= bestDist && next.polities.containsKey(profile.sovereignPolityId())) {
+                        bestDist = d;
+                        foundSettlement = view.id();
+                        foundPolity = profile.sovereignPolityId();
+                    }
+                }
+            }
+            if (foundSettlement == null || foundPolity == null) {
+                return Optional.empty();
+            }
+            settlementId = foundSettlement;
+            polityId = foundPolity;
+            anchor = api.getSettlement(settlementId).map(SettlementView::anchor).orElse(pos);
+        }
         if (!next.polities.containsKey(polityId)) return Optional.empty();
 
         UUID siteId = WarfareIds.deterministic("site:" + level.dimension().location() + ":" + pos.asLong());
         long simTick = next.clock.simTick();
-        BlockPos anchor = view.anchor();
         MilitarySiteModel.MilitarySite existing = next.sites.get(siteId);
         int activeLoad = existing == null ? 0 : existing.activeLoad();
         MilitarySiteModel.MilitarySite site = new MilitarySiteModel.MilitarySite(
-                siteId, polityId, view.id(), function, level.dimension().location().toString(),
+                siteId, polityId, settlementId, function, level.dimension().location().toString(),
                 pos.getX(), pos.getY(), pos.getZ(), anchor.getX(), anchor.getY(), anchor.getZ(),
                 function.defaultCapacity, activeLoad, true, true, activeLoad > function.defaultCapacity,
                 placer.getUUID(), blockId, existing == null ? simTick : existing.registeredTick(),
                 (existing == null ? 0L : existing.revision()) + 1L);
         next.sites.put(siteId, site);
         next.revision = Math.addExact(next.revision, 1L);
-        if (!data.commit(level.getServer(), next)) return Optional.empty();
+        if (!data.commit(server, next)) return Optional.empty();
         return Optional.of(site);
     }
 
     public static Component inspectOrRegister(
             ServerPlayer player, ServerLevel level, BlockPos pos,
             MilitarySiteModel.SiteFunction function, String blockId) {
+        if (!dev.otectus.mcakingdoms.warfare.WarfareConfig.enabled()
+                || !dev.otectus.mcakingdoms.warfare.WarfareConfig.get(
+                        dev.otectus.mcakingdoms.warfare.WarfareConfig.NativeWarfare.ENABLED, Boolean.TRUE)) {
+            return Component.translatableWithFallback("warfare.mcakingdoms.site.disabled",
+                    "Native warfare is disabled on this server.");
+        }
         UUID siteId = WarfareIds.deterministic("site:" + level.dimension().location() + ":" + pos.asLong());
         WarfareStateData data = WarfareStateData.get(level.getServer());
         MilitarySiteModel.MilitarySite existing = data.current().sites.get(siteId);

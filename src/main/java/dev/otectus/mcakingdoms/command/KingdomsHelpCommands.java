@@ -54,8 +54,36 @@ public final class KingdomsHelpCommands {
                         "/kingdoms guild introduction|commissions|hospitality|workshop <organization id>", "/kingdoms guild chapters"), false));
         topics.put("faction", new Topic("Kingdom standing maintenance (operators).", List.of("/kingdoms faction diagnostics", "/kingdoms faction get <player> <kingdom id>",
                 "/kingdoms faction migration dry_run"), true));
-        topics.put("warfare", new Topic("Military control, campaigns and accords; needs Recruits 1.15.2 for military actions.",
+        topics.put("open", new Topic("Open the Kingdom Hub or a specific task directly on your client.",
+                List.of("/kingdoms open", "/kingdoms open <task id>"), false));
+        topics.put("residence", new Topic("Inspect, register, or move your civic residence after sleeping in a settlement bed.",
+                List.of("/kingdoms residence", "/kingdoms residence register", "/kingdoms residence move [now]"), false));
+        topics.put("realm", new Topic("Inspect Living Realms overview, news, budget, taxes, or surrender to a warrant.",
+                List.of("/kingdoms realm here", "/kingdoms realm news", "/kingdoms realm budget", "/kingdoms realm taxes", "/kingdoms realm surrender"), false));
+        topics.put("warfare", new Topic("Standalone Native Warfare (0.5.1), field commands, supply, and optional Recruits 1.15.2 campaigns.",
                 List.of("/kingdoms warfare here", "/kingdoms contract …", "/kingdoms mobilization …", "/kingdoms world …"), false));
+        topics.put("dynasty", new Topic("Inspect succession court and dynastic records (operators).",
+                List.of("/kingdoms dynasty …"), true));
+        topics.put("development", new Topic("Inspect and configure optional settlement development work.",
+                List.of("/kingdoms development …"), false));
+        topics.put("economy", new Topic("Living Realms treasury, stores, and tax administration (operators).",
+                List.of("/kingdoms economy …"), true));
+        topics.put("maintenance", new Topic("Settlement identity maintenance and performance diagnostics (operators).",
+                List.of("/kingdoms maintenance identity", "/kingdoms maintenance perf"), true));
+        topics.put("definitions", new Topic("Inspect loaded datapack definitions and validation reports (operators).",
+                List.of("/kingdoms definitions reload", "/kingdoms definitions report"), true));
+        topics.put("capitals", new Topic("Review and reconcile MCA Capitals crown interop mappings (operators).",
+                List.of("/kingdoms capitals report"), true));
+        topics.put("compat", new Topic("Inspect companion mod integrations such as Townstead and Waystones (operators).",
+                List.of("/kingdoms compat townstead", "/kingdoms integrations"), true));
+        topics.put("waystones", new Topic("Inspect and configure settlement naming for Waystones.",
+                List.of("/kingdoms waystones status"), false));
+        topics.put("external", new Topic("Inspect settlements from Millénaire and MineColonies, or pledge a colony.",
+                List.of("/kingdoms external here", "/kingdoms external pledge <kingdom id>"), false));
+        topics.put("livingvillages", new Topic("Inspect or administer Recruits: Living Villages realms and treaties.",
+                List.of("/kingdoms livingvillages …"), false));
+        topics.put("integrations", new Topic("Show active companion mod bridges and server capabilities.",
+                List.of("/kingdoms integrations"), true));
         topics.put("evolution", new Topic("World evolution, protection pacts, recruit transfers, world events and organization history.",
                 List.of("/kingdoms evolution …", "/kingdoms protection …", "/kingdoms transfer …", "/kingdoms drama …"), false));
         topics.put("reload", new Topic("Reload data packs and report each definition domain as accepted or rejected (operators).", List.of("/kingdoms reload"), true));
@@ -93,7 +121,8 @@ public final class KingdomsHelpCommands {
     }
 
     private static int overview(CommandSourceStack source) {
-        source.sendSuccess(() -> t("title", "MCA: Kingdoms commands. Kingdom Tasks (K by default) does everything here with named choices and a review page.")
+        source.sendSuccess(() -> t("title", "MCA: Kingdoms commands. Press %s for Kingdom Hub or %s for Field Command; everything here has named choices and a review.",
+                        Component.keybind("key.mcakingdoms.actions"), Component.keybind("key.mcakingdoms.field_command"))
                 .copy().withStyle(ChatFormatting.GOLD), false);
         source.sendSuccess(() -> t("topics", "Topics: %s. Use /kingdoms help <topic>.", String.join(", ", TOPICS.keySet().stream().sorted().toList())), false);
         source.sendSuccess(() -> t("quoting", "Quote names with spaces: /kingdoms village info \"Old Bellmeadow\". A new name at the end is not quoted: /kingdoms village rename \"Old Bellmeadow\" New Bellmeadow"), false);

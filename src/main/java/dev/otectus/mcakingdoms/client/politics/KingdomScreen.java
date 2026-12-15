@@ -96,7 +96,7 @@ public final class KingdomScreen extends Screen {
     }
     @Override protected void init() {
         clearWidgets();
-        folio = BookLayout.folio(width, height, 640, 440);
+        folio = BookLayout.fit(width, height);
         if (sectionPicker()) {
             // Native cycling: click or wheel moves on, Shift goes back, and narration reads the section.
             var picker = addRenderableWidget(new BookCycleButton<>(CycleButton.builder(KingdomScreen::label).withValues(TABS).withInitialValue(tab)
@@ -117,7 +117,7 @@ public final class KingdomScreen extends Screen {
         int detailX = spread() ? folio.leafX(true) : contentLeft();
         int detailY = spread() ? bodyTop() : listTop() + count * 21 + 4;
         int detailW = spread() ? folio.leafWidth() : contentWidth();
-        int detailH = Math.max(20, bodyBottom() - detailY);
+        int detailH = Math.max(36, bodyBottom() - detailY);
         if (detailPanel == null) detailPanel = new RichPanel(detailX, detailY, detailW, detailH, Component.translatable("menu.mcakingdoms.record_details")).manuscript();
         else detailPanel.place(detailX, detailY, detailW, detailH);
         detailPanel.setPieces(detailPieces(), detailPanel.anchor());
@@ -319,6 +319,28 @@ public final class KingdomScreen extends Screen {
         if (pending != null) BookSkin.title(graphics, font, Component.translatable("civic.mcakingdoms.loading"), contentLeft(), pagerY() + 4, contentWidth());
         super.render(graphics, mx, my, partial);
     }
+    @Override public boolean keyPressed(int key, int scan, int modifiers) {
+        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT && (Screen.hasAltDown() || (modifiers & org.lwjgl.glfw.GLFW.GLFW_MOD_ALT) != 0)) {
+            onClose();
+            return true;
+        }
+        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP || key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN) {
+            int dir = key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN ? 1 : -1;
+            if (detailPanel != null && detailPanel.isFocused() && detailPanel.turnPage(dir)) return true;
+            if (pending == null && page != null) {
+                int count = visibleRows();
+                if (dir < 0) {
+                    if (rowScroll > 0) { rowScroll = Math.max(0, rowScroll - count); rebuildWidgets(); return true; }
+                    if (offset > 0) { offset = Math.max(0, offset - 20); rowScroll = 0; request(); return true; }
+                } else {
+                    if (rowScroll + count < page.rows().size()) { rowScroll += count; rebuildWidgets(); return true; }
+                    if (page.hasMore()) { offset = page.rows().isEmpty() ? offset + 20 : page.offset() + page.rows().size(); rowScroll = 0; request(); return true; }
+                }
+            }
+        }
+        return super.keyPressed(key, scan, modifiers);
+    }
+
     @Override public void onClose() { minecraft.setScreen(parent); }
     @Override public boolean isPauseScreen() { return false; }
 }

@@ -42,13 +42,49 @@
         "trade",
         "custody"
       ],
-      "body": [
-        "A storehouse block holds public stock for its realm; officials choose what it keeps with Designate a storehouse, and anyone can hand over the stack in their hand. A strongbox is your own purse, and a market stall is your registered business: stock it by using it while holding goods, and set prices with Set a stall price.",
-        "Anyone may buy from a stall with Buy from a market stall. Visitors owe no tax; inside a realm, the stall's sales are the owner's taxable business receipts. Nothing in a store block is ever dropped when it breaks: its contents stay in custody and can still be withdrawn.",
-        "Realms trade their surplus: a contract reserves the seller's goods and the buyer's money first, a caravan carries the goods for real time along a route, and the buyer pays once for what arrives. A damaged crossing stops caravans until it is repaired."
-      ],
       "commands": [
         "/kingdoms realm here"
+      ],
+      "blocks": [
+        {
+          "id": "p0",
+          "type": "paragraph",
+          "text": "A storehouse block holds public stock for its realm; officials choose what it keeps with Designate a storehouse, and anyone can hand over the stack in their hand. A strongbox is your own purse, and a market stall is your registered business: stock it by using it while holding goods, and set prices with Set a stall price."
+        },
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Anyone may buy from a stall with Buy from a market stall. Visitors owe no tax; inside a realm, the stall's sales are the owner's taxable business receipts. Nothing in a store block is ever dropped when it breaks: its contents stay in custody and can still be withdrawn."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "Realms trade their surplus: a contract reserves the seller's goods and the buyer's money first, a caravan carries the goods for real time along a route, and the buyer pays once for what arrives. A damaged crossing stops caravans until it is repaired."
+        },
+        {
+          "id": "recipe_storehouse",
+          "type": "recipe",
+          "recipe": "mcakingdoms:storehouse",
+          "output": "mcakingdoms:storehouse"
+        },
+        {
+          "id": "recipe_strongbox",
+          "type": "recipe",
+          "recipe": "mcakingdoms:strongbox",
+          "output": "mcakingdoms:strongbox"
+        },
+        {
+          "id": "recipe_market_stall",
+          "type": "recipe",
+          "recipe": "mcakingdoms:market_stall",
+          "output": "mcakingdoms:market_stall"
+        },
+        {
+          "id": "recipe_detention_cell",
+          "type": "recipe",
+          "recipe": "mcakingdoms:detention_cell",
+          "output": "mcakingdoms:detention_cell"
+        }
       ]
     },
     {

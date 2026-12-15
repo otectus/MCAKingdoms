@@ -1,0 +1,11 @@
+# MCA: Kingdoms Living Realms - Peaceful Preset
+# Disables autonomous realm armies, war property damage, civilian capture, and covert missions
+# while preserving civilian governance, markets, jobs, diplomacy, and settlements.
+
+[warfare]
+	armies = false
+	civilianCapture = false
+	propertyDamage = false
+
+[missions]
+	enabled = false

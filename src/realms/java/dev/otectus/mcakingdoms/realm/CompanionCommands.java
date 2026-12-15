@@ -69,11 +69,11 @@ public final class CompanionCommands {
                     .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.workers.no_job", "There is no such realm worker job."));
             List<Component> out = new ArrayList<>();
             out.add(line(j));
-            out.add(Component.literal("Collected: ").append(RealmItems.describe(j.collected)));
-            out.add(Component.literal("Supplied: ").append(RealmItems.describe(j.supplied)));
+            out.add(Component.translatableWithFallback("realm.mcakingdoms.workers.collected", "Collected: %s", RealmItems.describe(j.collected)));
+            out.add(Component.translatableWithFallback("realm.mcakingdoms.workers.supplied", "Supplied: %s", RealmItems.describe(j.supplied)));
             long pending = RealmService.state(x.getSource().getServer()).custodyTransfers.values().stream()
                     .filter(t -> j.id.equals(t.job) && t.state == Companions.TransferState.PENDING).count();
-            out.add(Component.literal("Transfers waiting for the next save: " + pending));
+            out.add(Component.translatableWithFallback("realm.mcakingdoms.workers.transfers_waiting", "Transfers waiting for the next save: %s", pending));
             return RealmCommands.lines(x.getSource(), out);
         }))));
         workers.then(Commands.literal("cancel").then(Commands.argument("job", UuidArgument.uuid()).executes(c -> guarded(c, x -> {

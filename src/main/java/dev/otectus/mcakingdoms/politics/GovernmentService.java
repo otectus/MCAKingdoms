@@ -1059,7 +1059,7 @@ public final class GovernmentService implements PoliticalService {
                     rows.add(new Row("", "Succession preview", g.successor() == null ? "No named successor; vacant leadership remains in interregnum" : successionPreview(g)));
                     House house = s.houses.get(kingdom); if (house != null) rows.add(new Row("", house.name(), house.motto()));
                 }
-                rows.add(new Row("", "Provider status", providerStatus()));
+                rows.add(new Row("", "Companion status", providerStatus()));
             }
             case "council" -> {
                 if (g != null) g.offices().entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e -> rows.add(new Row(e.getKey(), e.getValue().terms().title(),
@@ -1241,8 +1241,8 @@ public final class GovernmentService implements PoliticalService {
                             fields.add(f("succession_status", "Status", pending.isEmpty() ? p("succession.status.eligible", "Eligible; takes office only after a confirmed vacancy")
                                     : p("succession.status.pending", "Pending: %s", pending)));
                         }
-                    } else if (row.title().equals("Provider status")) {
-                        title = p("providers", "Provider status");
+                    } else if (row.title().equals("Companion status")) {
+                        title = p("providers", "Companion status");
                         detail = providerStatusComponent();
                         fields.add(f("providers", "Companion services", detail));
                     } else {

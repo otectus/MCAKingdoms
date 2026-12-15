@@ -185,7 +185,6 @@ public final class WarfareConfig {
         public static ForgeConfigSpec.BooleanValue USE_CIVIC_BRIDGE_IF_AVAILABLE;
         public static ForgeConfigSpec.BooleanValue ALLOW_TEMPORARY_FIELDWORKS;
         public static ForgeConfigSpec.IntValue FOUNDING_PROTECTION_DAYS;
-        public static ForgeConfigSpec.IntValue OFFLINE_GRACE_TICKS;
 
         private NativeWarfare() { }
 
@@ -199,8 +198,6 @@ public final class WarfareConfig {
                     .define("useCivicBridgeIfAvailable", true);
             FOUNDING_PROTECTION_DAYS = b.comment("Default simulation days (24000 ticks/day) a newly enrolled settlement is shielded from offensive wars and annexation (still able to defend).")
                     .defineInRange("foundingProtectionDays", 3, 0, 30);
-            OFFLINE_GRACE_TICKS = b.comment("Simulation ticks of defender offline grace before siege timeout/stalled withdrawal takes effect.")
-                    .defineInRange("offlineGraceTicks", 24000, 0, 240000);
             ALLOW_TEMPORARY_FIELDWORKS = b.comment("Allow temporary reversible fieldworks during tactical sieges (strictly journaled and restored on termination).")
                     .define("allowTemporaryFieldworks", true);
             b.pop();
@@ -219,7 +216,6 @@ public final class WarfareConfig {
         public static ForgeConfigSpec.BooleanValue ALLOW_OFFLINE_TERRITORIAL_LOSS;
         public static ForgeConfigSpec.BooleanValue ALLOW_PROPERTY_DAMAGE;
         public static ForgeConfigSpec.BooleanValue ALLOW_CIVILIAN_CAPTURE;
-        public static ForgeConfigSpec.BooleanValue PLAYER_PROTECTION_DEFAULT;
         public static ForgeConfigSpec.EnumValue<CasualtyMode> CASUALTY_MODE;
 
         private Policy() { }
@@ -236,8 +232,6 @@ public final class WarfareConfig {
                     .define("allowPropertyDamage", false);
             ALLOW_CIVILIAN_CAPTURE = b.comment("Affirmative opt-in allowing capture/detention of eligible non-combatants (identity preserved; false by default).")
                     .define("allowCivilianCapture", false);
-            PLAYER_PROTECTION_DEFAULT = b.comment("Protect unaffiliated players, families, spectators and safe-conduct envoys from combat targeting.")
-                    .define("playerProtectionDefault", true);
             CASUALTY_MODE = b.comment("Soldier casualty handling: REVERSIBLE_WOUNDS_FIRST favors retreat and convalescence.")
                     .defineEnum("casualtyMode", CasualtyMode.REVERSIBLE_WOUNDS_FIRST);
             b.pop();
@@ -247,18 +241,10 @@ public final class WarfareConfig {
     public static final class Limits {
         public static ForgeConfigSpec.IntValue ENROLLMENT_BATCH_SIZE;
         public static ForgeConfigSpec.IntValue AI_CADENCE_TICKS;
-        public static ForgeConfigSpec.IntValue DIPLOMACY_DEMAND_TICKS;
-        public static ForgeConfigSpec.IntValue MAX_ARMIES_PER_POLITY;
-        public static ForgeConfigSpec.IntValue MAX_ACTIVE_BATTLES;
         public static ForgeConfigSpec.IntValue MAX_BATTLE_ENTITIES_PER_SIDE;
-        public static ForgeConfigSpec.IntValue MAX_REINFORCEMENT_BUDGET;
-        public static ForgeConfigSpec.IntValue MAX_CONVOYS_PER_POLITY;
         public static ForgeConfigSpec.IntValue PROFESSIONAL_POOL_PER_TOWN;
         public static ForgeConfigSpec.IntValue CIVILIAN_FLOOR_RESERVE;
-        public static ForgeConfigSpec.IntValue ROUTE_WORK_PER_TICK;
-        public static ForgeConfigSpec.IntValue WORLD_EDIT_BLOCKS_PER_TICK;
         public static ForgeConfigSpec.IntValue MAX_PACKET_RATE_PER_SEC;
-        public static ForgeConfigSpec.IntValue MAX_HISTORY_ENTRIES;
 
         private Limits() { }
 
@@ -266,19 +252,10 @@ public final class WarfareConfig {
             b.push("warfare_limits");
             ENROLLMENT_BATCH_SIZE = b.comment("Maximum settlements inspected per bounded enrollment batch.").defineInRange("enrollmentBatchSize", 8, 1, 64);
             AI_CADENCE_TICKS = b.comment("Simulation ticks between utility-planner decisions per active polity.").defineInRange("aiCadenceTicks", 200, 20, 24000);
-            DIPLOMACY_DEMAND_TICKS = b.comment("Default diplomatic ultimatum window before notice begins (default 48000 = 2 simulation days; never consumes active campaign duration).")
-                    .defineInRange("diplomacyDemandTicks", 48000, 1200, 240000);
-            MAX_ARMIES_PER_POLITY = b.comment("Maximum active field companies per polity.").defineInRange("maxArmiesPerPolity", 4, 1, 16);
-            MAX_ACTIVE_BATTLES = b.comment("Maximum simultaneous tactical engagements server-wide.").defineInRange("maxActiveBattles", 4, 1, 16);
             MAX_BATTLE_ENTITIES_PER_SIDE = b.comment("Maximum materialized soldiers per side in one tactical battle (surplus waits in finite reserve).").defineInRange("maxBattleEntitiesPerSide", 24, 4, 64);
-            MAX_REINFORCEMENT_BUDGET = b.comment("Finite reserve reinforcement ceiling per engagement.").defineInRange("maxReinforcementBudget", 36, 0, 128);
-            MAX_CONVOYS_PER_POLITY = b.comment("Maximum simultaneous supply convoys per polity.").defineInRange("maxConvoysPerPolity", 6, 1, 32);
             PROFESSIONAL_POOL_PER_TOWN = b.comment("Cap on native standing-garrison professionals per settled town.").defineInRange("professionalPoolPerTown", 24, 0, 128);
             CIVILIAN_FLOOR_RESERVE = b.comment("Minimum adult residents retained for civilian life when levying or recruiting.").defineInRange("civilianFloorReserve", 4, 0, 64);
-            ROUTE_WORK_PER_TICK = b.comment("Maximum graph edges expanded per tick during route planning.").defineInRange("routeWorkPerTick", 64, 8, 512);
-            WORLD_EDIT_BLOCKS_PER_TICK = b.comment("Maximum reversible temporary fieldwork blocks applied/restored per tick.").defineInRange("worldEditBlocksPerTick", 32, 4, 256);
             MAX_PACKET_RATE_PER_SEC = b.comment("Maximum War Room / Field Command packets processed per player per second.").defineInRange("maxPacketRatePerSec", 10, 1, 60);
-            MAX_HISTORY_ENTRIES = b.comment("Maximum public & strategic warfare history entries retained in store.").defineInRange("maxHistoryEntries", 2048, 128, 8192);
             b.pop();
         }
 

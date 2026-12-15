@@ -204,11 +204,11 @@ public final class RichPanel extends AbstractScrollWidget {
             int texture = !target.active ? 46 : hovered || focused ? 86 : 66;
             if (manuscript) BookSkin.button(graphics, x, y, target.width, target.height, target.active, hovered || focused, false);
             else graphics.blitNineSliced(WIDGETS, x, y, target.width, target.height, 20, 4, 200, 20, 0, texture);
-            int color = manuscript ? BookSkin.CONTROL_TEXT : target.active ? 0xFFFFFF : 0xA0A0A0;
+            int color = manuscript ? (target.active ? BookSkin.CONTROL_TEXT : 0x8F8A7E) : (target.active ? 0xFFFFFF : 0xA0A0A0);
             List<FormattedCharSequence> line = font.split(target.label, Math.max(8, target.width - 8));
             if (!line.isEmpty()) {
                 FormattedCharSequence text = line.size() > 1 ? net.minecraft.locale.Language.getInstance().getVisualOrder(font.ellipsize(target.label, target.width - 8)) : line.get(0);
-                if (manuscript) text = BookSkin.controlText(text);
+                if (manuscript && target.active) text = BookSkin.controlText(text);
                 graphics.drawString(font, text, x + (target.width - font.width(text)) / 2, y + (target.height - 8) / 2, color, true);
             }
         }

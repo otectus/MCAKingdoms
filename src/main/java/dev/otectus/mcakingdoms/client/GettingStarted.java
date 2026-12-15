@@ -23,7 +23,7 @@ final class GettingStarted {
         return List.of(
                 help("intro", "Kingdom Tasks is where you read records and act. Press %s at any time; change the key under Controls, in the MCA: Kingdoms category.",
                         Component.keybind("key.mcakingdoms.actions")),
-                help("first_reads", "Start with the three read-only buttons below. Read this settlement names the place you are standing in. Your known settlements lists the places you have discovered. Read a kingdom describes a kingdom and how many of its settlements you know."),
+                help("first_reads", "Start with the four read-only buttons below. Read this settlement names the place you are standing in. Your known settlements lists the places you have discovered. Read a kingdom describes a kingdom and how many of its settlements you know."),
                 help("recognition", "Settlements are recognized from village structures and from clusters of village beds, bells and workstations in loaded chunks. Walk into a village: the first time, a banner names it and its kingdom. If nothing is recognized yet, walk further in and try Read this settlement again."),
                 help("books", "Two books help. The Book of Kingdoms explains every system: craft it from one book and one paper, in any arrangement. The Village Ledger lists the settlements you have discovered, plus any the server made public, by kingdom: paper across the top row, then paper, book, paper in the middle row, and a compass in the bottom middle."),
                 mca ? help("mca", "MCA Reborn is installed: a villager's confirmed home records where they live, and that becomes their civic residence. Their MCA names, families and homes are never rewritten.")

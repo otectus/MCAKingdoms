@@ -219,6 +219,7 @@ public final class ClientState {
         recentTopics.clear();
         recentTasks.clear();
         favoriteTasks.clear();
+        pinnedTask = null;
         lastRead = "start_here";
         save();
     }

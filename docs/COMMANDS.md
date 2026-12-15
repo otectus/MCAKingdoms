@@ -6,22 +6,15 @@
 
 - **Readable selectors:** Record arguments accept readable names, slugs, or UUIDs. Quote any selector containing spaces (e.g., `"Old Bellmeadow"`).
 - **Trailing greedy text:** A new name or reason at the very end of a command (`village create`, `village rename`, `politics propose`, `politics review/approve/reject`, `politics honor`, `warfare declare`, `warfare accord`, `protection propose/refuse`, `transfer reconcile`, `guild lifecycle found`, `compat townstead authority adopt/release`, `livingvillages rename/treaty propose`) consumes the rest of the line as plain text—**do not wrap it in quotes**, or quotes become part of the text.
-- **Root aliases:** The following pairs share the exact same command tree:
-  - `/kingdoms warfare` (no standalone hyphenated root)
-  - `/kingdoms contract` ↔ `/kingdoms-contract`
-  - `/kingdoms mobilization` ↔ `/kingdoms-mobilization`
-  - `/kingdoms world` ↔ `/kingdoms-world`
-  - `/kingdoms evolution` ↔ `/kingdoms-evolution`
-  - `/kingdoms protection` ↔ `/kingdoms-protection`
-  - `/kingdoms transfer` ↔ `/kingdoms-transfer`
-  - `/kingdoms drama` ↔ `/kingdoms-drama`
+- **Primary syntax (`/kingdoms <family>`):** Prefer `/kingdoms contract`, `/kingdoms mobilization`, `/kingdoms world`, `/kingdoms evolution`, `/kingdoms protection`, `/kingdoms transfer`, and `/kingdoms drama`. Their legacy `/kingdoms-*` roots (`/kingdoms-contract`, `/kingdoms-mobilization`, `/kingdoms-world`, `/kingdoms-evolution`, `/kingdoms-protection`, `/kingdoms-transfer`, `/kingdoms-drama`) remain registered as silent compatibility redirects.
 
 ## Help, Health, and Diagnostics
 
 | Command | Perm | Description |
 | --- | :---: | --- |
 | `/kingdoms` | `0` | Show command overview and quoting tips |
-| `/kingdoms help [topic]` | `0` | Show clickable syntax suggestions for a topic (`quoting`, `village`, `kingdom`, `citizen`, `politics`, `guild`, `faction`, `warfare`, `evolution`, `reload`, `health`); clicking copies to chat without running |
+| `/kingdoms open [<task>]` | `0` | Open the Kingdom Hub (or a specific task screen) directly on your client |
+| `/kingdoms help [topic]` | `0` | Show clickable syntax suggestions for a topic (`quoting`, `village`, `kingdom`, `citizen`, `politics`, `guild`, `faction`, `open`, `residence`, `realm`, `warfare`, `dynasty`, `development`, `economy`, `maintenance`, `definitions`, `capitals`, `compat`, `waystones`, `external`, `livingvillages`, `integrations`, `evolution`, `reload`, `health`); clicking copies to chat without running |
 | `/kingdoms health` | `2` | Full Server health report (switches, providers/capabilities, saved-data writability, capacity >=80%, last reload, Ultima migration, reconciliation state) |
 | `/kingdoms integrations` | `2` | Detailed installed version & capability probe report for all companions |
 | `/kingdoms reload` | `2` | Reload datapacks and report each definition domain as accepted, partial, or failed |
@@ -60,6 +53,7 @@
 | `/kingdoms definitions validate` | `2` | Validate currently loaded datapack succession laws, court ranks, and development templates without installing |
 | `/kingdoms definitions explain <id>` | `2` | Explain an active succession law, court rank, or development template |
 | `/kingdoms maintenance capacity` | `2` | Report usage and percentage of every bounded saved-data collection |
+| `/kingdoms maintenance identity` | `2` | Run a bounded pass of the settlement identity outbox and report pending/finished counts |
 | `/kingdoms maintenance compact transfers [apply]` | `2` | Dry run (or archive to `<world>/mcakingdoms_archive/` and remove) finished recruit transfers past 3 days |
 | `/kingdoms maintenance compact opportunities [apply]` | `2` | Dry run (or archive and clean) finished opportunities, lapsed cooldowns, and unsubscribed digest schedules |
 | `/kingdoms maintenance perf start\|stop\|reset\|report\|dump` | `3` | Start/stop internal tick timing instrumentation, reset, view summary, or dump JSON |
@@ -131,7 +125,7 @@ Political mutation commands check in-game office/mandate authority on the server
 | `/kingdoms guild lifecycle merge propose <sourceId> <targetId> <revision>` | `0` | Propose merging two organizations |
 | `/kingdoms guild lifecycle merge consent\|opt_out\|finalize <merge> <revision>` | `0` | Consent to, opt out of, or finalize a merge |
 | `/kingdoms guild lifecycle merge novate <merge> <obligation> <revision>` | `0` | Novate a blocking commission across a merge |
-| `/kingdoms guild lifecycle dissolve <organizationId> <revision>` | `0` | Dissolve an organization into a tombstone |
+| `/kingdoms guild lifecycle dissolve <organizationId> <revision>` | `0` | Dissolve an organization into an archived record |
 | `/kingdoms faction diagnostics` | `2` | Inspect standing revision, Reputation sync mode, and cursor state |
 | `/kingdoms faction migration dry_run\|import` | `2` | Preview or import legacy standing baselines |
 | `/kingdoms faction get <player> <kingdomId>` | `2` | Read a player's standing and tier with a kingdom |
@@ -155,22 +149,22 @@ Political mutation commands check in-game office/mandate authority on the server
 | `/kingdoms warfare accord <recognized\|autonomous\|independent> <settlement> <counterpartFaction> <kingdom> <revision> <terms...>` | `0` | Propose a sovereignty accord |
 | `/kingdoms warfare accord sign\|reject <accord> <revision>` | `0` | Sign or reject a proposed accord |
 | `/kingdoms warfare accord apply <accord>` | `0` | Retry applying a signed accord to Recruits |
-| `/kingdoms warfare polities` *(0.5.0 Forge 1.20.1)* | `0` | List visible settlement polities and active rule state |
-| `/kingdoms warfare companies` *(0.5.0 Forge 1.20.1)* | `0` | List your active field companies and status |
-| `/kingdoms warfare career` *(0.5.0 Forge 1.20.1)* | `0` | Inspect your native military career rank, merit, borrowed gear, and pension |
-| `/kingdoms warfare companions` *(0.5.0 Forge 1.20.1)* | `0` | Inspect companion bridge capabilities and active native fallbacks |
-| `/kingdoms warfare trace <polity>` *(0.5.0 Forge 1.20.1)* | `2` | Inspect bounded utility-planner trace for `<polity>` UUID |
-| `/kingdoms warfare pause` *(0.5.0 Forge 1.20.1)* | `2` | Pause the native warfare scheduler safely |
-| `/kingdoms warfare resume` *(0.5.0 Forge 1.20.1)* | `2` | Resume the native warfare scheduler |
-| `/kingdoms warfare step <ticks>` *(0.5.0 Forge 1.20.1)* | `2` | Advance the warfare clock/scheduler deterministically in test/maintenance (`1`–`72000`) |
-| `/kingdoms warfare migrate preview` *(0.5.0 Forge 1.20.1)* | `2` | Dry-run preview of `0.3.x`/`0.4.2` warfare/control/campaign stores |
-| `/kingdoms warfare migrate apply <revision> <reason...>` *(0.5.0 Forge 1.20.1)* | `2` | Idempotent import of `0.3.x`/`0.4.2` warfare/control/campaign stores |
-| `/kingdoms warfare orphans` *(0.5.0 Forge 1.20.1)* | `2` | Report detached/unresolved native companies or relocated sites |
-| `/kingdoms warfare tickets` *(0.5.0 Forge 1.20.1)* | `2` | Audit active reversible world edits and open journals |
-| `/kingdoms warfare validate` *(0.5.0 Forge 1.20.1)* | `2` | Validate durable store integrity, revision, and writability |
-| `/kingdoms warfare export-report` *(0.5.0 Forge 1.20.1)* | `2` | Export an anonymized summary report of tick, polities, wars, sieges, and history |
-| `/kingdoms warfare return-stuck <revision> <reason...>` *(0.5.0 Forge 1.20.1)* | `2` | Audited operator repair delivering overdue convoys (requires expected revision & reason) |
-| `/kingdoms warfare reconcile <revision> <reason...>` *(0.5.0 Forge 1.20.1)* | `2` | Audited operator reconciliation of warfare state (requires expected revision & reason) |
+| `/kingdoms warfare polities` | `0` | List visible settlement polities and active rule state |
+| `/kingdoms warfare companies` | `0` | List your active field companies and status |
+| `/kingdoms warfare career` | `0` | Inspect your native military career rank, merit, borrowed gear, and pension |
+| `/kingdoms warfare companions` | `0` | Inspect companion bridge capabilities and active native fallbacks |
+| `/kingdoms warfare trace <polity>` | `2` | Inspect bounded utility-planner trace for `<polity>` UUID |
+| `/kingdoms warfare pause` | `2` | Pause the native warfare scheduler safely |
+| `/kingdoms warfare resume` | `2` | Resume the native warfare scheduler |
+| `/kingdoms warfare step <ticks>` | `2` | Advance the warfare clock/scheduler deterministically in test/maintenance (`1`–`72000`) |
+| `/kingdoms warfare migrate preview` | `2` | Dry-run preview of `0.3.x`/`0.4.2` warfare/control/campaign stores |
+| `/kingdoms warfare migrate apply <revision> <reason...>` | `2` | Idempotent import of `0.3.x`/`0.4.2` warfare/control/campaign stores |
+| `/kingdoms warfare orphans` | `2` | Report detached/unresolved native companies or relocated sites |
+| `/kingdoms warfare tickets` | `2` | Audit active reversible world edits and open journals |
+| `/kingdoms warfare validate` | `2` | Validate durable store integrity, revision, and writability |
+| `/kingdoms warfare export-report` | `2` | Export an anonymized summary report of tick, polities, wars, sieges, and history |
+| `/kingdoms warfare return-stuck <revision> <reason...>` | `2` | Audited operator repair delivering overdue convoys (requires expected revision & reason) |
+| `/kingdoms warfare reconcile <revision> <reason...>` | `2` | Audited operator reconciliation of warfare state (requires expected revision & reason) |
 | `/kingdoms military here` | `0` | Read-only check of Recruits `1.15.2` claim state here |
 | `/kingdoms mobilization muster nearby <defense\|escort\|scout>` | `0` | Temporarily muster nearby owned recruits |
 | `/kingdoms mobilization muster <unit> <defense\|escort\|scout>` | `0` | Temporarily muster a specific owned recruit |

@@ -68,16 +68,20 @@ public final class ServerPresentationEvents {
         SettlementKnowledge knowledge = SettlementKnowledge.get(player.getServer());
         Optional<SettlementView> current = service.getSettlementAt(player.serverLevel(), player.blockPosition());
         current.ifPresent(settlement -> {
-            if (knowledge.discover(player.getUUID(), settlement.id()))
+            if (knowledge.discover(player.getUUID(), settlement.id())) {
                 dev.otectus.mcakingdoms.advancement.QuestTriggers.discovered(player, Optional.of(settlement.kingdomId()), dev.otectus.mcakingdoms.api.external.ResolvedSettlement.NATIVE);
+                sendDiscoveryCue(player, settlement.displayName());
+            }
         });
         // Outside every MCA: Kingdoms settlement, another mod's settlement (Millénaire, MineColonies) is shown the same way,
         // as its provider's banner setting allows.
         final Optional<dev.otectus.mcakingdoms.api.external.ExternalSettlement> external = current.isEmpty() ? externalAt(player) : Optional.empty();
         var externalData = external.isPresent() ? dev.otectus.mcakingdoms.external.ExternalSettlementData.get(player.getServer()) : null;
         external.ifPresent(settlement -> {
-            if (externalData.discover(player.getUUID(), settlement.id()))
+            if (externalData.discover(player.getUUID(), settlement.id())) {
                 dev.otectus.mcakingdoms.advancement.QuestTriggers.discovered(player, settlement.kingdom(), settlement.provider());
+                sendDiscoveryCue(player, settlement.displayName());
+            }
         });
         var banner = external.map(ServerPresentationEvents::banner).orElse(dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.Banner.ALWAYS);
         OverlayPacket packet = current.flatMap(settlement -> service.getKingdom(settlement.kingdomId())
@@ -99,6 +103,18 @@ public final class ServerPresentationEvents {
                 && banner == dev.otectus.mcakingdoms.integration.IntegrationConfig.Compat.Banner.FIRST_VISIT)
             return Optional.of(OverlayPacket.clear(player.level().dimension().location()));
         return Optional.of(firstVisit ? packet.asFirstVisit() : packet);
+    }
+
+    private static void sendDiscoveryCue(ServerPlayer player, String settlementName) {
+        if (player == null || player.getServer() == null) return;
+        var cue = net.minecraft.network.chat.Component.translatableWithFallback(
+                "notice.mcakingdoms.discovered_hub",
+                "Discovered %s. Press %s to open Kingdom Hub.",
+                settlementName,
+                net.minecraft.network.chat.Component.keybind("key.mcakingdoms.actions"))
+                .withStyle(style -> style.withClickEvent(new net.minecraft.network.chat.ClickEvent(
+                        net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND, "/kingdoms open settlement.here")));
+        player.sendSystemMessage(cue);
     }
 
     private static Optional<dev.otectus.mcakingdoms.api.external.ExternalSettlement> externalAt(ServerPlayer player) {

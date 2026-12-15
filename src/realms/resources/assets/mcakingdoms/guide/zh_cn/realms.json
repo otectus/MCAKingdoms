@@ -42,13 +42,49 @@
         "trade",
         "custody"
       ],
-      "body": [
-        "仓房方块为其国度存放公共物资；官员可通过“指定仓房用途”选择其存放内容，任何人都可以交出手中的物品。钱箱是你自己的钱袋，市集摊位是你登记的生意：手持商品使用它即可上货，并通过“设置摊位价格”定价。",
-        "任何人都可以通过“在市集摊位购买”从摊位购买。访客无需缴税；在国度境内，摊位的销售额是摊主的应税营业收入。存储方块被破坏时其中的东西不会掉落：内容仍由国度保管，仍可取出。",
-        "国度会交易其盈余：合同先预留卖方的货物和买方的钱款，商队沿路线实时运送货物，买方只为实际到达的货物付款一次。损毁的渡口会阻断商队，直到修复为止。"
-      ],
       "commands": [
         "/kingdoms realm here"
+      ],
+      "blocks": [
+        {
+          "id": "p0",
+          "type": "paragraph",
+          "text": "仓房方块为其国度存放公共物资；官员可通过“指定仓房用途”选择其存放内容，任何人都可以交出手中的物品。钱箱是你自己的钱袋，市集摊位是你登记的生意：手持商品使用它即可上货，并通过“设置摊位价格”定价。"
+        },
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "任何人都可以通过“在市集摊位购买”从摊位购买。访客无需缴税；在国度境内，摊位的销售额是摊主的应税营业收入。存储方块被破坏时其中的东西不会掉落：内容仍由国度保管，仍可取出。"
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "国度会交易其盈余：合同先预留卖方的货物和买方的钱款，商队沿路线实时运送货物，买方只为实际到达的货物付款一次。损毁的渡口会阻断商队，直到修复为止。"
+        },
+        {
+          "id": "recipe_storehouse",
+          "type": "recipe",
+          "recipe": "mcakingdoms:storehouse",
+          "output": "mcakingdoms:storehouse"
+        },
+        {
+          "id": "recipe_strongbox",
+          "type": "recipe",
+          "recipe": "mcakingdoms:strongbox",
+          "output": "mcakingdoms:strongbox"
+        },
+        {
+          "id": "recipe_market_stall",
+          "type": "recipe",
+          "recipe": "mcakingdoms:market_stall",
+          "output": "mcakingdoms:market_stall"
+        },
+        {
+          "id": "recipe_detention_cell",
+          "type": "recipe",
+          "recipe": "mcakingdoms:detention_cell",
+          "output": "mcakingdoms:detention_cell"
+        }
       ]
     },
     {

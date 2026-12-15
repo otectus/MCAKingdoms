@@ -46,7 +46,7 @@ public final class ResidenceTasks {
         return switch (review.decision()) {
             case READY -> r("ready", "Ready: your evidence names %s.", evidence.settlement().map(ResidenceTasks::name).orElse(Component.empty()));
             case SAME -> r("same", "%s is already your recorded residence; nothing needs to change.", review.currentResidence().map(ResidenceTasks::name).orElse(Component.empty()));
-            case DISABLED -> r("disabled", "Players cannot register their own residence on this server (civicIdentity.playerRegistration = false). An operator can record it.");
+            case DISABLED -> r("disabled", "This server does not allow players to register homes directly. Ask a server operator if you need yours set.");
             case NO_BED -> r("no_bed", "You have no respawn point from a bed. Sleep in (or set your spawn at) a bed inside a house in the settlement, then try again.");
             case COMMAND_SPAWN -> r("command_spawn", "Your respawn point was set by a command, not by a bed. Set it by sleeping in a bed inside the settlement.");
             case BED_UNLOADED -> r("bed_unloaded", "Your respawn bed is in an area that is not loaded, so it cannot be checked; no chunk is loaded for this. Go to the settlement and try again.");
@@ -107,7 +107,9 @@ public final class ResidenceTasks {
             if (McaKingdomsConfig.OPEN_FOUNDING.get() && politics.government(target.kingdomId().toString()).isEmpty())
                 lines.add(r("effect.founding", "%s has no government yet: as a resident you could found it in Kingdom Tasks, if its charter allows.", kingdom(c, target)));
         });
-        review.evidence().settlement().ifPresent(target ->
+        var taxTarget = review.evidence().settlement()
+                .or(() -> McaKingdomsApi.get(c.server()).getSettlementAt(c.player.serverLevel(), c.player.blockPosition()));
+        taxTarget.ifPresent(target ->
                 dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().appendResidenceEffects(c.server(), target.id(), lines));
         if (intent == Intent.MOVE) lines.add(r("effect.cooldown", "After a move you wait %s before moving again.", Names.durationText(McaKingdomsConfig.RESIDENCE_MOVE_COOLDOWN.get())));
         lines.add(r("effect.limits", "This records a civic home only. It grants no office, land or building, does not change any villager's home, and does not join you to a guild or a war. Elections already open keep their electorate."));
@@ -161,7 +163,9 @@ public final class ResidenceTasks {
                     var review = ResidenceRegistration.review(c.player, intent, false);
                     var lines = new ArrayList<Object>(effects(c, intent).subList(0, 1));
                     requirements(c, intent).forEach(row -> lines.add(row.line()));
-                    lines.add(explain(c, review));
+                    if (review.decision() == Check.READY || review.decision() == Check.SAME || review.decision() == Check.COOLDOWN) {
+                        lines.add(explain(c, review));
+                    }
                     lines.add(intent == Intent.REGISTER ? r("next.register", "Next: Register my residence.") : r("next.move", "Next: Move my residence, when you want a different civic home."));
                     return lines;
                 }));

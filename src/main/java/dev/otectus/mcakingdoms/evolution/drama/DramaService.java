@@ -131,7 +131,7 @@ public final class DramaService {
     }
 
     public String recover(ServerPlayer actor, UUID id, long expectedRevision) {
-        actor(actor); requireEnabled(); var current = data.snapshot(); var drama = requireDrama(current, id); require(participates(actor, drama), Keyed.text("evolution.mcakingdoms.drama.participant_recover","Only a participant may recover this world event."));
+        actor(actor); var current = data.snapshot(); var drama = requireDrama(current, id); require(participates(actor, drama), Keyed.text("evolution.mcakingdoms.drama.participant_recover","Only a participant may recover this world event."));
         if (drama.phase() == DramaState.Phase.ACTIVE) {
             require(drama.terms().outcomes().contains(DramaState.Outcome.RECOVER), Keyed.text("evolution.mcakingdoms.drama.no_recovery","This world event does not allow withdrawing."));
             require(RecruitsMilitary.commands(actor, drama.sourceFaction()), Keyed.text("evolution.mcakingdoms.drama.commander_withdraw","Only the recorded campaign commander may withdraw."));

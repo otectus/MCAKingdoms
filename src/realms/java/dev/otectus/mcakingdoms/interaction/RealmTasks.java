@@ -119,9 +119,8 @@ public final class RealmTasks {
         return out;
     }
 
-    static List<Choice> myBills(Context c) {
+    static List<Choice> myOpenBills(Context c) {
         var out = new ArrayList<Choice>();
-        out.add(choice("", r("bill.oldest", "Oldest bill first (or prepaid credit)"), Component.empty()));
         RealmState s = state(c);
         String selectedTaxpayer = c.text("taxpayer");
         for (var a : s.assessments.values()) {
@@ -130,6 +129,13 @@ public final class RealmTasks {
             if (t == null || !c.player.getUUID().equals(t.player) || a.outstanding() == 0) continue;
             out.add(choice(a.id.toString(), r("bill.label", "%s, period %s: %s owed", RealmText.label(a.basis), a.period + 1, a.outstanding()), r("bill.detail", "due %s", RealmText.day(a.dueAt))));
         }
+        return out;
+    }
+
+    static List<Choice> myBills(Context c) {
+        var out = new ArrayList<Choice>();
+        out.add(choice("", r("bill.oldest", "Oldest bill first (or prepaid credit)"), Component.empty()));
+        out.addAll(myOpenBills(c));
         return out;
     }
 
@@ -166,6 +172,26 @@ public final class RealmTasks {
         for (UUID id : RealmService.officeRealms(c.server(), c.player.getUUID())) {
             var realm = s.realms.get(id);
             if (realm != null && RealmService.can(c.server(), id, c.player.getUUID(), power)) out.add(choice(id.toString(), Component.literal(realm.name), RealmText.label(realm.origin)));
+        }
+        return out;
+    }
+
+    static List<Choice> acceptableJobs(Context c) {
+        var out = new ArrayList<Choice>();
+        for (var j : state(c).jobs.values()) {
+            if (j.status != Society.JobStatus.OPEN) continue;
+            Component title = j.title.isEmpty() ? RealmText.label(j.kind) : Component.translatableWithFallback(j.title, RealmText.words(j.kind.name()));
+            out.add(choice(j.id.toString(), title, r("job.detail", "%s — reward %s — %s", RealmText.label(j.status), j.reward, RealmItems.describe(JobService.remaining(j)))));
+        }
+        return out;
+    }
+
+    static List<Choice> deliverableJobs(Context c) {
+        var out = new ArrayList<Choice>();
+        for (var j : state(c).jobs.values()) {
+            if (j.status != Society.JobStatus.ACCEPTED || !c.player.getUUID().equals(j.player)) continue;
+            Component title = j.title.isEmpty() ? RealmText.label(j.kind) : Component.translatableWithFallback(j.title, RealmText.words(j.kind.name()));
+            out.add(choice(j.id.toString(), title, r("job.detail", "%s — reward %s — %s", RealmText.label(j.status), j.reward, RealmItems.describe(JobService.remaining(j)))));
         }
         return out;
     }
@@ -289,7 +315,7 @@ public final class RealmTasks {
         add(new Task("economy.withdraw", "Settlements", "Take stock from a public store",
                 "Officials with store authority take exact items from one of this settlement's public stores into their inventory; confirmed when your progress is saved.",
                 false, true, List.of(pick("store", "Store", RealmTasks::publicStores), pick("item", "Item", c -> itemsIn(c, "store")).after("store"),
-                number("count", "How many", 1, Constraint.range(1, 2304, "", 16))), c -> c.text("store") + c.text("item"), c -> guard(() -> {
+                number("count", "How many", 1, Constraint.range(1, 2304, "", 16))), c -> c.text("store") + "|" + c.text("item") + "|" + state(c).revision, c -> guard(() -> {
             var s = state(c);
             var store = s.stores.get(c.uuid("store"));
             if (store == null) throw new Stores.Refusal("realm.mcakingdoms.store.closed", "This store is closed.");
@@ -302,7 +328,7 @@ public final class RealmTasks {
         add(new Task("economy.fund_purse", "Settlements", "Deposit from Numismatic purse",
                 "Move money from your carried Numismatic Overhaul purse into your registered strongbox, market stall, or this settlement's treasury. Confirmed when your progress is saved.",
                 false, true, List.of(pick("store", "Store", RealmTasks::purseDepositTargets), number("amount", "Amount", 1, Constraint.range(1, 1_000_000, "", 10))),
-                c -> c.text("store") + c.text("amount"), c -> guard(() -> {
+                c -> c.text("store") + "|" + c.text("amount") + "|" + state(c).revision, c -> guard(() -> {
             var s = state(c);
             var store = s.stores.get(c.uuid("store"));
             if (store == null || store.closed) throw new Stores.Refusal("realm.mcakingdoms.store.closed", "This store is closed.");
@@ -322,11 +348,12 @@ public final class RealmTasks {
             var op = CustodyService.depositFromCarriedAndPurse(c.player, store.id, List.of(), coins, Math.multiplyExact(amount, scale), purpose, null);
             return Outcome.pending(r("done.funded_purse", "Transferred from purse; it counts once your progress is saved."), op.toString());
         })));
+        ActionRegistry.probe("economy.fund_purse", custodyProbe("check.funded_purse", "Settled into the store."));
 
         add(new Task("economy.designate", "Settlements", "Designate a storehouse",
                 "Set what the storehouse beside you keeps (granary, armoury, materials, relief). Officials with store authority only.",
                 false, true, List.of(pick("kind", "Use", c -> enums(new Economy.StoreKind[]{Economy.StoreKind.GENERAL, Economy.StoreKind.GRANARY, Economy.StoreKind.ARMORY, Economy.StoreKind.MATERIALS, Economy.StoreKind.RELIEF}))),
-                c -> c.text("kind"), c -> guard(() -> {
+                c -> c.text("kind") + "|" + state(c).revision, c -> guard(() -> {
             var level = c.player.serverLevel();
             BlockPos at = null;
             for (BlockPos p : BlockPos.betweenClosed(c.player.blockPosition().offset(-4, -2, -4), c.player.blockPosition().offset(4, 2, 4)))
@@ -345,7 +372,7 @@ public final class RealmTasks {
         add(new Task("market.buy", "Settlements", "Buy from a market stall",
                 "Buy priced goods from a registered stall beside you. You pay the stall's owner; you owe no tax as a visitor. Confirmed when your progress is saved.",
                 false, true, List.of(pick("offer", "Goods", RealmTasks::nearbyStalls), number("count", "How many", 1, Constraint.range(1, 2304, "", 1))),
-                c -> c.text("offer") + "|" + c.text("count"), c -> guard(() -> {
+                RealmTasks::marketBuyVersion, c -> guard(() -> {
             String[] parts = c.text("offer").split("\\|", 2);
             var op = MarketService.buy(c.player, UUID.fromString(parts[0]), parts[1], c.number("count"));
             return Outcome.applied(r("done.bought", "Bought; the sale counts once your progress is saved."), op.toString());
@@ -354,14 +381,14 @@ public final class RealmTasks {
                 "Set the price of one kind of goods in your market stall, in the realm's money per item (0 withdraws it from sale).",
                 false, true, List.of(pick("store", "Stall", c -> ownStores(c, Economy.StoreKind.BUSINESS)),
                 pick("item", "Goods", c -> itemsIn(c, "store")).after("store"), number("price", "Price per item", 1, Constraint.range(0, 1_000_000, "", 2))),
-                c -> c.text("store") + c.text("item") + c.text("price"), c -> guard(() -> {
+                c -> c.text("store") + "|" + c.text("item") + "|" + c.text("price") + "|" + state(c).revision, c -> guard(() -> {
             MarketService.setPrice(c.player, c.uuid("store"), c.text("item"), c.number("price"));
             return Outcome.applied(r("done.priced", "Price set."), c.text("store"));
         })));
         add(new Task("market.withdraw", "Settlements", "Take from my strongbox or stall",
                 "Take exact items or money out of your own strongbox or market stall into your inventory.",
                 false, true, List.of(pick("store", "Store", RealmTasks::ownStores), pick("item", "Item", c -> itemsIn(c, "store")).after("store"),
-                number("count", "How many", 1, Constraint.range(1, 2304, "", 16))), c -> c.text("store") + c.text("item"), c -> guard(() -> {
+                number("count", "How many", 1, Constraint.range(1, 2304, "", 16))), c -> c.text("store") + "|" + c.text("item") + "|" + state(c).revision, c -> guard(() -> {
             var store = state(c).stores.get(c.uuid("store"));
             if (store == null || !c.player.getUUID().equals(store.owner)) throw new Stores.Refusal("realm.mcakingdoms.block.not_owner", "Only its owner can put items in here.");
             Stack kind = Stores.available(store).stream().filter(x -> x.kindKey().equals(c.text("item"))).findFirst().orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.store.short", "The store does not hold enough unreserved stock."));
@@ -375,7 +402,7 @@ public final class RealmTasks {
                 c -> RealmViews.taxes(c.server(), c.player));
         add(new Task("taxes.register", "Settlements", "Register my residence for taxes",
                 "Record your residence with its realm's tax roll. Dues start now and continue while the server runs, whether you are online or not. The review shows the terms first.",
-                false, true, List.of(), c -> "register", c -> guard(() -> {
+                false, true, List.of(), c -> "register|" + state(c).revision, c -> guard(() -> {
             var t = FiscalService.registerResident(c.server(), c.player, false);
             return Outcome.applied(r("done.registered", "Registered. Your first period began now."), t.id.toString()).then("taxes.status", Map.of());
         })));
@@ -393,24 +420,18 @@ public final class RealmTasks {
                 "Pay from money you carry: oldest bill first, or the bill you choose; anything extra becomes prepaid credit. Confirmed when your progress is saved.",
                 false, true, List.of(pick("taxpayer", "Account", RealmTasks::myTaxpayers), number("amount", "Amount", 1, Constraint.range(1, 1_000_000, "", 1)),
                 new Field("bill", "Bill (optional)", "interaction.mcakingdoms.help.pick", Kind.CHOICE, "", true, RealmTasks::myBills, "").after("taxpayer")),
-                c -> c.text("taxpayer") + c.text("amount") + c.text("bill"), c -> guard(() -> {
+                c -> c.text("taxpayer") + "|" + c.text("amount") + "|" + c.text("bill") + "|" + state(c).revision, c -> guard(() -> {
             var t = state(c).taxpayers.get(c.uuid("taxpayer"));
             if (t == null || !c.player.getUUID().equals(t.player)) throw new Stores.Refusal("realm.mcakingdoms.fiscal.not_yours", "That account is not yours.");
             UUID bill = c.text("bill").isEmpty() ? null : c.uuid("bill");
             var op = FiscalService.payFromInventory(c.player, t, c.number("amount"), bill);
             return Outcome.pending(r("done.paid", "Payment handed over; it is credited once your progress is saved."), op.toString()).then("taxes.status", Map.of());
         })));
-        ActionRegistry.probe("taxes.pay", (c, operation) -> {
-            try {
-                var pending = CustodyService.pending(c.server(), UUID.fromString(operation));
-                return Optional.of(pending.isPresent() ? Outcome.pending(r("check.pending", "Still waiting for your progress to be saved."), operation)
-                        : Outcome.applied(r("check.done", "Settled. See My taxes for the result."), operation));
-            } catch (IllegalArgumentException bad) { return Optional.empty(); }
-        });
+        ActionRegistry.probe("taxes.pay", custodyProbe("check.done", "Settled. See My taxes for the result."));
         add(new Task("taxes.autopay", "Settlements", "Set up tax autopay",
                 "Let your realm draw your dues from your registered strongbox, up to a limit per period, even while you are offline. Nothing else of yours is ever touched.",
                 false, true, List.of(pick("taxpayer", "Account", RealmTasks::myTaxpayers), pick("purse", "Strongbox", c -> ownStores(c, Economy.StoreKind.PURSE)),
-                number("cap", "Most per period (0 turns it off)", 4, Constraint.range(0, 100_000, "", 4))), c -> c.text("taxpayer") + c.text("purse") + c.text("cap"), c -> guard(() -> {
+                number("cap", "Most per period (0 turns it off)", 4, Constraint.range(0, 100_000, "", 4))), c -> c.text("taxpayer") + "|" + c.text("purse") + "|" + c.text("cap") + "|" + state(c).revision, c -> guard(() -> {
             UUID taxpayer = c.uuid("taxpayer"), purse = c.uuid("purse");
             long cap = c.number("cap");
             RealmService.store(c.server()).commit(c.server(), "autopay", s -> {
@@ -428,7 +449,7 @@ public final class RealmTasks {
         add(new Task("taxes.installments", "Settlements", "Ask for installments",
                 "Spread what you owe over 2 to 12 payments, one per day; enforcement pauses while you keep up. Principal is never forgiven by this.",
                 false, true, List.of(pick("taxpayer", "Account", RealmTasks::myTaxpayers), number("periods", "Payments", 4, Constraint.range(2, 12, "", 4))),
-                c -> c.text("taxpayer") + c.text("periods"), c -> guard(() -> {
+                c -> c.text("taxpayer") + "|" + c.text("periods") + "|" + state(c).revision, c -> guard(() -> {
             UUID taxpayer = c.uuid("taxpayer");
             int periods = c.integer("periods");
             var i = RealmService.store(c.server()).commit(c.server(), "installments", s -> {
@@ -440,10 +461,10 @@ public final class RealmTasks {
         })));
         add(new Task("taxes.appeal", "Settlements", "Appeal a tax bill",
                 "Contest one bill. The magistrate decides from the records within a day: a business closed before the period, a duplicated receipt, or hardship. The bill waits while under appeal.",
-                false, true, List.of(pick("bill", "Bill", RealmTasks::myBills), pick("grounds", "Grounds", c -> List.of(
+                false, true, List.of(pick("bill", "Bill", RealmTasks::myOpenBills), pick("grounds", "Grounds", c -> List.of(
                         Choice.of("closed", r("grounds.closed", "Closed before the period began")), Choice.of("duplicate", r("grounds.duplicate", "A sale was counted twice")),
                         Choice.of("hardship", r("grounds.hardship", "Hardship")), Choice.of("other", r("grounds.other", "Other")))),
-                text("evidence", "What the records should show", "", true)), c -> c.text("bill") + c.text("grounds"), c -> guard(() -> {
+                text("evidence", "What the records should show", "", true)), c -> c.text("bill") + "|" + c.text("grounds") + "|" + state(c).revision, c -> guard(() -> {
             UUID bill = c.uuid("bill");
             String grounds = c.text("grounds"), evidence = c.text("evidence");
             RealmService.store(c.server()).commit(c.server(), "appeal", s -> {
@@ -455,9 +476,26 @@ public final class RealmTasks {
             });
             return Outcome.pending(r("done.appealed", "Appeal filed; a decision comes within a day."), bill.toString()).then("taxes.status", Map.of());
         })));
+        ActionRegistry.probe("taxes.appeal", (c, operation) -> {
+            try {
+                UUID billId = UUID.fromString(operation);
+                FiscalModel.Appeal latest = null;
+                for (var fc : state(c).cases.values()) {
+                    if (c.player.getUUID().equals(fc.player)) {
+                        for (var ap : fc.appeals) if (billId.equals(ap.assessment)) latest = ap;
+                    }
+                }
+                if (latest == null) return Optional.empty();
+                return Optional.of(switch (latest.status) {
+                    case UPHELD, ADJUSTED -> Outcome.applied(r("check.appeal_upheld", "Appeal decided in your favour."), operation);
+                    case DENIED, WITHDRAWN -> Outcome.refused(r("check.appeal_denied", "The magistrate denied this appeal."), operation);
+                    case FILED -> Outcome.pending(r("check.appeal_pending", "Your appeal is still awaiting the magistrate's decision."), operation);
+                });
+            } catch (IllegalArgumentException bad) { return Optional.empty(); }
+        });
         add(new Task("taxes.close", "Settlements", "Close a tax registration",
                 "Stop future dues of a residence or business from now on. Bills already issued stay owed; closing never removes debt.",
-                false, true, List.of(pick("taxpayer", "Account", RealmTasks::myTaxpayers)), c -> c.text("taxpayer"), c -> guard(() -> {
+                false, true, List.of(pick("taxpayer", "Account", RealmTasks::myTaxpayers)), c -> c.text("taxpayer") + "|" + state(c).revision, c -> guard(() -> {
             UUID taxpayer = c.uuid("taxpayer");
             RealmService.store(c.server()).commit(c.server(), "close", s -> {
                 var t = s.taxpayers.get(taxpayer);
@@ -469,13 +507,13 @@ public final class RealmTasks {
         })));
         add(new Task("justice.surrender", "Settlements", "Surrender to a warrant",
                 "Give yourself up to an arrest warrant of the realm you stand in. You are held in one of its cells until you pay or your term is reviewed.",
-                false, true, List.of(), c -> "surrender", c -> guard(() -> {
+                false, true, List.of(), c -> "surrender|" + state(c).revision, c -> guard(() -> {
             var k = JusticeService.surrender(c.player);
             return Outcome.applied(r("done.surrendered", "You surrendered. Pay %s to be released, or wait until %s.", k.releaseAmount, RealmText.day(k.releaseAt)), k.id.toString());
         })));
         add(new Task("justice.bail", "Settlements", "Pay to be released",
                 "While detained for debt, pay what you owe from money you carry to be released.",
-                false, true, List.of(), c -> "bail", c -> guard(() -> {
+                false, true, List.of(), c -> "bail|" + state(c).revision, c -> guard(() -> {
             var s = state(c);
             var k = s.custody.values().stream().filter(x -> x.person.equals(c.player.getUUID()) && RealmService.active(x)).findFirst()
                     .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.custody.not_held", "You are not held."));
@@ -498,22 +536,24 @@ public final class RealmTasks {
             }
             return Outcome.pending(r("done.bail", "Payment handed over; you are released once your progress is saved."), op.toString());
         })));
+        ActionRegistry.probe("justice.bail", custodyProbe("check.bail_paid", "Settled. Your custody release was recorded."));
 
         // Jobs.
         read("jobs.list", "Guilds and jobs", "Realm jobs", "Open jobs bound to real needs (shortages, buildings, captives, shipments) with rewards already set aside, and your accepted jobs. Read-only.",
                 c -> openJobs(c).stream().map(ch -> (Component) ch.shown().copy().append(" — ").append(ch.shownDetail())).toList());
         add(new Task("jobs.accept", "Guilds and jobs", "Accept a realm job", "Take on an open job. Its reward was reserved before it was offered; accepting puts you in the realm's service.",
-                false, true, List.of(pick("job", "Job", RealmTasks::openJobs)), c -> c.text("job"), c -> guard(() -> {
+                false, true, List.of(pick("job", "Job", RealmTasks::acceptableJobs)), c -> c.text("job") + "|" + state(c).revision, c -> guard(() -> {
             JobService.accept(c.player, c.uuid("job"));
             return Outcome.applied(r("done.accepted", "Accepted. Deliver what it needs to the settlement named in the job."), c.text("job"));
         })));
         add(new Task("jobs.deliver", "Guilds and jobs", "Deliver for a job", "Hand over the goods your accepted job still needs, from your inventory, into the destination store.",
-                false, true, List.of(pick("job", "Job", RealmTasks::openJobs)), c -> c.text("job"), c -> guard(() -> {
+                false, true, List.of(pick("job", "Job", RealmTasks::deliverableJobs)), c -> c.text("job") + "|" + state(c).revision, c -> guard(() -> {
             var op = JobService.deliver(c.player, c.uuid("job"));
             return Outcome.pending(r("done.delivered", "Delivered; it counts once your progress is saved."), op.toString());
         })));
+        ActionRegistry.probe("jobs.deliver", custodyProbe("check.delivered", "Settled. The delivery was credited to your job."));
         add(new Task("jobs.claim", "Guilds and jobs", "Collect job rewards", "Collect rewards of jobs you completed (they were reserved in advance; nothing is minted).",
-                false, true, List.of(), c -> "claim", c -> guard(() -> {
+                false, true, List.of(), c -> "claim|" + state(c).revision, c -> guard(() -> {
             int n = JobService.claim(c.player);
             return n > 0 ? Outcome.applied(r("done.claimed", "Collected %s reward(s).", n), "") : Outcome.refused(r("done.nothing_to_claim", "No reward is waiting, or your inventory is full."), "");
         })));
@@ -522,7 +562,7 @@ public final class RealmTasks {
         add(new Task("realm.preset", "Government", "Change fiscal policy",
                 "Publish a new ordinance from a policy preset (Relief, Balanced, Civic Works, Mobilization). It takes effect at the next day; bills already issued keep their terms.",
                 false, true, List.of(pick("realm", "Realm", c -> myRealms(c, Polity.Power.FISCAL_POLICY)), pick("preset", "Preset", c -> fromIds(RealmDefinitions.active().presets().keySet()))),
-                c -> c.text("realm") + c.text("preset"), c -> guard(() -> {
+                c -> c.text("realm") + "|" + c.text("preset") + "|" + state(c).revision, c -> guard(() -> {
             UUID realm = c.uuid("realm");
             RealmService.require(c.server(), realm, c.player, Polity.Power.FISCAL_POLICY);
             var preset = RealmDefinitions.active().presets().get(c.id("preset"));
@@ -540,17 +580,29 @@ public final class RealmTasks {
         })));
         add(new Task("realm.build", "Government", "Commission a building",
                 "Start a functional building project in the settlement you stand in. Materials are reserved from real stores and a resident builds it stage by stage.",
-                false, true, List.of(pick("plan", "Building", c -> fromIds(RealmDefinitions.active().plans().keySet()))), c -> c.text("plan"), c -> guard(() -> {
+                false, true, List.of(pick("plan", "Building", c -> fromIds(RealmDefinitions.active().plans().keySet()))), c -> c.text("plan") + "|" + state(c).revision, c -> guard(() -> {
             var realm = hereOrRefuse(c);
             RealmService.require(c.server(), realm.id, c.player, Polity.Power.BUILD);
             UUID settlement = settlementHere(c);
             var p = RealmService.store(c.server()).commit(c.server(), "build", s -> ConstructionService.propose(s, realm.id, settlement, c.id("plan"), "commissioned", null));
             return Outcome.pending(r("done.build", "Commissioned; surveying a plot and reserving materials."), p.id.toString());
         })));
+        ActionRegistry.probe("realm.build", (c, operation) -> {
+            try {
+                var p = state(c).projects.get(UUID.fromString(operation));
+                if (p == null) return Optional.empty();
+                return Optional.of(switch (p.status) {
+                    case COMPLETE -> Outcome.applied(r("check.build_done", "The building project is complete."), operation);
+                    case CANCELLED -> Outcome.refused(r("check.build_cancelled", "The building project was cancelled."), operation);
+                    case BLOCKED -> Outcome.pending(r("check.build_blocked", "Building project paused: %s.", p.reason.isEmpty() ? RealmText.label(p.status) : tr(p.reason, p.reason)), operation);
+                    default -> Outcome.pending(r("check.build_pending", "Building project status: %s.", RealmText.label(p.status)), operation);
+                });
+            } catch (IllegalArgumentException bad) { return Optional.empty(); }
+        });
         add(new Task("realm.order", "Government", "Order production",
                 "Order a number of production cycles in the settlement you stand in. Each cycle needs real workers, inputs, tools and a surveyed site.",
                 false, true, List.of(pick("chain", "Work", c -> fromIds(RealmDefinitions.active().chains().keySet())), number("cycles", "Cycles", 4, Constraint.range(1, 64, "", 4))),
-                c -> c.text("chain") + c.text("cycles"), c -> guard(() -> {
+                c -> c.text("chain") + "|" + c.text("cycles") + "|" + state(c).revision, c -> guard(() -> {
             var realm = hereOrRefuse(c);
             RealmService.require(c.server(), realm.id, c.player, Polity.Power.STORE_MANAGE);
             UUID settlement = settlementHere(c);
@@ -572,10 +624,21 @@ public final class RealmTasks {
             });
             return Outcome.pending(r("done.order", "Ordered %s cycles.", cycles), o.id.toString());
         })));
+        ActionRegistry.probe("realm.order", (c, operation) -> {
+            try {
+                var o = state(c).orders.get(UUID.fromString(operation));
+                if (o == null) return Optional.empty();
+                return Optional.of(switch (o.status) {
+                    case DONE -> Outcome.applied(r("check.order_done", "All %s ordered production cycles completed.", o.cyclesWanted), operation);
+                    case CANCELLED -> Outcome.refused(r("check.order_cancelled", "The production order was cancelled."), operation);
+                    default -> Outcome.pending(r("check.order_pending", "Production order %s: %s of %s cycles complete.", RealmText.label(o.status), o.cyclesDone, o.cyclesWanted), operation);
+                });
+            } catch (IllegalArgumentException bad) { return Optional.empty(); }
+        });
         add(new Task("realm.job", "Government", "Post a supply job",
                 "Ask for goods to be delivered to this settlement, with a reward set aside now from the treasury. An unfunded job is never posted.",
                 false, true, List.of(text("item", "Item id (e.g. minecraft:bread)"), number("count", "How many", 16, Constraint.range(1, 2304, "", 16)),
-                number("reward", "Reward", 4, Constraint.range(0, 100_000, "", 4))), c -> c.text("item") + c.text("count") + c.text("reward"), c -> guard(() -> {
+                number("reward", "Reward", 4, Constraint.range(0, 100_000, "", 4))), c -> c.text("item") + "|" + c.text("count") + "|" + c.text("reward") + "|" + state(c).revision, c -> guard(() -> {
             var realm = hereOrRefuse(c);
             RealmService.require(c.server(), realm.id, c.player, Polity.Power.APPROPRIATE);
             UUID settlement = settlementHere(c);
@@ -592,7 +655,7 @@ public final class RealmTasks {
                 false, true, List.of(number("size", "Soldiers", 4, Constraint.range(1, 64, "", 4)),
                 new Field("target", "Target realm (optional)", "interaction.mcakingdoms.help.pick", Kind.CHOICE, "", true, RealmTasks::musterTargets, ""),
                 pick("goal", "War goal", c -> List.of(Choice.of("occupy", r("goal.occupy", "Occupy")), Choice.of("vassalize", r("goal.vassalize", "Impose a protection charter")), Choice.of("raid", r("goal.raid", "Raid supplies"))))),
-                c -> c.text("size") + c.text("target") + c.text("goal"), c -> guard(() -> {
+                c -> c.text("size") + "|" + c.text("target") + "|" + c.text("goal") + "|" + state(c).revision, c -> guard(() -> {
             var realm = hereOrRefuse(c);
             RealmService.require(c.server(), realm.id, c.player, Polity.Power.MILITARY);
             UUID home = settlementHere(c);
@@ -608,9 +671,18 @@ public final class RealmTasks {
             });
             return Outcome.pending(r("done.muster", "%s soldiers mustering. A battle starts only when a player of either side is near.", army.roster.size()), army.id.toString());
         })));
+        ActionRegistry.probe("realm.muster", (c, operation) -> {
+            try {
+                var army = state(c).armies.get(UUID.fromString(operation));
+                if (army == null) return Optional.empty();
+                return Optional.of(army.status == Conflict.ArmyStatus.DISBANDED
+                        ? Outcome.applied(r("check.army_disbanded", "The army has disbanded and returned home."), operation)
+                        : Outcome.pending(r("check.army_status", "Army status: %s (%s soldiers).", RealmText.label(army.status), army.roster.size()), operation));
+            } catch (IllegalArgumentException bad) { return Optional.empty(); }
+        });
         add(new Task("realm.army_home", "Conflict", "Bring an army home",
                 "Order your realm's armies home: they withdraw, return surviving equipment to the armoury and resume their trades.",
-                false, true, List.of(pick("realm", "Realm", c -> myRealms(c, Polity.Power.MILITARY))), c -> c.text("realm"), c -> guard(() -> {
+                false, true, List.of(pick("realm", "Realm", c -> myRealms(c, Polity.Power.MILITARY))), c -> c.text("realm") + "|" + state(c).revision, c -> guard(() -> {
             UUID realm = c.uuid("realm");
             RealmService.require(c.server(), realm, c.player, Polity.Power.MILITARY);
             int n = RealmService.store(c.server()).commit(c.server(), "army-home", s -> {
@@ -627,7 +699,7 @@ public final class RealmTasks {
                 false, true, List.of(pick("realm", "Your realm", c -> myRealms(c, Polity.Power.VASSALAGE)), pick("other", "Other realm", RealmTasks::knownRealms),
                 pick("role", "Your realm will be", c -> List.of(Choice.of("overlord", r("role.overlord", "Overlord")), Choice.of("vassal", r("role.vassal", "Vassal")))),
                 pick("template", "Terms", c -> fromIds(RealmDefinitions.active().charters().keySet()))),
-                c -> c.text("realm") + c.text("other") + c.text("role") + c.text("template"), c -> guard(() -> {
+                c -> c.text("realm") + "|" + c.text("other") + "|" + c.text("role") + "|" + c.text("template") + "|" + state(c).revision, c -> guard(() -> {
             UUID mine = c.uuid("realm"), other = c.uuid("other");
             RealmService.require(c.server(), mine, c.player, Polity.Power.VASSALAGE);
             boolean overlord = c.text("role").equals("overlord");
@@ -651,8 +723,9 @@ public final class RealmTasks {
                 default -> Outcome.pending(r("done.charter_pending", "Proposed; waiting for the other realm's signature."), ch.id.toString());
             };
         })));
+        ActionRegistry.probe("realm.charter_propose", charterProbe());
         add(new Task("realm.charter_sign", "Government", "Sign a vassal charter", "Sign a proposed charter between your realm and another, on the exact terms shown.",
-                false, true, List.of(pick("charter", "Charter", RealmTasks::pendingCharters)), c -> c.text("charter"), c -> guard(() -> {
+                false, true, List.of(pick("charter", "Charter", RealmTasks::pendingCharters)), c -> c.text("charter") + "|" + state(c).revision, c -> guard(() -> {
             UUID id = c.uuid("charter");
             String hash = c.meta("charter", "hash");
             var ch = RealmService.store(c.server()).commit(c.server(), "charter-sign", s -> {
@@ -667,9 +740,10 @@ public final class RealmTasks {
             return ch.state == Diplomacy.CharterState.ACTIVE ? Outcome.applied(r("done.charter_active", "Both realms signed; the charter is in effect."), id.toString())
                     : Outcome.pending(r("done.charter_pending", "Proposed; waiting for the other realm's signature."), id.toString());
         })));
+        ActionRegistry.probe("realm.charter_sign", charterProbe());
         add(new Task("realm.charter_end", "Government", "Release a vassal or claim independence",
                 "As overlord, release your vassal. As vassal, claim independence: it ends peacefully when the overlord breached the charter, and otherwise needs a war of independence.",
-                false, true, List.of(pick("charter", "Charter", RealmTasks::activeCharters)), c -> c.text("charter"), c -> guard(() -> {
+                false, true, List.of(pick("charter", "Charter", RealmTasks::activeCharters)), c -> c.text("charter") + "|" + state(c).revision, c -> guard(() -> {
             UUID id = c.uuid("charter");
             boolean ended = RealmService.store(c.server()).commit(c.server(), "charter-end", s -> {
                 var charter = s.charters.get(id);
@@ -685,36 +759,49 @@ public final class RealmTasks {
         // Petitions and service.
         add(new Task("realm.petition", "Government", "Petition the ruler",
                 "Ask the ruler of the realm you stand in for relief, lower taxes, an exemption, a building, food imports, protection or peace. The ruler decides from the realm's records and your standing, not from your wording.",
-                false, true, List.of(pick("kind", "Request", c -> enums(Conflict.PetitionKind.values())), text("text", "Your words", "", true)), c -> c.text("kind"), c -> guard(() -> {
+                false, true, List.of(pick("kind", "Request", c -> enums(Conflict.PetitionKind.values())), text("text", "Your words", "", true)), c -> c.text("kind") + "|" + state(c).revision, c -> guard(() -> {
             var realm = hereOrRefuse(c);
             var p = RealmService.store(c.server()).commit(c.server(), "petition", s -> RealmPetitions.file(c.server(), s, realm.id, c.player, Conflict.PetitionKind.valueOf(c.text("kind").toUpperCase(Locale.ROOT)), c.text("text")));
             return p.status == Conflict.PetitionStatus.GRANTED ? Outcome.applied(Component.translatableWithFallback(p.reason, p.reason), p.id.toString())
                     : p.status == Conflict.PetitionStatus.REFUSED ? Outcome.refused(Component.translatableWithFallback(p.reason, p.reason), p.id.toString())
                     : Outcome.pending(r("done.petition", "Your petition is with the court."), p.id.toString());
         })));
+        ActionRegistry.probe("realm.petition", (c, operation) -> {
+            try {
+                var p = state(c).petitions.get(UUID.fromString(operation));
+                if (p == null) return Optional.empty();
+                return Optional.of(switch (p.status) {
+                    case GRANTED -> Outcome.applied(p.reason.isEmpty() ? r("check.petition_granted", "The court granted your petition.") : tr(p.reason, p.reason), operation);
+                    case REFUSED, WITHDRAWN -> Outcome.refused(p.reason.isEmpty() ? r("check.petition_refused", "The court declined your petition.") : tr(p.reason, p.reason), operation);
+                    case OPEN -> Outcome.pending(r("done.petition", "Your petition is with the court."), operation);
+                });
+            } catch (IllegalArgumentException bad) { return Optional.empty(); }
+        });
 
         // Covert operations.
-        add(new Task("covert.scout", "Exploration", "Scout this settlement",
+        add(new Task("covert.scout", "Conflict", "Scout this settlement",
                 "Observe the settlement you stand in: its realm and public court, its approximate guard strength, whether it keeps an armoury, caravans nearby and captives held here. Reports are dated and approximate.",
-                false, true, List.of(), c -> "scout", c -> guard(() -> {
+                false, true, List.of(), c -> "scout|" + state(c).revision, c -> guard(() -> {
             CovertService.scout(c.player);
             return Outcome.applied(r("done.scouted", "Your observations are recorded and shared with your realm."), "");
         })));
         add(new Task("covert.plan", "Conflict", "Plan a covert operation",
                 "On your realm's authority, plan a rescue, sabotage, cargo theft, kidnapping or assassination against a target you know of. The act itself needs you there, the equipment, and the event gate.",
                 false, true, List.of(pick("type", "Operation", c -> enums(new Conflict.MissionType[]{Conflict.MissionType.RESCUE, Conflict.MissionType.SABOTAGE, Conflict.MissionType.CARGO_THEFT, Conflict.MissionType.KIDNAPPING, Conflict.MissionType.ASSASSINATION})),
-                pick("target", "Target", RealmTasks::missionTargets).after("type")), c -> c.text("type") + c.text("target"), c -> guard(() -> {
+                pick("target", "Target", RealmTasks::missionTargets).after("type")), c -> c.text("type") + "|" + c.text("target") + "|" + state(c).revision, c -> guard(() -> {
             var m = CovertService.plan(c.player, Conflict.MissionType.valueOf(c.text("type").toUpperCase(Locale.ROOT)), target(c, c.text("target")));
             return Outcome.pending(r("done.planned", "Planned. Reach the target, then use Act on my operation. Equipment: %s.", RealmItems.describe(m.equipment)), m.id.toString());
         })));
+        ActionRegistry.probe("covert.plan", missionProbe());
         add(new Task("covert.act", "Conflict", "Act on my operation",
                 "Carry out your operation's act where you stand: free the captive, sabotage the armoury, take cargo, or seize the official. An assassination is your own fight.",
-                false, true, List.of(pick("mission", "Operation", RealmTasks::myMissions)), c -> c.text("mission"), c -> guard(() -> {
+                false, true, List.of(pick("mission", "Operation", RealmTasks::myMissions)), c -> c.text("mission") + "|" + state(c).revision, c -> guard(() -> {
             var m = CovertService.act(c.player, c.uuid("mission"));
             return Outcome.pending(r("done.acted", "Done here. Now get out: %s.", RealmText.label(m.stage)), m.id.toString());
         })));
+        ActionRegistry.probe("covert.act", missionProbe());
         add(new Task("covert.abort", "Conflict", "Abort my operation", "Call off your current operation; anyone you were escorting is let go.",
-                false, true, List.of(pick("mission", "Operation", RealmTasks::myMissions)), c -> c.text("mission"), c -> guard(() -> {
+                false, true, List.of(pick("mission", "Operation", RealmTasks::myMissions)), c -> c.text("mission") + "|" + state(c).revision, c -> guard(() -> {
             CovertService.abort(c.player, c.uuid("mission"));
             return Outcome.applied(r("done.aborted", "Operation called off."), c.text("mission"));
         })));
@@ -722,5 +809,63 @@ public final class RealmTasks {
         add(new Task("realm.diagnostics", "Administration", "Living Realms status",
                 "Store health, simulation clock, queues, waiting events, unconfirmed transfers and paused subsystems. Operators only; read-only.",
                 true, false, List.of(), c -> "status", c -> new ArrayList<Object>(RealmViews.status(c.server()))));
+    }
+
+    private static ActionRegistry.Probe custodyProbe(String doneKey, String doneFallback) {
+        return (c, operation) -> {
+            try {
+                var pending = CustodyService.pending(c.server(), UUID.fromString(operation));
+                return Optional.of(pending.isPresent()
+                        ? Outcome.pending(r("check.pending", "Still waiting for your progress to be saved."), operation)
+                        : Outcome.applied(r(doneKey, doneFallback), operation));
+            } catch (IllegalArgumentException bad) { return Optional.empty(); }
+        };
+    }
+
+    private static ActionRegistry.Probe charterProbe() {
+        return (c, operation) -> {
+            try {
+                var ch = state(c).charters.get(UUID.fromString(operation));
+                if (ch == null) return Optional.empty();
+                return Optional.of(switch (ch.state) {
+                    case ACTIVE -> Outcome.applied(r("done.charter_active", "Both realms signed; the charter is in effect."), operation);
+                    case DECLINED -> Outcome.refused(r("done.charter_declined", "The other ruler declined these terms."), operation);
+                    case RELEASED, BROKEN, EXPIRED -> Outcome.refused(r("done.charter_ended", "The charter has ended; each realm keeps what is its own."), operation);
+                    default -> Outcome.pending(r("done.charter_pending", "Proposed; waiting for the other realm's signature."), operation);
+                });
+            } catch (IllegalArgumentException bad) { return Optional.empty(); }
+        };
+    }
+
+    private static ActionRegistry.Probe missionProbe() {
+        return (c, operation) -> {
+            try {
+                var m = state(c).missions.get(UUID.fromString(operation));
+                if (m == null) return Optional.empty();
+                return Optional.of(switch (m.stage) {
+                    case RESOLVED -> Outcome.applied(r("check.mission_resolved", "The operation succeeded."), operation);
+                    case ABORTED, CAPTURED, FAILED -> Outcome.refused(r("check.mission_failed", "The operation ended (%s).", RealmText.label(m.stage)), operation);
+                    default -> Outcome.pending(r("check.mission_pending", "Operation stage: %s.", RealmText.label(m.stage)), operation);
+                });
+            } catch (IllegalArgumentException bad) { return Optional.empty(); }
+        };
+    }
+
+    private static String marketBuyVersion(Context c) {
+        RealmState s = state(c);
+        String offer = c.text("offer");
+        String[] parts = offer.split("\\|", 2);
+        long price = 0L;
+        long stock = 0L;
+        if (parts.length == 2) {
+            try {
+                var store = s.stores.get(UUID.fromString(parts[0]));
+                if (store != null) {
+                    price = store.prices.getOrDefault(parts[1], 0L);
+                    stock = Stores.available(store).stream().filter(st -> st.kindKey().equals(parts[1])).mapToLong(st -> st.count).sum();
+                }
+            } catch (IllegalArgumentException ignored) { }
+        }
+        return offer + "|" + c.text("count") + "|" + s.revision + "|" + price + "|" + stock;
     }
 }

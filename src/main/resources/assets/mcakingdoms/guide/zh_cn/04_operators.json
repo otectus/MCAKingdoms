@@ -35,7 +35,7 @@
         "客户端的入口横幅配置控制：是否显示入口标题，是只在玩家第一次进入每个聚居地时显示（默认）还是每次进入都显示，是否只在王国变化时触发，持续时间（默认80刻）以及垂直位置（默认54）。这只是显示效果，与发现或主权无关。隐藏入口标题不会删除聚居地。",
         "阵营通用配置控制声望同步和迁移策略。集成通用配置控制按王国限制的附属内容，默认启用条件检查并拒绝未知身份。明确编写的条件可以声明自己的未知处理策略；不要把缺少证据一概视为满足资格。",
         "公民配置控制地区网络和机构服务。战争配置控制原生政治战争及其下属功能。它们与每个世界的演变开启设置相互独立。演变通用配置设定评估间隔、地区抽样预算、最大同时情景数和个人简报频率；默认值为1200刻、抽样四名玩家或地区、八个情景以及24000刻。",
-        "请阅读实际配置文件中生成的注释，了解当前的名称和限制；不同模块有意使用各自注册的文件名。已保存的配置文件会在服务器运行时重新加载，大多数值从下一次使用起生效；Townstead适配器的开关只在重启后生效。“服务器状态”会显示实际生效的开关。重新加载数据包只会更改编写好的定义，而不会更改所有启动配置或玩家安装的模组版本。"
+        "请阅读实际配置文件中生成的注释，了解当前的名称和限制；不同模块有意使用各自注册的文件名。已保存的配置文件会在服务器运行时重新加载，大多数值从下一次使用起生效；Townstead适配器的开关只在重启后生效。“服务器状态”会显示实际生效的开关。重新加载数据包只会更改编写好的定义，而不会更改所有启动配置或玩家安装的模组版本。 完整版中，mcakingdoms-townstead-common.toml 负责 Townstead 联动，mcakingdoms-realms-common.toml 负责生息王国设置；数据包根目录包括 mcakingdoms/、mcakingdoms_factions/、mcakingdoms_townstead/、mcakingdoms_warfare/、mcakingdoms_realms/、evolution/ 与 warfare/world/。"
       ],
       "commands": [],
       "task": "administration.health",
@@ -49,7 +49,7 @@
       "summary": "Capitals 管理其首都的王权；MCA: Kingdoms 保留公民层。",
       "body": [
         "安装 MCA Capitals 后，村庄为 Capitals 执政首都的王国，其王权由 Capitals 管理：建国、首都、领袖、继承、王室、选举和摄政都在那里处理，MCA: Kingdoms 会拒绝这些操作。其公民官职、协议、行会和荣誉在这里继续运作。其他王国保留其 MCA: Kingdoms 政府。",
-        "Capitals 只被读取，从不被写入。管理员可通过“审查 MCA Capitals 映射”或 /kingdoms capitals report 查看映射，接受某个首都作为王国的王权所在，或在其首都不再执政或 Capitals 被移除后解除映射。设置 capitals.interop = ALL_READ_ONLY 会像 0.3.0 之前一样使所有王权操作保持只读。"
+        "Capitals 只读不写。管理员可通过“审查 MCA Capitals 映射”或 /kingdoms capitals report 查看映射，接受首都作为王国王权所在，或在首都停止执政或移除 Capitals 后解除映射。设置 capitals.interop = ALL_READ_ONLY 会令所有王权操作保持只读。"
       ],
       "commands": [
         "/kingdoms capitals report"

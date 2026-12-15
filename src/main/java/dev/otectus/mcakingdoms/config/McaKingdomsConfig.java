@@ -44,8 +44,6 @@ public final class McaKingdomsConfig {
             DEVELOPMENT_TRADE_CAP, DEVELOPMENT_HOME_RADIUS;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> DEVELOPMENT_DIMENSIONS;
     public static final ForgeConfigSpec.IntValue DYNASTY_ACCEPTANCE, DYNASTY_MOURNING, DYNASTY_CLAIM_COOLDOWN;
-    public static final ForgeConfigSpec.IntValue LEGITIMACY_LAW, LEGITIMACY_ELECTION, LEGITIMACY_COUNCIL, LEGITIMACY_LINEAGE,
-            LEGITIMACY_APPOINTMENT, LEGITIMACY_RECOGNITION, LEGITIMACY_GOVERNANCE, LEGITIMACY_CONTEST;
     /** How MCA Capitals and MCA: Kingdoms share kingdoms (C2). */
     public enum CapitalsInterop { PER_KINGDOM, ALL_READ_ONLY }
 
@@ -142,8 +140,8 @@ public final class McaKingdomsConfig {
         CAPITALS_INTEROP = builder
                 .comment("With MCA Capitals installed: PER_KINGDOM lets Capitals govern the crown of each kingdom whose village is one of its",
                         "governing capitals (MCA: Kingdoms then refuses crown actions there and keeps its civic layer), while kingdoms without a",
-                        "Capitals capital keep MCA: Kingdoms governments. ALL_READ_ONLY keeps every MCA: Kingdoms crown action read-only, as",
-                        "before 0.3.0. Capitals is only read, never written. Ignored when Capitals is not installed.")
+                        "Capitals capital keep MCA: Kingdoms governments. ALL_READ_ONLY keeps every MCA: Kingdoms crown action read-only.",
+                        "Capitals is only read, never written. Ignored when Capitals is not installed.")
                 .defineEnum("interop", CapitalsInterop.PER_KINGDOM);
         builder.pop();
         builder.push("heraldry");
@@ -157,7 +155,7 @@ public final class McaKingdomsConfig {
         builder.push("dynasty");
         DYNASTY = builder
                 .comment("Dynastic succession and the court. Every government starts with the law Manual only, which changes nothing: until",
-                        "its leader or an operator adopts another law, a vacant leadership waits for officials exactly as before 0.3.0. Off: no",
+                        "its leader or an operator adopts another law, a vacant leadership waits for officials manually. Off: no",
                         "law is adopted, no succession case opens or advances and no title is granted or accepted; existing records stay",
                         "readable, and withdrawing a claim, resigning a title and revoking a title still work.")
                 .define("enabled", true);
@@ -178,17 +176,6 @@ public final class McaKingdomsConfig {
                         "someone renounces or declines, and a succession waits for review. The death or abdication itself is already a",
                         "political notice; the request to an heir or a council is sent either way.")
                 .define("announcements", true);
-        builder.comment("How much each fact counts in a ruler's legitimacy reading. Legitimacy only explains a claim; it changes no authority.")
-                .push("legitimacy");
-        LEGITIMACY_LAW = builder.comment("Seated under the kingdom's law of succession.").defineInRange("lawWeight", 2, 0, 10);
-        LEGITIMACY_ELECTION = builder.comment("Chosen by the government's election.").defineInRange("electionWeight", 2, 0, 10);
-        LEGITIMACY_COUNCIL = builder.comment("Confirmed by the council.").defineInRange("councilWeight", 1, 0, 10);
-        LEGITIMACY_LINEAGE = builder.comment("Heir by a family relation MCA records.").defineInRange("lineageWeight", 1, 0, 10);
-        LEGITIMACY_APPOINTMENT = builder.comment("Seated by the officials or as the founder.").defineInRange("appointmentWeight", 1, 0, 10);
-        LEGITIMACY_RECOGNITION = builder.comment("Party to an agreement in force with another kingdom.").defineInRange("recognitionWeight", 1, 0, 10);
-        LEGITIMACY_GOVERNANCE = builder.comment("Governs with at least two other officials seated.").defineInRange("governanceWeight", 1, 0, 10);
-        LEGITIMACY_CONTEST = builder.comment("Subtracted for each open contest of the succession, at most two.").defineInRange("contestWeight", 2, 0, 10);
-        builder.pop();
         builder.pop();
         builder.push("development");
         DEVELOPMENT_MODE = builder

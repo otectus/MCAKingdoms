@@ -28,9 +28,6 @@ public final class DynastyConfig {
     }
 
     public static Weights weights() {
-        if (!loaded()) return Weights.DEFAULT;
-        return new Weights(McaKingdomsConfig.LEGITIMACY_LAW.get(), McaKingdomsConfig.LEGITIMACY_ELECTION.get(), McaKingdomsConfig.LEGITIMACY_COUNCIL.get(),
-                McaKingdomsConfig.LEGITIMACY_LINEAGE.get(), McaKingdomsConfig.LEGITIMACY_APPOINTMENT.get(), McaKingdomsConfig.LEGITIMACY_RECOGNITION.get(),
-                McaKingdomsConfig.LEGITIMACY_GOVERNANCE.get(), McaKingdomsConfig.LEGITIMACY_CONTEST.get());
+        return Weights.DEFAULT;
     }
 }

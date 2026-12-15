@@ -404,6 +404,36 @@
           "id": "p_recover",
           "type": "paragraph",
           "text": "El registro anota un documento sellado antes de que lo lleve la carta de tu mano, y la carta se confirma cuando se guardan tus datos de jugador. Si el servidor se detuvo en medio, el registro sigue ahí y ninguna carta lo lleva: sostén una carta en blanco y usa Recuperar una carta, que pone en ella el mismo registro, nunca uno nuevo. Recuperar una carta también hace una copia explícita de un registro que ya lleva una carta, en una prensa de sellos; todas las copias dicen lo mismo y se revocan juntas. Revocar funciona incluso con el sellado nuevo desactivado."
+        },
+        {
+          "id": "recipe_kingdom_banner",
+          "type": "recipe",
+          "recipe": "mcakingdoms:kingdom_banner",
+          "output": "mcakingdoms:kingdom_banner"
+        },
+        {
+          "id": "recipe_heraldic_shield",
+          "type": "recipe",
+          "recipe": "mcakingdoms:heraldic_shield",
+          "output": "mcakingdoms:heraldic_shield"
+        },
+        {
+          "id": "recipe_court_noticeboard",
+          "type": "recipe",
+          "recipe": "mcakingdoms:court_noticeboard",
+          "output": "mcakingdoms:court_noticeboard"
+        },
+        {
+          "id": "recipe_seal_press",
+          "type": "recipe",
+          "recipe": "mcakingdoms:seal_press",
+          "output": "mcakingdoms:seal_press"
+        },
+        {
+          "id": "recipe_kingdom_charter",
+          "type": "recipe",
+          "recipe": "mcakingdoms:kingdom_charter",
+          "output": "mcakingdoms:kingdom_charter"
         }
       ],
       "commands": [],

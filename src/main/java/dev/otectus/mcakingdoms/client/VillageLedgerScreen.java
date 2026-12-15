@@ -70,12 +70,18 @@ public final class VillageLedgerScreen extends Screen {
     private EditBox search;
     private RichPanel details, notes;
     private BookLayout book;
+    private final net.minecraft.client.gui.screens.Screen parent;
     private final List<Button> rowButtons = new ArrayList<>();
     private final List<KingdomSummary> pickerRows = new ArrayList<>();
     private Button kingdomPrevious, kingdomNext;
 
     public VillageLedgerScreen(LedgerPagePacket cachedPage) {
+        this(null, cachedPage);
+    }
+
+    public VillageLedgerScreen(net.minecraft.client.gui.screens.Screen parent, LedgerPagePacket cachedPage) {
         super(Component.translatable("screen.mcakingdoms.ledger.title"));
+        this.parent = parent;
         if (cachedPage != null && cachedPage.retryAfterTicks() == 0) {
             page = cachedPage;
             kingdoms = cachedPage.kingdoms();
@@ -236,8 +242,10 @@ public final class VillageLedgerScreen extends Screen {
     }
 
     private void initDetails(int left, int top, int bottom, int w) {
-        if (details == null) details = new RichPanel(left + 10, top + 62, w, bottom - top - 122, Component.translatable("menu.mcakingdoms.record_details")).manuscript();
-        else details.place(left + 10, top + 62, w, bottom - top - 122);
+        int detailTop = Math.min(top + 62, bottom - 72);
+        int detailH = Math.max(36, bottom - detailTop - 36);
+        if (details == null) details = new RichPanel(left + 10, detailTop, w, detailH, Component.translatable("menu.mcakingdoms.record_details")).manuscript();
+        else details.place(left + 10, detailTop, w, detailH);
         details.setMessage(selected == null ? Component.translatable("menu.mcakingdoms.record_details") : Component.literal(selected.displayName()));
         details.setPieces(detailPieces(), details.anchor());
         addRenderableWidget(details);
@@ -271,7 +279,7 @@ public final class VillageLedgerScreen extends Screen {
                 Pieces.button("guilds", l("link.guilds", "Guild services"), l("link.guilds.help", "Your guild progress and the services you can use; contacts are found near their branch."),
                         () -> minecraft.setScreen(new GuildScreen(this)), true),
                 Pieces.button("war_room", Component.translatable("menu.mcakingdoms.war_room"), l("link.war_room.help", "Who controls this settlement, campaigns and civilian options."),
-                        () -> minecraft.setScreen(new WarRoomScreen(this, s.id(), s.displayName())), true),
+                        () -> minecraft.setScreen(new dev.otectus.mcakingdoms.client.warfare.WarRoomV2Screen(this, s.id(), s.displayName())), true),
                 Pieces.button("tasks", l("link.tasks", "Tasks for this settlement"), l("link.tasks.help", "Kingdom Tasks, with this settlement chosen wherever a task asks for one."),
                         () -> InteractionClient.open(this, "", "", InteractionClient.prefill("settlement", s.id())), true),
                 // Townstead runs on both sides as well: village life, work and news come from its public api.v1.
@@ -301,7 +309,7 @@ public final class VillageLedgerScreen extends Screen {
                 new Pieces.Field(l("field.recognized", "Recognized"), Component.translatable("screen.mcakingdoms.ledger.day", s.recognizedGameTime() / 24_000L + 1)),
                 new Pieces.Field(l("field.biome", "Biome when recognized"), Component.translatable(Util.makeDescriptionId("biome", s.biome()))),
                 new Pieces.Field(l("field.assignment", "How its kingdom was chosen"), Component.translatable("assignment.mcakingdoms." + s.assignmentSource().name().toLowerCase(Locale.ROOT))),
-                new Pieces.Field(l("field.record", "Record"), l("record", "%s · revision %s", s.slug().toString(), s.revision())))));
+                new Pieces.Field(l("field.record", "Record"), l("record", "%s · entry %s", s.slug().toString(), s.revision())))));
         return pieces;
     }
 
@@ -481,11 +489,27 @@ public final class VillageLedgerScreen extends Screen {
     }
 
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
+        if (key == GLFW.GLFW_KEY_LEFT && (Screen.hasAltDown() || (modifiers & GLFW.GLFW_MOD_ALT) != 0)) {
+            if (view == View.DETAILS || view == View.KINGDOMS) { showList(); return true; }
+            if (parent != null) { onClose(); return true; }
+        }
+        if (key == GLFW.GLFW_KEY_F && (Screen.hasControlDown() || (modifiers & GLFW.GLFW_MOD_CONTROL) != 0) && listing() && search != null) {
+            setFocused(search);
+            search.setFocused(true);
+            return true;
+        }
         if (view == View.KINGDOMS) {
             if (key == GLFW.GLFW_KEY_PAGE_UP || key == GLFW.GLFW_KEY_LEFT) { changeKingdomPage(-1); return true; }
             if (key == GLFW.GLFW_KEY_PAGE_DOWN || key == GLFW.GLFW_KEY_RIGHT) { changeKingdomPage(1); return true; }
             if (key == GLFW.GLFW_KEY_HOME) { setKingdomPage(0); return true; }
             if (key == GLFW.GLFW_KEY_END) { setKingdomPage(Integer.MAX_VALUE); return true; }
+        } else if (view == View.LIST && !loading && (key == GLFW.GLFW_KEY_PAGE_UP || key == GLFW.GLFW_KEY_PAGE_DOWN)) {
+            int dir = key == GLFW.GLFW_KEY_PAGE_DOWN ? 1 : -1;
+            if (hasLocalScrollbar()) { scroll(dir * Math.max(1, visibleRows)); return true; }
+            if (dir < 0 && offset > 0) { request(Math.max(0, offset - PAGE_SIZE)); return true; }
+            if (dir > 0 && page != null && page.settlements().size() > PAGE_SIZE) { request(offset + PAGE_SIZE); return true; }
+        } else if (view == View.DETAILS && details != null && (key == GLFW.GLFW_KEY_PAGE_UP || key == GLFW.GLFW_KEY_PAGE_DOWN)) {
+            return details.turnPage(key == GLFW.GLFW_KEY_PAGE_DOWN ? 1 : -1);
         }
         if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) && search != null && search.isFocused() && listing()) {
             debounce = 0;
@@ -621,6 +645,10 @@ public final class VillageLedgerScreen extends Screen {
             return true;
         }
         return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override public void onClose() {
+        if (minecraft != null) minecraft.setScreen(parent);
     }
 
     @Override public boolean isPauseScreen() {

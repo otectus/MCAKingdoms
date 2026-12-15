@@ -60,7 +60,18 @@ public final class RealmsWarfareBridge {
         if (server == null || !RealmConfig.enabled() || !RealmStore.existsOnDisk(server)) {
             return 0;
         }
-        return reconcilePureState(WarfareStateData.get(server).snapshot(), server);
+        WarfareStateData wfData = WarfareStateData.get(server);
+        if (!wfData.writable()) {
+            return 0;
+        }
+        WarfareState next = wfData.snapshot();
+        int reconciled = reconcilePureState(next, server);
+        if (reconciled > 0) {
+            next.civicMigrationRevision = Math.max(next.civicMigrationRevision + 1L, 1L);
+            next.revision = Math.addExact(next.revision, 1L);
+            wfData.commit(server, next);
+        }
+        return reconciled;
     }
 
     static int reconcilePureState(WarfareState state, MinecraftServer server) {
@@ -72,6 +83,10 @@ public final class RealmsWarfareBridge {
             var realm = realmOpt.get();
             PolityModel.Polity polity = state.polities.get(e.getValue().sovereignPolityId());
             if (polity != null && realm.court.ruler != null && !realm.court.ruler.id.equals(polity.leaderId())) {
+                String leaderName = realm.court.ruler.name == null || realm.court.ruler.name.isBlank()
+                        ? polity.leaderName() : realm.court.ruler.name;
+                state.polities.put(polity.id(), polity.withLeader(
+                        realm.court.ruler.id, leaderName, !realm.court.ruler.player, polity.revision() + 1L));
                 reconciled++;
             }
         }

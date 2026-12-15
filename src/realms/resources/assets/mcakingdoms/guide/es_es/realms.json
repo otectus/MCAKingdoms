@@ -42,13 +42,49 @@
         "trade",
         "custody"
       ],
-      "body": [
-        "Un bloque de almacén guarda existencias públicas de su reino; los funcionarios eligen qué guarda con Asignar un almacén, y cualquiera puede entregar la pila que tiene en la mano. Un cofre fuerte es tu propia bolsa y un puesto de mercado es tu negocio registrado: abastécelo usándolo con mercancías en la mano y fija precios con Fijar un precio del puesto.",
-        "Cualquiera puede comprar en un puesto con Comprar en un puesto de mercado. Los visitantes no pagan impuestos; dentro de un reino, las ventas del puesto son ingresos gravables de su dueño. Nada de un bloque de almacén cae al romperse: su contenido sigue en custodia y aún se puede retirar.",
-        "Los reinos comercian con sus excedentes: un contrato reserva primero las mercancías del vendedor y el dinero del comprador, una caravana las lleva en tiempo real por una ruta y el comprador paga una sola vez por lo que llega. Un paso dañado detiene las caravanas hasta que se repara."
-      ],
       "commands": [
         "/kingdoms realm here"
+      ],
+      "blocks": [
+        {
+          "id": "p0",
+          "type": "paragraph",
+          "text": "Un bloque de almacén guarda existencias públicas de su reino; los funcionarios eligen qué guarda con Asignar un almacén, y cualquiera puede entregar la pila que tiene en la mano. Un cofre fuerte es tu propia bolsa y un puesto de mercado es tu negocio registrado: abastécelo usándolo con mercancías en la mano y fija precios con Fijar un precio del puesto."
+        },
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Cualquiera puede comprar en un puesto con Comprar en un puesto de mercado. Los visitantes no pagan impuestos; dentro de un reino, las ventas del puesto son ingresos gravables de su dueño. Nada de un bloque de almacén cae al romperse: su contenido sigue en custodia y aún se puede retirar."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "Los reinos comercian con sus excedentes: un contrato reserva primero las mercancías del vendedor y el dinero del comprador, una caravana las lleva en tiempo real por una ruta y el comprador paga una sola vez por lo que llega. Un paso dañado detiene las caravanas hasta que se repara."
+        },
+        {
+          "id": "recipe_storehouse",
+          "type": "recipe",
+          "recipe": "mcakingdoms:storehouse",
+          "output": "mcakingdoms:storehouse"
+        },
+        {
+          "id": "recipe_strongbox",
+          "type": "recipe",
+          "recipe": "mcakingdoms:strongbox",
+          "output": "mcakingdoms:strongbox"
+        },
+        {
+          "id": "recipe_market_stall",
+          "type": "recipe",
+          "recipe": "mcakingdoms:market_stall",
+          "output": "mcakingdoms:market_stall"
+        },
+        {
+          "id": "recipe_detention_cell",
+          "type": "recipe",
+          "recipe": "mcakingdoms:detention_cell",
+          "output": "mcakingdoms:detention_cell"
+        }
       ]
     },
     {

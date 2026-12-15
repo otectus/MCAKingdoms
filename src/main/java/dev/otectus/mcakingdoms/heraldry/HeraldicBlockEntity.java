@@ -52,8 +52,9 @@ public final class HeraldicBlockEntity extends BlockEntity {
             historical = true;
         } else {
             var hints = view.get();
-            changed = historical || primary != hints.primary() || secondary != hints.secondary() || !icon.equals(hints.icon().toString()) || revision != hints.revision();
-            historical = false; primary = hints.primary(); secondary = hints.secondary(); icon = hints.icon().toString(); revision = hints.revision();
+            String nextIcon = normalizeIcon(hints.icon().toString());
+            changed = historical || primary != hints.primary() || secondary != hints.secondary() || !icon.equals(nextIcon) || revision != hints.revision();
+            historical = false; primary = hints.primary(); secondary = hints.secondary(); icon = nextIcon; revision = hints.revision();
         }
         if (changed) {
             setChanged();
@@ -87,13 +88,37 @@ public final class HeraldicBlockEntity extends BlockEntity {
         primary = hints.contains("Primary") ? hints.getInt("Primary") & 0xFFFFFF : primary;
         secondary = hints.contains("Secondary") ? hints.getInt("Secondary") & 0xFFFFFF : secondary;
         String sigil = hints.getString("Icon");
-        // Only a sigil under textures/gui/heraldry/ is ever drawn; anything else is ignored rather than trusted.
-        ResourceLocation parsedSigil = ResourceLocation.tryParse(sigil);
-        icon = parsedSigil != null && parsedSigil.getPath().startsWith("textures/gui/heraldry/")
-                && parsedSigil.getPath().endsWith(".png") && !parsedSigil.getPath().contains("..") ? sigil : "";
+        // Normalize both short sigil stems (ns:stem) and full texture paths (ns:textures/gui/heraldry/stem.png); ignore anything else.
+        icon = normalizeIcon(sigil);
         revision = hints.getLong("Revision");
         historical = hints.getBoolean("Historical");
         if (level != null && level.isClientSide()) requestModelDataUpdate();
+    }
+
+    /**
+     * Normalizes either a short sigil ID ({@code ns:stem}) or a full texture path
+     * ({@code ns:textures/gui/heraldry/stem.png}) into canonical {@code ns:stem} form,
+     * returning {@code ""} for invalid or out-of-directory values.
+     */
+    static String normalizeIcon(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        ResourceLocation parsed = ResourceLocation.tryParse(raw.trim());
+        if (parsed == null) {
+            return "";
+        }
+        String path = parsed.getPath();
+        if (path.contains("..")) {
+            return "";
+        }
+        String stem = path.startsWith("textures/gui/heraldry/") && path.endsWith(".png")
+                ? path.substring("textures/gui/heraldry/".length(), path.length() - ".png".length())
+                : path;
+        if (!stem.matches("[a-z0-9_-]{1,64}")) {
+            return "";
+        }
+        return parsed.getNamespace() + ":" + stem;
     }
 
     private CompoundTag hints() {

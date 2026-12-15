@@ -89,7 +89,7 @@ public final class TownsteadBlueprintHeader {
     public static void init(ScreenEvent.Init.Post event) {
         if (!TownsteadIntegrationConfig.ENABLE_BLUEPRINT_HEADER.get() || !isBlueprint(event.getScreen())) return;
         Screen screen = event.getScreen();
-        navigation = net.minecraft.client.gui.components.Button.builder(Component.translatable("townstead.mcakingdoms.header.services"), button -> {
+        navigation = dev.otectus.mcakingdoms.client.book.BookButton.builder(Component.translatable("townstead.mcakingdoms.header.services"), button -> {
                     var shown = header;
                     if (shown != null) dev.otectus.mcakingdoms.client.InteractionClient.open(screen, "townstead.government", "",
                             dev.otectus.mcakingdoms.client.InteractionClient.prefill("settlement", shown.settlement()));
@@ -142,7 +142,7 @@ public final class TownsteadBlueprintHeader {
                 Component.literal(value.settlementName()).append(" · ").append(kingdom), textWidth);
         graphics.drawString(minecraft.font,
                 title, x + 25, y + 2, BookSkin.INK, false);
-        Component second = Component.translatable("menu.mcakingdoms.header.standing", display(value.standingTier()));
+        Component second = Component.translatable("menu.mcakingdoms.header.standing", formatStanding(value.standingTier()));
         if (!value.authorityKey().isBlank()) second = Component.empty().append(second).append(" · ").append(Component.translatable(value.authorityKey()));
         boolean button = navigation != null && width - 29 - NAVIGATION_WIDTH - 4 >= 60;
         int secondWidth = button ? textWidth - NAVIGATION_WIDTH - 4 : textWidth;
@@ -160,6 +160,18 @@ public final class TownsteadBlueprintHeader {
         String ellipsis = "...";
         int contentWidth = Math.max(0, maxWidth - minecraft.font.width(ellipsis));
         return Component.literal(minecraft.font.plainSubstrByWidth(text, contentWidth) + ellipsis);
+    }
+
+    private static Component formatStanding(String raw) {
+        if (raw == null || raw.isBlank()) return Component.translatableWithFallback("faction.mcakingdoms.tier.neutral", "Neutral");
+        int localIdx = raw.indexOf(" / local ");
+        String base = localIdx >= 0 ? raw.substring(0, localIdx).strip() : raw.strip();
+        Component tier = Component.translatableWithFallback(
+                "faction.mcakingdoms.tier." + base.toLowerCase(java.util.Locale.ROOT), display(base));
+        if (localIdx < 0) return tier;
+        String localVal = raw.substring(localIdx + " / local ".length()).strip();
+        return Component.empty().append(tier).append(
+                Component.translatableWithFallback("menu.mcakingdoms.header.local_standing", " / local %s", localVal));
     }
 
     private static String display(String value) {

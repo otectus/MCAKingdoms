@@ -71,7 +71,28 @@ public final class WarService {
      * Raises an army of up to {@code size} free adults of {@code home}, leaving the civilian floor at work. Officials,
      * captives, children, travellers and anyone already leased are never conscripted; private Recruits are untouched.
      */
+    public static boolean peacefulVeto(MinecraftServer server) {
+        if (!dev.otectus.mcakingdoms.warfare.WarfareConfig.enabled()) {
+            return true;
+        }
+        if (server != null) {
+            try {
+                return dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.get(server)
+                        .effectivePolicy().preset() == dev.otectus.mcakingdoms.warfare.WarfareConfig.Presets.WarfarePreset.PEACEFUL;
+            } catch (RuntimeException ignored) {
+                // Fall back to config preset if service lookup is unavailable off-thread.
+            }
+        }
+        return dev.otectus.mcakingdoms.warfare.WarfareConfig.get(
+                dev.otectus.mcakingdoms.warfare.WarfareConfig.Presets.PRESET,
+                dev.otectus.mcakingdoms.warfare.WarfareConfig.Presets.WarfarePreset.LIVING_WORLD)
+                == dev.otectus.mcakingdoms.warfare.WarfareConfig.Presets.WarfarePreset.PEACEFUL;
+    }
+
     public static Army muster(RealmState s, UUID realm, UUID home, int size, UUID target, String doctrine) {
+        if (peacefulVeto(null)) {
+            throw new Stores.Refusal("realm.mcakingdoms.army.peaceful", "Realm armies are turned off under Peaceful warfare settings.");
+        }
         var life = s.life.get(home);
         int adults = life == null ? 0 : life.adults;
         int floor = adults * RealmConfig.get(RealmConfig.CIVILIAN_FLOOR_PERCENT, 60) / 100;
@@ -176,8 +197,10 @@ public final class WarService {
 
     /** Each pass: muster, equip, march, wait for admission, fight, retreat or demobilize. */
     static void pass(MinecraftServer server, RealmState s, Effects fx) {
-        if (!RealmConfig.get(RealmConfig.ARMIES, true)) return;
-        boolean civicOn = RealmConfig.enabled();
+        boolean peaceful = peacefulVeto(server);
+        if (!RealmConfig.get(RealmConfig.ARMIES, true) && !peaceful) return;
+        boolean civicOn = RealmConfig.enabled() && RealmConfig.get(RealmConfig.ARMIES, true) && !peaceful;
+        if (!civicOn && s.armies.isEmpty()) return;
         for (Army a : new ArrayList<>(s.armies.values())) {
             if (!civicOn && a.status != ArmyStatus.DISBANDED && a.status != ArmyStatus.RETREATING && a.status != ArmyStatus.DEMOBILIZING) {
                 orderHome(s, a);
@@ -257,6 +280,10 @@ public final class WarService {
      * ends it in withdrawal. No casualty is invented for a soldier the world did not kill.
      */
     static void battle(MinecraftServer server, RealmState s, Army a, Effects fx) {
+        if (peacefulVeto(server)) {
+            demobilize(s, a, "realm.mcakingdoms.army.lapsed", fx);
+            return;
+        }
         MajorEvent e = s.events.get(a.event);
         if (e == null || e.status != EventStatus.ADMITTED) { a.status = ArmyStatus.RETREATING; fx.changed(); return; }
         ServerLevel level = TravelService.level(server, e.dimension);
@@ -336,11 +363,11 @@ public final class WarService {
             } else if (EventGate.allows(e, "occupy")) {
                 occupy(s, a, e);
             }
-            if (RealmConfig.get(RealmConfig.PROPERTY_DAMAGE, true) && EventGate.allows(e, "damage_defenses")) {
+            if (!peacefulVeto(server) && RealmConfig.get(RealmConfig.PROPERTY_DAMAGE, true) && EventGate.allows(e, "damage_defenses")) {
                 for (Facility f : s.facilities.values()) if (a.target.equals(f.settlement) && f.function == FacilityFunction.DEFENSE && !f.damaged) { f.damaged = true; break; }
             }
             var doc = dev.otectus.mcakingdoms.realm.RealmDefinitions.active().militaryDoctrines().get(ResourceLocation.tryParse(a.doctrine));
-            if (RealmConfig.get(RealmConfig.CIVILIAN_CAPTURE, true) && doc != null && doc.captureCivilians() && !doc.spareCivilians()) {
+            if (!peacefulVeto(server) && RealmConfig.get(RealmConfig.CIVILIAN_CAPTURE, true) && doc != null && doc.captureCivilians() && !doc.spareCivilians()) {
                 var cell = JusticeService.freeCell(s, a.realm).orElse(null);
                 if (cell != null) {
                     for (Person p : s.people.values()) {

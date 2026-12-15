@@ -32,6 +32,13 @@ public interface OptionalRealmsHook {
         return INSTANCE;
     }
 
+    /** Compact snapshot of a player's Living Realms role, taxes, and open jobs for Hub suggestions. */
+    record PlayerRealmContext(boolean present, boolean ruler, boolean official, int openJobs, long unpaidTax) { }
+
+    default PlayerRealmContext playerRealmContext(MinecraftServer server, ServerPlayer player, UUID settlementId) {
+        return new PlayerRealmContext(false, false, false, 0, 0L);
+    }
+
     /** Snapshot of a recognized civic realm/settlement that native warfare can reuse via an adapter. */
     record CivicSettlementView(UUID realmId, String realmName, UUID rulerId, String rulerName, boolean npcRuled,
                                        int residents, int adults, long nutritionAvailable, long treasuryValue,

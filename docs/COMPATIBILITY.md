@@ -4,7 +4,7 @@ Every companion mod supported by MCA: Kingdoms is **optional**. When a companion
 
 Inspect live probe results anytime via **Server health** (`K`), `/kingdoms health`, `/kingdoms integrations`, or `/kingdoms realm status`.
 
-## Companion Overview (`1.20.1` Forge — `0.5.0`)
+## Companion Overview (`1.20.1` Forge — `0.5.1`)
 
 | Companion | Metadata Range | Validated Version(s) | What MCA: Kingdoms Uses It For | Fallback When Absent |
 | --- | --- | --- | --- | --- |
@@ -27,15 +27,17 @@ Inspect live probe results anytime via **Server health** (`K`), `/kingdoms healt
 
 ---
 
-## NeoForge `1.21.1` Dependencies & Tested Siblings (`0.4.2`)
+## NeoForge `1.21.1` Dependencies & Tested Siblings (`0.5.1`)
 
-**NeoForge `1.21.1`** currently runs **MCA: Kingdoms `0.4.2`** (targeting Java `21` and NeoForge `21.1.x`). It provides settlements, politics, dynasty, heraldry, development, guilds, evolving world, Living Realms, and companion integrations, but does **not** yet include the Forge `1.20.1` `0.5.0` Standalone Native Warfare update.
+**NeoForge `1.21.1`** ships **MCA: Kingdoms `0.5.1`** (targeting Java `21` and NeoForge `21.1.x`) at full parity with Forge `1.20.1`, including both `mcakingdoms-0.5.1.jar` (Full) and `mcakingdoms-0.5.1-standalone.jar` (Standalone Native Warfare without Living Realms).
 
 | Component / Sibling (`1.21.1` NeoForge) | Version / Notes | Role |
 | --- | --- | --- |
 | **Minecraft / NeoForge / Java** | `1.21.1` / `21.1.x` / Java `21` | Required runtime |
-| **MCA: Kingdoms** (`mcakingdoms`) | `0.4.2` | Required on both client and server |
-| **MCA Reborn** (`mca`) | `[7.7.13,8)` (optional; verified with `7.8.2+1.21.1`) | Villages, homes, family trees for dynasty & succession |
+| **MCA: Kingdoms** (`mcakingdoms`) | `0.5.1` | Required on both client and server |
+| **MCA Reborn** (`mca`) | `[7.7,)` (optional; tested with `7.8.0-beta.1` / `7.8.2+1.21.1`) | Villages, homes, family trees for dynasty & succession |
+| **Townstead** (`townstead`) | `[0.7.6,)` (`0.8.1+1.21.1` tested) | Village Life/Work/News pages, `api.v1`, Blueprint civic header |
+| **Waystones** & **Balm** (`1.21.1`) | `[21.1.48,)` & `[21.0.68,)` (optional) | Automatic settlement naming & `WaystoneTeleportEvent.Pre` cancellation |
 | **MCA Quests** (`mcaquests`) | `2.0.0` (optional) | Guild deeds, paid workshop jobs, realm delivery contracts *(note `2.0.0` external contract checks on `1.21.1`)* |
 | **MCA Conversations** (`mcaconversations`) | `2.0.0` (optional) | `kingdom_gate` topics & `realm_court` dialogues |
 | **MCA: Crime** (`mcacrime`) | `0.9.7` (optional) | Workshop legality & arrest-warrant enforcement |
@@ -68,12 +70,12 @@ At server start, Kingdoms selects one Townstead backend for the session:
 - **Quarantine & Release:** Two governing capitals in one kingdom, or a capital whose village moved kingdoms, enter `NOT_SYNCHRONIZED` until an operator runs `/kingdoms capitals accept <capitalUuid>`. Ending a capital in Capitals keeps the crown locked until an operator runs `/kingdoms capitals release <capitalUuid>`. Setting `ALL_READ_ONLY` locks all Kingdoms crowns whenever Capitals is present.
 
 ### Waystones & Balm
-- **Exact-version safety:** Naming activates only when **Waystones `14.1.21`** and **Balm `7.3.44`** are both loaded; player-edit tracking (`WaystonesEditMixin`) activates only on the verified `14.1.21` jar SHA-256. Any other version leaves Waystones completely untouched.
-- **Behavior (`0.4.0`):**
+- **Exact-version safety:** Naming activates only when verified Waystones/Balm builds are loaded (**Forge `1.20.1`:** Waystones `14.1.21` + Balm `7.3.44`, with player-edit tracking SHA-gated on `14.1.21`; **NeoForge `1.21.1`:** Waystones `21.1.48+` + Balm `21.0.68+`). Any unverified build leaves Waystones untouched.
+- **Behavior:**
   - Newly activated generated stones or newly placed unnamed stones inside a settlement (plus `compat.waystones.bufferBlocks`, or Millénaire/MineColonies settlements when `externalSettlementNames = true`) take the `compat.waystones.nameTemplate` (default `{settlement}`, supporting `{kingdom}` and `{biome}`).
   - Duplicates append ` (2)` (`NUMBER`) or cardinal direction first (`CARDINAL`).
   - **Follow & Backfill:** Renaming/merging a settlement updates stones still carrying the integration-given name (`syncWaystoneNameOnSettlementRename`), and generated stones previously observed with random Waystones names update once their surrounding settlement is recognized (`backfillOnRecognition`). **Player-chosen names are never overwritten.**
-  - **Travel Rule:** `compat.waystones.travelRule` (`OFF`, `WARN`, `SURCHARGE`, `BLOCK`) restricts teleporting into occupied or contested settlements (waived for creative/ops, safe conduct, or an active `HOSPITALITY` agreement). Because Forge's Waystones teleport event is not cancelable, `BLOCK` redirects destination to the traveler's own position with no warp cost or cooldown.
+  - **Travel Rule:** `compat.waystones.travelRule` (`OFF`, `WARN`, `SURCHARGE`, `BLOCK`) restricts teleporting into occupied or contested settlements (waived for creative/ops, safe conduct, or an active `HOSPITALITY` agreement). On Forge `1.20.1`, where Waystones' teleport `Pre` event is not `@Cancelable`, `BLOCK` redirects destination to the traveler's own position with no warp cost or cooldown; on NeoForge `1.21.1`, `WaystoneTeleportEvent.Pre` cancels cleanly before any XP, item, or cooldown cost is consumed.
 
 ### Recruits & Recruits: Living Villages
 - **Recruits `1.15.2` vs. `1.16.0`:**
@@ -95,12 +97,12 @@ At server start, Kingdoms selects one Townstead backend for the session:
   - **Modded Storage & Protection (`WorldContainers`):** Supports vanilla double chests and `ForgeCapabilities.ITEM_HANDLER` containers (such as `Sophisticated Storage`), while automatically skipping `Lootr` per-player containers and locked `Locks Reforged` chests.
   - **Biomes, Villages & Production Chains:** Includes biome tags (`Regions Unexplored`, `Traverse`, `Ars Nouveau`, `JNE`, `Deeper and Darker`), village structures/styles (`Lio's Outlandish Villages`, `End`/`Warped`/`Sky` outposts), subterranean/Deepslate/Nether/End resource scans, and workstation chains (`More Villagers`, `VillagersPlus`).
 - **Millénaire & MineColonies:** Both are suppressed from duplicate native settlement recognition by default (`suppressNativeRecognition = true`), show up under *Other peoples' settlements* in the Village Ledger, trigger arrival banners and map markers, and name Waystones. MineColonies owners can pledge colonies to a kingdom (`Pledge a colony`), and Millénaire supports an opt-in bidirectional reputation bridge (`compat.millenaire.reputationBridge`).
-- **Standalone vs. Optional Living Realms (`0.5.0`):** `mcakingdoms-0.5.0-standalone.jar` excludes Living Realms completely; in the full jar, setting `[startup].enabled = false` pauses civics while native warfare continues normally. `CompanionHealthService` (`/kingdoms warfare companions`) publishes live detection, verified capability, and active native fallback per companion.
-- **Client/Server Sync & Network Channels:** Both client and server must run matching **MCA: Kingdoms `0.5.0`** on Forge `1.20.1` (or matching `0.4.2` on NeoForge `1.21.1`). All **7** Forge channels require exact client/server protocol agreement (`Server health` reports any capability or version mismatch):
-  - `mcakingdoms:main` — protocol `8`
+- **Standalone vs. Optional Living Realms (`0.5.1`):** `mcakingdoms-0.5.1-standalone.jar` excludes Living Realms completely; in the full jar, setting `[startup].enabled = false` pauses civics while native warfare continues normally. `CompanionHealthService` (`/kingdoms warfare companions`) publishes live detection, verified capability, and active native fallback per companion.
+- **Client/Server Sync & Network Channels:** Both client and server must run matching **MCA: Kingdoms `0.5.1`** on Forge `1.20.1` or NeoForge `1.21.1`. All **7** logical channels require exact client/server protocol agreement (`Server health` reports any capability or version mismatch; NeoForge registers payloads under the shared `mcakingdoms:main` registrar `"9"`):
+  - `mcakingdoms:main` — protocol `9`
   - `mcakingdoms:politics` — protocol `4`
   - `mcakingdoms:civic` — protocol `4`
   - `mcakingdoms:war_room` — protocol `4`
-  - `mcakingdoms:interactions` — protocol `4`
+  - `mcakingdoms:interactions` — protocol `5`
   - `mcakingdoms:townstead_civic` — protocol `2`
-  - `mcakingdoms:field_commands` — protocol `1` *(Forge `1.20.1` `0.5.0+`)*
+  - `mcakingdoms:field_commands` — protocol `3` *(Forge `1.20.1` & NeoForge `1.21.1`)*

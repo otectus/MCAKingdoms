@@ -1,9 +1,9 @@
 # Living Realms
 
-Added in **0.4.0** (available in `mcakingdoms-0.5.0.jar` on Forge `1.20.1` and `mcakingdoms-0.4.2.jar` on NeoForge `1.21.1`), **Living Realms** turns every recognized settlement into a living polity with autonomous NPC rulers, court officials, mediated storehouses, physical production chains, market stalls, trade caravans, published taxes, law enforcement, vassalage, armies, and covert operations.
+Added in **0.4.0** (available in `mcakingdoms-0.5.1.jar` on both Forge `1.20.1` and NeoForge `1.21.1`), **Living Realms** turns every recognized settlement into a living polity with autonomous NPC rulers, court officials, mediated storehouses, physical production chains, market stalls, trade caravans, published taxes, law enforcement, vassalage, armies, and covert operations.
 
 > [!NOTE]
-> **Optional Module (`0.5.0` Decoupling):** On Forge `1.20.1` (`0.5.0`), you can switch off Living Realms in `config/mcakingdoms-realms-common.toml` (`[startup].enabled = false`) or run `mcakingdoms-0.5.0-standalone.jar` without affecting [Standalone Native Warfare](NATIVE_WARFARE.md) or losing placed `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`). Reattaching Living Realms later reconciles cleanly through `RealmsWarfareBridge`.
+> **Optional Module (Decoupled in `0.5.x`):** On both Forge `1.20.1` and NeoForge `1.21.1`, you can switch off Living Realms in `config/mcakingdoms-realms-common.toml` (`[startup].enabled = false`) or run `mcakingdoms-0.5.1-standalone.jar` without affecting [Standalone Native Warfare](NATIVE_WARFARE.md) or losing placed `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`). Reattaching Living Realms later reconciles cleanly through `RealmsWarfareBridge`.
 
 Everything in Living Realms runs on a dedicated simulation clock (`1` simulation day = `24,000` server ticks, unaffected by sleeping or `/time set`, and paused whenever the server stops) stored atomically in `world/data/mcakingdoms_realms.dat`.
 
@@ -66,7 +66,7 @@ Payments make exact change—if neither party can produce exact change, the tran
 ## Realm Armies, Uprisings, and the Event Gate
 
 - **The Event Gate (`events.admissionRadius = 192`):** Battles, sieges, raids, uprisings, imposed charters, and hostile covert operations **only start when an alive, non-spectating player affiliated with either side** (by residence, office, service, or alliance) is within `192` blocks in the same dimension. Once admitted, a bounded chunk ticket (`ticketMinutes = 12`) runs the event cleanly to a committed outcome even if the player leaves. Waiting events lapse after 14 days.
-- **Armies (`warfare.armies = true`):** Mustering drafts adult residents while preserving at least `civilianFloorPercent` (`60%`) in civilian work, equips them from the armoury (`maxSoldiers = 12`), and marches them to stage outside the target. Attackers fight armed defenders—never civilians—for up to `10` minutes (`battleMinutes`), deciding occupation, imposed charter, or a caravan-hauled raid.
+- **Armies (`warfare.armies = true`):** Mustering drafts adult residents while preserving at least `civilianFloorPercent` (`60%`) in civilian work, equips them from the armoury (`maxSoldiers = 12`), and marches them to stage outside the target. Attackers fight armed defenders—never civilians—for up to `10` minutes (`battleMinutes`), deciding occupation, imposed charter, or a caravan-hauled raid. Both `warfare.civilianCapture` and `warfare.propertyDamage` default to `false` (affirmative opt-in aligned with Native Warfare policy).
 - **Uprisings:** High sustained grievance and low legitimacy can spark an uprising behind a leader. Rulers can dissolve one through concessions; otherwise an admitted uprising either wins independence for the settlement or jails the rebel leader.
 
 ## Covert Operations

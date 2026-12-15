@@ -48,7 +48,9 @@ public final class EvolutionContracts {
         if (giver == null || !giver.isAlive() || giver.distanceToSqr(player) > (double) range * range || !player.hasLineOfSight(giver))
             throw new IllegalArgumentException("Use an institutional contact within " + range + " blocks and in sight");
         var result = CivilianContractService.offerScoped(player, giver, kind, scope);
-        return result.success() ? "Native service offer opened; its accepted terms and payment belong to MCA Quests." : result.reason();
+        if (!result.success()) throw dev.otectus.mcakingdoms.interaction.Keyed.of(result.reason());
+        return dev.otectus.mcakingdoms.interaction.Keyed.text("evolution.mcakingdoms.contract.opened",
+                "Native service offer opened; its accepted terms and payment belong to MCA Quests.");
     }
     private EvolutionContracts() { }
 }

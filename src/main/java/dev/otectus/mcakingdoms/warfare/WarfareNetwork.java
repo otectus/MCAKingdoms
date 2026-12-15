@@ -88,7 +88,9 @@ public final class WarfareNetwork {
                 names.put(institution.id(),Component.translatableWithFallback(institution.titleKey(),dev.otectus.mcakingdoms.interaction.PlayerWords.text(institution.titleKey())));}catch(RuntimeException ignored){}
             Component unknown=Component.translatableWithFallback("warfare.mcakingdoms.room.institution","a known institution");
             routes.stream().limit(3).forEach(r->civilian.add(Component.translatableWithFallback("warfare.mcakingdoms.room.route","Route %s → %s · %s · checkpoint %s of %s",
-                    names.getOrDefault(r.fromInstitution(),unknown),names.getOrDefault(r.toInstitution(),unknown),r.status(),r.nextCheckpoint()+1,r.checkpoints().size())));});
+                    names.getOrDefault(r.fromInstitution(),unknown),names.getOrDefault(r.toInstitution(),unknown),
+                    Component.translatableWithFallback("warfare.mcakingdoms.room.route.status."+r.status(),dev.otectus.mcakingdoms.interaction.ActionRegistry.words(r.status())),
+                    r.nextCheckpoint()+1,r.checkpoints().size())));});
         sections.put("civilian",civilian);
         var encoded=new ArrayList<Section>();int budget=32;
         for(var entry:sections.entrySet()){

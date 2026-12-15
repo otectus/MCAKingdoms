@@ -1,57 +1,60 @@
-# Getting Started
+# MCA: Kingdoms (`0.5.1`) — Getting Started
 
-MCA: Kingdoms gives villages a lasting name, a cultural kingdom, and a place in the world. It automatically recognizes generated villages and player-built settlements, tracks what each player has discovered, and layers optional civic life, governance, dynasty, heraldry, guilds, warfare, and **Living Realms** on top.
+MCA: Kingdoms gives every village a persistent name, cultural kingdom, and optional town life—without forcing politics, guilds, or warfare onto peaceful worlds.
 
-You never have to rule a kingdom, join a guild, or fight a war to enjoy the mod—every political and military system is optional and follows your server's settings.
+---
 
-## Requirements
+## Requirements & Downloads
 
-On **Forge `1.20.1`**, install either `mcakingdoms-0.5.0.jar` (Full edition: Core, Living Realms, and Standalone Native Warfare) or `mcakingdoms-0.5.0-standalone.jar` (Standalone Native Warfare without Living Realms) in `mods/` on **both the client and the server**. On **NeoForge `1.21.1`**, install `mcakingdoms-0.4.2.jar` on both sides. (The `-api.jar` and `-sources.jar` release files are for developers only and do not belong in `mods/`.)
-
-| Requirement | Version | Side | Notes |
+| Requirement | Forge `1.20.1` | NeoForge `1.21.1` | Notes |
 | --- | --- | --- | --- |
-| Minecraft | `1.20.1` (Forge) or `1.21.1` (NeoForge) | Both | Required |
-| Mod Loader | **Forge `47.x`** (built with `47.4.23`) or **NeoForge `21.1.x`** | Both | Forge `1.20.1` runs `0.5.0` (with Standalone Native Warfare); NeoForge `1.21.1` currently runs `0.4.2` |
-| Java | `17` (`1.20.1` Forge) / `21` (`1.21.1` NeoForge) | Both | Required |
-| MCA: Kingdoms (`mcakingdoms`) | `0.5.0` (`1.20.1` Forge) / `0.4.2` (`1.21.1` NeoForge) | Both | Must match on client and server |
-| MCA Reborn (`mca`) | `[7.6,)` (`1.20.1`) / `[7.7.13,8)` (`1.21.1`, optional) | Both | Standalone works without it; adds village/home/family reading (install Architectury `9.2.14` on `1.20.1` if required by your MCA build) |
-| Optional companions | Various (see [Compatibility](COMPATIBILITY.md)) | Usually both | Townstead, MCA Capitals, Waystones, Recruits, Recruits: Living Villages, Villager Workers, MCA Quests, MCA Reputation, MCA: Crime, MCA Conversations, Custom Trade Currency, Numismatic Overhaul Reforged Again, Millénaire, MineColonies, JourneyMap, Xaero's, Map Atlases, Antique Atlas 4 |
+| **Minecraft** | `1.20.1` | `1.21.1` | Both client and server must match |
+| **Mod Loader** | **Forge `47.x`** *(built `47.4.23`)* | **NeoForge `21.1.x`** *(built `21.1.268`)* | Shared `0.5.1` feature parity |
+| **Java** | **Java 17** | **Java 21** | Required runtime |
+| **MCA: Kingdoms** (`mcakingdoms`) | `0.5.1` | `0.5.1` | Install identical jar on client and server |
+| **MCA Reborn** (`mca`, *optional*) | `[7.6,)` *(+ Architectury `9.2.14` on `7.6.26`)* | `[7.7,)` | Adds village records, homes, marriages, and family trees |
 
-## Controls and Keybinds
+Choose **one** runtime jar to put in `mods/` on **both the client and the server**:
+- **`mcakingdoms-0.5.1.jar` *(Full Edition)*** — Settlements, Politics, Heraldry, Guilds, Standalone Native Warfare, Companion Bridges, and **Living Realms** (`9` TOML config files).
+- **`mcakingdoms-0.5.1-standalone.jar` *(Standalone Edition)*** — Everything above **except** Living Realms (`8` TOML config files). Safe to switch later without corrupting existing worlds or placed storage blocks.
 
-- **`K` (default)** — Open **Kingdom Tasks**, the main interactive menu for reading settlements, registering your residence, managing guilds, governing realms, and checking server availability. Rebind it under **Options → Controls → Key Binds** in the **MCA: Kingdoms** category.
-- **`V` (default, Forge `1.20.1` `0.5.0+`)** — Open **Field Command** (`key.mcakingdoms.field_command`, in the **MCA: Kingdoms** category) to issue tactical orders and formations to your active companies or open **War Room V2**. *(You can also craft a **Field Journal** or **War Horn**; see [Standalone Native Warfare](NATIVE_WARFARE.md).)*
-- **Inside menus** (`Kingdom Tasks`, `Book of Kingdoms`, `Village Ledger`, `War Room`):
-  - **`Ctrl + F`** — Focus the search bar or current text input.
-  - **`Alt + Left`** — Go back to the previous topic in the Book of Kingdoms.
-  - **`Tab` / `Enter` / `Space`** — Navigate links and buttons cleanly (full narrator support included).
-  - **Arrow keys / `Page Up` / `Page Down` / `Home` / `End`** — Scroll pages and lists.
+*(Do not install `-api.jar` or `-sources.jar` in `mods/`—those are development artifacts.)*
 
-## First 10 Minutes Walkthrough
+---
 
-1. **Join your world.** On your first login, a chat notice reminds you of your Kingdom Tasks key (`K`), and you receive the **Kingdoms Await** welcome advancement.
-2. **Walk into a village.** The first time you enter a recognized settlement, an on-screen title announces its permanent name, cultural kingdom, and heraldic emblem. The settlement is automatically added to your personal discovery list.
-3. **Press `K` to open Kingdom Tasks.** The start view shows where you are standing, up to three suggested next steps, your recent and favourite tasks, and **What is available here?** (which lists which optional features and companion mods are active on your server).
-4. **Inspect where you are.** Open **Getting started** in Kingdom Tasks and run **Read this settlement** (or browse **Your known settlements** and **Read a kingdom**). If you built your own village and it has not been recognized yet, make sure it has at least 5 village points of interest (beds, bells, or workstations, including at least one bed or bell) near the surface, then run **Look for a settlement around me**.
-5. **Craft your two guide and reference books:**
-   - **Book of Kingdoms** *(shapeless: 1 Book + 1 Paper)* — An in-game illustrated manual covering every system. Topics link straight into the matching Kingdom Tasks.
+## Your Controls
 
-     ```text
-     Book   Paper
-     ```
+Customize keys anytime under **Options → Controls → Key Binds → MCA: Kingdoms** (or the **Controls…** button in the Book / Kingdom Hub):
+- **`K` (default, `key.mcakingdoms.actions`):** **Open Kingdom Hub** — Your bearings card, `Make this my home`, local jobs and guilds, `Known Settlements`, `Features on this server`, Settings, and all actions.
+- **`V` (default, `key.mcakingdoms.field_command`):** **Open Field Command Wheel** — Issue tactical orders and formations to active military companies on **both** Forge `1.20.1` and NeoForge `1.21.1` (active when you enlist or lead soldiers).
+- **Unbound by default (`key.mcakingdoms.pinned`):** **Open pinned task** — Reopen whichever Kingdom Hub task you pinned directly.
 
-   - **Village Ledger** *(shaped)* — Lists every settlement you have discovered (plus any public ones), searchable and filterable by kingdom, with links to each settlement's Kingdom, Guilds, Living Realms, and War Room pages.
+---
 
-     ```text
-     Paper   Paper     Paper
-     Paper   Book      Paper
-             Compass
-     ```
+## First 10 Minutes
 
-   Both recipes unlock automatically in your vanilla Recipe Book as soon as you hold a Book (or a Compass for the Ledger).
-6. **Register your civic residence.** Sleep in a bed inside a village to set your respawn point there, stand inside the settlement, press `K`, and run **Register my residence**. Your civic residence records where you belong for founding a government or voting—it is a civic record, **not** a land claim and never takes control away from villagers or other players. (Note: if Living Realms taxation is enabled on the server, registered residents also join the settlement's tax roll; the review screen shows any dues before you confirm.)
-7. **Pick your path.** From here you can:
-   - Help the **Lamplighters** guild through quests and chapter services ([Guilds, Warfare, and World Events](GUILDS_AND_EVOLVING_WORLD.md)).
-   - Enlist in a local company, plan campaigns in **War Room V2**, and issue field orders with **`V`** on Forge `1.20.1` `0.5.0` ([Standalone Native Warfare](NATIVE_WARFARE.md)).
-   - Inspect your town's autonomous ruler, market stalls, storehouses, and jobs with **This realm and settlement** ([Living Realms](LIVING_REALMS.md)).
-   - Found a kingdom's first government if resident founding is enabled and the kingdom is unorganized ([Governance and Heraldry](GOVERNANCE_AND_HERALDRY.md)).
+1. **Discover a Village:**
+   - Walk into any village. A quiet title banner names the settlement and its cultural kingdom, with a key hint for **Kingdom Hub (`K`)**.
+   - Missed the banner or built your own settlement? Press **`K`** and run **Look for a settlement around me** (requires at least `5` village beds, bells, or workstations, including at least `1` bed or bell).
+2. **Make It Your Home (Optional):**
+   - Sleep in a bed inside the settlement to set your Minecraft spawn point (`Set it as your home?` appears in chat with a clickable shortcut, or press **`K`** and choose **Make this my home**).
+   - If the server runs Living Realms taxation, the review screen shows the exact tax rate and schedule **before** you confirm. You can move home later after the configured cooldown.
+3. **Find Useful Local Work:**
+   - Inside any settlement, press **`K`** to browse paid town delivery jobs (**Browse open local jobs** / **Realm overview**), open **Guilds** to join the **Lamplighters**, or inspect active town projects.
+4. **Browse Known Settlements & Craft Portable Books (Optional):**
+   - Open **Known Settlements** directly inside **Kingdom Hub (`K`)** to search discovered places, check distances, and export map waypoints (JourneyMap / Xaero's).
+   - **Book of Kingdoms (`1 Book + 1 Paper`, shapeless):** Illustrated manual with chapter search, server-synced crafting recipes, and buttons that jump directly into matching tasks.
+   - **Village Ledger (`5 Paper + 1 Book + 1 Compass`):** Portable quick-open item for **Known Settlements** and quick tabs for Kingdom, Guilds, War Room, and Townstead pages.
+5. **Explore Deeper Systems When Ready:**
+   - **Town life, stores & NPC rulers:** [Living Realms](LIVING_REALMS.md)
+   - **Governments, charters, heraldry & succession:** [Governance and Heraldry](GOVERNANCE_AND_HERALDRY.md)
+   - **Guilds, pacts & world events:** [Guilds, Warfare, and World Events](GUILDS_AND_EVOLVING_WORLD.md)
+   - **Armies, War Room V2, `V` Field Command & sieges:** [Standalone Native Warfare](NATIVE_WARFARE.md)
+
+---
+
+## Quick Troubleshooting
+
+- **Missed **Kingdom Hub** (`K`) on join or unsure what features exist?** Press **`K`** and click **Features on this server** (or run `/kingdoms open`).
+- **Playing peacefully?** By default, Living Realms wars never start near unaffiliated players (`events.admissionRadius = 192`). Server operators who want **all** war/capture/property damage disabled can copy [docs/presets/peaceful/](presets/README.md) (`preset = "PEACEFUL"`, plus Living Realms `warfare.armies = false`, `warfare.civilianCapture = false`, `warfare.propertyDamage = false`).
+- Need command help in game? Run `/kingdoms help` or see [Commands Reference](COMMANDS.md) and [FAQ](FAQ.md).

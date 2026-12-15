@@ -167,7 +167,7 @@ public final class LvPresentation {
         var snapshot = LvCompat.snapshot(server);
         out.add(t("status.tuple", "Installed: %s · audited: Recruits %s with Living Villages %s · overall %s", snapshot.tuple(),
                 LvCompat.RECRUITS_VERSION, LvCompat.AUDITED_VERSION, snapshot.overall()));
-        out.add(t("status.gate", "Hooks: %s%s", snapshot.gate(), snapshot.shape().isEmpty() ? "" : " · shape: " + snapshot.shape()));
+        out.add(t("status.gate", "Connection: %s%s", snapshot.gate(), snapshot.shape().isEmpty() ? "" : " · shape: " + snapshot.shape()));
         for (var status : snapshot.capabilities())
             out.add(t("status.capability", "• %s: %s %s", status.label(), status.state(), status.why()));
         var rt = LvRuntime.get(server).orElse(null);

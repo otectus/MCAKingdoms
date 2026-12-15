@@ -31,7 +31,9 @@ import static dev.otectus.mcakingdoms.interaction.ActionRegistry.*;
 @Mod.EventBusSubscriber(modid="mcakingdoms",bus=Mod.EventBusSubscriber.Bus.MOD)
 public final class InteractionNetwork {
     public static final UUID NONE=new UUID(0,0);
-    public static final String PROTOCOL="4";
+    public static final String PROTOCOL="5";
+    public record OpenTaskPacket(String task,String search,String prefill){}
+    private static volatile Consumer<OpenTaskPacket> openReceiver=ignored->{};
     /** Encoded reply bound, shared with the decoder. */
     public static final int REPLY_LIMIT=60000;
     /** {@code prefill} is an optional JSON object of field key to value supplied by the opening screen; matching choice fields are selected automatically. */
@@ -82,7 +84,7 @@ public final class InteractionNetwork {
     private static SimpleChannel channel;
     private static Consumer<Reply> receiver=r->{};
     private static final class Session {
-        UUID id=UUID.randomUUID(),state=UUID.randomUUID(),startedRequest;Reply lastReply;Task task;int field;long expires;boolean executed;String version="";Component result=Component.empty();String search="";int page;
+        UUID id=UUID.randomUUID(),state=UUID.randomUUID(),startedRequest;Reply lastReply;Task task;int field;long expires;boolean executed;String version="";Component result=Component.empty(),baseResult=Component.empty();String search="";int page;
         /** The outcome reported with the result: done, waiting, refused (by the owning service) or unknown (a fault). */
         String status="";
         /** The record the executed operation acted on, read again by Check through the task's probe (F07). */
@@ -106,9 +108,23 @@ public final class InteractionNetwork {
             .consumerMainThread((q,ctx)->{var player=ctx.get().getSender();if(player!=null)channel.send(PacketDistributor.PLAYER.with(()->player),handleEnvelope(player,q));}).add();
         channel.messageBuilder(Reply.class,1,NetworkDirection.PLAY_TO_CLIENT).encoder((r,b)->b.writeUtf(encodeReply(r),REPLY_LIMIT)).decoder(b->{var r=JSON.fromJson(b.readUtf(REPLY_LIMIT),Reply.class);if(r.options()==null||r.options().size()>20)throw new IllegalArgumentException("Invalid form reply");return r;})
             .consumerMainThread((r,ctx)->receiver.accept(r)).add();
+        channel.messageBuilder(OpenTaskPacket.class,2,NetworkDirection.PLAY_TO_CLIENT)
+            .encoder((p,b)->{b.writeUtf(p.task(),128);b.writeUtf(p.search(),256);b.writeUtf(p.prefill(),1024);})
+            .decoder(b->new OpenTaskPacket(b.readUtf(128),b.readUtf(256),b.readUtf(1024)))
+            .consumerMainThread((p,ctx)->openReceiver.accept(p)).add();
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Cleanup.class);
     }
     public static void receive(Consumer<Reply> value){receiver=Objects.requireNonNull(value);}
+    public static void onOpenTask(Consumer<OpenTaskPacket> value){openReceiver=Objects.requireNonNull(value);}
+    public static void openTask(ServerPlayer player,String task,String search,String prefill){if(channel!=null&&player!=null)channel.send(PacketDistributor.PLAYER.with(()->player),new OpenTaskPacket(task==null?"":task,search==null?"":search,prefill==null?"":prefill));}
+    public static MutableComponent openLink(Component label,String task){
+        String safeTask=task==null?"":task;
+        String cmd=safeTask.isEmpty()?"/kingdoms open":"/kingdoms open "+safeTask;
+        return label.copy().withStyle(style->style.withColor(ChatFormatting.AQUA).withUnderlined(true)
+                .withClickEvent(new net.minecraft.network.chat.ClickEvent(net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND,cmd))
+                .withHoverEvent(new net.minecraft.network.chat.HoverEvent(net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT,
+                        Component.translatableWithFallback("interaction.mcakingdoms.chat.open.hover","Click to open"))));
+    }
     public static void send(Request request){channel.sendToServer(request);}
     /** Decodes serialized component text; plain strings (older peers, tests) are shown literally. */
     public static Component component(String encoded){
@@ -203,7 +219,9 @@ public final class InteractionNetwork {
             autoSelect(p,s);
             if(s.field==s.task.fields().size()&&!s.task.consequential()){validate(p,s);var c=s.context(p);s.version=s.task.version().apply(c);return execute(p,q,s,c);}
             s.state=UUID.randomUUID();s.lastReply=form(p,q,s);return s.lastReply;
-        }catch(Exception failure){var s=SESSIONS.get(p.getUUID());return new Reply(q.request(),s==null?NONE:s.id,s==null?NONE:s.state,"error",encode(msg("error.title","Could not continue")),encode(reason(failure,new Context(p,Map.of(),Map.of()))),List.of(),"",0,false,s!=null,false);}
+        }catch(Exception failure){
+            if(q.operation().equals("TASK"))return new Reply(q.request(),NONE,NONE,"error",encode(msg("error.title","Could not continue")),encode(reason(failure,new Context(p,Map.of(),Map.of()))),List.of(),"",0,false,false,false);
+            var s=SESSIONS.get(p.getUUID());return new Reply(q.request(),s==null?NONE:s.id,s==null?NONE:s.state,"error",encode(msg("error.title","Could not continue")),encode(reason(failure,new Context(p,Map.of(),Map.of()))),List.of(),"",0,false,s!=null,false);}
     }
     /** Why a typed entry cannot be used yet, or null. Bounds come from the field's constraint, the same one the task checks. */
     private static Component entryProblem(Session s,Field f,String raw,Context c){
@@ -257,10 +275,10 @@ public final class InteractionNetwork {
     private static Reply execute(ServerPlayer p,Request q,Session s,Context c){
         s.executed=true;s.state=UUID.randomUUID();
         try{var outcome=s.task.handler().run(c);
-            if(outcome instanceof Pending pending){s.result=PlayerWords.component(pending.message(),c);s.status="waiting";Session retained=s;pending.completion().whenComplete((value,failure)->p.getServer().execute(()->{if(failure==null&&value instanceof Outcome typed)apply(retained,typed,c);else{retained.result=failure==null?PlayerWords.component(value,c):failed(failure,c);retained.status=failure==null?done(retained.task):status(failure);retained.next=next(retained,c,failure);}}));}
+            if(outcome instanceof Pending pending){s.result=PlayerWords.component(pending.message(),c);s.baseResult=s.result;s.status="waiting";Session retained=s;pending.completion().whenComplete((value,failure)->p.getServer().execute(()->{if(failure==null&&value instanceof Outcome typed)apply(retained,typed,c);else{retained.result=failure==null?PlayerWords.component(value,c):failed(failure,c);retained.baseResult=retained.result;retained.status=failure==null?done(retained.task):status(failure);retained.next=next(retained,c,failure);}}));}
             else if(outcome instanceof Outcome typed)apply(s,typed,c);
-            else{s.result=PlayerWords.component(outcome,c);s.status=done(s.task);s.next=next(s,c,null);}
-        }catch(Exception failure){s.result=failed(failure,c);s.status=status(failure);s.next=next(s,c,failure);}
+            else{s.result=PlayerWords.component(outcome,c);s.baseResult=s.result;s.status=done(s.task);s.next=next(s,c,null);}
+        }catch(Exception failure){s.result=failed(failure,c);s.baseResult=s.result;s.status=status(failure);s.next=next(s,c,failure);}
         return result(q,s);
     }
     /**
@@ -273,6 +291,7 @@ public final class InteractionNetwork {
             case REFUSED->lines(List.of(msg("failed","Could not complete: %s",message),msg("failed.hint","Check the current status before repeating a consequential action.")));
             case UNKNOWN->lines(List.of(msg("failed.unknown","We could not confirm the result. Check its status before trying again."),message));
             default->message;};
+        s.baseResult=s.result;
         s.status=outcome.state()==Outcome.State.APPLIED&&!s.task.consequential()?"read":outcome.status();
         if(!outcome.operation().isBlank())s.operation=outcome.operation();
         s.next=outcome.next().isPresent()?outcome.next():next(s,c,outcome.state()==Outcome.State.REFUSED?new IllegalArgumentException("refused"):null);
@@ -287,12 +306,12 @@ public final class InteractionNetwork {
         var c=s.context(p);
         try{
             var current=ActionRegistry.probe(s.task,c,s.operation);
-            if(current.isEmpty()){s.result=lines(List.of(msg("check.gone","This record is no longer available to you; its last known outcome is below."),s.result));return;}
+            if(current.isEmpty()){s.result=lines(List.of(msg("check.gone","This record is no longer available to you; its last known outcome is below."),s.baseResult));return;}
             apply(s,current.get(),c);
-            s.result=lines(List.of(msg("check.current","Current status, read again just now; nothing was sent again."),s.result));
+            s.result=lines(List.of(msg("check.current","Current status, read again just now; nothing was sent again."),s.baseResult));
         }catch(RuntimeException unreadable){
             com.mojang.logging.LogUtils.getLogger().warn("[MCA: Kingdoms] Could not read the current status of {}",s.task.id(),unreadable);
-            s.result=lines(List.of(msg("check.unreadable","The current status could not be read just now; the last known outcome is below."),s.result));
+            s.result=lines(List.of(msg("check.unreadable","The current status could not be read just now; the last known outcome is below."),s.baseResult));
         }
     }
     /** A completed action is "done"; a read-only task changed nothing, so its result is simply what it read. */
@@ -388,17 +407,18 @@ public final class InteractionNetwork {
                 if(chosen!=null){if(!chosen.shownDetail().getString().isBlank())lines.add(chosen.shownDetail());entityLocation(p,chosen).ifPresent(lines::add);}
                 editable.add(new Option(Integer.toString(i),encode(label(s.task,f)),encode(value),false,"field:"+f.key()));
             }
-            var effects=ActionRegistry.effects(s.task,c);
-            if(!effects.isEmpty()){lines.add(heading("review.section.changes","What this changes"));for(Object effect:effects)lines.add(PlayerWords.component(effect,c));}
             var requirements=ActionRegistry.requirements(s.task,c);
             if(!requirements.isEmpty()){lines.add(heading("review.section.requirements","Requirements now"));requirements.forEach(r->lines.add(r.line()));}
+            var effects=ActionRegistry.effects(s.task,c);
+            if(!effects.isEmpty()){lines.add(heading("review.section.changes","What this changes"));for(Object effect:effects)lines.add(PlayerWords.component(effect,c));}
+            boolean blocked=s.task.consequential()&&requirements.stream().anyMatch(r->r.check()==Requirement.Check.UNMET);
             lines.add(heading("review.section.confirm","Before you confirm"));
             Component action=ActionRegistry.applyLabel(s.task,c);
             lines.add(s.task.consequential()?msg("review.consequential.named","Review the people, terms and consequences above. %s performs this action once; backing out changes nothing.",action)
                     :msg("review.ready","Ready. Continue to perform this task."));
             if(s.task.consequential()&&!s.task.fields().isEmpty())lines.add(msg("review.edit","Choose Edit an answer to change one answer; the review is rebuilt from current records before you can apply."));
             int steps=steps(s.task);
-            return new Reply(q.request(),s.id,s.state,"review",encode(title(s.task)),encode(lines(lines)),editable.size()<=20?editable:editable.subList(0,20),s.task.id(),0,false,s.field>0,false,steps,steps,"",encode(action),"","");
+            return new Reply(q.request(),s.id,s.state,"review",encode(title(s.task)),encode(lines(lines)),editable.size()<=20?editable:editable.subList(0,20),s.task.id(),0,false,s.field>0,false,steps,steps,"",encode(action),blocked?"blocked":"","");
         }
         var f=s.task.fields().get(s.field);boolean selection=f.kind()==Kind.CHOICE||f.kind()==Kind.MULTI;int step=s.field+1,steps=steps(s.task);
         if(!selection){

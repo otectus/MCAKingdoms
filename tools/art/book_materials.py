@@ -30,7 +30,7 @@ def build():
             edge = min(x, y, 127 - x, 127 - y)
             wear = max(0, 6 - edge) * 2
             grain = rng.choices([-2, -1, 0, 1, 2], [1, 3, 18, 3, 1])[0]
-            pixel(x, y, (242 - wear + grain, 230 - wear + grain, 201 - wear + grain))
+            pixel(x, y, (214 - wear + grain, 205 - wear + grain, 186 - wear + grain))
     # Three bindings, sampled from one atlas: royal oxblood, field-ledger green, working walnut.
     for ox, oy, base in [(128, 0, (76, 33, 38)), (192, 0, (35, 65, 52)), (128, 64, (68, 44, 32))]:
         for y in range(64):
@@ -41,14 +41,14 @@ def build():
                 pixel(ox + x, oy + y, tuple(c + grain + shade for c in base))
     # Small repeatable leather control tiles. White text stays readable even at the brightest grain.
     # Inactive controls are flat; selected controls get a separate green tile, never the disabled tile.
-    for state, base in enumerate([(79, 55, 46), (102, 67, 52), (91, 84, 74), (38, 73, 60)]):
+    for state, base in enumerate([(49, 52, 56), (65, 69, 74), (33, 35, 38), (51, 65, 59)]):
         for y in range(32):
             for x in range(64):
                 edge = min(x, y, 63 - x, 31 - y)
                 grain = rng.choice([-1, 0, 0, 0, 1])
                 color = tuple(c + grain for c in base)
                 if edge == 0:
-                    color = (150, 120, 75) if state != 2 else (125, 113, 94)
+                    color = (24, 26, 28) if state != 2 else (48, 50, 52)
                 elif edge == 1 and state != 2:
                     color = tuple(c + (17 if y < 2 or x < 2 else -17) for c in base)
                 pixel(state * 64 + x, 128 + y, color)

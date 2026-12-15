@@ -75,7 +75,18 @@ public final class ClientPresentationState {
     }
 
     public static void openLedger() {
-        Minecraft.getInstance().setScreen(new VillageLedgerScreen(ledgerPage));
+        openLedger(null);
+    }
+
+    public static void openLedger(net.minecraft.client.gui.screens.Screen parent) {
+        Minecraft.getInstance().setScreen(new VillageLedgerScreen(parent, ledgerPage));
+    }
+
+    public static void receiveAmbientNotice(dev.otectus.mcakingdoms.network.NetworkHandler.AmbientNoticePacket packet) {
+        if (!PresentationConfig.REALMS_AMBIENT_NOTICES.get()) return;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null) return;
+        minecraft.gui.getChat().addMessage(dev.otectus.mcakingdoms.interaction.InteractionNetwork.component(packet.json()));
     }
 
     @SubscribeEvent
@@ -140,6 +151,7 @@ public final class ClientPresentationState {
         overlayTicks = 0;
         ledgerPage = null;
         dev.otectus.mcakingdoms.client.warfare.FieldHudOverlay.clear();
+        dev.otectus.mcakingdoms.warfare.FieldCommandNetwork.clearClientState();
     }
 
     private static void clearAll() {

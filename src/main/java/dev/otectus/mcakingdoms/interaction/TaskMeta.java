@@ -98,7 +98,10 @@ public final class TaskMeta {
         REALMS("Living Realms", "living_realms"),
         REALM_TAXES("taxation", "taxes_and_law"),
         REALM_ARMIES("realm armies", "living_realms_war"),
-        REALM_MISSIONS("covert operations", "covert_operations");
+        REALM_MISSIONS("covert operations", "covert_operations"),
+        PLAYER_REGISTRATION("self-registration of homes", "register_residence"),
+        NUMISMATIC_OVERHAUL("Numismatic Overhaul", "realm_economy"),
+        NATIVE_WARFARE("native warfare", "native_warfare_standalone");
 
         public final String english, learnMore;
 
@@ -149,19 +152,24 @@ public final class TaskMeta {
 
     private static final Map<String, Intent> INTENTS = Map.ofEntries(
             Map.entry("warfare.deployments", Intent.INSPECT), Map.entry("warfare.campaigns", Intent.INSPECT),
-            Map.entry("warfare.campaign_overview", Intent.INSPECT), Map.entry("transfer.overview", Intent.INSPECT),
+            Map.entry("warfare.campaign_overview", Intent.INSPECT), Map.entry("warfare.career", Intent.INSPECT),
+            Map.entry("warfare.here", Intent.INSPECT), Map.entry("warfare.inspect", Intent.INSPECT),
+            Map.entry("transfer.overview", Intent.INSPECT),
             Map.entry("transfer.inspect", Intent.INSPECT), Map.entry("drama.overview", Intent.INSPECT),
             Map.entry("drama.inspect", Intent.INSPECT), Map.entry("evolution.overview", Intent.INSPECT),
             Map.entry("evolution.inspect", Intent.INSPECT),
             Map.entry("transfer.cancel", Intent.CANCEL), Map.entry("evolution.withdraw", Intent.CANCEL),
             Map.entry("evolution.release", Intent.CANCEL), Map.entry("drama.exit", Intent.CANCEL),
+            Map.entry("warfare.discharge", Intent.CANCEL), Map.entry("warfare.realm_end", Intent.CANCEL),
             Map.entry("transfer.confirm", Intent.VERIFY), Map.entry("evolution.retry", Intent.VERIFY),
             Map.entry("transfer.restore", Intent.RESTORE), Map.entry("warfare.deployment_dismiss", Intent.RESTORE),
-            Map.entry("warfare.deployment_recover", Intent.RESTORE),
+            Map.entry("warfare.deployment_recover", Intent.RESTORE), Map.entry("warfare.return_equipment", Intent.RESTORE),
+            Map.entry("warfare.retire", Intent.RESTORE), Map.entry("warfare.withdraw", Intent.RESTORE),
+            Map.entry("drama.recover", Intent.RESTORE), Map.entry("jobs.deliver", Intent.RESTORE),
             // AUD-08: stopping, withdrawing and recovering development, documents and court records need no creation switch.
             Map.entry("development.read", Intent.INSPECT), Map.entry("development.status", Intent.INSPECT),
             Map.entry("development.pause", Intent.CANCEL), Map.entry("development.cancel", Intent.CANCEL), Map.entry("development.opt_out", Intent.CANCEL),
-            Map.entry("development.rollback", Intent.RESTORE), Map.entry("development.refunds", Intent.RESTORE),
+            Map.entry("development.rollback", Intent.RESTORE), Map.entry("development.refunds", Intent.RESTORE), Map.entry("development.protect_home", Intent.RESTORE),
             Map.entry("documents.inspect", Intent.INSPECT), Map.entry("documents.browse", Intent.INSPECT),
             Map.entry("documents.revoke", Intent.CANCEL), Map.entry("documents.recover", Intent.RESTORE),
             Map.entry("dynasty.court", Intent.INSPECT), Map.entry("dynasty.withdraw", Intent.CANCEL),
@@ -187,7 +195,7 @@ public final class TaskMeta {
             case INSPECT, CANCEL -> { return out; }
             case VERIFY, RESTORE -> {
                 // A native step needs the provider that holds the state; never the switch that allows new operations.
-                if (RECRUIT_TASKS.contains(id) || id.startsWith("warfare.deployment_")) out.add(Feature.RECRUITS);
+                if (RECRUIT_TASKS.contains(id) || id.startsWith("warfare.deployment_") || id.equals("warfare.withdraw")) out.add(Feature.RECRUITS);
                 return out;
             }
             case START -> { }
@@ -210,8 +218,11 @@ public final class TaskMeta {
             }
         }
         if (id.startsWith("warfare.")) out.add(Feature.WARFARE);
+        if (id.equals("warfare.enlist") || id.equals("warfare.service_contract") || id.equals("warfare.drill")) out.add(Feature.NATIVE_WARFARE);
         if (MILITARY_TASKS.contains(id)) out.add(Feature.MILITARY);
         if (id.equals("warfare.contract")) out.add(Feature.CONTRACTS);
+        if (id.equals("protection.propose")) out.add(Feature.GOVERNMENT);
+        if (id.equals("protection.contract") || id.equals("protection.fulfill")) out.add(Feature.GUILD_QUESTS);
         if (id.startsWith("world.")) out.add(Feature.WORLD_CONTEXT);
         if (EVOLUTION_TASKS.contains(id)) out.add(Feature.EVOLUTION);
         if (DRAMA_TASKS.contains(id)) out.add(Feature.DRAMA);
@@ -228,7 +239,9 @@ public final class TaskMeta {
                 default -> { }
             }
         }
-        if (id.startsWith("waystones.") && task.consequential()) out.add(Feature.WAYSTONES);
+        if (id.startsWith("waystones.")) out.add(Feature.WAYSTONES);
+        if (id.equals("citizen.register_residence") || id.equals("citizen.move_residence")) out.add(Feature.PLAYER_REGISTRATION);
+        if (id.equals("economy.fund_purse")) out.add(Feature.NUMISMATIC_OVERHAUL);
         if (id.equals("external.pledge")) out.add(Feature.MINECOLONIES);
         if ((id.startsWith("realm.") || id.startsWith("economy.") || id.startsWith("market.") || id.startsWith("jobs.") || id.startsWith("covert.")) && task.consequential()) out.add(Feature.REALMS);
         if (id.startsWith("taxes.")) { out.add(Feature.REALMS); out.add(Feature.REALM_TAXES); }
@@ -267,6 +280,7 @@ public final class TaskMeta {
                     : new Availability(State.DISABLED, Component.translatableWithFallback("politics.mcakingdoms.sovereignty.capitals_unsupported",
                     "MCA Capitals is installed but cannot be read safely, so every MCA: Kingdoms crown action is read-only."), feature.learnMore);
             case WARFARE -> WarfareConfig.enabled() ? Availability.AVAILABLE : disabled(feature);
+            case NATIVE_WARFARE -> dev.otectus.mcakingdoms.warfare.FieldCommandNetwork.activeNativeWarfare() ? Availability.AVAILABLE : disabled(feature);
             case MILITARY -> !WarfareConfig.enabled() || !WarfareConfig.MILITARY.get() ? disabled(feature)
                     : ModList.get().isLoaded("recruits") ? recruits() ? Availability.AVAILABLE : unsupported(Feature.RECRUITS) : missing(Feature.RECRUITS);
             case CONTRACTS -> WarfareConfig.enabled() && WarfareConfig.CONTRACTS.get() ? Availability.AVAILABLE : disabled(feature);
@@ -305,6 +319,8 @@ public final class TaskMeta {
             };
             case REALMS, REALM_TAXES, REALM_ARMIES, REALM_MISSIONS ->
                     dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().checkFeature(feature, server).orElse(disabled(feature));
+            case PLAYER_REGISTRATION -> dev.otectus.mcakingdoms.config.McaKingdomsConfig.PLAYER_REGISTRATION.get() ? Availability.AVAILABLE : disabled(feature);
+            case NUMISMATIC_OVERHAUL -> ModList.get().isLoaded("numismaticoverhaul") ? Availability.AVAILABLE : missing(feature);
             // One shared capability snapshot decides the tasks, the Book and the services alike.
             case LIVING_VILLAGES -> {
                 if (!dev.otectus.mcakingdoms.compat.livingvillages.LvCompat.installed()) yield missing(feature);

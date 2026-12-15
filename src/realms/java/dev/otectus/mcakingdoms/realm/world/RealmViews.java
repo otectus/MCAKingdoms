@@ -219,7 +219,7 @@ public final class RealmViews {
         RealmStore store = RealmStore.get(server);
         RealmState s = store.read();
         List<Component> out = new ArrayList<>();
-        out.add(heading(Component.literal("Living Realms")));
+        out.add(heading(t("realm.mcakingdoms.view.status.title", "Living Realms")));
         out.add(Component.literal("Store: " + (store.writable() ? "writable" : "READ-ONLY: " + store.diagnostic()) + "; revision " + s.revision + "; clock " + s.clock
                 + " (day " + (s.day() + 1) + "); epoch " + s.epoch));
         out.add(Component.literal("Realms " + s.realms.size() + ", enrolled settlements " + s.enrollment.size() + ", people " + s.people.size() + ", stores " + s.stores.size()));

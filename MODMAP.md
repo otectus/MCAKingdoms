@@ -8,6 +8,7 @@ Machine-generated map of this mod. Read this first when picking the project up.
 
 | | |
 |---|---|
+| Loader | forge-1.20.1 |
 | Minecraft | 1.20.1 |
 | Forge | 47.4.23 |
 | Java | 17 |
@@ -15,7 +16,7 @@ Machine-generated map of this mod. Read this first when picking the project up.
 | ForgeGradle | [6.0,6.2) |
 | Mappings | official 1.20.1 |
 | Parchment plugin | no |
-| Mixins | no |
+| Mixins | yes |
 | Datagen wired into resources | yes |
 
 ## Source layout
@@ -37,6 +38,7 @@ dev.otectus.mcakingdoms.api.realms                   8 files
 dev.otectus.mcakingdoms.api.townstead                28 files
 dev.otectus.mcakingdoms.api.townstead.event          1 file
 dev.otectus.mcakingdoms.api.warfare                  1 file
+dev.otectus.mcakingdoms.api.warfare.v1               2 files
 dev.otectus.mcakingdoms.api.worldcontext             1 file
 dev.otectus.mcakingdoms.citizen                      3 files
 dev.otectus.mcakingdoms.civic                        11 files
@@ -48,12 +50,11 @@ dev.otectus.mcakingdoms.client.maps.journeymap       2 files
 dev.otectus.mcakingdoms.client.politics              1 file
 dev.otectus.mcakingdoms.client.rich                  2 files
 dev.otectus.mcakingdoms.client.townstead             1 file
+dev.otectus.mcakingdoms.client.warfare               6 files
 dev.otectus.mcakingdoms.command                      6 files
 dev.otectus.mcakingdoms.compat                       1 file
 dev.otectus.mcakingdoms.compat.capitals              5 files
-dev.otectus.mcakingdoms.compat.companions            1 file
 dev.otectus.mcakingdoms.compat.crime                 3 files
-dev.otectus.mcakingdoms.compat.currency              2 files
 dev.otectus.mcakingdoms.compat.livingvillages        23 files
 dev.otectus.mcakingdoms.compat.maps                  3 files
 dev.otectus.mcakingdoms.compat.mca                   4 files
@@ -62,16 +63,14 @@ dev.otectus.mcakingdoms.compat.minecolonies          2 files
 dev.otectus.mcakingdoms.compat.progression           1 file
 dev.otectus.mcakingdoms.compat.quests                3 files
 dev.otectus.mcakingdoms.compat.quests.receipts       2 files
-dev.otectus.mcakingdoms.compat.recruits              11 files
-dev.otectus.mcakingdoms.compat.recruits.governor     1 file
+dev.otectus.mcakingdoms.compat.recruits              10 files
 dev.otectus.mcakingdoms.compat.reputation            2 files
 dev.otectus.mcakingdoms.compat.townstead             27 files
 dev.otectus.mcakingdoms.compat.townstead.network     3 files
 dev.otectus.mcakingdoms.compat.townstead.v1          2 files
 dev.otectus.mcakingdoms.compat.waystones             6 files
-dev.otectus.mcakingdoms.compat.workers               1 file
-dev.otectus.mcakingdoms.config                       1 file
-dev.otectus.mcakingdoms.core                         13 files
+dev.otectus.mcakingdoms.config                       2 files
+dev.otectus.mcakingdoms.core                         17 files
 dev.otectus.mcakingdoms.data                         6 files
 dev.otectus.mcakingdoms.development                  15 files
 dev.otectus.mcakingdoms.document                     2 files
@@ -86,7 +85,7 @@ dev.otectus.mcakingdoms.guide                        2 files
 dev.otectus.mcakingdoms.heraldry                     7 files
 dev.otectus.mcakingdoms.integration                  3 files
 dev.otectus.mcakingdoms.integration.gating           1 file
-dev.otectus.mcakingdoms.interaction                  37 files
+dev.otectus.mcakingdoms.interaction                  36 files
 dev.otectus.mcakingdoms.item                         5 files
 dev.otectus.mcakingdoms.kingdom                      3 files
 dev.otectus.mcakingdoms.knowledge                    1 file
@@ -98,52 +97,86 @@ dev.otectus.mcakingdoms.persistence                  12 files
 dev.otectus.mcakingdoms.politics                     11 files
 dev.otectus.mcakingdoms.politics.dynasty             12 files
 dev.otectus.mcakingdoms.presentation                 5 files
-dev.otectus.mcakingdoms.realm                        8 files
-dev.otectus.mcakingdoms.realm.model                  17 files
-dev.otectus.mcakingdoms.realm.world                  34 files
 dev.otectus.mcakingdoms.settlement                   6 files
-dev.otectus.mcakingdoms.warfare                      11 files
+dev.otectus.mcakingdoms.warfare                      12 files
+dev.otectus.mcakingdoms.warfare.block                1 file
+dev.otectus.mcakingdoms.warfare.compat               1 file
 dev.otectus.mcakingdoms.warfare.contracts            4 files
+dev.otectus.mcakingdoms.warfare.data                 1 file
+dev.otectus.mcakingdoms.warfare.domain               28 files
+dev.otectus.mcakingdoms.warfare.entity               2 files
+dev.otectus.mcakingdoms.warfare.item                 1 file
 dev.otectus.mcakingdoms.warfare.mobilization         5 files
+dev.otectus.mcakingdoms.warfare.service              13 files
+dev.otectus.mcakingdoms.warfare.sound                1 file
 dev.otectus.mcakingdoms.worldcontext                 6 files
 ```
 
-## Registered content (21 entries)
+## Registered content (40 entries)
 
-### Blocks (8)
+### Blocks (13)
 
 | id | field | type | declared in |
 |---|---|---|---|
+| `command_standard` | `COMMAND_STANDARD` | `Block` | src/main/java/dev/otectus/mcakingdoms/warfare/block/WarfareBlocks.java |
 | `court_noticeboard` | `COURT_NOTICEBOARD` | `Block` | src/main/java/dev/otectus/mcakingdoms/heraldry/HeraldicBlocks.java |
-| `detention_cell` | `DETENTION_CELL` | `Block` | src/main/java/dev/otectus/mcakingdoms/realm/RealmBlocks.java |
+| `detention_cell` | `DETENTION_CELL` | `Block` | src/main/java/dev/otectus/mcakingdoms/core/CustodyCompatBlocks.java |
+| `field_barricade` | `FIELD_BARRICADE` | `Block` | src/main/java/dev/otectus/mcakingdoms/warfare/block/WarfareBlocks.java |
+| `field_camp` | `FIELD_CAMP` | `Block` | src/main/java/dev/otectus/mcakingdoms/warfare/block/WarfareBlocks.java |
 | `heraldic_shield` | `HERALDIC_SHIELD` | `Block` | src/main/java/dev/otectus/mcakingdoms/heraldry/HeraldicBlocks.java |
 | `kingdom_banner` | `KINGDOM_BANNER` | `Block` | src/main/java/dev/otectus/mcakingdoms/heraldry/HeraldicBlocks.java |
-| `market_stall` | `MARKET_STALL` | `Block` | src/main/java/dev/otectus/mcakingdoms/realm/RealmBlocks.java |
+| `market_stall` | `MARKET_STALL` | `Block` | src/main/java/dev/otectus/mcakingdoms/core/CustodyCompatBlocks.java |
+| `muster_post` | `MUSTER_POST` | `Block` | src/main/java/dev/otectus/mcakingdoms/warfare/block/WarfareBlocks.java |
 | `seal_press` | `SEAL_PRESS` | `Block` | src/main/java/dev/otectus/mcakingdoms/heraldry/HeraldicBlocks.java |
-| `storehouse` | `STOREHOUSE` | `Block` | src/main/java/dev/otectus/mcakingdoms/realm/RealmBlocks.java |
-| `strongbox` | `STRONGBOX` | `Block` | src/main/java/dev/otectus/mcakingdoms/realm/RealmBlocks.java |
+| `storehouse` | `STOREHOUSE` | `Block` | src/main/java/dev/otectus/mcakingdoms/core/CustodyCompatBlocks.java |
+| `strongbox` | `STRONGBOX` | `Block` | src/main/java/dev/otectus/mcakingdoms/core/CustodyCompatBlocks.java |
+| `supply_depot` | `SUPPLY_DEPOT` | `Block` | src/main/java/dev/otectus/mcakingdoms/warfare/block/WarfareBlocks.java |
 
-### Items (11)
+### Items (18)
 
 | id | field | type | declared in |
 |---|---|---|---|
 | `book_of_kingdoms` | `BOOK_OF_KINGDOMS` | `Item` | src/main/java/dev/otectus/mcakingdoms/item/ModItems.java |
+| `command_standard` | `COMMAND_STANDARD` | `Item` | src/main/java/dev/otectus/mcakingdoms/warfare/block/WarfareBlocks.java (auto BlockItem) |
 | `court_noticeboard` | `COURT_NOTICEBOARD` | `Item` | src/main/java/dev/otectus/mcakingdoms/item/ModItems.java |
-| `detention_cell` | `DETENTION_CELL_ITEM` | `Item` | src/main/java/dev/otectus/mcakingdoms/realm/RealmBlocks.java |
+| `detention_cell` | `DETENTION_CELL_ITEM` | `Item` | src/main/java/dev/otectus/mcakingdoms/core/CustodyCompatBlocks.java |
+| `field_barricade` | `FIELD_BARRICADE` | `Item` | src/main/java/dev/otectus/mcakingdoms/warfare/block/WarfareBlocks.java (auto BlockItem) |
+| `field_camp` | `FIELD_CAMP` | `Item` | src/main/java/dev/otectus/mcakingdoms/warfare/block/WarfareBlocks.java (auto BlockItem) |
+| `field_journal` | `FIELD_JOURNAL` | `Item` | src/main/java/dev/otectus/mcakingdoms/warfare/item/WarfareItems.java |
 | `heraldic_shield` | `HERALDIC_SHIELD` | `Item` | src/main/java/dev/otectus/mcakingdoms/item/ModItems.java |
 | `kingdom_banner` | `KINGDOM_BANNER` | `Item` | src/main/java/dev/otectus/mcakingdoms/item/ModItems.java |
 | `kingdom_charter` | `KINGDOM_CHARTER` | `Item` | src/main/java/dev/otectus/mcakingdoms/item/ModItems.java |
-| `market_stall` | `MARKET_STALL_ITEM` | `Item` | src/main/java/dev/otectus/mcakingdoms/realm/RealmBlocks.java |
+| `market_stall` | `MARKET_STALL_ITEM` | `Item` | src/main/java/dev/otectus/mcakingdoms/core/CustodyCompatBlocks.java |
+| `muster_post` | `MUSTER_POST` | `Item` | src/main/java/dev/otectus/mcakingdoms/warfare/block/WarfareBlocks.java (auto BlockItem) |
 | `seal_press` | `SEAL_PRESS` | `Item` | src/main/java/dev/otectus/mcakingdoms/item/ModItems.java |
-| `storehouse` | `STOREHOUSE_ITEM` | `Item` | src/main/java/dev/otectus/mcakingdoms/realm/RealmBlocks.java |
-| `strongbox` | `STRONGBOX_ITEM` | `Item` | src/main/java/dev/otectus/mcakingdoms/realm/RealmBlocks.java |
+| `storehouse` | `STOREHOUSE_ITEM` | `Item` | src/main/java/dev/otectus/mcakingdoms/core/CustodyCompatBlocks.java |
+| `strongbox` | `STRONGBOX_ITEM` | `Item` | src/main/java/dev/otectus/mcakingdoms/core/CustodyCompatBlocks.java |
+| `supply_depot` | `SUPPLY_DEPOT` | `Item` | src/main/java/dev/otectus/mcakingdoms/warfare/block/WarfareBlocks.java (auto BlockItem) |
 | `village_ledger` | `VILLAGE_LEDGER` | `Item` | src/main/java/dev/otectus/mcakingdoms/item/ModItems.java |
+| `war_horn` | `WAR_HORN` | `Item` | src/main/java/dev/otectus/mcakingdoms/warfare/item/WarfareItems.java |
 
 ### Block entities (1)
 
 | id | field | type | declared in |
 |---|---|---|---|
 | `heraldic` | `HERALDIC` | `BlockEntityType<HeraldicBlockEntity>` | src/main/java/dev/otectus/mcakingdoms/heraldry/HeraldicBlocks.java |
+
+### Entities (1)
+
+| id | field | type | declared in |
+|---|---|---|---|
+| `soldier` | `SOLDIER` | `EntityType<SoldierEntity>` | src/main/java/dev/otectus/mcakingdoms/warfare/entity/WarfareEntities.java |
+
+### Sounds (6)
+
+| id | field | type | declared in |
+|---|---|---|---|
+| `warfare.ceasefire_bell` | `CEASEFIRE_BELL` | `SoundEvent` | src/main/java/dev/otectus/mcakingdoms/warfare/sound/WarfareSounds.java |
+| `warfare.horn_rally` | `HORN_RALLY` | `SoundEvent` | src/main/java/dev/otectus/mcakingdoms/warfare/sound/WarfareSounds.java |
+| `warfare.horn_retreat` | `HORN_RETREAT` | `SoundEvent` | src/main/java/dev/otectus/mcakingdoms/warfare/sound/WarfareSounds.java |
+| `warfare.march_cadence` | `MARCH_CADENCE` | `SoundEvent` | src/main/java/dev/otectus/mcakingdoms/warfare/sound/WarfareSounds.java |
+| `warfare.signal_chime` | `SIGNAL_CHIME` | `SoundEvent` | src/main/java/dev/otectus/mcakingdoms/warfare/sound/WarfareSounds.java |
+| `warfare.standard_plant` | `STANDARD_PLANT` | `SoundEvent` | src/main/java/dev/otectus/mcakingdoms/warfare/sound/WarfareSounds.java |
 
 ### Command Argument Type (1)
 
@@ -159,17 +192,19 @@ _No datagen providers detected — assets and data JSON are hand-written._
 
 | kind | count |
 |---|---|
-| blockstates | 8 |
-| block models | 8 |
-| item models | 12 |
-| block textures | 19 |
-| item textures | 9 |
-| recipes | 11 |
-| block loot tables | 8 |
+| blockstates | 13 |
+| block models | 13 |
+| item models | 19 |
+| block textures | 24 |
+| item textures | 11 |
+| recipes | 14 |
+| block loot tables | 13 |
 | block tags | 0 |
 | item tags | 0 |
 | biome modifiers | 0 |
 | lang files | en_us.json, es_es.json, zh_cn.json |
+
+Also: `sounds.json` present.
 
 Run `check_mod.py` for a full consistency check (missing models, lang keys, textures).
 
@@ -179,12 +214,15 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
+
+
 ## Current focus
 
-State on 2026-12-13: **0.5.0** (Warfare Update) on `main`. Key additions:
-- **Source & jar separation (`build.gradle`):** Separated optional Living Realms into `src/realms/` behind `core/OptionalRealmsHook`, producing both `mcakingdoms-0.5.0.jar` and `mcakingdoms-0.5.0-standalone.jar` (verified pure-domain isolation via `:standaloneTest` and `:verifyStandaloneJar` with zero `net/minecraft/`, `realm/`, `client/`, `talhanation/`, or `mca/` refs inside `warfare/domain/**`).
+State on `0.5.1` (`main`): Forge `1.20.1` and NeoForge `1.21.1` share full feature parity (including Kingdom Hub, search/responsive UI, direct world block/item interactions, pruned configs, and cross-loader CI). Key architecture highlights:
+- **Source & jar separation (`build.gradle`):** Separated optional Living Realms into `src/realms/` behind `core/OptionalRealmsHook`, producing both `mcakingdoms-0.5.1.jar` and `mcakingdoms-0.5.1-standalone.jar` (verified pure-domain isolation via `:standaloneTest` and `:verifyStandaloneJar` with zero `net/minecraft/`, `realm/`, `client/`, `talhanation/`, or `mca/` refs inside `warfare/domain/**`).
 - **Native warfare domain & services (`warfare/domain/`, `warfare/service/`, `warfare/data/`):** Monotonic `WarfareClock`, deterministic `WarfareIds`, independent council `PolityModel`, `AuthorityRules`, 8-goal `DiplomacyModel`/`DiplomacyEngine`, `ForceModel`/`CareerModel`/`RoleCatalog`, `SupplyEngine`/`ServiceEngine`, `CampaignMapModel`/`RouteEngine`/`IntelSnapshot` (server fog-of-war), `CoalitionEngine`, 4-level `UtilityPlanner` with anti-pingpong hysteresis, 6-stage `SiegeModel`/`SiegeLayoutService`, `WarfareProtectionPolicy`, `AftermathModel`/`AftermathService`, `WorldEditJournal`, `FieldOrderService`, `EncounterHandoffManager`, `WarfareScheduler`, `WarfareMigrationService`, `WarfareStateData` (`mcakingdoms_warfare_state.dat` with UTF-8 `ByteArrayTag` `PayloadBytes` for payloads exceeding 32 KB), and 13-family `WarfareDefinitions` (`data/<ns>/mcakingdoms_warfare/`).
-- **Entities, blocks, network, sound & client UI (`warfare/entity/`, `warfare/block/`, `warfare/sound/`, `warfare/FieldCommandNetwork`, `client/warfare/`):** Native `SoldierEntity`, 9 military site blocks/items, `FieldCommandClient` (`V` keybind + quiet HUD + wheel/list orders), `CampaignMapWidget`, `WarRoomV2Screen` (7 surfaces), `WarfareSounds` (`subtitles.mcakingdoms.*`), and complete 3-locale translations (`en_us`, `es_es`, `zh_cn`) + Book of Kingdoms entries.
+- **Entities, blocks, network, sound & client UI (`warfare/entity/`, `warfare/block/`, `warfare/sound/`, `warfare/FieldCommandNetwork`, `client/warfare/`):** Native `SoldierEntity`, 9 military site blocks/items, `FieldCommandClient` (`V` keybind + quiet HUD + wheel/list orders), `CampaignMapWidget`, `WarRoomV2Screen` (7 surfaces + conditional `LEGACY` tab), `WarfareSounds` (`subtitles.mcakingdoms.*`), and complete 3-locale translations (`en_us`, `es_es`, `zh_cn`) + Book of Kingdoms entries.
 - **Integrations, commands & Public API v1:** `RealmsWarfareBridge` in `src/realms`, `CompanionHealthService` (17 companion probes/fallbacks), `/kingdoms warfare` player parity + audited operator tools, `api/warfare/v1/NativeWarfareApi` & `WarfareEvents` (compiled by `examples/addon` against `-api.jar`).
 
 State on 2026-12-06: **0.4.2** (hardening & full Runecraft RPG compatibility) on `main`. Key additions:
@@ -292,7 +330,7 @@ The 0.2.0 manuscript interface (`docs/KINGDOM_TASKS_AND_BOOKS.md`) and the usabi
   store exists (F03; `requireMigrated`), and `world/data/mcakingdoms_migration_report.txt` records each step.
 - **Companions accept both ids** (Quests `KingdomIntegration`, Conversations `KingdomsIdentity`, Reputation's namespace
   gate, every `mods.toml`). Runtime aliases go only in a coordinated release after the companions are published and
-  upgrade-tested; on-disk migration support stays (`docs/PACK_AUTHORS.md#upgrading--clean-removal`).
+  upgrade-tested; on-disk migration support stays (`docs/PACK_AUTHORS.md#upgrading-and-clean-removal`).
 - **Completion-receipt consumer.** Kingdoms polls as whatever `McaQuestsApi.institutionalCompletionConsumer()`
   names (fallback `mcakingdoms:regional_civic_network`), never its own spelling. Paid institutional work needs that
   method to name an `mcakingdoms` consumer: `QuestCompletionBridge.institutionalContract` probes methods only and
@@ -324,15 +362,13 @@ The 0.2.0 manuscript interface (`docs/KINGDOM_TASKS_AND_BOOKS.md`) and the usabi
 - **Reload outcomes belong to one attempt** (`data/ReloadReport`). Six domains validate while the reload prepares, so a
   rejection there fails the whole reload; civic rules, world-context selectors, dynasty definitions (succession laws and
   court ranks) and development templates reject domain-locally at apply and keep their previous snapshot. `/kingdoms reload`, Reload server definitions and Server health all read the same attempt.
-- **Kingdom Tasks protocol 4** (`interaction/InteractionNetwork`): the authorized task index (`INDEX`, now with group and
+- **Kingdom Tasks protocol 5** (`interaction/InteractionNetwork`, updated from protocol 4 in 0.5.1 for session error isolation and `OpenTaskPacket`): the authorized task index (`INDEX`, with group and
   availability; each distinct unavailability reason is sent once in `reasons`, without the English fallbacks the client
   translates itself, and entries name it by position `q`) is searched on the client in the player's language; record choices (`FILTER`) on the server in the three
   bundled languages. `START` returns the start view (`interaction/Suggestions`); replies carry the confirm label, a status
   (`done`, `waiting`, `refused`, `unknown`, or `read` for read-only tasks) and a Book topic. Handlers return a typed
   `ActionRegistry.Outcome` (applied, pending, refused, unknown, read); `CHECK` asks the task's registered `Probe` and never
-  runs the handler again (F07). Other channels on 2026-10-27: main 7 (ledger search and sort, kingdom gallery, gallery
-  stale notices, political notices, office badges), `civic` 4 (read-only structured guild view), `politics` 4 (record
-  fields, header), `war_room` 4 (sections, per-link availability).
+  runs the handler again (F07). `NetworkHandler` is at protocol `9` in `0.5.1` (adding `AmbientNoticePacket`; historical 2026-10-27 baseline: `main` 7 / `tasks` 4 / `civic` 4 / `politics` 4 / `war_room` 4).
 - **Feature checks before forms.** `interaction/TaskMeta` maps each task to the server features it needs (config switches,
   companion mods, capability probes); an unavailable task is listed and explained, never opened as a form. The War Room
   marks its links the same way. Owning services still decide every request. `TaskMeta.Intent` keeps cleanup reachable:

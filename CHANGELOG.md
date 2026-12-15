@@ -1,16 +1,27 @@
 # Changelog
 
-## 0.5.0 — 2026-12-13 (Warfare Update)
+## 0.5.1 — 2026-12-14 (Config & Townstead 0.8.1 Compatibility)
 
-Implements standalone native warfare on Forge 1.20.1 alongside full backwards compatibility for optional Living Realms,
-Recruits 1.15.2 / 1.16.0, Living Villages 1.1.0, and companion adapters.
+- **Townstead `0.8.1+1.20.1` validation (`gradle.properties` / `mcakingdoms-politics.properties`):** Added `0.8.1+1.20.1` to `politics_townstead_version` on Forge 1.20.1 so `TownsteadRuntime` no longer logs an unvalidated-version warning when paired with Townstead `0.8.1+1.20.1` (`neoforge-1.21.1` already listed `0.8.1+1.21.1`).
+- **Jupiter config compatibility (`FactionConfig`, `ConfigEnumCanonicalizer`, `McaKingdoms`):**
+  - Changed `FactionConfig.RECEIPT_RETENTION_TICKS` from `LongValue` to `IntValue` (`12,096,000` default, `1..Integer.MAX_VALUE`) on both Forge 1.20.1 and NeoForge 1.21.1 so Jupiter no longer rejects `reputationSync.receiptRetentionTicks` as an unsupported `Long` entry.
+  - Added `ConfigEnumCanonicalizer` listeners on `ModConfigEvent.Loading` and `ModConfigEvent.Reloading` across all `mcakingdoms` specs (including `RealmConfig` when present without coupling `standalone`), normalizing live `Enum` instances and case variants to their exact constant names.
+  - Replaced the flat task launch screen with the peaceful-first **Kingdom Hub** (`K`), added `Known Settlements` (`VillageLedgerScreen`) navigation, unified `WarRoomV2Screen` with live server `WarfarePreset` + field-command sync (`field_commands` protocol `3`, `interactions` protocol `5`, `main` protocol `9`), fixed token/stem/synonym search (`SearchText`), and added responsive layout wrapping and non-color map status tags (`[A]`/`[W]`/`[N]`).
+  - Added direct in-world block/item interactions (`Seal Press`, `Court Noticeboard`, `Storehouse`, `Strongbox`, `Market Stall`, `Detention Cell`, and optional rested-bed home prompts), 12 item tooltips, all 11 missing recipe advancements plus `#minecraft:wool` banner unlock, Living Realms `ActionRegistry.probe` checks, localized `WarfareTasks`, equipment for all `SoldierEntity` roles, and ceasefire bell audio.
+  - Pruned unused config keys across warfare, factions, integrations, and dynasty legitimacy; aligned `mcakingdoms-realms-common.toml` warfare defaults (`civilianCapture = false`, `propertyDamage = false`) and `docs/presets/peaceful/` toggles; expanded `/kingdoms help` (`open`, `residence`, `realm`, `dynasty`, `development`, `economy`, `maintenance`, `definitions`, `capitals`, `compat`, `waystones`, `external`, `livingvillages`, `integrations`); updated all Book of Kingdoms recipes/guides (`{key:field_command}`) and active documentation across Forge `1.20.1` and NeoForge `1.21.1`.
+
+## 0.5.0 — 2026-12-13 (Warfare Update — Forge 1.20.1 & NeoForge 1.21.1 Parity)
+
+Implements standalone native warfare at full feature parity across **Forge 1.20.1** and **NeoForge 1.21.1** alongside
+full backwards compatibility for optional Living Realms, Recruits 1.15.2 / 1.16.0, Living Villages 1.1.0, and companion adapters.
 
 ### Highlights & Architecture
 
-- **Standalone native warfare (`mcakingdoms-0.5.0-standalone.jar` & full `mcakingdoms-0.5.0.jar`):** Native warfare runs cleanly with `mcakingdoms_realms` disabled or physically absent, and without Recruits, Living Villages, or MCA Reborn. Same-culture discovered settlements enroll as independent councils unless federated under one crown or charter.
+- **Standalone native warfare (`mcakingdoms-0.5.0-standalone.jar` & full `mcakingdoms-0.5.0.jar`):** Native warfare runs cleanly with `mcakingdoms_realms` disabled or physically absent, and without Recruits, Living Villages, or MCA Reborn, on both Forge `1.20.1` and NeoForge `1.21.1`. Same-culture discovered settlements enroll as independent councils unless federated under one crown or charter.
 - **Pure domain core (`warfare/domain`) & persistence (`mcakingdoms_warfare_state.dat`):** Implements settlement polities, succession & delegation mandates, 8 bounded war goals, versioned peace treaties, 4-level utility planning with anti-pingpong hysteresis, land + port-aware water logistics graphs, server-side fog-of-war views (`IntelSnapshot`), 6-stage non-flag-only sieges (`SiegeModel`), reversible block-journal fieldworks (`WorldEditJournal`), offline defender & non-combatant protections (`WarfareProtectionPolicy`), and conserved aftermath/reconstruction accounting (`AftermathModel`).
-- **Military roster, entities, blocks & UI (`warfare/entity`, `warfare/block`, `client/warfare`):** Adds vanilla-AI native `SoldierEntity` across 9 roles × 3 tiers, 9 military site blocks, rebindable Field Command key (`V` by default) + accessible wheel/list screen + quiet HUD overlay, `CampaignMapWidget`, and the 7-surface `WarRoomV2Screen` (Overview, Campaign Map, Forces, Logistics, Council, Field, Chronicle), plus positional horns/chimes/cadence audio and 3-locale translations (`en_us`, `es_es`, `zh_cn`).
+- **Military roster, entities, blocks & UI (`warfare/entity`, `warfare/block`, `client/warfare`):** Adds vanilla-AI native `SoldierEntity` across 9 roles × 3 tiers, 5 military site blocks and 2 field items (`18` items / `13` blocks total), rebindable Field Command key (`V` by default) + accessible wheel/list screen + quiet HUD overlay, `CampaignMapWidget`, and the 7-surface `WarRoomV2Screen` (Overview, Campaign Map, Forces, Logistics, Council, Field, Chronicle) with Stoneborn walnut/slate contrast polish across manuscript panels and HUD overlays, plus positional horns/chimes/cadence audio and 3-locale translations (`en_us`, `es_es`, `zh_cn`).
 - **Living Realms decoupling, migration & Public API v1 (`api/warfare/v1`):** Isolates Living Realms into `src/realms` behind `OptionalRealmsHook` + `RealmsWarfareBridge`, adds idempotent `0.3.x`/`0.4.2` migration preview/apply (`WarfareMigrationService`) plus live civic removal/reattachment without rollback, publishes `NativeWarfareApi` & `WarfareEvents`, and compiles `examples/addon` against `mcakingdoms-0.5.0-api.jar`.
+- **NeoForge 1.21.1 full parity (`neoforge-1.21.1`):** Ports all `0.5.0` standalone native warfare systems, `src/realms` module separation (`mcakingdoms-0.5.0.jar`, `mcakingdoms-0.5.0-standalone.jar`, `mcakingdoms-0.5.0-api.jar`), `CustomPacketPayload` + `StreamCodec` `FieldCommandNetwork` channel, `DeferredRegister` + `MapCodec` military blocks/items/entities/sounds, NeoForge `RegisterGuiLayersEvent` Field HUD and `WarRoomV2Screen` UI polish, singular `1.21.1` `recipe/` and `loot_table/` datapacks + 13-family `mcakingdoms_warfare/` definitions, and the full `0.5.0` unit test and GameTest suites.
 - **Presets & operator controls:** Adds `warfare_presets` (`PEACEFUL`, `WITNESSED`, `LIVING_WORLD`, `FRONTIER`), `native_warfare`, `warfare_policy`, and `warfare_limits` to `mcakingdoms-warfare-common.toml` plus `/kingdoms warfare` player parity and audited operator commands (`trace`, `pause`, `resume`, `step`, `migrate`, `orphans`, `tickets`, `validate`, `export-report`, `return-stuck`, `reconcile`).
 
 ### Known Companion Runtime Coverage Limits
@@ -260,7 +271,7 @@ The integration update requested as 0.3.2 ships in this release. Every part is o
 
 Recovery, lifecycle and interaction repairs from the 9 November 2026 review (AUD-01 to AUD-18), settlement names for
 Waystones (WAY-01) and a clearer first session (UX-01). Update clients and servers together. Upgrade and downgrade steps
-are in [Upgrade and recovery](docs/PACK_AUTHORS.md#upgrading--clean-removal); historical `0.3.1` test notes were recorded in `docs/testing/0.3.1/README.md`.
+are in [Upgrade and recovery](docs/PACK_AUTHORS.md#upgrading-and-clean-removal); historical `0.3.1` test notes were recorded in `docs/testing/0.3.1/README.md`.
 
 ### Waystones
 
@@ -353,13 +364,13 @@ are in [Upgrade and recovery](docs/PACK_AUTHORS.md#upgrading--clean-removal); hi
 Reliability, recovery and documentation repairs from the 27 October 2026 review, plus two approved additions: verified
 player residence registration, and optional political notices with office badges. Clients and servers must update
 together: the main network channel is now protocol 7. Upgrade, downgrade and recovery steps are in
-[Upgrade and recovery](docs/PACK_AUTHORS.md#upgrading--clean-removal). Historical finding dispositions were logged in
+[Upgrade and recovery](docs/PACK_AUTHORS.md#upgrading-and-clean-removal). Historical finding dispositions were logged in
 `docs/Completion-Ledger.md`.
 
 ### Dynasty, heraldry, MCA Capitals and development (audit handoff)
 
 Everything here is off or inert on upgraded worlds until a leader, official or operator chooses it; see
-[Upgrading](docs/PACK_AUTHORS.md#upgrading--clean-removal) and historical `docs/audit-implementation-status.md`.
+[Upgrading](docs/PACK_AUTHORS.md#upgrading-and-clean-removal) and historical `docs/audit-implementation-status.md`.
 
 - **Laws of succession** (new Succession tab on the Kingdom page, *Adopt a law of succession*). Every government
   starts with **Manual only**, the 0.2.0 behaviour. The other laws: the named heir, then children, grandchildren and
@@ -568,7 +579,7 @@ and nothing changes without Townstead. Townstead is never written. See
 ### Documentation
 
 - New: historical `docs/Completion-Ledger.md`, [capacity and record maintenance](docs/PACK_AUTHORS.md#capacity--compaction),
-  and the [upgrade and recovery guide](docs/PACK_AUTHORS.md#upgrading--clean-removal).
+  and the [upgrade and recovery guide](docs/PACK_AUTHORS.md#upgrading-and-clean-removal).
 - New: [Living Villages integration](docs/COMPATIBILITY.md#recruits--recruits-living-villages), and the `[livingVillages]` settings in the
   configuration reference.
 - New: [Townstead integration](docs/COMPATIBILITY.md#townstead-076-080-081) (ownership, tested tuples, operator recovery,

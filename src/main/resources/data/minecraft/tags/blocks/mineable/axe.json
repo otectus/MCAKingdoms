@@ -5,6 +5,10 @@
     "mcakingdoms:heraldic_shield",
     "mcakingdoms:court_noticeboard",
     "mcakingdoms:storehouse",
-    "mcakingdoms:market_stall"
+    "mcakingdoms:market_stall",
+    "mcakingdoms:command_standard",
+    "mcakingdoms:muster_post",
+    "mcakingdoms:supply_depot",
+    "mcakingdoms:field_barricade"
   ]
 }

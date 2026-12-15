@@ -340,7 +340,7 @@
           "id": "steps",
           "type": "steps",
           "items": [
-            "Press {key:tasks}. The start view shows the settlement you are in, up to three suggested next steps, your recent and favourite tasks, and buttons for All tasks, the Guide, Guilds and Settings.",
+            "Press {key:tasks} to open Kingdom Hub. When active in military service, press {key:field_command} for the Field Command Wheel, or bind {key:pinned} to reopen a pinned task. The start hub shows the settlement you are in, your home and local work, plus Known Settlements, Guide & Recipes, Guilds and Settings.",
             "Search by goal, such as \"paid work\", \"make peace\" or \"where am I\", or choose a category such as Places or Guilds and jobs.",
             "Answer one question per page. Choices are named records the server knows you may see. Back keeps your earlier answers.",
             "Read the review: the people and places, what changes, any cost, timing and whose consent is needed. Edit an answer if you need to; the review is rebuilt.",
@@ -478,12 +478,12 @@
       "title": "What your installation supports",
       "summary": "Base settlement play works alone; some services need matching companion mods and content.",
       "body": [
-        "Both server and client need MCA: Kingdoms for Minecraft 1.20.1 on Forge. The basic settlement identity, Village Ledger, kingdom definitions, and government records do not require an external guide-book mod. This book is included in MCA: Kingdoms itself.",
+        "Both server and client need MCA: Kingdoms (0.5.1) for Minecraft 1.20.1 (Forge) or 1.21.1 (NeoForge). The basic settlement identity, Village Ledger, kingdom definitions, and government records do not require an external guide-book mod. This book is included in MCA: Kingdoms itself.",
         "MCA Reborn supplies people, family links, and home evidence. Townstead supplies recognized building and life-stage evidence for supported institutions. MCA Quests supplies real objectives, acceptance, item delivery, rewards, and saved completion evidence. A supported MCA Conversations integration offers private civic conversation choices. A mod merely being installed does not prove its required integration is available.",
         "The Lamplighters quest catalog also needs its authored pack content. MCA: Kingdoms' guild definition can name an existing quest without supplying that entire quest. The matching pack overlays and companion builds matter. If no suitable jobs appear, ask the operator to check content and integrations before repeating unrelated jobs.",
         "Recruits supplies military operations and negotiated troop handoff. MCA Crime supplies its own cases, enforcement, and amends. Runic Skills, Runic Gods, Runic Races, and RPG Lore may supply private qualifications. None is simulated when absent.",
-        "World evolution starts off and needs an explicit operator opt-in for each world; after that, settlements of kingdoms with a government are eligible regions unless an operator pauses them. Dramatic scenarios need a separate opt-in. Warfare and institutional service switches are separate: ask which features your server enables rather than assuming every chapter is currently available. What is available here? shows them.",
-        "MCA: Capitals disables MCA: Kingdoms native governance. Use the Capitals government system on such servers; installing it does not add a second working MCA: Kingdoms government alongside it."
+        "World evolution starts off and needs an explicit operator opt-in for each world; after that, settlements of kingdoms with a government are eligible regions unless an operator pauses them. Dramatic scenarios need a separate opt-in. Warfare and institutional service switches are separate: ask which features your server enables rather than assuming every chapter is currently available. Features on this server shows them.",
+        "With MCA: Capitals installed, PER_KINGDOM (the default) lets Capitals govern kingdoms whose village is mapped as a Capitals capital while other kingdoms keep MCA: Kingdoms governance; ALL_READ_ONLY keeps every MCA: Kingdoms crown read-only. Installing Capitals never runs two governments over the same crown."
       ],
       "commands": [
         "/kingdoms integrations"

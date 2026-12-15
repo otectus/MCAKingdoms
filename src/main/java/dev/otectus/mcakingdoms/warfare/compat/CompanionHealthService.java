@@ -7,7 +7,7 @@ import net.minecraftforge.fml.ModList;
 import java.util.*;
 
 /**
- * Uniform capability, version, ownership, and fallback reporter across all 16 optional companion mods
+ * Uniform capability, version, ownership, and fallback reporter across all 17 optional companion mods
  * plus core standalone mode (§10, A19). Operates cleanly even when every companion and Living Realms are absent.
  */
 public final class CompanionHealthService {
@@ -42,12 +42,12 @@ public final class CompanionHealthService {
     }
 
     public static final List<Descriptor> SUPPORTED_COMPANIONS = List.of(
-            new Descriptor("recruits", "Recruits", "1.16", "foreign_squads,claim_observation", "recruits", "warfare.mcakingdoms.fallback.native_soldiers"),
+            new Descriptor("recruits", "Recruits", "1.15.2", "foreign_squads,claim_observation", "recruits", "warfare.mcakingdoms.fallback.native_soldiers"),
             new Descriptor("recruitsvillages", "Recruits: Living Villages", "1.1", "realm_economy,diplomacy_bridge", "living_villages", "warfare.mcakingdoms.fallback.native_polities"),
             new Descriptor("mca", "MCA Reborn", "7.6", "villager_census,family_ties,npc_rulers", "mca", "warfare.mcakingdoms.fallback.vanilla_villagers"),
             new Descriptor("mcacapitals", "MCA Capitals", "1.3", "capital_seat_hints,diplomacy_bridge", "mcacapitals", "warfare.mcakingdoms.fallback.native_polities"),
-            new Descriptor("mcacrime", "MCA: Crime", "0.9", "law_enforcement_priority,custody_guard", "mcacrime", "warfare.mcakingdoms.fallback.native_authority"),
-            new Descriptor("mcaquests", "MCA Quests", "1.9", "contract_receipts,escort_tasks", "mcaquests", "warfare.mcakingdoms.fallback.native_contracts"),
+            new Descriptor("mcacrime", "MCA: Crime", "0.7.5", "law_enforcement_priority,custody_guard", "mcacrime", "warfare.mcakingdoms.fallback.native_authority"),
+            new Descriptor("mcaquests", "MCA Quests", "1.6.5", "contract_receipts,escort_tasks", "mcaquests", "warfare.mcakingdoms.fallback.native_contracts"),
             new Descriptor("mcaconversations", "MCA Conversations", "1.8", "council_dialogue,petition_hooks", "mcaconversations", "warfare.mcakingdoms.fallback.task_screen"),
             new Descriptor("mcareputation", "MCA Reputation", "0.6", "standing_projection", "mcareputation", "warfare.mcakingdoms.fallback.native_relations"),
             new Descriptor("townstead", "Townstead", "0.8", "workstations,spirit_needs,relief_priority", "townstead", "warfare.mcakingdoms.fallback.native_sites"),
@@ -65,21 +65,31 @@ public final class CompanionHealthService {
         List<CompanionRow> rows = new ArrayList<>();
         // Always include Living Realms module status first
         OptionalRealmsHook realms = OptionalRealmsHook.get();
+        String realmsVersion = realms.isModulePresent()
+                ? (ModList.get() != null
+                        ? ModList.get().getModContainerById("mcakingdoms").map(c -> c.getModInfo().getVersion().toString()).orElse("0.5.1")
+                        : "0.5.1")
+                : "";
         rows.add(new CompanionRow(
                 "mcakingdoms_realms",
                 "Living Realms Module",
                 !realms.isModulePresent() ? HealthStatus.ABSENT_NATIVE_FALLBACK
                         : realms.isCivicEnabled() ? HealthStatus.ACTIVE : HealthStatus.READ_ONLY,
-                realms.isModulePresent() ? "0.5.0" : "",
+                realmsVersion,
                 "civic_sovereignty,taxes,treasury,laws",
                 realms.isModulePresent() && realms.isCivicEnabled() ? "mcakingdoms_realms" : "mcakingdoms_native",
                 realms.isModulePresent() && !realms.isCivicEnabled() ? "warfare.mcakingdoms.companion.civic_disabled" : "",
                 "warfare.mcakingdoms.fallback.native_polities"));
 
         for (Descriptor d : SUPPORTED_COMPANIONS) {
-            boolean loaded = ModList.get() != null && ModList.get().isLoaded(d.modId());
+            boolean loaded = ModList.get() != null && (ModList.get().isLoaded(d.modId())
+                    || ("xaerominimap".equals(d.modId()) && ModList.get().isLoaded("xaerobetterpvp")));
+            String resolvedId = "xaerominimap".equals(d.modId())
+                    && (ModList.get() == null || !ModList.get().isLoaded("xaerominimap"))
+                    && ModList.get() != null && ModList.get().isLoaded("xaerobetterpvp")
+                    ? "xaerobetterpvp" : d.modId();
             String version = loaded
-                    ? ModList.get().getModContainerById(d.modId()).map(c -> c.getModInfo().getVersion().toString()).orElse("")
+                    ? ModList.get().getModContainerById(resolvedId).map(c -> c.getModInfo().getVersion().toString()).orElse("")
                     : "";
             rows.add(evaluateRow(d, loaded, version));
         }

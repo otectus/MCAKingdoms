@@ -98,9 +98,14 @@ public final class PinnedTask {
             var font = minecraft.font;
             int width = Math.min(font.width(line), event.getWindow().getGuiScaledWidth() / 2);
             var lines = font.split(line, Math.max(40, width));
+            int boxW = width + 12;
+            int boxH = 8 + lines.size() * (font.lineHeight + 1);
             var g = event.getGuiGraphics();
-            g.fill(3, 3, 9 + width, 7 + lines.size() * (font.lineHeight + 1), 0x88000000);
-            for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), 6, 6 + i * (font.lineHeight + 1), known == null || known.isEmpty() ? 0xFFF0E6C8 : 0xFFE0B080, true);
+            g.fill(3, 3, 3 + boxW, 3 + boxH, 0xDC1B1410);
+            g.renderOutline(3, 3, boxW, boxH, 0xFF0E0A08);
+            g.renderOutline(4, 4, Math.max(1, boxW - 2), Math.max(1, boxH - 2), 0xFF9B7141);
+            g.fill(5, 5, 7, 3 + boxH - 2, 0xFFF3D58A);
+            for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), 9, 7 + i * (font.lineHeight + 1), known == null || known.isEmpty() ? 0xFFF5E7C1 : 0xFFE8B068, true);
         }
     }
 }

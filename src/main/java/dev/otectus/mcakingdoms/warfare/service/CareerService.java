@@ -19,6 +19,10 @@ public final class CareerService {
             ServerPlayer player, UUID requestId, UUID settlementId, Set<String> borrowedEquipment) {
         MinecraftServer server = player.getServer();
         WarfareStateData data = WarfareStateData.get(server);
+        if (!dev.otectus.mcakingdoms.warfare.FieldCommandNetwork.activeNativeWarfare()) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.native.disabled",
+                    "Native warfare is disabled or set to Peaceful on this server.", "", "", data.current().revision);
+        }
         if (!data.writable()) {
             return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.store.read_only",
                     "Warfare state is read-only.", "", "", data.current().revision);
@@ -105,6 +109,10 @@ public final class CareerService {
     public static WarfareCommandService.CommandResult<CareerModel.ServiceCareer> returnBorrowedEquipment(ServerPlayer player) {
         MinecraftServer server = player.getServer();
         WarfareStateData data = WarfareStateData.get(server);
+        if (!data.writable()) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.store.read_only",
+                    "Warfare state is read-only.", "", "", data.current().revision);
+        }
         CareerModel.ServiceCareer existing = data.current().careers.get(player.getUUID());
         if (existing == null) {
             return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.career.not_enlisted",
@@ -122,6 +130,10 @@ public final class CareerService {
             ServerPlayer player, boolean emergencyLeave) {
         MinecraftServer server = player.getServer();
         WarfareStateData data = WarfareStateData.get(server);
+        if (!data.writable()) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.store.read_only",
+                    "Warfare state is read-only.", "", "", data.current().revision);
+        }
         CareerModel.ServiceCareer existing = data.current().careers.get(player.getUUID());
         if (existing == null) {
             return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.career.not_enlisted",
@@ -159,6 +171,10 @@ public final class CareerService {
         MinecraftServer server = player.getServer();
         WarfareStateData data = WarfareStateData.get(server);
         WarfareState current = data.current();
+        if (!dev.otectus.mcakingdoms.warfare.FieldCommandNetwork.activeNativeWarfare()) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.native.disabled",
+                    "Native warfare is disabled or set to Peaceful on this server.", "", "", current.revision);
+        }
         if (!data.writable()) {
             return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.store.read_only",
                     "Warfare state is read-only.", "", "", current.revision);
@@ -204,6 +220,10 @@ public final class CareerService {
             ServerPlayer player, UUID companyId, ServiceEngine.DrillKind drill) {
         MinecraftServer server = player.getServer();
         WarfareStateData data = WarfareStateData.get(server);
+        if (!dev.otectus.mcakingdoms.warfare.FieldCommandNetwork.activeNativeWarfare()) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.native.disabled",
+                    "Native warfare is disabled or set to Peaceful on this server.", "", "", data.current().revision);
+        }
         if (!data.writable()) {
             return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.store.read_only",
                     "Warfare state is read-only.", "", "", data.current().revision);

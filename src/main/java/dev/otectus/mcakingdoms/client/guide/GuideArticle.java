@@ -44,7 +44,7 @@ public final class GuideArticle {
         return Component.translatableWithFallback("guide.mcakingdoms." + key, fallback, args);
     }
 
-    /** Article text with {@code {key:tasks}} replaced by the bound key's name (Minecraft says when it is not bound). */
+    /** Article text with {@code {key:*}} replaced by the bound key's name (Minecraft says when it is not bound). */
     public static Component text(String raw) {
         Matcher matcher = KingdomGuide.PLACEHOLDER.matcher(raw);
         if (!matcher.find()) return Component.literal(raw);
@@ -52,7 +52,12 @@ public final class GuideArticle {
         int position = 0;
         do {
             out.append(raw.substring(position, matcher.start()));
-            out.append(Component.keybind("key.mcakingdoms.actions"));
+            String binding = switch (matcher.group(1)) {
+                case "field_command" -> "key.mcakingdoms.field_command";
+                case "pinned" -> "key.mcakingdoms.pinned";
+                default -> "key.mcakingdoms.actions";
+            };
+            out.append(Component.keybind(binding));
             position = matcher.end();
         } while (matcher.find());
         out.append(raw.substring(position));

@@ -41,6 +41,7 @@ public final class ResidenceCommands {
         var player = context.getSource().getPlayerOrException();
         var review = ResidenceRegistration.apply(player, intent, override);
         if (review.decision() == Check.READY) {
+            dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().onResidenceRegistered(player.getServer(), player);
             var place = review.evidence().settlement().map(s -> (Component) Component.literal(s.displayName())).orElse(Component.empty());
             context.getSource().sendSuccess(() -> intent == Intent.REGISTER
                     ? Component.translatableWithFallback("interaction.mcakingdoms.residence.done.registered", "Registered: %s is your civic residence.", place)

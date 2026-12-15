@@ -41,20 +41,15 @@ Stand within `contactRange` (`8` blocks, clear line of sight) of an appointed ad
 ### Personal Qualifications & Dynamic Guild Lifecycle
 
 - **Personal Qualifications:** Guilds and authored content can check private progression predicates via **Check qualification** (or `/kingdoms guild qualify`) for `skill_level` (Runic Skills), `deity` (Runic Gods), `race` (Runic Races), `lore_collected` (RPG Lore), or Townstead careers—read-only, never modifying your stats.
-- **Guild Lifecycle:** Authorized kingdoms (`RECOGNIZE`) can found dynamic organizations from templates, propose and finalize guild merges (members can opt out, blocking commissions can be novated), or dissolve an organization into a historical tombstone.
+- **Guild Lifecycle:** Authorized kingdoms (`RECOGNIZE`) can found dynamic organizations from templates, propose and finalize guild merges (members can opt out, blocking commissions can be novated), or dissolve an organization into an archived record.
 
 ## Warfare, Mobilization, Contracts, and World Context
 
 Warfare settings live in `mcakingdoms-warfare-common.toml` (native warfare runs standalone out of the box under `[warfare_presets]` `LIVING_WORLD`, while optional **Recruits 1.15.2** and **Living Realms** add legacy claim/realm synchronization when installed).
 
-### Standalone Native Warfare & Campaigns *(Forge `1.20.1` `0.5.0`)*
+### Standalone Native Warfare & Campaigns (`0.5.1`)
 
-*(See the dedicated [Standalone Native Warfare](NATIVE_WARFARE.md) guide for full mechanics, items, roles, formations, and config details. On **NeoForge `1.21.1` `0.4.2`**, warfare remains centered on legacy campaigns/accords, mobilization, civilian contracts, and world context.)*
-
-- **Standalone or Full:** Works in both `mcakingdoms-0.5.0.jar` and `mcakingdoms-0.5.0-standalone.jar`, and runs even when Living Realms (`[startup].enabled = false`) or Recruits is absent.
-- **Independent Enlistment & Service:** Players stand in any recognized settlement and open **Kingdom Tasks** (`K`), **War Room V2** (7 surfaces), or **Field Command** (`V`) to enlist (`warfare.enlist`), earn non-royal career rank (`CareerModel`: `VOLUNTEER` → `MARSHAL_RECOMMENDED`), accept service/relief contracts (`warfare.service_contract`), run non-lethal drills (`warfare.drill`), return borrowed equipment, and issue 19 tactical order kinds across 9 soldier role families (`3` tiers each) and 5+ formations (`FormationEngine`).
-- **6-Stage Sieges & Utility Campaigns:** Both autonomous NPC polities and authorized players wage bounded wars across 8 `WarGoal`s and 6 `WarPhase`s, surveying routes across land and ports, executing 6-stage `SiegeModel` sieges (`DEFAULT_SEAT_TICKS = 1200`) with journaled reversible fieldworks (`WorldEditJournal`) and `24,000`-tick offline-defender grace, and concluding via relief, timed seat contest, or versioned 10-clause treaties (`OfferClause`).
-- **Legacy Recruits Campaigns & Mapping:** With **Recruits `1.15.2`**, operators can also map Recruits faction claims (`/kingdoms warfare map_here`, `/kingdoms warfare bind_here`) under `protectCapitals = true` and `requireDefenderOnline = true`.
+*(See [Standalone Native Warfare](NATIVE_WARFARE.md) for full `mcakingdoms:soldier` mechanics, War Room V2, `V` Field Command wheel, 6-stage sieges, and presets across Forge `1.20.1` and NeoForge `1.21.1`, and [Compatibility](COMPATIBILITY.md) for optional **Recruits `1.15.2`** legacy claim/accord bridges.)*
 
 ### Temporary Mobilization & Civilian Recovery Contracts
 

@@ -51,8 +51,14 @@ public final class SealPressBlock extends HorizontalDirectionalBlock {
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (player instanceof ServerPlayer serverPlayer) {
+            if (serverPlayer.getItemInHand(hand).is(dev.otectus.mcakingdoms.item.ModItems.KINGDOM_CHARTER.get()) && !serverPlayer.isShiftKeyDown()) {
+                dev.otectus.mcakingdoms.interaction.InteractionNetwork.openTask(serverPlayer, "documents.seal", "", "");
+                return InteractionResult.CONSUME;
+            }
             Component keybind = Component.keybind("key.mcakingdoms.actions");
-            serverPlayer.sendSystemMessage(ActionRegistry.tr("heraldry.mcakingdoms.press", "This seal press is where charters are sealed. Hold a blank charter, press %s and open “Seal a charter”; your office and the record are checked before anything is sealed.", keybind));
+            serverPlayer.sendSystemMessage(ActionRegistry.tr("heraldry.mcakingdoms.press", "This seal press is where charters are sealed. Hold a blank charter, press %s and open “Seal a charter”; your office and the record are checked before anything is sealed.", keybind)
+                    .copy().append(" ").append(dev.otectus.mcakingdoms.interaction.InteractionNetwork.openLink(
+                            ActionRegistry.tr("interaction.mcakingdoms.chat.open", "[Open]"), "documents.seal")));
         }
         return InteractionResult.CONSUME;
     }

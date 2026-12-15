@@ -176,7 +176,8 @@ public final class PolityEnrollmentService {
             }
         }
         int total = adults + children;
-        int reserveCap = Math.min(24, Math.max(0, adults - WarfareConfig.get(WarfareConfig.Limits.CIVILIAN_FLOOR_RESERVE, 4)));
+        int poolCap = Math.max(0, WarfareConfig.get(WarfareConfig.Limits.PROFESSIONAL_POOL_PER_TOWN, 24));
+        int reserveCap = Math.min(poolCap, Math.max(0, adults - WarfareConfig.get(WarfareConfig.Limits.CIVILIAN_FLOOR_RESERVE, 4)));
         return new PolityModel.CensusSnapshot(
                 true, total, adults, reserveCap, Math.max(0L, adults * 6L), 0L, "loaded_scan", simTick);
     }

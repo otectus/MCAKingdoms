@@ -11,9 +11,27 @@ import java.util.*;
 public final class SearchText {
     /** Words that find one another. Kept small and explicit: a broad thesaurus would make results unpredictable. */
     private static final List<Set<String>> ALIASES = List.of(
-            Set.of("village", "settlement", "town"),
-            Set.of("aldea", "asentamiento", "pueblo"),
-            Set.of("村庄", "聚居地", "村子"),
+            Set.of("village", "settlement", "town", "home", "residence"),
+            Set.of("aldea", "asentamiento", "pueblo", "hogar", "residencia", "casa"),
+            Set.of("村庄", "聚居地", "村子", "定居点", "家园", "居住地"),
+            Set.of("tax", "taxes", "taxation", "duty", "fee", "purse", "money", "coin", "gold", "pay"),
+            Set.of("impuesto", "impuestos", "tasa", "bolsa", "dinero", "moneda", "pagar"),
+            Set.of("税", "税务", "钱袋", "钱币", "金币", "缴费", "付款"),
+            Set.of("market", "shop", "stall", "buy", "sell", "trade", "storehouse"),
+            Set.of("mercado", "tienda", "puesto", "comprar", "vender", "comercio", "almacen"),
+            Set.of("市场", "摊位", "商店", "购买", "出售", "贸易", "仓库"),
+            Set.of("war", "battle", "siege", "army", "armies", "campaign", "fight", "attack"),
+            Set.of("guerra", "batalla", "asedio", "ejercito", "campana", "luchar", "atacar"),
+            Set.of("战争", "战斗", "攻城", "军队", "战役", "宣战", "进攻"),
+            Set.of("bed", "sleep", "home", "residence", "citizenship"),
+            Set.of("cama", "dormir", "residencia", "ciudadania"),
+            Set.of("床", "睡觉", "公民", "定居"),
+            Set.of("banner", "shield", "heraldry", "seal", "charter", "press", "document"),
+            Set.of("estandarte", "escudo", "heraldica", "sello", "carta", "prensa", "documento"),
+            Set.of("旗帜", "盾牌", "纹章", "印章", "宪章", "印玺台"),
+            Set.of("prison", "jail", "cell", "captive", "arrest", "warrant", "bail", "outlaw", "law"),
+            Set.of("prision", "carcel", "celda", "cautivo", "arresto", "orden", "fianza", "ley"),
+            Set.of("监狱", "牢房", "俘虏", "逮捕", "保释", "法律"),
             Set.of("guild", "organization", "organisation"),
             Set.of("election", "vote", "ballot"),
             Set.of("agreement", "treaty", "accord"),
@@ -101,8 +119,18 @@ public final class SearchText {
     }
 
     private static boolean contains(String haystack, String token) {
-        if (haystack.contains(token)) return true;
+        if (token.indexOf('.') >= 0 || token.codePoints().anyMatch(SearchText::ideographic)) {
+            if (haystack.contains(token)) return true;
+        } else {
+            if (beginsWord(haystack, token)) return true;
+            String stemmed = stem(token);
+            if (!stemmed.equals(token) && stemmed.length() >= 3 && beginsWord(haystack, stemmed)) return true;
+        }
         Set<String> words = SYNONYMS.get(token);
+        if (words == null) {
+            String stemmed = stem(token);
+            if (!stemmed.equals(token)) words = SYNONYMS.get(stemmed);
+        }
         // A synonym is a word the player did not type, so it must begin a word: "job" finds "quests", never "request".
         if (words != null) for (String word : words) if (beginsWord(haystack, word)) return true;
         // Chinese and Japanese are written without spaces, so a typed phrase need not be one contiguous run of the
@@ -112,6 +140,31 @@ public final class SearchText {
                     && token.codePoints().noneMatch(point -> !ideographic(point));
         }
         return false;
+    }
+
+    /** Light morphological stemming for Latin tokens so plurals and inflections match base terms. */
+    static String stem(String token) {
+        if (token == null || token.length() < 4 || token.indexOf('.') >= 0
+                || token.codePoints().anyMatch(SearchText::ideographic)) {
+            return token == null ? "" : token;
+        }
+        if (token.length() >= 5 && token.endsWith("ies")) {
+            return token.substring(0, token.length() - 3) + "y";
+        }
+        if (token.length() >= 6 && token.endsWith("ing")) {
+            return token.substring(0, token.length() - 3);
+        }
+        if (token.length() >= 5 && (token.endsWith("xes") || token.endsWith("ses")
+                || token.endsWith("ches") || token.endsWith("shes") || token.endsWith("zes"))) {
+            return token.substring(0, token.length() - 2);
+        }
+        if (token.length() >= 5 && token.endsWith("ed")) {
+            return token.substring(0, token.length() - 2);
+        }
+        if (token.endsWith("s") && !token.endsWith("ss") && !token.endsWith("us") && !token.endsWith("is")) {
+            return token.substring(0, token.length() - 1);
+        }
+        return token;
     }
 
     private static boolean beginsWord(String haystack, String word) {

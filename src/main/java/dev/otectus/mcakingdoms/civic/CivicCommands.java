@@ -80,7 +80,7 @@ public final class CivicCommands {
                         var answer=dev.otectus.mcakingdoms.api.progression.ProgressionApi.evaluate(p,q);
                         c.getSource().sendSuccess(()->Component.literal(answer.status()+": "+(answer.matches()?"qualified":"not qualified")+" ("+answer.reason()+")"),false);
                         return answer.matches()?1:0;
-                    } catch(IllegalArgumentException failure) { c.getSource().sendFailure(Component.literal("Unknown qualification kind or invalid predicate."));return 0; }
+                    } catch(IllegalArgumentException failure) { c.getSource().sendFailure(Component.translatableWithFallback("command.mcakingdoms.guild.qualify_invalid", "Unknown qualification kind or invalid predicate."));return 0; }
                 })))));
 
         for(String action:new String[]{"introduction","commissions","hospitality","workshop"}) guild.then(Commands.literal(action)

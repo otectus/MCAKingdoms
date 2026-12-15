@@ -46,6 +46,7 @@ public final class McaKingdoms {
     private static final int MAX_PENDING_CHUNKS = 4_096;
     private static final Map<MinecraftServer, RuntimeState> RUNTIMES = new ConcurrentHashMap<>();
     private static final Map<MinecraftServer, Set<PendingChunk>> PENDING_CHUNKS = new ConcurrentHashMap<>();
+    private static final Map<java.util.UUID, java.util.UUID> BED_PROMPTS = new ConcurrentHashMap<>();
 
     public McaKingdoms() {
         // Before any config is registered or read: carry Ultima Kingdoms' config files over (0.1.1 rename).
@@ -56,6 +57,8 @@ public final class McaKingdoms {
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, dev.otectus.mcakingdoms.evolution.EvolutionConfig.SPEC, "mcakingdoms-evolution-common.toml");
         // 0.4.0 Living Realms (optional civic module): settings, stores, blocks, and companion hooks.
         var modBus = FMLJavaModLoadingContext.get().getModEventBus();
+        modBus.addListener(dev.otectus.mcakingdoms.config.ConfigEnumCanonicalizer::onConfigLoading);
+        modBus.addListener(dev.otectus.mcakingdoms.config.ConfigEnumCanonicalizer::onConfigReloading);
         dev.otectus.mcakingdoms.core.CustodyCompatBlocks.register(modBus);
         dev.otectus.mcakingdoms.warfare.sound.WarfareSounds.register(modBus);
         dev.otectus.mcakingdoms.warfare.block.WarfareBlocks.register(modBus);
@@ -386,8 +389,9 @@ public final class McaKingdoms {
         player.getPersistentData().put(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG, persisted);
         // One line, once: the route to the start view and Getting started (both recipes are there), and where to rebind the key.
         player.sendSystemMessage(net.minecraft.network.chat.Component.translatableWithFallback("notice.mcakingdoms.welcome",
-                "MCA: Kingdoms: press %s for Kingdom Tasks; its start view and Getting started show your first steps and both recipes. Change the key under Options › Controls › Key Binds › MCA: Kingdoms.",
-                net.minecraft.network.chat.Component.keybind("key.mcakingdoms.actions")));
+                "MCA: Kingdoms: press %s for Kingdom Hub (first steps and recipes), or %s for Field Command when active. Change keys under Options › Controls › Key Binds › MCA: Kingdoms.",
+                net.minecraft.network.chat.Component.keybind("key.mcakingdoms.actions"),
+                net.minecraft.network.chat.Component.keybind("key.mcakingdoms.field_command")));
     }
     @SubscribeEvent
     public void entityJoined(EntityJoinLevelEvent event) {
@@ -442,7 +446,45 @@ public final class McaKingdoms {
     }
 
     @SubscribeEvent
+    public void playerSetSpawn(net.minecraftforge.event.entity.player.PlayerSetSpawnEvent event) {
+        if (event.isForced() || event.getNewSpawn() == null) return;
+        if (!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player)) return;
+        if (!McaKingdomsConfig.PLAYER_REGISTRATION.get()) return;
+        MinecraftServer server = player.getServer();
+        RuntimeState runtime = server == null ? null : RUNTIMES.get(server);
+        if (runtime == null) return;
+        ServerLevel spawnLevel = server.getLevel(event.getSpawnLevel());
+        net.minecraft.core.BlockPos pos = event.getNewSpawn();
+        if (spawnLevel == null || !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(spawnLevel, pos)) return;
+        if (!(spawnLevel.getBlockState(pos).getBlock() instanceof net.minecraft.world.level.block.BedBlock)) return;
+        runtime.service().getSettlementAt(spawnLevel, pos).ifPresent(settlement -> {
+            var existingHome = runtime.service().getCivicIdentity(player)
+                    .flatMap(dev.otectus.mcakingdoms.api.CivicIdentityView::residenceSettlement);
+            if (existingHome.isPresent() && existingHome.get().equals(settlement.id())) return;
+            if (settlement.id().equals(BED_PROMPTS.get(player.getUUID()))) return;
+            BED_PROMPTS.put(player.getUUID(), settlement.id());
+            String task = existingHome.isPresent() ? "citizen.move_residence" : "citizen.register_residence";
+            player.sendSystemMessage(net.minecraft.network.chat.Component.translatableWithFallback(
+                            "notice.mcakingdoms.bed_home_prompt",
+                            "You rested in %s. Set it as your home? Press %s or click ",
+                            settlement.displayName(),
+                            net.minecraft.network.chat.Component.keybind("key.mcakingdoms.actions"))
+                    .copy().withStyle(net.minecraft.ChatFormatting.GOLD)
+                    .append(dev.otectus.mcakingdoms.interaction.InteractionNetwork.openLink(
+                            net.minecraft.network.chat.Component.translatableWithFallback(
+                                    "interaction.mcakingdoms.chat.make_home", "[Make Home]"),
+                            task)));
+        });
+    }
+
+    @SubscribeEvent
+    public void playerLoggedOut(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
+        BED_PROMPTS.remove(event.getEntity().getUUID());
+    }
+
+    @SubscribeEvent
     public void serverStopped(ServerStoppedEvent event) {
+        BED_PROMPTS.clear();
         // The final save has been queued: every store write completes before the server is gone.
         dev.otectus.mcakingdoms.persistence.StoreWriter.stop();
         dev.otectus.mcakingdoms.citizen.NpcAdulthood.clear();
@@ -451,6 +493,8 @@ public final class McaKingdoms {
         dev.otectus.mcakingdoms.warfare.CampaignService.clear(event.getServer());
         dev.otectus.mcakingdoms.warfare.service.PolityEnrollmentService.clear(event.getServer());
         dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.clear(event.getServer());
+        dev.otectus.mcakingdoms.warfare.FieldCommandNetwork.clearServerState();
+        dev.otectus.mcakingdoms.warfare.service.WarfareScheduler.clearServerState();
         dev.otectus.mcakingdoms.warfare.WarfareRuntime.clear(event.getServer());
         dev.otectus.mcakingdoms.compat.livingvillages.LvRuntime.detach(event.getServer());
         dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.clear(event.getServer());

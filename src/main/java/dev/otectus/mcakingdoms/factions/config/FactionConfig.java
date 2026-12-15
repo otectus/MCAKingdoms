@@ -9,7 +9,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class FactionConfig {
     public enum SyncMode { OFF, SHADOW, MCA_TO_FACTION, BIDIRECTIONAL_SEMANTIC }
     public enum LegacyAggregation { MEAN, MEDIAN, MAX, MIN, SUM }
-    public enum ReassignmentPolicy { FREEZE_HISTORY }
 
     public static final ForgeConfigSpec SPEC;
     public static final ForgeConfigSpec.EnumValue<SyncMode> SYNC_MODE;
@@ -17,9 +16,8 @@ public final class FactionConfig {
     public static final ForgeConfigSpec.BooleanValue PROPAGATE_DECAY;
     public static final ForgeConfigSpec.BooleanValue PROPAGATE_ADMIN;
     public static final ForgeConfigSpec.IntValue FACTION_OVERLAY_MAX;
-    public static final ForgeConfigSpec.LongValue RECEIPT_RETENTION_TICKS;
+    public static final ForgeConfigSpec.IntValue RECEIPT_RETENTION_TICKS;
     public static final ForgeConfigSpec.IntValue MISSING_MAPPING_CAPACITY;
-    public static final ForgeConfigSpec.EnumValue<ReassignmentPolicy> REASSIGNMENT_POLICY;
     public static final ForgeConfigSpec.EnumValue<LegacyAggregation> LEGACY_AGGREGATION;
     private static final AtomicBoolean REGISTERED = new AtomicBoolean();
 
@@ -41,11 +39,9 @@ public final class FactionConfig {
         FACTION_OVERLAY_MAX = builder.comment("Largest amount, up or down, that kingdom standing adds to a player's local MCA standing when the two are combined.")
                 .defineInRange("factionOverlayMax", 50, 0, 1_000);
         RECEIPT_RETENTION_TICKS = builder.comment("Game ticks a processed reputation change is remembered so it is never applied twice (default 12096000 = 168 hours at 20 ticks per second).")
-                .defineInRange("receiptRetentionTicks", 12_096_000L, 1L, Long.MAX_VALUE);
+                .defineInRange("receiptRetentionTicks", 12_096_000, 1, Integer.MAX_VALUE);
         MISSING_MAPPING_CAPACITY = builder.comment("Most reputation changes held for review when their settlement has no kingdom mapping yet; operators assign them with Assign an unmapped standing event.")
                 .defineInRange("missingMappingCapacity", 2_048, 1, 100_000);
-        REASSIGNMENT_POLICY = builder.comment("Informational: FREEZE_HISTORY is the only policy. Standing already earned stays with the kingdom it was earned under when a settlement changes kingdom.")
-                .defineEnum("settlementReassignmentPolicy", ReassignmentPolicy.FREEZE_HISTORY);
         builder.pop();
         builder.push("migration");
         LEGACY_AGGREGATION = builder.comment("How a player's several legacy standing values for one kingdom are combined when they are imported: MEAN, MEDIAN, MAX, MIN or SUM.",

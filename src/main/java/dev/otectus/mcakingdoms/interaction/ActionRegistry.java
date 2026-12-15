@@ -147,7 +147,7 @@ public final class ActionRegistry {
         public int integer(String key,Constraint constraint){return (int)number(key,constraint);}
         public boolean bool(String key){return Boolean.parseBoolean(text(key));}
         public Choice choice(String key){return selected.get(key);}
-        public String meta(String key,String name){var choice=selected.get(key);if(choice==null||!choice.metadata().containsKey(name))throw new IllegalArgumentException("Select the record again.");return choice.metadata().get(name);}
+        public String meta(String key,String name){var choice=selected.get(key);if(choice==null||!choice.metadata().containsKey(name))throw new InteractionNetwork.FormException(tr("interaction.mcakingdoms.error.reselect","Select the record again."));return choice.metadata().get(name);}
         public long revision(String key){return Long.parseLong(meta(key,"revision"));}
         public List<Choice> choices(String kind){return ActionRegistry.choices(kind,this);}
         public Map<String,String> values(){return values;}
@@ -192,7 +192,7 @@ public final class ActionRegistry {
     public static List<Task> tasks(ServerPlayer player){return TASKS.values().stream().filter(t->!t.operator()||player.hasPermissions(2)).toList();}
     /** Every registered task, regardless of who may open it; for coverage checks, never for a player listing. */
     public static List<Task> all(){return List.copyOf(TASKS.values());}
-    public static Task task(String id,ServerPlayer player){var task=TASKS.get(id);if(task==null||task.operator()&&!player.hasPermissions(2))throw new IllegalArgumentException("This task is unavailable to you.");return task;}
+    public static Task task(String id,ServerPlayer player){var task=TASKS.get(id);if(task==null||task.operator()&&!player.hasPermissions(2))throw new InteractionNetwork.FormException(tr("interaction.mcakingdoms.error.task_unavailable","This task is unavailable to you."));return task;}
     public static Optional<Task> find(String id){return Optional.ofNullable(TASKS.get(id));}
     public static Field pick(String key,String label,String kind){return new Field(key,label,"interaction.mcakingdoms.help.pick",Kind.CHOICE,"",false,c->c.choices(kind),kind);}
     public static Field pick(String key,String label,Function<Context,List<Choice>> options){return new Field(key,label,"interaction.mcakingdoms.help.pick",Kind.CHOICE,"",false,options,"");}

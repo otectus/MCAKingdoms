@@ -49,6 +49,59 @@ public final class CampaignMapWidget {
         this.scrollOffset = Math.max(0, this.scrollOffset + delta);
     }
 
+    public int maxListOffset(IntelSnapshot.ViewerMapSnapshot snapshot, int height) {
+        if (snapshot == null || snapshot.settlements().isEmpty()) return 0;
+        int maxRows = Math.max(1, (height - 16) / 13);
+        return Math.max(0, snapshot.settlements().size() - maxRows);
+    }
+
+    public boolean handleClick(
+            IntelSnapshot.ViewerMapSnapshot snapshot,
+            int x,
+            int y,
+            int width,
+            int height,
+            double mouseX,
+            double mouseY) {
+        if (snapshot == null || snapshot.settlements().isEmpty()) return false;
+        if (mouseX < x || mouseX > x + width || mouseY < y || mouseY > y + height) return false;
+        if (listFallback || width < 180 || height < 120) {
+            List<IntelSnapshot.ViewerSettlementMarker> sorted = sortedSettlements(snapshot);
+            int idx = scrollOffset + (int) ((mouseY - (y + 8)) / 13);
+            if (idx >= 0 && idx < sorted.size()) {
+                selectedSettlementId = sorted.get(idx).settlementId();
+                return true;
+            }
+            return false;
+        }
+        int cx = x + width / 2;
+        int cy = y + (height - 22) / 2;
+        UUID closest = null;
+        double bestDistSq = 12.0 * 12.0;
+        for (var s : snapshot.settlements()) {
+            int px = cx + (int) Math.round((s.x() - panX) * zoom);
+            int py = cy + (int) Math.round((s.z() - panZ) * zoom);
+            double dSq = (mouseX - px) * (mouseX - px) + (mouseY - py) * (mouseY - py);
+            if (dSq <= bestDistSq) {
+                bestDistSq = dSq;
+                closest = s.settlementId();
+            }
+        }
+        if (closest != null) {
+            selectedSettlementId = closest;
+            return true;
+        }
+        return false;
+    }
+
+    private static List<IntelSnapshot.ViewerSettlementMarker> sortedSettlements(IntelSnapshot.ViewerMapSnapshot snapshot) {
+        List<IntelSnapshot.ViewerSettlementMarker> sorted = new ArrayList<>(snapshot.settlements());
+        sorted.sort(Comparator.comparing(IntelSnapshot.ViewerSettlementMarker::ownOrAllied).reversed()
+                .thenComparing(IntelSnapshot.ViewerSettlementMarker::atWarWithViewer).reversed()
+                .thenComparing(IntelSnapshot.ViewerSettlementMarker::name));
+        return sorted;
+    }
+
     public void render(
             GuiGraphics gfx,
             Font font,
@@ -57,18 +110,20 @@ public final class CampaignMapWidget {
             int y,
             int width,
             int height) {
-        // High-contrast frame
-        gfx.fill(x, y, x + width, y + height, 0xE6141A21);
-        gfx.fill(x, y, x + width, y + 1, 0xFFC59B49);
-        gfx.fill(x, y + height - 1, x + width, y + height, 0xFFC59B49);
-        gfx.fill(x, y, x + 1, y + height, 0xFFC59B49);
-        gfx.fill(x + width - 1, y, x + width, y + height, 0xFFC59B49);
+        // High-contrast Stoneborn walnut cartography frame with brass border & corner rivets
+        gfx.fill(x, y, x + width, y + height, 0xF2242629);
+        gfx.renderOutline(x, y, width, height, 0xFF111315);
+        gfx.renderOutline(x + 1, y + 1, width - 2, height - 2, 0xFF55595C);
+        gfx.fill(x + 2, y + 2, x + 4, y + 4, 0xFF797C7B);
+        gfx.fill(x + width - 4, y + 2, x + width - 2, y + 4, 0xFF797C7B);
+        gfx.fill(x + 2, y + height - 4, x + 4, y + height - 2, 0xFF797C7B);
+        gfx.fill(x + width - 4, y + height - 4, x + width - 2, y + height - 2, 0xFF797C7B);
 
         if (snapshot == null || (snapshot.settlements().isEmpty() && snapshot.sightings().isEmpty())) {
             String emptyMsg = Component.translatableWithFallback(
                     "screen.mcakingdoms.campaign_map.empty",
                     "No known settlements or reports within range yet.").getString();
-            gfx.drawCenteredString(font, emptyMsg, x + width / 2, y + height / 2 - 4, 0xD8CFC0);
+            gfx.drawCenteredString(font, emptyMsg, x + width / 2, y + height / 2 - 4, 0xBDBAB1);
             return;
         }
 
@@ -91,31 +146,45 @@ public final class CampaignMapWidget {
         int cx = x + width / 2;
         int cy = y + (height - 22) / 2;
 
-        // Draw known corridors (land solid amber/slate, water cyan-blue)
+        // Draw known corridors: land solid amber, water dashed slate-blue, closed marked with midpoint (x)
         for (var edge : snapshot.edges()) {
             int sx = cx + (int) Math.round((edge.fromX() - panX) * zoom);
             int sy = cy + (int) Math.round((edge.fromZ() - panZ) * zoom);
             int tx = cx + (int) Math.round((edge.toX() - panX) * zoom);
             int ty = cy + (int) Math.round((edge.toZ() - panZ) * zoom);
-            int color = edge.waterRoute() ? 0xFF4CA8D8 : (edge.openAccess() ? 0xFFB8A474 : 0xFFAA4A44);
-            drawClippedSegment(gfx, sx, sy, tx, ty, color, x + 4, y + 4, x + width - 4, y + height - 24);
+            int color = edge.waterRoute() ? 0xFFACBBC7 : (edge.openAccess() ? 0xFF9A896B : 0xFFBC7972);
+            drawClippedSegment(gfx, sx, sy, tx, ty, color, edge.waterRoute(), !edge.openAccess(),
+                    x + 4, y + 4, x + width - 4, y + height - 24);
         }
 
-        // Draw settlement markers (distinguish confirmed vs uncertain reported)
+        // Draw settlement markers with distinct shape + [A]/[W]/[N] prefix for colorblind legibility
         for (var s : snapshot.settlements()) {
             int px = cx + (int) Math.round((s.x() - panX) * zoom);
             int py = cy + (int) Math.round((s.z() - panZ) * zoom);
             if (px < x + 10 || px > x + width - 10 || py < y + 10 || py > y + height - 28) continue;
 
-            int color = s.ownOrAllied() ? 0xFF5CE07B : (s.atWarWithViewer() ? 0xFFE35A4B : 0xFFE8C568);
+            int color = s.ownOrAllied() ? 0xFF9DAB94 : (s.atWarWithViewer() ? 0xFFD69D96 : 0xFFC7B58E);
             int size = s.exactCoordinates() ? 4 : 3;
-            gfx.fill(px - size, py - size, px + size, py + size, color);
-            if (s.settlementId().equals(selectedSettlementId)) {
-                gfx.fill(px - size - 2, py - size - 2, px + size + 2, py - size - 1, 0xFFFFFFFF);
-                gfx.fill(px - size - 2, py + size + 1, px + size + 2, py + size + 2, 0xFFFFFFFF);
+            String stanceTag;
+            if (s.ownOrAllied()) {
+                stanceTag = "[A] ";
+                gfx.fill(px - size, py - size, px + size, py + size, color);
+            } else if (s.atWarWithViewer()) {
+                stanceTag = "[W] ";
+                // Cross/diamond silhouette so war targets stay distinct from allies without relying on hue
+                gfx.fill(px - size, py - 1, px + size, py + 1, color);
+                gfx.fill(px - 1, py - size, px + 1, py + size, color);
+                gfx.fill(px - 2, py - 2, px + 2, py + 2, color);
+            } else {
+                stanceTag = "[N] ";
+                gfx.renderOutline(px - size, py - size, size * 2, size * 2, color);
             }
-            String tag = s.name() + (s.exactCoordinates() ? "" : " (~)");
-            gfx.drawString(font, font.plainSubstrByWidth(tag, Math.max(48, width / 3)), px + 6, py - 4, 0xFFF2E8D5);
+            if (s.settlementId().equals(selectedSettlementId)) {
+                gfx.fill(px - size - 2, py - size - 2, px + size + 2, py - size - 1, 0xFFE3DFD4);
+                gfx.fill(px - size - 2, py + size + 1, px + size + 2, py + size + 2, 0xFFE3DFD4);
+            }
+            String tag = stanceTag + s.name() + (s.exactCoordinates() ? "" : " (~)");
+            gfx.drawString(font, font.plainSubstrByWidth(tag, Math.max(48, width / 3)), px + 6, py - 4, 0xFFE3DFD4);
         }
 
         // Dated sighting markers (bounded uncertainty box + age)
@@ -123,16 +192,17 @@ public final class CampaignMapWidget {
             int rx = cx + (int) Math.round((r.approxX() - panX) * zoom);
             int rz = cy + (int) Math.round((r.approxZ() - panZ) * zoom);
             if (rx < x + 8 || rx > x + width - 8 || rz < y + 8 || rz > y + height - 28) continue;
-            gfx.fill(rx - 2, rz - 2, rx + 2, rz + 2, 0xFFD99838);
-            gfx.drawString(font, font.plainSubstrByWidth(r.confidence() + "%", 32), rx + 4, rz - 4, 0xFFE8B868);
+            gfx.fill(rx - 2, rz - 2, rx + 2, rz + 2, 0xFF9A896B);
+            gfx.drawString(font, font.plainSubstrByWidth(r.confidence() + "%", 32), rx + 4, rz - 4, 0xFFD0B58A);
         }
 
         // High-contrast Legend Bar
         String legend = Component.translatableWithFallback(
                 "screen.mcakingdoms.campaign_map.legend",
-                "Green: Allied · Red: War · Amber (~): Reported · Blue: Water Route").getString();
-        gfx.fill(x + 2, y + height - 18, x + width - 2, y + height - 2, 0xCC0D1117);
-        gfx.drawString(font, font.plainSubstrByWidth(legend, Math.max(40, width - 12)), x + 6, y + height - 14, 0xFFD4C9B4);
+                "Allied [A] · At War [W] · Neutral [N] · Land (solid) · Water (dashed) · Closed (x)").getString();
+        gfx.fill(x + 2, y + height - 18, x + width - 2, y + height - 2, 0xF2181A1C);
+        gfx.fill(x + 2, y + height - 18, x + width - 2, y + height - 17, 0x8855595C);
+        gfx.drawString(font, font.plainSubstrByWidth(legend, Math.max(40, width - 12)), x + 6, y + height - 14, 0xFFBDBAB1);
     }
 
     private void renderAccessibleList(
@@ -143,31 +213,45 @@ public final class CampaignMapWidget {
             int y,
             int width,
             int height) {
-        List<IntelSnapshot.ViewerSettlementMarker> sorted = new ArrayList<>(snapshot.settlements());
-        sorted.sort(Comparator.comparing(IntelSnapshot.ViewerSettlementMarker::ownOrAllied).reversed()
-                .thenComparing(IntelSnapshot.ViewerSettlementMarker::atWarWithViewer).reversed()
-                .thenComparing(IntelSnapshot.ViewerSettlementMarker::name));
+        List<IntelSnapshot.ViewerSettlementMarker> sorted = sortedSettlements(snapshot);
         int maxRows = Math.max(1, height / 13);
-        int start = Math.min(scrollOffset, Math.max(0, sorted.size() - 1));
+        int maxOffset = Math.max(0, sorted.size() - maxRows);
+        scrollOffset = Math.min(scrollOffset, maxOffset);
+        int start = scrollOffset;
         for (int i = start; i < Math.min(sorted.size(), start + maxRows); i++) {
             var s = sorted.get(i);
             int rowY = y + (i - start) * 13;
+            String stanceTag = s.ownOrAllied() ? "[A] " : (s.atWarWithViewer() ? "[W] " : "[N] ");
             String coordStr = s.exactCoordinates() ? ("(" + s.x() + ", " + s.z() + ")") : ("(~" + s.x() + ", ~" + s.z() + ")");
-            String line = s.name() + " · " + s.confidenceBadge() + " " + coordStr;
-            int color = s.ownOrAllied() ? 0xFF7BE894 : (s.atWarWithViewer() ? 0xFFF07868 : 0xFFEBD9A8);
+            String line = stanceTag + s.name() + " · " + s.confidenceBadge() + " " + coordStr;
+            if (s.settlementId().equals(selectedSettlementId)) {
+                gfx.fill(x - 2, rowY - 1, x + width + 2, rowY + 10, 0x44C7B58E);
+            }
+            int color = s.ownOrAllied() ? 0xFFB2C3A9 : (s.atWarWithViewer() ? 0xFFDFA9A2 : 0xFFD0BFA0);
             gfx.drawString(font, font.plainSubstrByWidth(line, Math.max(40, width - 8)), x, rowY, color);
         }
     }
 
     private static void drawClippedSegment(
-            GuiGraphics gfx, int x0, int y0, int x1, int y1, int color,
+            GuiGraphics gfx, int x0, int y0, int x1, int y1, int color, boolean dashed, boolean closed,
             int minX, int minY, int maxX, int maxY) {
         int steps = Math.max(1, Math.min(96, Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) / 3));
         for (int i = 0; i <= steps; i++) {
+            if (dashed && (i % 4) >= 2) continue;
             int px = x0 + (x1 - x0) * i / steps;
             int py = y0 + (y1 - y0) * i / steps;
             if (px >= minX && px <= maxX && py >= minY && py <= maxY) {
                 gfx.fill(px, py, px + 2, py + 2, color);
+            }
+        }
+        if (closed) {
+            int mx = (x0 + x1) / 2;
+            int my = (y0 + y1) / 2;
+            if (mx >= minX + 3 && mx <= maxX - 3 && my >= minY + 3 && my <= maxY - 3) {
+                for (int d = -2; d <= 2; d++) {
+                    gfx.fill(mx + d, my + d, mx + d + 1, my + d + 1, color);
+                    gfx.fill(mx + d, my - d, mx + d + 1, my - d + 1, color);
+                }
             }
         }
     }

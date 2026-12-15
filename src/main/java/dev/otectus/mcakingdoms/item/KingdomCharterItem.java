@@ -28,7 +28,12 @@ public final class KingdomCharterItem extends Item {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        if (player instanceof ServerPlayer serverPlayer) DocumentService.inspect(serverPlayer, stack).lines().forEach(serverPlayer::sendSystemMessage);
+        if (player instanceof ServerPlayer serverPlayer) {
+            DocumentService.inspect(serverPlayer, stack).lines().forEach(serverPlayer::sendSystemMessage);
+            String task = stack.hasTag() && stack.getTag().contains("Charter") ? "documents.inspect" : "documents.seal";
+            serverPlayer.sendSystemMessage(dev.otectus.mcakingdoms.interaction.InteractionNetwork.openLink(
+                    dev.otectus.mcakingdoms.interaction.ActionRegistry.tr("interaction.mcakingdoms.chat.open", "[Open]"), task));
+        }
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
     }
 

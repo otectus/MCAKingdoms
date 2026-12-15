@@ -34,17 +34,17 @@ public final class PerfEvents {
                 .requires(source -> source.hasPermission(3))
                 .then(Commands.literal("start").executes(c -> {
                     KingdomsTiming.start();
-                    c.getSource().sendSuccess(() -> Component.literal("MCA: Kingdoms timing started (figures reset)."), true);
+                    c.getSource().sendSuccess(() -> Component.translatableWithFallback("command.mcakingdoms.perf.started", "MCA: Kingdoms timing started (figures reset)."), true);
                     return 1;
                 }))
                 .then(Commands.literal("stop").executes(c -> {
                     KingdomsTiming.stop();
-                    c.getSource().sendSuccess(() -> Component.literal("MCA: Kingdoms timing stopped; the figures are kept until reset."), true);
+                    c.getSource().sendSuccess(() -> Component.translatableWithFallback("command.mcakingdoms.perf.stopped", "MCA: Kingdoms timing stopped; the figures are kept until reset."), true);
                     return 1;
                 }))
                 .then(Commands.literal("reset").executes(c -> {
                     KingdomsTiming.reset();
-                    c.getSource().sendSuccess(() -> Component.literal("MCA: Kingdoms timing figures reset."), false);
+                    c.getSource().sendSuccess(() -> Component.translatableWithFallback("command.mcakingdoms.perf.reset", "MCA: Kingdoms timing figures reset."), false);
                     return 1;
                 }))
                 .then(Commands.literal("report").executes(c -> {

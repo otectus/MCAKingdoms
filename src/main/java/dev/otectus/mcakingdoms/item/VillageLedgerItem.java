@@ -15,6 +15,18 @@ public final class VillageLedgerItem extends Item {
     }
 
     @Override
+    public void appendHoverText(
+            net.minecraft.world.item.ItemStack stack,
+            net.minecraft.world.level.Level level,
+            java.util.List<net.minecraft.network.chat.Component> lines,
+            net.minecraft.world.item.TooltipFlag flag) {
+        lines.add(net.minecraft.network.chat.Component.translatableWithFallback(
+                "tooltip.mcakingdoms.village_ledger",
+                "Use to open the Known Settlements ledger.")
+                .withStyle(net.minecraft.ChatFormatting.GRAY));
+    }
+
+    @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (player instanceof ServerPlayer serverPlayer) {

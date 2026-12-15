@@ -171,16 +171,44 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
 
         if (profile.ranged()) {
             this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
-        } else if (profile.family() == RoleCatalog.RoleFamily.OFFICER_STANDARD) {
-            this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
-        } else if (profile.family() == RoleCatalog.RoleFamily.ENGINEER) {
-            this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
-        } else if (profile.family() == RoleCatalog.RoleFamily.LINE_GUARD) {
-            this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+        } else {
+            switch (profile.family()) {
+                case LOCAL_WATCH -> {
+                    this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.STONE_SWORD));
+                    this.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+                }
+                case OFFICER_STANDARD, LINE_GUARD, MOUNTED_PATROL ->
+                        this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+                case ENGINEER ->
+                        this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
+                case SCOUT_COURIER ->
+                        this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.SPYGLASS));
+                case QUARTERMASTER_CARRIER ->
+                        this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.CHEST));
+                case MEDIC_BEARER ->
+                        this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.GLISTERING_MELON_SLICE));
+                default -> { }
+            }
         }
         for (var slot : net.minecraft.world.entity.EquipmentSlot.values()) {
             this.setDropChance(slot, boundStock ? 0.0F : 0.085F);
         }
+    }
+
+    @Override
+    protected net.minecraft.world.InteractionResult mobInteract(Player player, net.minecraft.world.InteractionHand hand) {
+        if (!this.level().isClientSide && hand == net.minecraft.world.InteractionHand.MAIN_HAND) {
+            RoleCatalog.RoleFamily family = roleFamily();
+            net.minecraft.network.chat.Component roleLabel = net.minecraft.network.chat.Component.translatableWithFallback(
+                    "warfare.mcakingdoms.soldier.role." + family.key, family.shortLabel);
+            net.minecraft.network.chat.Component stanceLabel = net.minecraft.network.chat.Component.translatableWithFallback(
+                    "warfare.mcakingdoms.soldier.stance." + stance().toLowerCase(Locale.ROOT), stance());
+            player.sendSystemMessage(net.minecraft.network.chat.Component.translatableWithFallback(
+                    "warfare.mcakingdoms.soldier.inspect",
+                    "%s (T%s) · %s · Ammo %s · Medical %s",
+                    roleLabel, tier(), stanceLabel, ammoCount(), medicalStock()));
+        }
+        return net.minecraft.world.InteractionResult.sidedSuccess(this.level().isClientSide);
     }
 
     public RoleCatalog.RoleFamily roleFamily() { return RoleCatalog.familyOf(roleId()); }

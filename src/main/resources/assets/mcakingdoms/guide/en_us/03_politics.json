@@ -404,6 +404,36 @@
           "id": "p_recover",
           "type": "paragraph",
           "text": "The ledger records a sealed document before the charter in your hand carries it, and the charter is confirmed when your player data is saved. If the server stopped in between, the record is still there and no charter carries it: hold a blank charter and use Recover a charter, which puts the same record on it, never a new one. Recover a charter also makes an explicit copy of a record a charter already carries, at a seal press; every copy reads the same and is revoked together. Revoking works even while new sealing is turned off."
+        },
+        {
+          "id": "recipe_kingdom_banner",
+          "type": "recipe",
+          "recipe": "mcakingdoms:kingdom_banner",
+          "output": "mcakingdoms:kingdom_banner"
+        },
+        {
+          "id": "recipe_heraldic_shield",
+          "type": "recipe",
+          "recipe": "mcakingdoms:heraldic_shield",
+          "output": "mcakingdoms:heraldic_shield"
+        },
+        {
+          "id": "recipe_court_noticeboard",
+          "type": "recipe",
+          "recipe": "mcakingdoms:court_noticeboard",
+          "output": "mcakingdoms:court_noticeboard"
+        },
+        {
+          "id": "recipe_seal_press",
+          "type": "recipe",
+          "recipe": "mcakingdoms:seal_press",
+          "output": "mcakingdoms:seal_press"
+        },
+        {
+          "id": "recipe_kingdom_charter",
+          "type": "recipe",
+          "recipe": "mcakingdoms:kingdom_charter",
+          "output": "mcakingdoms:kingdom_charter"
         }
       ],
       "commands": [],

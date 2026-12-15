@@ -121,10 +121,10 @@ public final class FactionCommands {
                     + entry.community() + " score=" + entry.localScore() + " reason=" + entry.reason()));
         }
         if (apply && !before.importable()) {
-            source.sendFailure(Component.literal("Faction migration refused; resolve unavailable source, mappings, conflicts, or existing marker"));
+            source.sendFailure(Component.translatableWithFallback("command.mcakingdoms.faction.migrate_refused", "Faction migration refused; resolve unavailable source, mappings, conflicts, or existing marker"));
             return 0;
         }
-        if (apply) source.sendSuccess(() -> Component.literal("Faction baselines imported without synthetic incidents"), true);
+        if (apply) source.sendSuccess(() -> Component.translatableWithFallback("command.mcakingdoms.faction.migrate_applied", "Faction baselines imported without synthetic incidents"), true);
         return report.unmapped().isEmpty() ? 1 : 0;
     }
 }

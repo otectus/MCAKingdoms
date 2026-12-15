@@ -112,6 +112,8 @@ public final class HeraldicBlock extends HorizontalDirectionalBlock implements E
         Component kingdom = Names.kingdomName(server, heraldic.kingdom());
         if (kind == Kind.NOTICEBOARD) {
             HeraldryService.readNoticeboard(serverPlayer, heraldic.kingdom()).forEach(serverPlayer::sendSystemMessage);
+            serverPlayer.sendSystemMessage(dev.otectus.mcakingdoms.interaction.InteractionNetwork.openLink(
+                    ActionRegistry.tr("interaction.mcakingdoms.chat.open", "[Open]"), "documents.browse"));
             return InteractionResult.CONSUME;
         }
         if (heraldic.historical()) {

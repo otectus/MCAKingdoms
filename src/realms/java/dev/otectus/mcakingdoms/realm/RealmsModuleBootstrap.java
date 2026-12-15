@@ -49,6 +49,42 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
     }
 
     @Override
+    public PlayerRealmContext playerRealmContext(MinecraftServer server, ServerPlayer player, UUID settlementId) {
+        if (!RealmConfig.enabled() || server == null || player == null || !RealmStore.existsOnDisk(server)) {
+            return new PlayerRealmContext(false, false, false, 0, 0L);
+        }
+        try {
+            RealmState state = RealmService.state(server);
+            boolean ruler = false;
+            boolean official = false;
+            if (settlementId != null) {
+                var realmOpt = RealmService.realmOf(server, settlementId);
+                if (realmOpt.isPresent()) {
+                    var realm = realmOpt.get();
+                    UUID pid = player.getUUID();
+                    ruler = realm.court.ruler != null && pid.equals(realm.court.ruler.id);
+                    official = ruler || realm.court.officials.values().stream().anyMatch(o -> pid.equals(o.id));
+                }
+            }
+            int openJobs = 0;
+            for (var job : state.jobs.values()) {
+                if (job.status == Society.JobStatus.OPEN && (settlementId == null || settlementId.equals(job.settlement))) {
+                    openJobs++;
+                }
+            }
+            long unpaidTax = 0L;
+            for (var payer : state.taxpayers.values()) {
+                if (player.getUUID().equals(payer.player)) {
+                    unpaidTax += Fiscal.outstanding(state, payer);
+                }
+            }
+            return new PlayerRealmContext(true, ruler, official, openJobs, unpaidTax);
+        } catch (RuntimeException unavailable) {
+            return new PlayerRealmContext(false, false, false, 0, 0L);
+        }
+    }
+
+    @Override
     public void initMod(IEventBus modBus) {
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, RealmConfig.SPEC, "mcakingdoms-realms-common.toml");
         MinecraftForge.EVENT_BUS.register(RealmRuntime.class);
@@ -111,7 +147,8 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
         boolean available = switch (feature) {
             case REALMS -> RealmConfig.enabled();
             case REALM_TAXES -> RealmConfig.enabled() && RealmConfig.get(RealmConfig.FISCAL, true);
-            case REALM_ARMIES -> RealmConfig.enabled() && RealmConfig.get(RealmConfig.ARMIES, true);
+            case REALM_ARMIES -> RealmConfig.enabled() && RealmConfig.get(RealmConfig.ARMIES, true)
+                    && !dev.otectus.mcakingdoms.realm.world.WarService.peacefulVeto(null);
             case REALM_MISSIONS -> RealmConfig.enabled() && RealmConfig.get(RealmConfig.MISSIONS, true);
             default -> true;
         };
@@ -157,7 +194,7 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                 case STRONGBOX -> {
                     CustodyService.registerPlayerStore(player, level, pos, Economy.StoreKind.PURSE, player.getGameProfile().getName());
                     player.sendSystemMessage(RealmBlocks.t("realm.mcakingdoms.block.strongbox.registered",
-                            "Your strongbox is registered as your purse. Use it while holding money to deposit; register it for autopay in Kingdom Tasks › My taxes."));
+                            "Your strongbox is registered as your purse. Use it while holding money to deposit; register it for autopay in Kingdom Hub › My taxes and obligations."));
                 }
                 case MARKET_STALL -> {
                     var store = CustodyService.registerPlayerStore(player, level, pos, Economy.StoreKind.BUSINESS, player.getGameProfile().getName());
@@ -188,13 +225,39 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
         }
         ItemStack held = sp.getMainHandItem();
         try {
+            if (held.isEmpty() && !sp.isShiftKeyDown()) {
+                boolean owner = sp.getUUID().equals(store.owner);
+                if (kind == CustodyCompatBlocks.Kind.MARKET_STALL) {
+                    dev.otectus.mcakingdoms.interaction.InteractionNetwork.openTask(sp, owner ? "market.price" : "market.buy", "", "");
+                    return InteractionResult.CONSUME;
+                }
+                if (kind == CustodyCompatBlocks.Kind.STRONGBOX && owner) {
+                    dev.otectus.mcakingdoms.interaction.InteractionNetwork.openTask(sp, "market.withdraw", "", "");
+                    return InteractionResult.CONSUME;
+                }
+                if (kind == CustodyCompatBlocks.Kind.STOREHOUSE
+                        && RealmService.can(server.getServer(), store.realm, sp.getUUID(), Polity.Power.STORE_MANAGE)) {
+                    dev.otectus.mcakingdoms.interaction.InteractionNetwork.openTask(sp, "economy.withdraw", "", "");
+                    return InteractionResult.CONSUME;
+                }
+            }
             if (held.isEmpty() || sp.isShiftKeyDown()) {
                 sp.sendSystemMessage(CustodyService.describe(server.getServer(), store));
-                if (kind == CustodyCompatBlocks.Kind.MARKET_STALL && !sp.getUUID().equals(store.owner)) {
+                boolean owner = sp.getUUID().equals(store.owner);
+                if (kind == CustodyCompatBlocks.Kind.MARKET_STALL && !owner) {
                     var offers = MarketService.offers(RealmService.state(server.getServer()), store);
                     for (var o : offers.subList(0, Math.min(6, offers.size())))
                         sp.sendSystemMessage(RealmBlocks.t("realm.mcakingdoms.market.offer", "• %s: %s each", RealmItems.describe(List.of(o.stack())), o.price()));
-                    sp.sendSystemMessage(RealmBlocks.t("realm.mcakingdoms.market.how_to_buy", "Buy in Kingdom Tasks › Buy from a market stall, standing here."));
+                    sp.sendSystemMessage(RealmBlocks.t("realm.mcakingdoms.market.how_to_buy", "Buy in Kingdom Hub › Buy from a market stall, standing here.")
+                            .copy().append(" ").append(dev.otectus.mcakingdoms.interaction.InteractionNetwork.openLink(
+                                    RealmBlocks.t("interaction.mcakingdoms.chat.open", "[Open]"), "market.buy")));
+                } else {
+                    String linkTask = kind == CustodyCompatBlocks.Kind.MARKET_STALL ? (owner ? "market.price" : "market.buy")
+                            : kind == CustodyCompatBlocks.Kind.STRONGBOX && owner ? "market.withdraw"
+                            : kind == CustodyCompatBlocks.Kind.STOREHOUSE && RealmService.can(server.getServer(), store.realm, sp.getUUID(), Polity.Power.STORE_MANAGE) ? "economy.withdraw"
+                            : "realm.overview";
+                    sp.sendSystemMessage(dev.otectus.mcakingdoms.interaction.InteractionNetwork.openLink(
+                            RealmBlocks.t("interaction.mcakingdoms.chat.open", "[Open]"), linkTask));
                 }
                 return InteractionResult.CONSUME;
             }
@@ -229,7 +292,11 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
         if (!RealmConfig.enabled() && !RealmStore.existsOnDisk(level.getServer())) return null;
         try {
             JusticeService.registerCell(sp, level, pos);
-            sp.sendSystemMessage(RealmBlocks.t("realm.mcakingdoms.cell.registered", "This cell is registered with the realm's justice."));
+            boolean held = RealmService.state(level.getServer()).custody.values().stream()
+                    .anyMatch(k -> sp.getUUID().equals(k.person) && RealmService.active(k));
+            sp.sendSystemMessage(RealmBlocks.t("realm.mcakingdoms.cell.registered", "This cell is registered with the realm's justice.")
+                    .copy().append(" ").append(dev.otectus.mcakingdoms.interaction.InteractionNetwork.openLink(
+                            RealmBlocks.t("interaction.mcakingdoms.chat.open", "[Open]"), held ? "justice.bail" : "realm.overview")));
         } catch (Stores.Refusal refused) {
             sp.sendSystemMessage(Component.translatableWithFallback(refused.key, refused.getMessage(), refused.args).withStyle(ChatFormatting.YELLOW));
         }

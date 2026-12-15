@@ -15,6 +15,8 @@ public final class PresentationConfig {
     public static final ForgeConfigSpec.EnumValue<Notices> POLITICAL_NOTICES;
     public static final ForgeConfigSpec.BooleanValue OFFICE_BADGES;
     public static final ForgeConfigSpec.IntValue OFFICE_BADGE_DISTANCE;
+    public static final ForgeConfigSpec.BooleanValue FIELD_HUD_QUIET;
+    public static final ForgeConfigSpec.BooleanValue REALMS_AMBIENT_NOTICES;
 
     /** How committed political moments are shown (A02): not at all (the default), as a chat line, or also as a banner. */
     public enum Notices { OFF, CHAT, BANNER }
@@ -69,6 +71,16 @@ public final class PresentationConfig {
         OFFICE_BADGE_DISTANCE = builder
                 .comment("How far away, in blocks, office badges are shown.")
                 .defineInRange("officeBadgeDistance", 16, 4, 48);
+        builder.pop();
+        builder.push("fieldHud");
+        FIELD_HUD_QUIET = builder
+                .comment("Hide the compact Field Command HUD plaque while keeping notifications in chat or the War Room.")
+                .define("quietMode", false);
+        builder.pop();
+        builder.push("realms");
+        REALMS_AMBIENT_NOTICES = builder
+                .comment("Show Living Realms local notices (food shortages, public jobs, alerts) in chat.")
+                .define("ambientNotices", true);
         builder.pop();
         SPEC = builder.build();
     }

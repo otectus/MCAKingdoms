@@ -1,4 +1,4 @@
-# MCA: Kingdoms warfare preset for config/mcakingdoms-warfare-common.toml (0.5.0 Forge 1.20.1).
+# MCA: Kingdoms warfare preset for config/mcakingdoms-warfare-common.toml (0.5.1, Forge 1.20.1 & NeoForge 1.21.1).
 # An example to copy by hand, never applied automatically. Back up config/ first; see docs/presets/README.md.
 # Standalone Native Warfare runs without Recruits. Optional Recruits 1.15.2 also enables legacy claim mapping and deployments.
 
@@ -46,8 +46,6 @@
 	useCivicBridgeIfAvailable = true
 	#Range: 0 ~ 30
 	foundingProtectionDays = 3
-	#Range: 0 ~ 240000
-	offlineGraceTicks = 24000
 	allowTemporaryFieldworks = true
 
 [warfare_policy]
@@ -56,7 +54,6 @@
 	allowOfflineTerritorialLoss = false
 	allowPropertyDamage = false
 	allowCivilianCapture = false
-	playerProtectionDefault = true
 	#Allowed Values: REVERSIBLE_WOUNDS_FIRST, BALANCED, LETHAL
 	casualtyMode = "REVERSIBLE_WOUNDS_FIRST"
 
@@ -65,28 +62,12 @@
 	enrollmentBatchSize = 8
 	#Range: 20 ~ 24000
 	aiCadenceTicks = 200
-	#Range: 1200 ~ 240000
-	diplomacyDemandTicks = 48000
-	#Range: 1 ~ 16
-	maxArmiesPerPolity = 4
-	#Range: 1 ~ 16
-	maxActiveBattles = 4
 	#Range: 4 ~ 64
 	maxBattleEntitiesPerSide = 24
-	#Range: 0 ~ 128
-	maxReinforcementBudget = 36
-	#Range: 1 ~ 32
-	maxConvoysPerPolity = 6
 	#Range: 0 ~ 128
 	professionalPoolPerTown = 24
 	#Range: 0 ~ 64
 	civilianFloorReserve = 4
-	#Range: 8 ~ 512
-	routeWorkPerTick = 64
-	#Range: 4 ~ 256
-	worldEditBlocksPerTick = 32
 	#Range: 1 ~ 60
 	maxPacketRatePerSec = 10
-	#Range: 128 ~ 8192
-	maxHistoryEntries = 2048
 
