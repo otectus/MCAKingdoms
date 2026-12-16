@@ -119,7 +119,9 @@ public final class WarfareNetwork {
             if(reason.length()>LINE_LIMIT){String plain=blocked.get().getString();reason=Component.Serializer.toJson(Component.literal(plain.substring(0,Math.min(500,plain.length()))), viewer.serverLevel().registryAccess());}
             commands.add(new Command(link.label(),link.value(),link.group(),reason));
         }
-        return new Snapshot(request.request(),settlement.id(),settlement.displayName(),revision,encoded,commands);
+        String title=settlement.displayName()==null?"":settlement.displayName();
+        if(title.length()>128)title=title.substring(0,128);
+        return new Snapshot(request.request(),settlement.id(),title,revision,encoded,commands);
     }
     static void encode(Snapshot value,net.minecraft.network.FriendlyByteBuf out){out.writeUUID(value.request());out.writeUUID(value.settlement());out.writeUtf(value.title(),128);out.writeVarLong(value.revision());
         out.writeVarInt(value.sections().size());value.sections().forEach(section->{out.writeUtf(section.key(),16);out.writeVarInt(section.lines().size());section.lines().forEach(line->out.writeUtf(line,LINE_LIMIT));});

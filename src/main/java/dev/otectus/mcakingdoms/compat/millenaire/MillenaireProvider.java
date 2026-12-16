@@ -131,7 +131,7 @@ public final class MillenaireProvider extends CachedProvider {
             try {
                 var candidate = SettlementCandidate.external(level.dimension(), settlement.center(), 16, SettlementBounds.around(settlement.center(), 16),
                         ID, settlement.providerKey(), null, Map.of(), settlement.displayName());
-                return Optional.of(impl.previewResolution(level, candidate).kingdomId());
+                return Optional.of(impl.previewLegacyBiomeResolution(level, candidate).kingdomId());
             } catch (RuntimeException failure) {
                 return Optional.empty();
             }

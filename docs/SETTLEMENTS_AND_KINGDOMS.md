@@ -38,18 +38,29 @@ When a settlement is first discovered, it is assigned to one of six built-in cul
 ### How Assignment Priority Works
 
 When evaluating a brand-new settlement, rules are checked in this order:
-1. Explicit assignment (manual registration or addon API).
-2. Ordinary biome rules (exact biome IDs beat `#biome` tags; higher rule `priority` wins across sampled points).
-3. Structure style rules (`minecraft:desert`, `ctov:...`, `towns_and_towers:...`, etc.) and kingdom `style_hints`.
-4. Environmental biome rules (marked `"environmental": true`).
-5. The single `fallback` kingdom (`mcakingdoms:serenum` by default).
+1. Explicit assignment (`explicitKingdom`, such as manual assignment or addon API).
+2. Registered custom `KingdomResolver`s in registration order.
+3. **Territory policy (`territory.mode` in `config/mcakingdoms-common.toml`):**
+   - **`HOMELANDS` *(default)*:** Uses the world's saved `Homelands` layout at the settlement's stable placement point (the start-chunk center `(16 × cx + 8, 16 × cz + 8)` for generated villages, or normalized anchor otherwise), returning `AssignmentSource.HOMELAND` while keeping already-loaded terrain metadata intact.
+   - **`BIOME` *(opt-in)*:** Evaluates ordinary biome rules (exact biome IDs beat `#biome` tags; higher rule `priority` wins across sampled points), structure style rules (`minecraft:desert`, `ctov:...`, etc.), environmental biome rules, and finally the single `fallback` kingdom (`mcakingdoms:serenum`).
 
-### Cultural Kingdom vs. Government vs. Military Control
+### Connected Homelands (`0.5.2`)
 
-Three separate layers describe a settlement—never confuse them:
-- **Cultural Kingdom:** Who the settlement's people are culturally (set at discovery; shown on banners and in the Village Ledger). Conquest does **not** change it.
-- **Government:** Whether that kingdom has an organized political council, leader, treaties, and laws (founded explicitly; optional).
-- **Military Control:** Who physically holds the settlement's claim in Standalone Native Warfare (`0.5.1`, Forge `1.20.1` & NeoForge `1.21.1`), Recruits, or Living Realms right now. An occupied town keeps its cultural kingdom (`originalKingdomId`) and family ties even while occupied (see [Standalone Native Warfare](NATIVE_WARFARE.md)).
+With **Connected Homelands** (`territory.mode = "HOMELANDS"`), each kingdom in the frozen roster owns **one continuous, smoothly warped homeland region per dimension**. Walking from forest through a sandstone patch inside Yew keeps new villages Yewish until you cross the frontier border into another kingdom's homeland. Open **Kingdom Hub (`K`) › Homelands** (or run `/kingdoms territory here`) to view regional borders and authorized towns without revealing undiscovered settlements or loading chunks.
+
+Keep these **four layers** distinct in code and play:
+
+| Question | Source of truth | Example at an occupied border town |
+| --- | --- | --- |
+| **Which homeland covers this coordinate?** | Pure regional lookup at `(X, Z)` | Yew |
+| **Which culture does this town belong to?** | Saved settlement `kingdomId` | Lunari *(by operator assignment)* |
+| **Who governs it?** | Government / Polity / Realm APIs | Independent local council |
+| **Who holds it now?** | Control & occupation state visible to the viewer | Madera *(if known)* |
+
+Regional lines grant no office, civic residence, land claim, tax, block protection, settlement discovery, hostility, or military authority. Optional [Living Realms enrollment](LIVING_REALMS.md) and [Native Warfare](NATIVE_WARFARE.md) keep independent councils separate; in the Full edition, new campaigns wanting all towns of a culture grouped under one realm automatically can still set `startup.politicalStart = "LEGACY_KINGDOMS"` in `config/mcakingdoms-realms-common.toml` before world start (existing governments and seeded realms always take precedence).
+
+> [!IMPORTANT]
+> **Upgrading an existing world & opting into `BIOME` mode:** Upgrading to `0.5.2` **never rewrites existing settlements**. Older worlds retain every saved `kingdomId` while writing the initial `Homelands` profile (`Schema 2` in `mcakingdoms_settlements.dat`) on first `HOMELANDS` start. Operators can review proposed updates read-only via `/kingdoms territory review [page]` and selectively apply them, or keep classic biome assignment by setting `territory.mode = "BIOME"` in `config/mcakingdoms-common.toml` before startup (worlds that have never created a homeland profile keep `Schema 1`). Always back up the stopped world and `config/` together before layout or reclassification changes; mode switches and layout replacements never undo prior reassignments.
 
 ## Personal Discovery and Entry Titles
 

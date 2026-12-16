@@ -1,8 +1,12 @@
 {
-  "parent": "minecraft:block/orientable",
+  "parent": "minecraft:block/cube",
   "textures": {
-    "front": "mcakingdoms:block/strongbox_front",
-    "side": "mcakingdoms:block/strongbox_side",
-    "top": "mcakingdoms:block/strongbox_top"
+    "particle": "#north",
+    "north": "mcakingdoms:block/strongbox_front",
+    "south": "mcakingdoms:block/strongbox_back",
+    "west": "mcakingdoms:block/strongbox_side",
+    "east": "mcakingdoms:block/strongbox_side",
+    "up": "mcakingdoms:block/strongbox_top",
+    "down": "mcakingdoms:block/strongbox_top"
   }
 }

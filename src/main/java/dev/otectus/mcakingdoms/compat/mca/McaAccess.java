@@ -83,6 +83,91 @@ final class McaAccess {
         }
     }
 
+    static Optional<Object> findVillage(ServerLevel level, int villageId) {
+        if ((!detectorAvailable() && !evidenceAvailable()) || villageId < 0 || RESOLVED.managerGet() == null) {
+            return Optional.empty();
+        }
+        try {
+            Object manager = RESOLVED.managerGet().invoke(level);
+            if (RESOLVED.managerGetOrEmpty() != null) {
+                Object result = RESOLVED.managerGetOrEmpty().invoke(manager, villageId);
+                if (result instanceof Optional<?> optional) {
+                    return optional.map(Object.class::cast);
+                }
+            }
+            if (manager instanceof Iterable<?> iterable) {
+                for (Object village : iterable) {
+                    if (RESOLVED.village().isInstance(village)
+                            && (int) RESOLVED.villageGetId().invoke(village) == villageId) {
+                        return Optional.of(village);
+                    }
+                }
+            }
+            return Optional.empty();
+        } catch (Throwable throwable) {
+            LOGGER.debug("[MCA: Kingdoms] Failed to look up MCA village {}: {}", villageId, throwable.toString());
+            return Optional.empty();
+        }
+    }
+
+    static Optional<String> villageName(Object village) {
+        if (village == null || RESOLVED.village() == null || !RESOLVED.village().isInstance(village)
+                || RESOLVED.villageGetName() == null) {
+            return Optional.empty();
+        }
+        try {
+            Object result = RESOLVED.villageGetName().invoke(village);
+            if (result instanceof String raw) {
+                String clean = raw.strip();
+                return clean.isEmpty() ? Optional.empty() : Optional.of(clean);
+            }
+            return Optional.empty();
+        } catch (Throwable throwable) {
+            LOGGER.debug("[MCA: Kingdoms] Failed to read MCA village name: {}", throwable.toString());
+            return Optional.empty();
+        }
+    }
+
+    static Optional<BlockPos> villageCenter(Object village) {
+        if (village == null || RESOLVED.village() == null || !RESOLVED.village().isInstance(village)
+                || RESOLVED.villageGetCenter() == null) {
+            return Optional.empty();
+        }
+        try {
+            Vec3i center = (Vec3i) RESOLVED.villageGetCenter().invoke(village);
+            return center == null ? Optional.empty() : Optional.of(new BlockPos(center.getX(), center.getY(), center.getZ()));
+        } catch (Throwable throwable) {
+            return Optional.empty();
+        }
+    }
+
+    static boolean setVillageName(ServerLevel level, Object village, String name) {
+        if (level == null || village == null || RESOLVED.village() == null || !RESOLVED.village().isInstance(village)
+                || RESOLVED.villageSetName() == null || RESOLVED.managerGet() == null) {
+            return false;
+        }
+        String clean = McaVillageNameSync.toMcaVillageName(name);
+        if (clean.isEmpty()) {
+            return false;
+        }
+        try {
+            RESOLVED.villageSetName().invoke(village, clean);
+            if (RESOLVED.villageMarkDirty() != null) {
+                RESOLVED.villageMarkDirty().invoke(village);
+            }
+            Object manager = RESOLVED.managerGet().invoke(level);
+            if (manager instanceof net.minecraft.world.level.saveddata.SavedData savedData) {
+                savedData.setDirty();
+            } else if (manager != null && RESOLVED.managerSetDirty() != null) {
+                RESOLVED.managerSetDirty().invoke(manager);
+            }
+            return true;
+        } catch (Throwable throwable) {
+            LOGGER.warn("[MCA: Kingdoms] Failed to update MCA village name to '{}': {}", clean, throwable.toString());
+            return false;
+        }
+    }
+
     static Optional<Object> nearestVillage(ServerLevel level, BlockPos center, int margin) {
         if (!detectorAvailable()) {
             return Optional.empty();
@@ -186,7 +271,7 @@ final class McaAccess {
         if (root == null) {
             List<String> absent = List.of("class <known MCA root>.entity.VillagerEntityMCA");
             return new Resolved("unresolved", null, null, null, null, null, null, null, null, null, null,
-                    absent, absent);
+                    null, null, null, null, null, absent, absent);
         }
 
         List<String> sharedMissing = new ArrayList<>();
@@ -195,11 +280,16 @@ final class McaAccess {
         MethodHandle villageGetCenter = method(sharedMissing, village, "getCenter");
         MethodHandle villageGetBox = method(sharedMissing, village, "getBox");
         MethodHandle villageIsVillage = method(sharedMissing, village, "isVillage");
+        MethodHandle villageGetName = optionalMethod(village, "getName");
+        MethodHandle villageSetName = optionalMethod(village, "setName", String.class);
+        MethodHandle villageMarkDirty = optionalMethod(village, "markDirty");
 
         List<String> detectorMissing = new ArrayList<>(sharedMissing);
         Class<?> manager = requiredType(detectorMissing, root + ".server.world.data.VillageManager");
         MethodHandle managerGet = method(detectorMissing, manager, "get", ServerLevel.class);
         MethodHandle managerFindNearest = method(detectorMissing, manager, "findNearestVillage", BlockPos.class, int.class);
+        MethodHandle managerGetOrEmpty = optionalMethod(manager, "getOrEmpty", int.class);
+        MethodHandle managerSetDirty = optionalMethod(manager, "setDirty");
 
         List<String> evidenceMissing = new ArrayList<>(sharedMissing);
         Class<?> residency = requiredType(evidenceMissing, root + ".entity.ai.Residency");
@@ -215,8 +305,13 @@ final class McaAccess {
                 villageGetCenter,
                 villageGetBox,
                 villageIsVillage,
+                villageGetName,
+                villageSetName,
+                villageMarkDirty,
                 managerGet,
                 managerFindNearest,
+                managerGetOrEmpty,
+                managerSetDirty,
                 List.copyOf(detectorMissing),
                 List.copyOf(evidenceMissing));
     }
@@ -244,6 +339,18 @@ final class McaAccess {
             return MethodHandles.publicLookup().unreflect(method);
         } catch (Throwable throwable) {
             missing.add(owner.getName() + "#" + name);
+            return null;
+        }
+    }
+
+    private static MethodHandle optionalMethod(Class<?> owner, String name, Class<?>... parameters) {
+        if (owner == null) {
+            return null;
+        }
+        try {
+            Method method = owner.getMethod(name, parameters);
+            return MethodHandles.publicLookup().unreflect(method);
+        } catch (Throwable ignored) {
             return null;
         }
     }
@@ -288,8 +395,13 @@ final class McaAccess {
             MethodHandle villageGetCenter,
             MethodHandle villageGetBox,
             MethodHandle villageIsVillage,
+            MethodHandle villageGetName,
+            MethodHandle villageSetName,
+            MethodHandle villageMarkDirty,
             MethodHandle managerGet,
             MethodHandle managerFindNearest,
+            MethodHandle managerGetOrEmpty,
+            MethodHandle managerSetDirty,
             List<String> detectorMissing,
             List<String> evidenceMissing
     ) {

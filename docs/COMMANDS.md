@@ -14,7 +14,7 @@
 | --- | :---: | --- |
 | `/kingdoms` | `0` | Show command overview and quoting tips |
 | `/kingdoms open [<task>]` | `0` | Open the Kingdom Hub (or a specific task screen) directly on your client |
-| `/kingdoms help [topic]` | `0` | Show clickable syntax suggestions for a topic (`quoting`, `village`, `kingdom`, `citizen`, `politics`, `guild`, `faction`, `open`, `residence`, `realm`, `warfare`, `dynasty`, `development`, `economy`, `maintenance`, `definitions`, `capitals`, `compat`, `waystones`, `external`, `livingvillages`, `integrations`, `evolution`, `reload`, `health`); clicking copies to chat without running |
+| `/kingdoms help [topic]` | `0` | Show clickable syntax suggestions for a topic (`quoting`, `village`, `territory`, `kingdom`, `citizen`, `politics`, `guild`, `faction`, `open`, `residence`, `realm`, `warfare`, `dynasty`, `development`, `economy`, `maintenance`, `definitions`, `capitals`, `compat`, `waystones`, `external`, `livingvillages`, `integrations`, `evolution`, `reload`, `health`); clicking copies to chat without running |
 | `/kingdoms health` | `2` | Full Server health report (switches, providers/capabilities, saved-data writability, capacity >=80%, last reload, Ultima migration, reconciliation state) |
 | `/kingdoms integrations` | `2` | Detailed installed version & capability probe report for all companions |
 | `/kingdoms reload` | `2` | Reload datapacks and report each definition domain as accepted, partial, or failed |
@@ -30,13 +30,19 @@
 | `/kingdoms village create [radius] [name...]` | `2` | Manually register a settlement (`radius`: `16`–`512`, default `64`) |
 | `/kingdoms village rename "<settlement>" <newName...>` | `2` | Rename a settlement (retains old name as alias) |
 | `/kingdoms village setkingdom "<settlement>" <kingdom>` | `2` | Reassign a settlement to another kingdom ID |
-| `/kingdoms village reclassify "<settlement>"` | `2` | Re-run biome and structure-style classification (unless locked) |
+| `/kingdoms village reclassify "<settlement>"` | `2` | Re-run the active territory policy (`HOMELANDS` or `BIOME`) on an unlocked settlement |
 | `/kingdoms village lock "<settlement>"` | `2` | Lock settlement name and kingdom against automatic changes |
 | `/kingdoms village unlock "<settlement>"` | `2` | Unlock settlement name and kingdom |
 | `/kingdoms village discover [radiusChunks]` | `2` | Scan loaded chunks (`1`–`32`, default `8`) for villages/POIs |
 | `/kingdoms village reconcile [radiusChunks]` | `2` | Merge split records of one generated village in loaded chunks (`0`–`32`, default `8`) |
 | `/kingdoms village merge "<source>" "<target>"` | `2` | Merge `<source>` settlement into `<target>` |
-| `/kingdoms village debug ["settlement"]` | `2` | Inspect assignment trace, structure IDs, and footprint bounding box |
+| `/kingdoms village debug ["settlement"]` | `2` | Inspect assignment trace, placement point, recorded homeland evidence, regional homeland lookup, structure IDs, and footprint bounding box |
+| `/kingdoms territory here` | `0` | Report current regional homeland and any current settlement's saved kingdom (read-only) |
+| `/kingdoms territory inspect <dimension> <x> <z>` | `2` | Query effective homeland profile and winning kingdom at coordinates without loading chunks |
+| `/kingdoms territory layout preview` | `2` | Preview pending `[territory]` spacing/roster changes using the original captured origin (read-only; prints bound apply token) |
+| `/kingdoms territory layout apply <token>` | `2` | Confirm and apply a previewed homeland layout profile (existing settlements retain saved identities) |
+| `/kingdoms territory review [page]` | `2` | Review up to 16 saved settlements per page against the active homeland profile with eligible/skip status (read-only; prints bound apply token) |
+| `/kingdoms territory apply <token>` | `2` | Execute reviewed eligible changes for that page at most once per 20 server ticks |
 | `/kingdoms residence status` | `0` | Inspect your recorded civic residence and bed evidence |
 | `/kingdoms residence register` | `0` | Register your civic residence at your current settlement and bed |
 | `/kingdoms residence move` | `0` | Move your civic residence after cooldown |

@@ -61,7 +61,8 @@ class TranslationCoverageTest {
             dev.otectus.mcakingdoms.development.DevelopmentMode.values(), dev.otectus.mcakingdoms.development.DevelopmentSavedData.State.values(),
             dev.otectus.mcakingdoms.development.DevelopmentSavedData.Provenance.values(), dev.otectus.mcakingdoms.development.DevelopmentTemplate.Role.values(),
             dev.otectus.mcakingdoms.compat.livingvillages.LvState.Term.values(), dev.otectus.mcakingdoms.compat.livingvillages.LvState.TreatyStatus.values(),
-            dev.otectus.mcakingdoms.compat.livingvillages.LvState.BindingStatus.values(), dev.otectus.mcakingdoms.compat.livingvillages.LvState.OperationKind.values());
+            dev.otectus.mcakingdoms.compat.livingvillages.LvState.BindingStatus.values(), dev.otectus.mcakingdoms.compat.livingvillages.LvState.OperationKind.values(),
+            dev.otectus.mcakingdoms.territory.TerritoryMode.values());
     private static final List<String> LOCALES = List.of("en_us", "es_es", "zh_cn");
 
     private static JsonObject lang(String locale) throws IOException {

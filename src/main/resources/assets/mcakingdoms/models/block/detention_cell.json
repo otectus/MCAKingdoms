@@ -1,6 +1,12 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/cube",
   "textures": {
-    "all": "mcakingdoms:block/detention_cell"
+    "particle": "#north",
+    "north": "mcakingdoms:block/detention_cell_stone",
+    "south": "mcakingdoms:block/detention_cell_stone",
+    "west": "mcakingdoms:block/detention_cell_stone",
+    "east": "mcakingdoms:block/detention_cell_stone",
+    "up": "mcakingdoms:block/detention_cell",
+    "down": "mcakingdoms:block/detention_cell_stone"
   }
 }

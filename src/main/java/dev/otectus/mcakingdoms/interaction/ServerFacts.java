@@ -59,6 +59,18 @@ public final class ServerFacts {
         lines.add(heading("settlements.title", "Settlements and kingdoms"));
         lines.add(f("settlements.player", "Always on. You know %s settlements; the Village Ledger and Read a known settlement list them.",
                 knowledge.all(viewer, McaKingdomsApi.get(server), Optional.empty(), 4096).size()));
+        if (McaKingdomsApi.get(server) instanceof dev.otectus.mcakingdoms.core.KingdomsServiceImpl impl) {
+            var diag = impl.getHomelandDiagnostic();
+            if (diag.effectiveMode() == dev.otectus.mcakingdoms.territory.TerritoryMode.BIOME) {
+                lines.add(f("territory.player.biome", "Territory mode: Biome & style rules assign kingdoms to individual settlements."));
+            } else if (diag.profile().isPresent()) {
+                var p = diag.profile().get();
+                lines.add(f("territory.player.homelands", "Territory mode: Connected Homelands (layout revision %s, spacing %s blocks). Open Homelands in Kingdom Hub to inspect regions.",
+                        p.layoutRevision(), p.spacing()));
+            } else {
+                lines.add(f("territory.player.unavailable", "Territory mode: Connected Homelands (%s).", diag.state().name()));
+            }
+        }
         if (!knowledge.writable()) lines.add(Unavailable.READ_ONLY.explain(f("settlements.discovery", "new discoveries are not recorded until an operator repairs the discovery file")));
         var mca = dev.otectus.mcakingdoms.compat.mca.McaCompat.status();
         lines.add(mca.installed().isEmpty() ? f("mca.absent", "MCA Reborn: not installed. Settlements and records work without it; villagers' home evidence is unavailable.")
@@ -223,6 +235,9 @@ public final class ServerFacts {
         lines.addAll(WaystonesTasks.health(server));
         lines.addAll(ExternalTasks.health(server));
         lines.addAll(recoveryHealth(server));
+
+        lines.add(heading("health.territory", "Connected Homelands"));
+        lines.addAll(territoryHealth(server));
 
         lines.add(heading("health.switches", "Switches"));
         lines.add(f("health.discovery", "Village identity %s; automatic reconciliation %s; start-up reconciliation %s; resident founding %s.",
@@ -422,6 +437,51 @@ public final class ServerFacts {
         for (var binding : bindings.stream().limit(16).toList())
             lines.add(f("health.capitals.binding", "Capital #%s → %s: %s (%s).", binding.capital().toString().substring(0, 4), dev.otectus.mcakingdoms.interaction.Names.kingdomName(server, binding.kingdom()),
                     ActionRegistry.enumLabel(binding.status()), dev.otectus.mcakingdoms.interaction.PlayerWords.component(binding.reason())));
+        return lines;
+    }
+
+    private static List<Component> territoryHealth(MinecraftServer server) {
+        List<Component> lines = new ArrayList<>();
+        if (!(McaKingdomsApi.get(server) instanceof dev.otectus.mcakingdoms.core.KingdomsServiceImpl impl)) {
+            lines.add(f("health.territory_unavailable", "Connected Homelands service is unavailable."));
+            return lines;
+        }
+        var diag = impl.getHomelandDiagnostic();
+        boolean restartPending = diag.effectiveMode() != diag.configuredMode();
+        lines.add(f("health.territory_mode", "Effective territory mode: %s · configured: %s%s · state: %s.",
+                diag.effectiveMode().name(), diag.configuredMode().name(),
+                restartPending ? " (restart required to switch)" : "",
+                diag.state().name()));
+        diag.profile().ifPresentOrElse(profile -> {
+            lines.add(f("health.territory_profile", "Saved layout v%s revision %s: origin (%s, %s), spacing %s blocks, %s frozen kingdom(s): %s.",
+                    profile.algorithm(), profile.layoutRevision(), profile.originX(), profile.originZ(),
+                    profile.spacing(), profile.kingdomIds().size(),
+                    profile.kingdomIds().stream().map(Object::toString).reduce((a, b) -> a + ", " + b).orElse("none")));
+            String pendingList = diag.pendingKingdoms().isEmpty() ? "all defined" : String.join(", ", diag.pendingKingdoms());
+            if (diag.pendingSpacing() != profile.spacing() || !diag.pendingKingdoms().isEmpty()) {
+                lines.add(f("health.territory_pending", "Pending config: spacingBlocks=%s, kingdoms=[%s] (preview with /kingdoms territory layout preview).",
+                        diag.pendingSpacing(), pendingList));
+            }
+        }, () -> lines.add(f("health.territory_no_profile", "No homeland profile saved yet (Schema 1 preserved in BIOME mode).")));
+        if (!diag.missingDefinitions().isEmpty()) {
+            lines.add(Component.empty().append(f("health.territory_missing_defs",
+                    "Missing homeland definitions (%s): %s — polygons reserved as 'Definition missing'; restore datapack + /reload or preview a new layout.",
+                    diag.missingDefinitions().size(),
+                    diag.missingDefinitions().stream().map(Object::toString).reduce((a, b) -> a + ", " + b).orElse("")))
+                    .withStyle(ChatFormatting.GOLD));
+        }
+        if (diag.upgradedRetainedTowns() > 0) {
+            lines.add(Component.empty().append(f("health.territory_upgraded",
+                    "Upgraded save: %s settlement(s) kept their saved kingdoms. Run /kingdoms territory review (back up world first), or set territory.mode = BIOME.",
+                    diag.upgradedRetainedTowns())).withStyle(ChatFormatting.AQUA));
+        }
+        var batch = impl.territoryReview().batchStatus();
+        if (batch.running()) {
+            lines.add(f("health.territory_batch", "Reclassification batch running (page %s): applied %s, skipped %s, refused %s, untouched %s.",
+                    batch.page(), batch.applied().size(), batch.skipped().size(), batch.refused().size(), batch.untouched().size()));
+        }
+        diag.detail().ifPresent(detail -> lines.add(Component.empty().append(
+                f("health.territory_detail", "Diagnostic: %s", detail)).withStyle(ChatFormatting.GOLD)));
         return lines;
     }
 }

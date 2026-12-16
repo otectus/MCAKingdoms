@@ -438,6 +438,13 @@ public final class RealmRuntime {
     }
 
     @SubscribeEvent
+    public static void settlementRenamed(dev.otectus.mcakingdoms.api.event.SettlementRenamedEvent event) {
+        MinecraftServer server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (server == null || !server.isSameThread() || !started || DORMANT.contains(server)) return;
+        RealmService.onSettlementRenamed(server, event.settlement().id(), event.oldName(), event.settlement().displayName());
+    }
+
+    @SubscribeEvent
     public static void loggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || !started || DORMANT.contains(player.getServer())) return;
         MinecraftServer server = player.getServer();

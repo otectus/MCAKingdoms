@@ -1,0 +1,15 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="Test fixture only"
+
+[[mods]]
+modId="mcakingdoms_acceptance"
+version="1"
+displayName="MCA: Kingdoms Acceptance Harness"
+
+[[dependencies.mcakingdoms_acceptance]]
+modId="mcakingdoms"
+type="required"
+versionRange="[0.1.0,)"
+ordering="AFTER"
+side="SERVER"

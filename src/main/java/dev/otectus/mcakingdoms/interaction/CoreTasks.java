@@ -68,8 +68,10 @@ public final class CoreTasks {
             lines.add(impl(c).previewKingdomChange(s.id(),c.id("kingdom")).<Object>map(reason->t("blocked","Blocked now: %s. Apply will be refused until that is resolved.",reason))
                     .orElse(t("unblocked","No blocking reference was found now; Apply checks again.")));
             return lines;});
-        task("settlement.reclassify","Reevaluate kingdom assignment","Runs the current biome and structure-style rules for this settlement again, unless its kingdom is locked.",true,true,List.of(pick("settlement","Settlement","settlement")),
-                c->{var s=api(c).reclassify(c.uuid("settlement"));return t("reclassified","Assignment reevaluated from current definitions: %s.",kingdomName(c,s.kingdomId()));});
+        add(new Task("settlement.reclassify","Administration","Reevaluate kingdom assignment","Runs the server's active assignment policy (Connected Homelands or Biome rules) for this settlement again, unless its kingdom is locked.",true,true,List.of(pick("settlement","Settlement","settlement")),
+                c->reclassifyVersion(c),
+                c->{var s=api(c).reclassify(c.uuid("settlement"));return t("reclassified","Assignment reevaluated from active rules: %s.",kingdomName(c,s.kingdomId()));}));
+        effects("settlement.reclassify",CoreTasks::reclassifyEffects);
         for(boolean locked:new boolean[]{true,false})task("settlement."+(locked?"lock":"unlock"),(locked?"Lock":"Unlock")+" settlement identity",locked?"Stops automatic renaming and kingdom reassignment of a settlement.":"Allows automatic renaming and kingdom reassignment of a settlement again.",true,true,List.of(pick("settlement","Settlement","settlement")),
                 c->{api(c).setLocks(c.uuid("settlement"),locked,locked);return locked?t("locked","Name and kingdom locked."):t("unlocked","Name and kingdom unlocked.");});
         task("settlement.discover","Discover surrounding settlements","Scans loaded chunks around you for villages and village point-of-interest clusters. Nothing is generated and no distant chunk is loaded.",true,false,
@@ -123,6 +125,72 @@ public final class CoreTasks {
         var footprint=level==null?Optional.<VillageFootprint>empty():impl(c).villageAt(level,s.anchor());
         lines.add(footprint.<Object>map(v->t("debug.footprint","Village footprint: %s, box %s to %s",v.key(),v.box().minX()+" "+v.box().minY()+" "+v.box().minZ(),v.box().maxX()+" "+v.box().maxY()+" "+v.box().maxZ()))
                 .orElse(t("debug.no_footprint","Village footprint: none known at the anchor")));
+        var report=impl(c).debugReport(s.id());
+        var resolved=report.resolvedPlacement();
+        lines.add(t("debug.placement","Placement: %s (%s) at (%s, %s); kingdom lock: %s",
+                resolved.point().kind().name(),resolved.source().name(),resolved.point().x(),resolved.point().z(),
+                s.kingdomLocked()?t("debug.locked","locked"):t("debug.unlocked","unlocked")));
+        lines.add(report.evidence().<Object>map(ev->t("debug.evidence","Homeland evidence: layout rev %s at (%s, %s) -> %s (inherited: %s)",
+                        ev.layoutRevision(),ev.x(),ev.z(),kingdomName(c,ev.kingdomId()),Boolean.toString(ev.inherited())))
+                .orElse(t("debug.no_evidence","Homeland evidence: none recorded")));
+        var lookup=report.regionalAtPlacement();
+        lines.add(t("debug.homeland","Current regional homeland: %s (%s, rev %s)",
+                lookup.kingdomId().<Object>map(id->kingdomName(c,id)).orElse(t("debug.none","none")),
+                lookup.state().name(),
+                lookup.layoutRevision().map(String::valueOf).orElse("-")));
+        report.notes().forEach(note->lines.add(Component.literal(note)));
+        return lines;
+    }
+    private static String reclassifyVersion(Context c){
+        var impl=impl(c);var diag=impl.getHomelandDiagnostic();
+        String settlementId=c.text("settlement");
+        String settlementRev="none";
+        if(!settlementId.isBlank()){
+            try{settlementRev=api(c).getSettlement(UUID.fromString(settlementId)).map(v->Long.toString(v.revision())).orElse("missing");}
+            catch(IllegalArgumentException ignored){settlementRev="invalid";}
+        }
+        return Review.of("settlement",settlementRev,"territoryMode",diag.effectiveMode().name(),
+                "layout",diag.profile().map(p->Long.toString(p.layoutRevision())).orElse("0"),
+                "kingdom",Long.toString(api(c).revision()));
+    }
+    private static List<Object> reclassifyEffects(Context c){
+        var impl=impl(c);var s=api(c).getSettlement(c.uuid("settlement")).orElseThrow();
+        var lines=new ArrayList<Object>();
+        var report=impl.debugReport(s.id());
+        var placement=report.resolvedPlacement();
+        lines.add(t("reclassify.current","Current kingdom: %s.",kingdomName(c,s.kingdomId())));
+        lines.add(t("reclassify.placement","Evaluation point: %s (%s) at (%s, %s).",
+                placement.point().kind().name(),placement.source().name(),placement.point().x(),placement.point().z()));
+        if(s.kingdomLocked()){
+            lines.add(t("blocked","Blocked now: %s. Apply will be refused until that is resolved.",t("reclassify.locked","Settlement kingdom is locked")));
+            return lines;
+        }
+        try{
+            var resolvedOpt=impl.previewReclassify(s.id());
+            if(resolvedOpt.isEmpty()){
+                lines.add(t("blocked","Blocked now: %s. Apply will be refused until that is resolved.",t("reclassify.dim_unavailable","Settlement dimension is unavailable")));
+                return lines;
+            }
+            var preview=resolvedOpt.get();
+            if(report.regionalAtPlacement().state()==KingdomsServiceImpl.HomelandState.READY
+                    &&impl.effectiveTerritoryMode()==dev.otectus.mcakingdoms.territory.TerritoryMode.HOMELANDS
+                    &&report.regionalAtPlacement().kingdomId().isPresent()
+                    &&api(c).getKingdoms().stream().noneMatch(k->k.id().equals(preview.kingdomId())&&k.defined())){
+                lines.add(t("blocked","Blocked now: %s. Apply will be refused until that is resolved.",t("reclassify.missing_def","Homeland definition is missing")));
+                return lines;
+            }
+            lines.add(t("reclassify.proposed","Prospective kingdom: %s (%s).",
+                    kingdomName(c,preview.kingdomId()),
+                    Component.translatableWithFallback("assignment.mcakingdoms."+preview.source().name().toLowerCase(Locale.ROOT),ActionRegistry.words(preview.source().name()))));
+            if(s.kingdomId().equals(preview.kingdomId())){
+                lines.add(t("reclassify.unchanged","Already matches the prospective kingdom; applying leaves it unchanged with no reassignment event."));
+            }else{
+                lines.add(impl.previewKingdomChange(s.id(),preview.kingdomId()).<Object>map(reason->t("blocked","Blocked now: %s. Apply will be refused until that is resolved.",reason))
+                        .orElse(t("unblocked","No blocking reference was found now; Apply checks again.")));
+            }
+        }catch(RuntimeException unavailable){
+            lines.add(t("blocked","Blocked now: %s. Apply will be refused until that is resolved.",unavailable.getMessage()));
+        }
         return lines;
     }
     /** A settlement's details, translated on the reader's client; its name is the player-authored literal. */

@@ -74,10 +74,7 @@ public final class HeraldryClient {
             ResourceLocation icon = heraldic.icon();
             if (icon == null || !icon.getPath().matches("[a-z0-9_-]{1,64}") || !(heraldic.getBlockState().getBlock() instanceof HeraldicBlock block)) return;
             if (block.kind() == HeraldicBlock.Kind.NOTICEBOARD) return;
-            var candidate = ResourceLocation.fromNamespaceAndPath(icon.getNamespace(), "textures/gui/heraldry/" + icon.getPath() + ".png");
-            var mc = net.minecraft.client.Minecraft.getInstance();
-            var texture = mc != null && mc.getResourceManager().getResource(candidate).isPresent()
-                    ? candidate : ResourceLocation.fromNamespaceAndPath("mcakingdoms", "textures/gui/heraldry/external.png");
+            var texture = HeraldryRenderer.texture(icon);
             var facing = heraldic.getBlockState().getValue(HorizontalDirectionalBlock.FACING);
             VertexConsumer consumer = buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
             pose.pushPose();
@@ -85,10 +82,13 @@ public final class HeraldryClient {
             // The models face north at y = 0; the blockstate turns them clockwise, so the sigil turns the same way.
             pose.mulPose(Axis.YP.rotationDegrees(-((facing.toYRot() + 180) % 360)));
             if (block.kind() == HeraldicBlock.Kind.BANNER) {
-                quad(pose, consumer, -4 / 16F, -2.5F / 16, 4 / 16F, 5.5F / 16, -0.36F / 16 - 0.001F, true, light, overlay);
-                quad(pose, consumer, -4 / 16F, -2.5F / 16, 4 / 16F, 5.5F / 16, 0.36F / 16 + 0.001F, false, light, overlay);
+                // Cloth spans z=7..9. Keep each sigil just outside it, between the hem and the woven band.
+                float depth = 1 / 16F + 0.001F;
+                quad(pose, consumer, -4 / 16F, -4 / 16F, 4 / 16F, 4 / 16F, -depth, true, light, overlay);
+                quad(pose, consumer, -4 / 16F, -4 / 16F, 4 / 16F, 4 / 16F, depth, false, light, overlay);
             } else {
-                quad(pose, consumer, -5 / 16F, -5 / 16F, 5 / 16F, 5 / 16F, 5.7F / 16, true, light, overlay);
+                // The painted field starts at z=14 and narrows below y=5.
+                quad(pose, consumer, -4.5F / 16, -3 / 16F, 4.5F / 16, 6 / 16F, 6 / 16F - 0.001F, true, light, overlay);
             }
             pose.popPose();
         }

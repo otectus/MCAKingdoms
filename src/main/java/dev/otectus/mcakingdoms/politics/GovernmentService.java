@@ -931,7 +931,9 @@ public final class GovernmentService implements PoliticalService {
     /** What the political pages can draw on right now, as the provider bridges report it. */
     private String providerStatus() {
         String receipts = switch (dev.otectus.mcakingdoms.compat.quests.receipts.QuestCompletionBridge.capability()) {
-            case "available" -> "MCA: Quests completion receipts available; paid workshop commissions credit honors";
+            case "available" -> dev.otectus.mcakingdoms.compat.quests.receipts.QuestCompletionBridge.institutionalCapability().equals("available")
+                    ? "MCA: Quests completion receipts available; paid workshop commissions credit honors"
+                    : "MCA: Quests completion receipts available for guild deeds; no paid workshop commissions";
             case "absent" -> "MCA: Quests absent, so there are no completion receipts or paid commissions";
             case "not_probed" -> "MCA: Quests not probed yet";
             default -> "MCA: Quests installed, but its completion receipts are unsupported";
@@ -1423,7 +1425,9 @@ public final class GovernmentService implements PoliticalService {
     }
     private net.minecraft.network.chat.Component providerStatusComponent() {
         var receipts = switch (dev.otectus.mcakingdoms.compat.quests.receipts.QuestCompletionBridge.capability()) {
-            case "available" -> p("providers.quests", "MCA Quests completion receipts are available, so paid workshop commissions credit honors");
+            case "available" -> dev.otectus.mcakingdoms.compat.quests.receipts.QuestCompletionBridge.institutionalCapability().equals("available")
+                    ? p("providers.quests", "MCA Quests completion receipts are available, so paid workshop commissions credit honors")
+                    : p("providers.quests_receipts_only", "MCA Quests completion receipts are available for guild deeds; this MCA Quests build has no paid workshop commissions");
             case "absent" -> p("providers.no_quests", "MCA Quests is not installed, so there are no completion receipts or paid commissions");
             case "not_probed" -> p("providers.not_probed", "MCA Quests has not been checked yet");
             default -> p("providers.unsupported", "MCA Quests is installed, but its completion receipts are unsupported");

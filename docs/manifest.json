@@ -19,7 +19,7 @@
       "nav_title": "Getting Started",
       "section": "players",
       "order": 1,
-      "summary": "Install MCA: Kingdoms 0.5.1 on Forge 1.20.1 or NeoForge 1.21.1, press K for Kingdom Hub or V for Field Command, craft books, and register your residence."
+      "summary": "Install MCA: Kingdoms 0.5.2 on Forge 1.20.1 or NeoForge 1.21.1, press K for Kingdom Hub or V for Field Command, craft books, and register your residence."
     },
     {
       "file": "SETTLEMENTS_AND_KINGDOMS.md",
@@ -28,7 +28,7 @@
       "nav_title": "Settlements & Kingdoms",
       "section": "players",
       "order": 2,
-      "summary": "How village structures and POI clusters are recognized, the 6 cultural kingdoms, personal discovery, entry banners, and bed-verified civic residence."
+      "summary": "Connected Homelands regional geography, village structure and POI recognition, the 6 cultural kingdoms, personal discovery, entry banners, and bed-verified civic residence."
     },
     {
       "file": "KINGDOM_TASKS_AND_BOOKS.md",
@@ -37,7 +37,7 @@
       "nav_title": "Tasks, Books & Blocks",
       "section": "players",
       "order": 3,
-      "summary": "Using Kingdom Tasks (K), the Book of Kingdoms, the Village Ledger, War Room V2, client settings, and recipes for all 18 items and 13 blocks."
+      "summary": "Using Kingdom Hub and the Homelands map (K), the Book of Kingdoms, the Village Ledger, War Room V2, client settings, and recipes for all 18 items and 13 blocks."
     },
     {
       "file": "GOVERNANCE_AND_HERALDRY.md",
@@ -100,7 +100,7 @@
       "nav_title": "Compatibility",
       "section": "pack-makers",
       "order": 10,
-      "summary": "Forge 1.20.1 & NeoForge 1.21.1 (0.5.1) companion versions, all 7 network protocols, capability checks, and safe native fallbacks."
+      "summary": "Forge 1.20.1 & NeoForge 1.21.1 (0.5.2) companion versions, all 7 network protocols, capability checks, and safe native fallbacks."
     },
     {
       "file": "PACK_AUTHORS.md",

@@ -37,7 +37,7 @@ final class SettlementOverlayRenderer {
         int left = (screenWidth - width) / 2;
         int top = Mth.clamp(configuredY, 2, screenHeight - HEIGHT - 2);
         ResourceLocation logical = kingdom.heraldryIcon();
-        ResourceLocation texture = ResourceLocation.fromNamespaceAndPath(logical.getNamespace(), "textures/gui/heraldry/" + logical.getPath() + ".png");
+        ResourceLocation texture = HeraldryRenderer.texture(logical);
         RenderSystem.enableBlend();
         graphics.setColor(1, 1, 1, opacity);
         try {

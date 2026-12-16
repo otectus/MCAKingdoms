@@ -2,12 +2,12 @@
 
 Give every village a lasting place in the world.
 
-MCA: Kingdoms recognizes settlements, assigns each one a permanent name and kingdom, and keeps that identity stable across restarts and datapack changes. Villages become part of Serenum, Lunari, Madera, Anemosia, Yew, or Shimaguni according to their biome and structure style when first discovered.
+MCA: Kingdoms recognizes settlements, assigns each one a permanent name and kingdom, and keeps that identity stable across restarts and datapack changes. By default (**Connected Homelands**, `territory.mode = "HOMELANDS"`), each participating kingdom spans one continuous regional homeland per dimension so villages stay unified across varied terrain; `territory.mode = "BIOME"` keeps the classic per-biome and structure-style classifier as an explicit opt-in.
 
 ## Getting started
 
-1. Put either `mcakingdoms-0.5.1.jar` (Full edition, including Living Realms) or `mcakingdoms-0.5.1-standalone.jar` (Core + Standalone Native Warfare, without Living Realms) in the `mods` folder on both the client and the server. MCA Reborn is optional. The `-api.jar` and `-sources.jar` files are development artifacts and are not installed.
-2. Press the **Kingdom Hub key — K by default** (rebind it under Controls › MCA: Kingdoms). Press **V by default** (or use a crafted **Field Journal** or **War Horn**) to open **Field Command** for tactical orders and **War Room V2**.
+1. Put either `mcakingdoms-0.5.2.jar` (Full edition, including Living Realms) or `mcakingdoms-0.5.2-standalone.jar` (Core + Standalone Native Warfare, without Living Realms) in the `mods` folder on both the client and the server. MCA Reborn is optional. The `-api.jar` and `-sources.jar` files are development artifacts and are not installed.
+2. Press the **Kingdom Hub key — K by default** (rebind it under Controls › MCA: Kingdoms) to open the **Homelands** map view or browse tasks. Press **V by default** (or use a crafted **Field Journal** or **War Horn**) to open **Field Command** for tactical orders and **War Room V2**.
 3. Walk into a village: the first time, a quiet title names it and its kingdom with a reminder to press K for **Kingdom Hub**.
 4. In **Kingdom Hub**, check your bearings, choose **Make this my home** after sleeping in a bed, or browse **Browse open local jobs**, **Guilds**, and **Known Settlements**. **Features on this server** shows which optional layers the server enables.
 5. Craft the books when you want them:
@@ -43,7 +43,7 @@ The core is durable village and civic identity. Kingdom standing, governments, g
 
 - **Forge 1.20.1:** Minecraft `1.20.1`, Forge `47.x` (built with `47.4.23`), Java `17`
 - **NeoForge 1.21.1:** Minecraft `1.21.1`, NeoForge `21.1.x` (built with `21.1.268`), Java `21`
-- Required on both client and server (use matching `0.5.1` builds on both sides)
+- Required on both client and server (use matching `0.5.2` builds on both sides)
 
 ## Minecraft Comes Alive Reborn
 
@@ -76,9 +76,15 @@ The README and the Compatibility guide in the repository separate the accepted r
 
 All geography, naming, politics, guild, realm, and native warfare (`mcakingdoms_warfare/`) definitions are datapack resources. Packs can add or replace kingdom definitions, name pools, biome and biome-tag rules, structure-style rules, political definitions, guild rules, unit roles, formations, doctrines, siege layouts, war aims, scenarios, and world content without rebuilding the mod. A reload reports each definition domain as accepted or rejected, and a rejected domain keeps its previous definitions. Existing settlements retain their saved identities after a reload unless an operator explicitly changes them. Peaceful and warfare configuration presets are included in the documentation.
 
-Two runtime jars are published for `0.5.1`: `mcakingdoms-0.5.1.jar` (Full, with Living Realms) and `mcakingdoms-0.5.1-standalone.jar` (without Living Realms). Switching between them preserves existing worlds and custody blocks safely. The release also includes a classes-only `-api.jar` artifact (`McaKingdomsApi`, `KingdomsRealmsApi`, and `NativeWarfareApi` v1) for addons that need settlement lookup, civic identity, warfare hooks, or lifecycle events without depending on MCA classes.
+Two runtime jars are published for `0.5.2`: `mcakingdoms-0.5.2.jar` (Full, with Living Realms) and `mcakingdoms-0.5.2-standalone.jar` (without Living Realms). Switching between them preserves existing worlds and custody blocks safely. The release also includes a classes-only `-api.jar` artifact (`McaKingdomsApi`, `KingdomsRealmsApi`, and `NativeWarfareApi` v1) for addons that need settlement lookup, civic identity, warfare hooks, or lifecycle events without depending on MCA classes.
 
 MCA: Kingdoms is All Rights Reserved.
+
+## New in 0.5.2: Connected Homelands
+
+- **Continuous regional homelands by default (`territory.mode = "HOMELANDS"`):** Each kingdom receives one seeded, smoothly bent homeland region per dimension so nearby villages across mixed biomes share a coherent frontier instead of shifting settlement cultures per biome patch. Existing settlements retain their saved kingdoms on update; `territory.mode = "BIOME"` restores legacy biome classification cleanly.
+- **In-game Homelands map view (`K` › Homelands):** Player-centered north-up contour map (`4,096` / `8,192` / `16,384` block windows), accessible geometric patterns and directions legend, knowledge-filtered town markers (highlighting differing historical exceptions), and separated local homeland, saved settlement, government, and permission-checked controller context.
+- **Safe operator migration & tools:** Stable start-chunk placement coordinates (`PlacementPoint`), Schema 2 world profiles (`mcakingdoms_settlements.dat`) reserving polygons cleanly if a pack removes a frozen ID, `/kingdoms territory here|inspect|layout|review|apply`, Kingdom Tasks parity, and serialized page reviews with backup reminders and single-use bound confirmation tokens.
 
 ## New in 0.5.x: Standalone Native Warfare & 0.5.1 Usability Update
 

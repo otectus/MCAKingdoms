@@ -393,6 +393,11 @@ Run `/kingdoms maintenance capacity` to inspect bounded collections (Server heal
 
 ### Upgrading and Clean Removal
 
+- **From `0.5.1` to `0.5.2` (Connected Homelands & Schema 2):**
+  1. Existing settlements are **never** rewritten automatically on update. When a world starts under `territory.mode = "HOMELANDS"`, `mcakingdoms_settlements.dat` writes `Schema = 2` with the frozen `Homelands` profile (using initial shared Overworld spawn X/Z, `(0, 0)` elsewhere, spacing, sorted roster, and server-only `SeedCheck` digest).
+  2. Worlds running `territory.mode = "BIOME"` with no profile ever created retain `Schema = 1`. Once a `Homelands` profile exists, switching modes preserves it without losing layout revisions.
+  3. Custom datapack kingdoms still require valid JSON (and at least one fallback kingdom across packs). If a frozen homeland kingdom definition is removed later, its polygon stays reserved (`Definition missing`), automatic registration inside it pauses cleanly until restored (`/reload`) or replaced (`/kingdoms territory layout preview|apply`), and neighboring polygons remain fixed.
+  4. **Operator review & rollback:** Back up the stopped full world and `config/` before using `/kingdoms territory layout apply` or `/kingdoms territory review` / `apply` (at most 1 automatic unlocked settlement per 20 ticks). Downgrading to `0.5.1` or restoring pre-reclassification state requires stopping the server and restoring the matching full-world backup + `config/` together.
 - **From `0.4.2` / `0.3.x` to `0.5.1`:**
   1. Stop the server completely and back up the **entire** stopped world (`world/data/`, `world/entities/`, `world/region/`, `config/`).
   2. Start `0.5.1` and run `/kingdoms warfare migrate preview` (read-only) to inspect legacy `mcakingdoms_campaigns.dat`, `mcakingdoms_control.dat`, `mcakingdoms_mobilization.dat`, and `mcakingdoms_realms.dat` counts, aliases, and expected deadlines.

@@ -7,5 +7,6 @@ public enum AssignmentSource {
     BIOME_TAG,
     STRUCTURE_STYLE,
     ENVIRONMENTAL,
-    FALLBACK
+    FALLBACK,
+    HOMELAND
 }

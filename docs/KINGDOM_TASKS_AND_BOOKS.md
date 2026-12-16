@@ -8,17 +8,18 @@ Press **`K`** (**Open Kingdom Hub**, rebindable under Controls → **MCA: Kingdo
 
 ### Hub View, Search, and Categories
 
-- **Kingdom Hub Start View:** Peaceful-first bearings card showing your settlement and home/realm status, contextual buttons (**Make this my home**, **Browse open local jobs**, **Guilds**, **Known Settlements**, and optional **War Room** once opted in), your **favourites** (`☆`, up to 16), your **recent tasks** (up to 8), and **Features on this server** (live feature and companion availability).
+- **Kingdom Hub Start View:** Peaceful-first bearings card showing your **Homeland** and settlement bearings, local saved vs. homeland context plus separate permission-checked government and controller lines when standing in a town, contextual buttons (**Make this my home**, **Homelands**, **Browse open local jobs**, **Guilds**, **Known Settlements**, and optional **War Room** once opted in), your **favourites** (`☆`, up to 16), your **recent tasks** (up to 8), and **Features on this server** (live feature and companion availability).
+- **Homelands Map View (`K` › `Homelands`):** Player-centered north-up regional map across `4,096` / `8,192` / `16,384` block windows with smooth diagonal border rendering, an accessible geometric pattern overlay, clipped labels and readable direction/distance list, and strictly knowledge-filtered town markers highlighting saved cultural exceptions (in `BIOME` mode, explains per-settlement assignment and links straight to Known Settlements).
 - **Search (`Ctrl + F`):** Search by words in any order or by goal phrases (such as *"join guild"*, *"rename village"*, *"paid work"*, *"make peace"*, or *"where am I"*) in English, Spanish, or Simplified Chinese.
 - **Categories:** Browse **All tasks** or filter by the 8 built-in groups:
-  1. **Places** — Settlements, kingdoms, residence, development, Living Realms overview/news/budget, storehouses/markets/taxes/justice, Townstead village pages, Waystones, and external settlements.
+  1. **Places** — Settlements, homelands (`territory.here`), kingdoms, residence, development, Living Realms overview/news/budget, storehouses/markets/taxes/justice, Townstead village pages, Waystones, and external settlements.
   2. **Guilds and jobs** — Guild membership, standing explanations, chapter services, paid workshop jobs, realm jobs, dynamic guild lifecycle, and personal qualifications.
   3. **Government** — Kingdom overview, council, founding, offices, mandates, petitions, agreements, institutions, honors, dynasty succession, court titles, charters, heraldry, fiscal ordinances, and realm diplomacy.
   4. **Exploration** — Discovered world sites, institution routes, encounters, and neutral resource sites.
   5. **Conflict** — Military control, campaigns, sovereignty accords, mobilization, civilian contracts, recruit transfers, realm armies, and covert operations.
   6. **World events** — Evolving-world opportunities, protection pacts, family introductions, and authored world drama.
   7. **Help** — Getting started, Features on this server, and Settings.
-  8. **Operator tools** — Server health, integrations, village administration, definition reloads, standing maintenance, Capitals/Townstead/Waystones/Living Villages tools.
+  8. **Operator tools** — Server health (including `[territory]` profile & missing definitions), homeland coordinate inspect / layout preview / paged settlement reviews, integrations, village administration, definition reloads, standing maintenance, Capitals/Townstead/Waystones/Living Villages tools.
 
 ### How a Task Executes Safely
 
@@ -36,6 +37,12 @@ Craft and right-click the **Book of Kingdoms** (or click **Guide** in Kingdom Ta
 - Topic buttons link straight into the matching Kingdom Tasks form.
 
 ## Village Ledger
+
+The crest beside a settlement matches the crest on the record and arrival banner. A gold tab and green row mark the current selection. Hover or focus a clipped name to read it in full.
+
+In Full, open **Buy from a market stall** beside a stocked stall. The left column shows stock. The right column shows the price of one item and the stall name. Choose the amount you want and check the payment total on the review button. Use **Edit** to change the amount before paying.
+
+See the [visual guide and screenshots](VISUAL_GUIDE.md).
 
 Right-click the **Village Ledger** to browse settlements you have discovered (plus any made public by the server):
 - Search by settlement name or historical alias, sort by name or distance in your current dimension, and filter by kingdom (including *Other peoples' settlements* when Millénaire or MineColonies is installed).

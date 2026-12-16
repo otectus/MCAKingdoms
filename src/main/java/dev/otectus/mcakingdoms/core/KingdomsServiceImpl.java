@@ -36,13 +36,20 @@ import dev.otectus.mcakingdoms.settlement.PoiClusterDetector;
 import dev.otectus.mcakingdoms.settlement.SpatialSettlementIndex;
 import dev.otectus.mcakingdoms.settlement.VillageFootprints;
 import dev.otectus.mcakingdoms.settlement.VillageStructureDetector;
+import dev.otectus.mcakingdoms.territory.HomelandEvidence;
+import dev.otectus.mcakingdoms.territory.HomelandLayout;
+import dev.otectus.mcakingdoms.territory.HomelandProfile;
+import dev.otectus.mcakingdoms.territory.PlacementPoint;
+import dev.otectus.mcakingdoms.territory.TerritoryMode;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
@@ -86,6 +93,81 @@ public final class KingdomsServiceImpl implements KingdomsService {
     /** Pending identity operations retried per pass (start-up, then once a minute). */
     public static final int IDENTITY_OUTBOX_BUDGET = 32;
 
+    public enum HomelandState {
+        READY,
+        BIOME_MODE,
+        PENDING_INIT,
+        SEED_MISMATCH,
+        INVALID_CONFIG
+    }
+
+    public enum ResolutionPolicy {
+        ACTIVE,
+        LEGACY_BIOME,
+        HOMELANDS_ONLY
+    }
+
+    public enum RecordPlacementSource {
+        SAVED_PLACEMENT,
+        TRUSTED_STRUCTURE_START,
+        SAVED_ANCHOR
+    }
+
+    public record ResolvedPlacement(PlacementPoint point, RecordPlacementSource source,
+                                    Optional<String> structureKey, Optional<String> note) {
+    }
+
+    public record HomelandLookup(HomelandState state, Optional<ResourceLocation> kingdomId, boolean defined,
+                                 int x, int z, Optional<Long> layoutRevision, Optional<String> detail) {
+    }
+
+    public record HomelandDiagnostic(HomelandState state, TerritoryMode effectiveMode, TerritoryMode configuredMode,
+                                     Optional<HomelandProfile> profile, int pendingSpacing, List<String> pendingKingdoms,
+                                     List<ResourceLocation> missingDefinitions, int upgradedRetainedTowns,
+                                     Optional<String> detail) {
+        public HomelandDiagnostic {
+            pendingKingdoms = List.copyOf(pendingKingdoms);
+            missingDefinitions = List.copyOf(missingDefinitions);
+        }
+    }
+
+    public record DebugReport(SettlementSnapshot settlement, Optional<PlacementPoint> savedPlacement,
+                              ResolvedPlacement resolvedPlacement, Optional<HomelandEvidence> evidence,
+                              HomelandLookup regionalAtPlacement, List<String> notes) {
+        public DebugReport {
+            notes = List.copyOf(notes);
+        }
+    }
+
+    public static final class HomelandUnavailableException extends IllegalStateException {
+        private final HomelandState state;
+
+        public HomelandUnavailableException(HomelandState state, String message) {
+            super(message);
+            this.state = Objects.requireNonNull(state, "state");
+        }
+
+        public HomelandState state() {
+            return state;
+        }
+    }
+
+    public static final class MissingHomelandDefinitionException extends IllegalStateException {
+        private final ResourceLocation kingdomId;
+
+        public MissingHomelandDefinitionException(ResourceLocation kingdomId, String message) {
+            super(message);
+            this.kingdomId = Objects.requireNonNull(kingdomId, "kingdomId");
+        }
+
+        public ResourceLocation kingdomId() {
+            return kingdomId;
+        }
+    }
+
+    private record ChunkKey(ResourceKey<Level> dimension, long chunk) {
+    }
+
     /** Store health for server diagnostics. */
     public static dev.otectus.mcakingdoms.persistence.StoreStatus storeStatus(MinecraftServer server) {
         return SettlementSavedData.status(server);
@@ -123,11 +205,26 @@ public final class KingdomsServiceImpl implements KingdomsService {
     /** Per player: when they may next ask for a scan of their surroundings. */
     private final Map<UUID, Long> scanRequests = new HashMap<>();
     private int sweepCursor;
+    private TerritoryMode effectiveTerritoryMode;
+    private HomelandState homelandState = HomelandState.PENDING_INIT;
+    private Optional<String> homelandError = Optional.empty();
+    private final Map<ResourceKey<Level>, HomelandLayout> homelandLayouts = new LinkedHashMap<>();
+    private long cachedLayoutRevision = -1L;
+    private List<ResourceLocation> missingHomelandDefinitions = List.of();
+    private final Set<ResourceLocation> loggedMissingDefinitions = new LinkedHashSet<>();
+    private long loggedMissingDefRevision = -1L;
+    private final Set<ChunkKey> deferredMissingChunks = new java.util.HashSet<>();
+    private long deferredMissingDefRevision = -1L;
+    private long deferredMissingLayoutRevision = -1L;
+    private int upgradedRetainedCount;
+    private final Set<UUID> upgradeNoticeDelivered = new java.util.HashSet<>();
+    private final TerritoryReviewService territoryReview;
 
     public KingdomsServiceImpl(MinecraftServer server, DefinitionRegistry definitions) {
         this.server = Objects.requireNonNull(server, "server");
         this.definitions = Objects.requireNonNull(definitions, "definitions");
         this.data = SettlementSavedData.get(server);
+        this.effectiveTerritoryMode = McaKingdomsConfig.TERRITORY_MODE.get();
         spatialIndex.rebuild(data.records().stream().map(SettlementRecord::snapshot).toList());
         if (!spatialIndex.isolated().isEmpty())
             LOGGER.error("[MCA: Kingdoms] {} settlement record(s) have bounds beyond {} blocks per axis. They stay loaded and unchanged but are not found by position until an operator repairs them: {}",
@@ -148,6 +245,8 @@ public final class KingdomsServiceImpl implements KingdomsService {
                 spatialIndex.add(record.snapshot());
             }
         });
+        refreshHomelandStatusOnly();
+        this.territoryReview = new TerritoryReviewService(this);
     }
 
     @Override
@@ -164,8 +263,9 @@ public final class KingdomsServiceImpl implements KingdomsService {
         ResourceLocation checked = Objects.requireNonNull(id, "id");
         Optional<KingdomView> defined = definitions.snapshot().kingdom(checked);
         if (defined.isPresent()) return defined;
-        return data.records().stream().anyMatch(record -> record.kingdomId.equals(checked))
-                ? Optional.of(new MissingKingdomView(checked)) : Optional.empty();
+        boolean known = data.records().stream().anyMatch(record -> record.kingdomId.equals(checked))
+                || data.homelandProfile().map(profile -> profile.kingdomIds().contains(checked)).orElse(false);
+        return known ? Optional.of(new MissingKingdomView(checked)) : Optional.empty();
     }
 
     @Override
@@ -175,6 +275,8 @@ public final class KingdomsServiceImpl implements KingdomsService {
         definitions.snapshot().kingdoms().forEach(kingdom -> kingdoms.put(kingdom.id(), kingdom));
         data.records().stream().map(record -> record.kingdomId).distinct()
                 .forEach(id -> kingdoms.putIfAbsent(id, new MissingKingdomView(id)));
+        data.homelandProfile().ifPresent(profile ->
+                profile.kingdomIds().forEach(id -> kingdoms.putIfAbsent(id, new MissingKingdomView(id))));
         return List.copyOf(kingdoms.values());
     }
 
@@ -309,7 +411,8 @@ public final class KingdomsServiceImpl implements KingdomsService {
     @Override
     public long revision() {
         requireServerThread();
-        return data.revision() + definitions.snapshot().revision();
+        return data.revision() + definitions.snapshot().revision()
+                + data.homelandProfile().map(HomelandProfile::layoutRevision).orElse(0L);
     }
 
     @Override
@@ -336,14 +439,12 @@ public final class KingdomsServiceImpl implements KingdomsService {
         if (village.isPresent()) candidate = withoutForeignRefs(candidate, null);
 
         SettlementCandidate created = candidate;
-        KingdomResolution kingdom = resolve(level, created);
+        ResolvedPlacement placement = resolveCandidatePlacement(level, created, resolution.village());
+        KingdomResolution kingdom = resolveForMutation(level, created, placement.point());
         if (definitions.snapshot().kingdom(kingdom.kingdomId()).isEmpty()) {
             throw new IllegalArgumentException("Unknown kingdom: " + kingdom.kingdomId());
         }
-        GeneratedName name = created.proposedName()
-                .map(this::proposedName)
-                .orElseGet(() -> definitions.snapshot().generateName(level.getSeed(), created,
-                        kingdom.kingdomId(), this::normalizedNameTaken, this::slugTaken));
+        GeneratedName name = resolveCandidateName(level, created, kingdom.kingdomId());
         if (normalizedNameTaken(name.normalizedKey()) || slugTaken(name.slug())) {
             throw new IllegalArgumentException("Generated settlement name is not unique: " + name.displayName());
         }
@@ -357,7 +458,10 @@ public final class KingdomsServiceImpl implements KingdomsService {
         record.kingdomId = kingdom.kingdomId();
         record.displayName = name.displayName();
         record.slug = name.slug();
-        record.biomeAtCreation = kingdom.decisiveBiome().orElseGet(() -> biomeAt(level, created.anchor()));
+        record.biomeAtCreation = kingdom.decisiveBiome().orElseGet(() ->
+                kingdom.source() == AssignmentSource.HOMELAND
+                        ? loadedBiomeAt(level, created.anchor())
+                        : biomeAt(level, created.anchor()));
         record.styleId = created.styleId().orElse(null);
         record.assignmentSource = kingdom.source();
         record.detectionSource = created.detectionSource();
@@ -367,6 +471,19 @@ public final class KingdomsServiceImpl implements KingdomsService {
         record.assignmentTrace.addAll(kingdom.trace());
         record.sourceId = created.sourceId();
         record.sourceKey = created.sourceKey();
+        if (kingdom.source() == AssignmentSource.HOMELAND) {
+            record.placement = placement.point();
+            long layoutRevision = data.homelandProfile().map(HomelandProfile::layoutRevision).orElse(1L);
+            record.homelandEvidence = new HomelandEvidence(
+                    HomelandProfile.ALGORITHM_V1,
+                    layoutRevision,
+                    level.dimension().location(),
+                    placement.point().x(),
+                    placement.point().z(),
+                    kingdom.kingdomId(),
+                    false
+            );
+        }
         record.addDetectorIdentity(created.sourceId(), created.sourceKey());
         if (created.detectionSource() == DetectionSource.STRUCTURE) {
             record.addStrongStructureIdentity(created.sourceId(), created.sourceKey());
@@ -382,6 +499,72 @@ public final class KingdomsServiceImpl implements KingdomsService {
         post(new SettlementCreatedEvent(snapshot));
         post(new SettlementDiscoveredEvent(snapshot, created.sourceId()));
         return snapshot;
+    }
+
+    public Optional<String> lastSyncedMcaName(UUID settlementId, String mcaRef) {
+        requireServerThread();
+        Objects.requireNonNull(mcaRef, "mcaRef");
+        return data.get(data.resolveId(Objects.requireNonNull(settlementId, "settlementId")))
+                .map(record -> record.lastSyncedMcaNames.get(mcaRef));
+    }
+
+    public void setLastSyncedMcaName(UUID settlementId, String mcaRef, String syncedName) {
+        requireServerThread();
+        Objects.requireNonNull(mcaRef, "mcaRef");
+        SettlementRecord record = data.get(data.resolveId(Objects.requireNonNull(settlementId, "settlementId"))).orElse(null);
+        if (record == null) return;
+        String clean = syncedName == null || syncedName.isBlank() ? null : syncedName.strip();
+        if (Objects.equals(record.lastSyncedMcaNames.get(mcaRef), clean)) return;
+        if (clean == null) record.lastSyncedMcaNames.remove(mcaRef);
+        else record.lastSyncedMcaNames.put(mcaRef, clean);
+        data.changed(record);
+    }
+
+    public Set<String> mcaExternalRefs(UUID settlementId) {
+        requireServerThread();
+        SettlementRecord record = data.get(data.resolveId(Objects.requireNonNull(settlementId, "settlementId"))).orElse(null);
+        if (record == null) return Set.of();
+        return Set.copyOf(record.externalRefValues.getOrDefault("mca", Set.of()));
+    }
+
+    public void linkMcaVillageRef(UUID settlementId, String mcaRef) {
+        requireServerThread();
+        if (mcaRef == null || mcaRef.isBlank()) return;
+        SettlementRecord record = data.get(data.resolveId(Objects.requireNonNull(settlementId, "settlementId"))).orElse(null);
+        if (record == null || record.hasExternalRef("mca", mcaRef)) return;
+        data.validateExternalRefs(record.id, Map.of("mca", mcaRef));
+        if (record.addExternalRef("mca", mcaRef)) {
+            data.changed(record);
+        }
+    }
+
+    public Optional<SettlementView> renameFromMcaSync(UUID settlementId, String newName) {
+        if (validatingMutation) throw new IllegalStateException("Mutation during settlement preflight");
+        requireServerThread();
+        SettlementRecord record = data.get(data.resolveId(Objects.requireNonNull(settlementId, "settlementId"))).orElse(null);
+        if (record == null || record.nameLocked) return Optional.empty();
+        String clean;
+        try {
+            clean = requireName(newName);
+        } catch (IllegalArgumentException invalid) {
+            return Optional.empty();
+        }
+        String normalized = VillageNameGenerator.normalize(clean);
+        if (data.records().stream().anyMatch(other -> other != record
+                && (VillageNameGenerator.normalize(other.displayName).equals(normalized)
+                || other.aliases.stream().anyMatch(alias -> VillageNameGenerator.normalize(alias).equals(normalized))))) {
+            return Optional.empty();
+        }
+        if (record.displayName.equals(clean)) {
+            return Optional.of(record.snapshot());
+        }
+        String oldName = record.displayName;
+        addAlias(record, oldName);
+        record.displayName = clean;
+        data.changed(record);
+        SettlementSnapshot snapshot = record.snapshot();
+        NeoForge.EVENT_BUS.post(new SettlementRenamedEvent(snapshot, oldName, ChangeReason.API));
+        return Optional.of(snapshot);
     }
 
     @Override
@@ -421,23 +604,46 @@ public final class KingdomsServiceImpl implements KingdomsService {
         ServerLevel level = server.getLevel(record.dimension);
         if (level == null) throw new IllegalArgumentException("Settlement dimension is unavailable: " + record.dimension.location());
         SettlementCandidate candidate = asCandidate(record);
-        KingdomResolution resolution = resolve(level, candidate);
+        ResolvedPlacement placement = resolveRecordPlacement(record);
+        KingdomResolution resolution = resolveForMutation(level, candidate, placement.point());
         if (definitions.snapshot().kingdom(resolution.kingdomId()).isEmpty()) {
             throw new IllegalArgumentException("Unknown kingdom: " + resolution.kingdomId());
         }
         ResourceLocation oldKingdom = record.kingdomId;
-        if (!oldKingdom.equals(resolution.kingdomId())) preflight(record, null, resolution.kingdomId());
+        if (oldKingdom.equals(resolution.kingdomId())) {
+            return record.snapshot();
+        }
+        preflight(record, null, resolution.kingdomId());
         CompoundTag before = data.snapshotTag();
         record.kingdomId = resolution.kingdomId();
         record.assignmentSource = resolution.source();
         record.assignmentTrace.clear();
         record.assignmentTrace.addAll(resolution.trace());
+        if (resolution.source() == AssignmentSource.HOMELAND) {
+            if (record.placement == null) {
+                record.placement = placement.point();
+            }
+            long layoutRevision = data.homelandProfile().map(HomelandProfile::layoutRevision).orElse(1L);
+            record.homelandEvidence = new HomelandEvidence(
+                    HomelandProfile.ALGORITHM_V1,
+                    layoutRevision,
+                    level.dimension().location(),
+                    placement.point().x(),
+                    placement.point().z(),
+                    resolution.kingdomId(),
+                    false
+            );
+        } else {
+            record.homelandEvidence = null;
+        }
         data.changed(record);
-        UUID operation = oldKingdom.equals(record.kingdomId) ? null : reassigned(record, oldKingdom, before);
+        UUID operation = reassigned(record, oldKingdom, before);
         SettlementSnapshot snapshot = record.snapshot();
         if (operation != null) {
             post(new SettlementKingdomChangedEvent(snapshot, oldKingdom, record.kingdomId, ChangeReason.RECLASSIFICATION));
             runIdentityOperation(operation);
+        } else {
+            post(new SettlementKingdomChangedEvent(snapshot, oldKingdom, record.kingdomId, ChangeReason.RECLASSIFICATION));
         }
         return snapshot;
     }
@@ -662,7 +868,17 @@ public final class KingdomsServiceImpl implements KingdomsService {
         detectors.forEach((owner, detector) -> detector.detect(level, center.immutable(), radiusChunks)
                 .limit(256)
                 .filter(candidate -> !dev.otectus.mcakingdoms.external.Settlements.vetoed(level, candidate.anchor()))
-                .forEach(candidate -> found.add(registerCandidate(level, candidate))));
+                .forEach(candidate -> {
+                    ChunkKey chunkKey = new ChunkKey(level.dimension(),
+                            ChunkPos.asLong(candidate.anchor().getX() >> 4, candidate.anchor().getZ() >> 4));
+                    try {
+                        found.add(registerCandidate(level, candidate));
+                    } catch (MissingHomelandDefinitionException missing) {
+                        recordMissingDefinitionDeferral(missing.kingdomId(), chunkKey, candidate.anchor());
+                    } catch (HomelandUnavailableException unavailable) {
+                        recordUnavailableDeferral(unavailable, chunkKey);
+                    }
+                }));
         return List.copyOf(found);
     }
 
@@ -749,6 +965,7 @@ public final class KingdomsServiceImpl implements KingdomsService {
     }
 
     public void enqueueChunk(ServerLevel level, ChunkPos chunkPos) {
+        if (isChunkDeferred(level.dimension(), chunkPos.toLong())) return;
         dev.otectus.mcakingdoms.perf.KingdomsTiming.count(dev.otectus.mcakingdoms.perf.KingdomsTiming.Counter.CHUNKS_OFFERED, 1);
         discovery.offer(level.dimension(), chunkPos.toLong(), false);
     }
@@ -767,7 +984,9 @@ public final class KingdomsServiceImpl implements KingdomsService {
      * moment later, so a village built in chunks that were already loaded is recognized without reloading them.
      */
     public void pointOfInterestChanged(ServerLevel level, BlockPos pos) {
-        discovery.delay(level.dimension(), ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4), level.getGameTime() + POI_RESCAN_DELAY);
+        long chunk = ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4);
+        if (isChunkDeferred(level.dimension(), chunk)) return;
+        discovery.delay(level.dimension(), chunk, level.getGameTime() + POI_RESCAN_DELAY);
     }
 
     /** Whether a scan near {@code pos} is queued or about to be (a chunk within one of its own). */
@@ -861,6 +1080,9 @@ public final class KingdomsServiceImpl implements KingdomsService {
                 // Buffer scheduled-but-unready chunks outside this loop so they do not star-spin on the same tick.
                 if (level != null && dev.otectus.mcakingdoms.settlement.LoadedChunks.scheduled(level, x, z)) deferred.add(queued.get());
                 dev.otectus.mcakingdoms.perf.KingdomsTiming.count(dev.otectus.mcakingdoms.perf.KingdomsTiming.Counter.DISCOVERY_SKIPPED_UNLOADED, 1);
+                continue;
+            }
+            if (isChunkDeferred(queued.get().dimension(), queued.get().chunk())) {
                 continue;
             }
             scanned++;
@@ -1043,6 +1265,17 @@ public final class KingdomsServiceImpl implements KingdomsService {
 
     public void definitionsReloaded() {
         requireServerThread();
+        List<ChunkKey> previouslyDeferred = clearDeferredChunks();
+        if (effectiveTerritoryMode == TerritoryMode.HOMELANDS
+                && data.homelandProfile().isEmpty()
+                && !definitions.snapshot().kingdoms().isEmpty()) {
+            initializeHomelands();
+        } else {
+            refreshHomelandStatusOnly();
+        }
+        requeueDeferredChunks(previouslyDeferred);
+        territoryReview.invalidateAll();
+        dev.otectus.mcakingdoms.territory.HomelandMapService.invalidateServer(server);
         NeoForge.EVENT_BUS.post(new KingdomDefinitionsReloadedEvent(revision()));
     }
 
@@ -1061,6 +1294,7 @@ public final class KingdomsServiceImpl implements KingdomsService {
         CompoundTag before = data.snapshotTag();
         record.kingdomId = kingdomId;
         record.assignmentSource = AssignmentSource.MANUAL;
+        record.homelandEvidence = null;
         record.assignmentTrace.clear();
         record.assignmentTrace.add("Kingdom assigned through " + reason.name().toLowerCase(Locale.ROOT));
         data.changed(record);
@@ -1142,27 +1376,573 @@ public final class KingdomsServiceImpl implements KingdomsService {
     }
 
     /**
-     * The kingdom a settlement described by {@code candidate} would get now (resolvers, then biome and style rules),
-     * without registering or changing anything. Used to give other mods' settlements a cultural affiliation.
+     * The kingdom a settlement described by {@code candidate} would get now under the active territory policy
+     * (without registering, mutating state, or creating a homeland profile).
      */
     public KingdomResolution previewResolution(ServerLevel level, SettlementCandidate candidate) {
         requireServerThread();
-        return resolve(Objects.requireNonNull(level, "level"), Objects.requireNonNull(candidate, "candidate"));
+        Objects.requireNonNull(level, "level");
+        Objects.requireNonNull(candidate, "candidate");
+        PlacementPoint placement = resolveCandidatePlacement(level, candidate, Optional.empty()).point();
+        return resolve(level, candidate, placement, ResolutionPolicy.ACTIVE);
     }
 
-    private KingdomResolution resolve(ServerLevel level, SettlementCandidate candidate) {
+    /**
+     * Exact read-only preview of what {@link #reclassify(UUID)} would resolve to for an existing settlement record,
+     * using its full record provenance, resolved placement point, registered resolvers, and active territory policy.
+     */
+    public Optional<KingdomResolution> previewReclassify(UUID settlementId) {
+        requireServerThread();
+        SettlementRecord record = requireSettlement(data.resolveId(Objects.requireNonNull(settlementId, "settlementId")));
+        ServerLevel level = server.getLevel(record.dimension);
+        if (level == null) return Optional.empty();
+        SettlementCandidate candidate = asCandidate(record);
+        ResolvedPlacement placement = resolveRecordPlacement(record);
+        return Optional.of(resolve(level, candidate, placement.point(), ResolutionPolicy.ACTIVE));
+    }
+
+    /**
+     * Explicit legacy biome-and-style resolution preview retaining registered custom {@link KingdomResolver}s,
+     * used when an external affiliation explicitly falls back to biome evidence (e.g. Millénaire).
+     */
+    public KingdomResolution previewLegacyBiomeResolution(ServerLevel level, SettlementCandidate candidate) {
+        requireServerThread();
+        Objects.requireNonNull(level, "level");
+        Objects.requireNonNull(candidate, "candidate");
+        PlacementPoint placement = resolveCandidatePlacement(level, candidate, Optional.empty()).point();
+        return resolve(level, candidate, placement, ResolutionPolicy.LEGACY_BIOME);
+    }
+
+    private KingdomResolution resolveForMutation(ServerLevel level, SettlementCandidate candidate, PlacementPoint placement) {
+        if (candidate.explicitKingdom().isPresent()) {
+            return resolve(level, candidate, placement, ResolutionPolicy.ACTIVE);
+        }
+        for (KingdomResolver resolver : List.copyOf(resolvers.values())) {
+            Optional<KingdomResolution> resolved = resolver.resolve(level, candidate);
+            if (resolved.isPresent()) return resolved.get();
+        }
+        if (effectiveTerritoryMode == TerritoryMode.HOMELANDS) {
+            if (data.homelandProfile().isEmpty() && homelandState == HomelandState.PENDING_INIT) {
+                initializeHomelands();
+            }
+            return resolveHomeland(level.dimension(), placement);
+        }
+        return definitions.snapshot().resolve(level, candidate);
+    }
+
+    private KingdomResolution resolve(ServerLevel level, SettlementCandidate candidate,
+                                      PlacementPoint placement, ResolutionPolicy policy) {
         if (candidate.explicitKingdom().isPresent()) {
             ResourceLocation kingdom = candidate.explicitKingdom().get();
             AssignmentSource source = candidate.detectionSource() == DetectionSource.MANUAL
                     ? AssignmentSource.MANUAL : AssignmentSource.ADDON;
-            return new KingdomResolution(kingdom, source, Optional.of(biomeAt(level, candidate.anchor())),
+            Optional<ResourceLocation> biome = (policy == ResolutionPolicy.LEGACY_BIOME
+                    || effectiveTerritoryMode == TerritoryMode.BIOME)
+                    ? Optional.of(biomeAt(level, candidate.anchor()))
+                    : Optional.of(loadedBiomeAt(level, candidate.anchor()));
+            return new KingdomResolution(kingdom, source, biome,
                     Integer.MAX_VALUE, 1.0, List.of("Explicit kingdom supplied by " + candidate.sourceId()));
         }
         for (KingdomResolver resolver : List.copyOf(resolvers.values())) {
             Optional<KingdomResolution> resolved = resolver.resolve(level, candidate);
             if (resolved.isPresent()) return resolved.get();
         }
-        return definitions.snapshot().resolve(level, candidate);
+        if (policy == ResolutionPolicy.LEGACY_BIOME
+                || (policy == ResolutionPolicy.ACTIVE && effectiveTerritoryMode == TerritoryMode.BIOME)) {
+            return definitions.snapshot().resolve(level, candidate);
+        }
+        return resolveHomeland(level.dimension(), placement);
+    }
+
+    private KingdomResolution resolveHomeland(ResourceKey<Level> dimension, PlacementPoint placement) {
+        if (homelandState != HomelandState.READY || data.homelandProfile().isEmpty()) {
+            throw new HomelandUnavailableException(homelandState,
+                    homelandError.orElse("Homeland layout is unavailable (" + homelandState + ")"));
+        }
+        HomelandProfile profile = data.homelandProfile().get();
+        HomelandLayout layout = layoutForReady(dimension, profile);
+        ResourceLocation winner = layout.at(placement.x(), placement.z());
+        if (definitions.snapshot().kingdom(winner).isEmpty()) {
+            throw new MissingHomelandDefinitionException(winner,
+                    "Frozen homeland kingdom '" + winner + "' is missing a datapack definition");
+        }
+        return new KingdomResolution(
+                winner,
+                AssignmentSource.HOMELAND,
+                Optional.empty(),
+                0,
+                1.0,
+                List.of("Homeland layout v" + profile.algorithm() + " rev " + profile.layoutRevision()
+                        + " at (" + placement.x() + ", " + placement.z() + ") [" + placement.kind().name() + "]")
+        );
+    }
+
+    public HomelandState initializeHomelands() {
+        requireServerThread();
+        if (data.refused()) {
+            homelandState = HomelandState.INVALID_CONFIG;
+            homelandError = Optional.of("Settlement saved data is refused");
+            return homelandState;
+        }
+        refreshHomelandStatusOnly();
+        if (effectiveTerritoryMode == TerritoryMode.BIOME) {
+            return homelandState;
+        }
+        if (data.homelandProfile().isPresent()) {
+            return homelandState;
+        }
+        Collection<ResourceLocation> defined = definitions.snapshot().kingdoms().stream()
+                .map(KingdomView::id)
+                .toList();
+        if (defined.isEmpty()) {
+            homelandState = HomelandState.PENDING_INIT;
+            homelandError = Optional.of("Kingdom definitions have not finished loading yet");
+            return homelandState;
+        }
+        int spacing;
+        List<ResourceLocation> roster;
+        try {
+            spacing = HomelandProfile.validateSpacing(McaKingdomsConfig.TERRITORY_SPACING.get());
+            roster = HomelandProfile.validateRosterConfig(McaKingdomsConfig.TERRITORY_KINGDOMS.get(), defined);
+        } catch (IllegalArgumentException invalid) {
+            homelandState = HomelandState.INVALID_CONFIG;
+            homelandError = Optional.of(invalid.getMessage());
+            LOGGER.error("[MCA: Kingdoms] Invalid [territory] configuration; regional homeland generation is suspended: {}",
+                    invalid.getMessage());
+            return homelandState;
+        }
+        ServerLevel overworld = server.overworld();
+        BlockPos spawn = overworld.getSharedSpawnPos();
+        HomelandProfile created = HomelandProfile.createV1(
+                1L, spawn.getX(), spawn.getZ(), spacing, roster, overworld.getSeed());
+        boolean hadExisting = !data.records().isEmpty();
+        int retained = data.records().size();
+        CompoundTag before = data.snapshotTag();
+        try {
+            data.setHomelandProfile(created);
+            commitRoot(before, "initial homeland profile");
+        } catch (RuntimeException failure) {
+            rollback(before);
+            homelandState = HomelandState.INVALID_CONFIG;
+            homelandError = Optional.ofNullable(failure.getMessage());
+            return homelandState;
+        }
+        if (hadExisting) {
+            upgradedRetainedCount = retained;
+            LOGGER.info("[MCA: Kingdoms] Connected Homelands initialized ({} existing settlement(s) retained their saved kingdoms). "
+                            + "Review proposed changes with '/kingdoms territory review' after backing up your world, "
+                            + "or opt back into BIOME mode in mcakingdoms-common.toml.",
+                    retained);
+        }
+        refreshHomelandStatusOnly();
+        return homelandState;
+    }
+
+    public HomelandDiagnostic getHomelandDiagnostic() {
+        requireServerThread();
+        refreshHomelandStatusOnly();
+        int pendingSpacing = McaKingdomsConfig.TERRITORY_SPACING.get();
+        List<String> pendingKingdoms = McaKingdomsConfig.TERRITORY_KINGDOMS.get().stream()
+                .map(String::valueOf)
+                .toList();
+        Optional<String> detail = homelandError;
+        if (detail.isEmpty() && effectiveTerritoryMode == TerritoryMode.HOMELANDS) {
+            try {
+                Collection<ResourceLocation> defined = definitions.snapshot().kingdoms().stream()
+                        .map(KingdomView::id).toList();
+                if (!defined.isEmpty()) {
+                    HomelandProfile.validateSpacing(pendingSpacing);
+                    HomelandProfile.validateRosterConfig(pendingKingdoms, defined);
+                }
+            } catch (IllegalArgumentException invalidPending) {
+                detail = Optional.of("Pending [territory] config error (saved profile unchanged): " + invalidPending.getMessage());
+            }
+        }
+        return new HomelandDiagnostic(
+                homelandState,
+                effectiveTerritoryMode,
+                McaKingdomsConfig.TERRITORY_MODE.get(),
+                data.homelandProfile(),
+                pendingSpacing,
+                pendingKingdoms,
+                missingHomelandDefinitions,
+                upgradedRetainedCount,
+                detail
+        );
+    }
+
+    public HomelandLookup lookupHomeland(ResourceKey<Level> dimension, int x, int z) {
+        requireServerThread();
+        Objects.requireNonNull(dimension, "dimension");
+        refreshHomelandStatusOnly();
+        if (effectiveTerritoryMode == TerritoryMode.BIOME) {
+            return new HomelandLookup(
+                    HomelandState.BIOME_MODE,
+                    Optional.empty(),
+                    false,
+                    x,
+                    z,
+                    data.homelandProfile().map(HomelandProfile::layoutRevision),
+                    Optional.of("Server territory.mode is BIOME; only per-settlement affiliations exist")
+            );
+        }
+        if (homelandState != HomelandState.READY || data.homelandProfile().isEmpty()) {
+            return new HomelandLookup(homelandState, Optional.empty(), false, x, z,
+                    data.homelandProfile().map(HomelandProfile::layoutRevision), homelandError);
+        }
+        HomelandProfile profile = data.homelandProfile().get();
+        HomelandLayout layout = layoutForReady(dimension, profile);
+        ResourceLocation winner = layout.at(x, z);
+        boolean defined = definitions.snapshot().kingdom(winner).isPresent();
+        Optional<String> detail = defined ? Optional.empty()
+                : Optional.of("Definition missing for frozen homeland kingdom " + winner);
+        return new HomelandLookup(HomelandState.READY, Optional.of(winner), defined, x, z,
+                Optional.of(profile.layoutRevision()), detail);
+    }
+
+    public Optional<HomelandLayout> layoutFor(ResourceKey<Level> dimension) {
+        requireServerThread();
+        Objects.requireNonNull(dimension, "dimension");
+        refreshHomelandStatusOnly();
+        if (effectiveTerritoryMode != TerritoryMode.HOMELANDS
+                || homelandState != HomelandState.READY
+                || data.homelandProfile().isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(layoutForReady(dimension, data.homelandProfile().get()));
+    }
+
+    public DebugReport debugReport(UUID settlementId) {
+        requireServerThread();
+        SettlementRecord record = requireSettlement(data.resolveId(Objects.requireNonNull(settlementId, "settlementId")));
+        ResolvedPlacement resolved = resolveRecordPlacement(record);
+        HomelandLookup lookup = lookupHomeland(record.dimension, resolved.point().x(), resolved.point().z());
+        List<String> notes = new ArrayList<>();
+        resolved.note().ifPresent(notes::add);
+        if (record.kingdomLocked) {
+            notes.add("Kingdom is locked; automatic/batch reclassification skips this settlement.");
+        }
+        if (record.homelandEvidence != null && record.homelandEvidence.inherited()) {
+            notes.add("Evidence was carried over by a settlement merge (inherited).");
+        }
+        if (lookup.state() == HomelandState.READY && !lookup.defined()) {
+            notes.add("Regional homeland kingdom is missing its datapack definition ("
+                    + lookup.kingdomId().map(ResourceLocation::toString).orElse("unknown") + ").");
+        } else if (lookup.state() != HomelandState.READY && lookup.detail().isPresent()) {
+            notes.add(lookup.detail().get());
+        }
+        return new DebugReport(
+                record.snapshot(),
+                Optional.ofNullable(record.placement),
+                resolved,
+                Optional.ofNullable(record.homelandEvidence),
+                lookup,
+                notes
+        );
+    }
+
+    void applyHomelandProfile(HomelandProfile nextProfile) {
+        requireServerThread();
+        if (validatingMutation) throw new IllegalStateException("Mutation during settlement preflight");
+        Objects.requireNonNull(nextProfile, "nextProfile");
+        if (effectiveTerritoryMode != TerritoryMode.HOMELANDS) {
+            throw new IllegalStateException("Applying a homeland layout requires territory.mode = HOMELANDS");
+        }
+        if (!nextProfile.matchesSeed(server.overworld().getSeed())) {
+            throw new IllegalArgumentException("Proposed homeland profile seed check does not match current world seed");
+        }
+        CompoundTag before = data.snapshotTag();
+        data.setHomelandProfile(nextProfile);
+        commitRoot(before, "homeland layout revision " + nextProfile.layoutRevision());
+        homelandLayouts.clear();
+        cachedLayoutRevision = nextProfile.layoutRevision();
+        loggedMissingDefinitions.clear();
+        loggedMissingDefRevision = -1L;
+        List<ChunkKey> previouslyDeferred = clearDeferredChunks();
+        refreshHomelandStatusOnly();
+        territoryReview.invalidateAll();
+        dev.otectus.mcakingdoms.territory.HomelandMapService.invalidateServer(server);
+        requeueDeferredChunks(previouslyDeferred);
+    }
+
+    private void refreshHomelandStatusOnly() {
+        Optional<HomelandProfile> optProfile = data.homelandProfile();
+        if (optProfile.isEmpty()) {
+            homelandLayouts.clear();
+            cachedLayoutRevision = -1L;
+            missingHomelandDefinitions = List.of();
+            if (effectiveTerritoryMode == TerritoryMode.BIOME) {
+                homelandState = HomelandState.BIOME_MODE;
+                homelandError = Optional.empty();
+            } else {
+                homelandState = HomelandState.PENDING_INIT;
+                homelandError = Optional.of("Homeland profile has not been initialized yet");
+            }
+            return;
+        }
+        HomelandProfile profile = optProfile.get();
+        if (!profile.matchesSeed(server.overworld().getSeed())) {
+            homelandLayouts.clear();
+            cachedLayoutRevision = -1L;
+            missingHomelandDefinitions = List.of();
+            if (effectiveTerritoryMode == TerritoryMode.BIOME) {
+                homelandState = HomelandState.BIOME_MODE;
+                homelandError = Optional.of("Saved homeland profile seed check does not match the current world");
+            } else {
+                homelandState = HomelandState.SEED_MISMATCH;
+                homelandError = Optional.of("Saved homeland profile seed check does not match this world; regional assignments are suspended until an operator reviews the profile");
+            }
+            return;
+        }
+        if (cachedLayoutRevision != profile.layoutRevision()) {
+            homelandLayouts.clear();
+            cachedLayoutRevision = profile.layoutRevision();
+        }
+        var snapshot = definitions.snapshot();
+        List<ResourceLocation> missing = snapshot.kingdoms().isEmpty()
+                ? List.of()
+                : profile.kingdomIds().stream()
+                        .filter(id -> snapshot.kingdom(id).isEmpty())
+                        .toList();
+        missingHomelandDefinitions = missing;
+        if (!missing.isEmpty()) {
+            long defRev = snapshot.revision();
+            if (loggedMissingDefRevision != defRev) {
+                loggedMissingDefinitions.clear();
+                loggedMissingDefRevision = defRev;
+            }
+            for (ResourceLocation missingId : missing) {
+                if (loggedMissingDefinitions.add(missingId)) {
+                    LOGGER.warn("[MCA: Kingdoms] Frozen homeland kingdom '{}' has no active datapack definition (polygon reserved as 'Definition missing'). "
+                                    + "Restore its datapack definition and run /reload, or preview a new roster with '/kingdoms territory layout preview'.",
+                            missingId);
+                }
+            }
+        }
+        if (effectiveTerritoryMode == TerritoryMode.BIOME) {
+            homelandState = HomelandState.BIOME_MODE;
+            homelandError = Optional.empty();
+        } else {
+            homelandState = HomelandState.READY;
+            homelandError = Optional.empty();
+        }
+    }
+
+    private HomelandLayout layoutForReady(ResourceKey<Level> dimension, HomelandProfile profile) {
+        return homelandLayouts.computeIfAbsent(dimension,
+                dim -> new HomelandLayout(server.overworld().getSeed(), dim, profile));
+    }
+
+    private void recordMissingDefinitionDeferral(ResourceLocation missingId, ChunkKey chunk, BlockPos pos) {
+        long defRev = definitions.snapshot().revision();
+        long layoutRev = data.homelandProfile().map(HomelandProfile::layoutRevision).orElse(0L);
+        if (deferredMissingDefRevision != defRev || deferredMissingLayoutRevision != layoutRev) {
+            deferredMissingChunks.clear();
+            deferredMissingDefRevision = defRev;
+            deferredMissingLayoutRevision = layoutRev;
+        }
+        deferredMissingChunks.add(chunk);
+        if (loggedMissingDefRevision != defRev) {
+            loggedMissingDefinitions.clear();
+            loggedMissingDefRevision = defRev;
+        }
+        if (loggedMissingDefinitions.add(missingId)) {
+            LOGGER.warn("[MCA: Kingdoms] Deferred automatic registration near ({}, {}) in {}: homeland kingdom '{}' is missing a datapack definition. "
+                            + "Restore its pack and run /reload, review a new layout via '/kingdoms territory layout preview', or assign explicitly.",
+                    pos.getX(), pos.getZ(), chunk.dimension().location(), missingId);
+        }
+    }
+
+    private void recordUnavailableDeferral(HomelandUnavailableException unavailable, ChunkKey chunk) {
+        long defRev = definitions.snapshot().revision();
+        long layoutRev = data.homelandProfile().map(HomelandProfile::layoutRevision).orElse(0L);
+        if (deferredMissingDefRevision != defRev || deferredMissingLayoutRevision != layoutRev) {
+            deferredMissingChunks.clear();
+            deferredMissingDefRevision = defRev;
+            deferredMissingLayoutRevision = layoutRev;
+        }
+        deferredMissingChunks.add(chunk);
+    }
+
+    private boolean isChunkDeferred(ResourceKey<Level> dimension, long chunk) {
+        if (deferredMissingChunks.isEmpty()) return false;
+        long defRev = definitions.snapshot().revision();
+        long layoutRev = data.homelandProfile().map(HomelandProfile::layoutRevision).orElse(0L);
+        if (deferredMissingDefRevision != defRev || deferredMissingLayoutRevision != layoutRev) {
+            deferredMissingChunks.clear();
+            return false;
+        }
+        return deferredMissingChunks.contains(new ChunkKey(dimension, chunk));
+    }
+
+    private List<ChunkKey> clearDeferredChunks() {
+        List<ChunkKey> copy = List.copyOf(deferredMissingChunks);
+        deferredMissingChunks.clear();
+        deferredMissingDefRevision = definitions.snapshot().revision();
+        deferredMissingLayoutRevision = data.homelandProfile().map(HomelandProfile::layoutRevision).orElse(0L);
+        return copy;
+    }
+
+    private void requeueDeferredChunks(List<ChunkKey> chunks) {
+        if (chunks.isEmpty() || (effectiveTerritoryMode == TerritoryMode.HOMELANDS && homelandState != HomelandState.READY)) {
+            return;
+        }
+        for (ChunkKey key : chunks) {
+            ServerLevel level = server.getLevel(key.dimension());
+            int cx = ChunkPos.getX(key.chunk());
+            int cz = ChunkPos.getZ(key.chunk());
+            if (level != null && dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, cx, cz)) {
+                discovery.offer(key.dimension(), key.chunk(), false);
+            }
+        }
+    }
+
+    ResolvedPlacement resolveCandidatePlacement(ServerLevel level, SettlementCandidate candidate,
+                                              Optional<VillageFootprint> footprint) {
+        if (footprint.isPresent()) {
+            VillageFootprint fp = footprint.get();
+            if (fp.dimension().equals(level.dimension())) {
+                Optional<PlacementPoint> start = PlacementPoint.fromStartChunk(fp.startChunk());
+                if (start.isPresent()) {
+                    return new ResolvedPlacement(start.get(), RecordPlacementSource.TRUSTED_STRUCTURE_START,
+                            Optional.of(fp.key()), Optional.empty());
+                }
+            }
+        }
+        Optional<String> trustedKey = Optional.empty();
+        if (candidate.detectionSource() == DetectionSource.STRUCTURE && BUILTIN_STRUCTURE.equals(candidate.sourceId())) {
+            trustedKey = Optional.ofNullable(candidate.sourceKey());
+        }
+        if (trustedKey.isEmpty()) {
+            trustedKey = VillageFootprints.villageKey(candidate);
+        }
+        if (trustedKey.isPresent()) {
+            Optional<PlacementPoint> parsed = PlacementPoint.fromStructureKey(level.dimension(), trustedKey.get());
+            if (parsed.isPresent()) {
+                return new ResolvedPlacement(parsed.get(), RecordPlacementSource.TRUSTED_STRUCTURE_START,
+                        trustedKey, Optional.empty());
+            }
+        }
+        PlacementPoint anchorPoint = new PlacementPoint(PlacementPoint.Kind.ANCHOR,
+                candidate.anchor().getX(), candidate.anchor().getZ());
+        return new ResolvedPlacement(anchorPoint, RecordPlacementSource.SAVED_ANCHOR, Optional.empty(), Optional.empty());
+    }
+
+    ResolvedPlacement resolveRecordPlacement(SettlementRecord record) {
+        Optional<String> structureKey = firstTrustedStructureKey(record);
+        Optional<PlacementPoint> structurePoint = structureKey
+                .flatMap(key -> PlacementPoint.fromStructureKey(record.dimension, key));
+        if (record.placement != null) {
+            Optional<String> note = Optional.empty();
+            if (record.placement.kind() == PlacementPoint.Kind.ANCHOR
+                    && structurePoint.isPresent()
+                    && (structurePoint.get().x() != record.placement.x()
+                    || structurePoint.get().z() != record.placement.z())) {
+                note = Optional.of("Initial anchor placement at (" + record.placement.x() + ", " + record.placement.z()
+                        + ") retained despite later structure start attachment at ("
+                        + structurePoint.get().x() + ", " + structurePoint.get().z() + ").");
+            }
+            return new ResolvedPlacement(record.placement, RecordPlacementSource.SAVED_PLACEMENT, structureKey, note);
+        }
+        if (structurePoint.isPresent()) {
+            return new ResolvedPlacement(structurePoint.get(), RecordPlacementSource.TRUSTED_STRUCTURE_START,
+                    structureKey, Optional.empty());
+        }
+        PlacementPoint anchorPoint = new PlacementPoint(PlacementPoint.Kind.ANCHOR,
+                record.anchor.getX(), record.anchor.getZ());
+        return new ResolvedPlacement(anchorPoint, RecordPlacementSource.SAVED_ANCHOR, Optional.empty(), Optional.empty());
+    }
+
+    private static Optional<String> firstTrustedStructureKey(SettlementRecord record) {
+        if (BUILTIN_STRUCTURE.equals(record.sourceId)
+                && PlacementPoint.fromStructureKey(record.dimension, record.sourceKey).isPresent()) {
+            return Optional.of(record.sourceKey);
+        }
+        for (String key : record.strongStructureIdentities.getOrDefault(BUILTIN_STRUCTURE, Set.of())) {
+            if (PlacementPoint.fromStructureKey(record.dimension, key).isPresent()) {
+                return Optional.of(key);
+            }
+        }
+        String refKey = record.externalRefs.get(VillageFootprints.STRUCTURE_REF);
+        if (refKey != null && (record.hasStrongStructureIdentities()
+                || record.detectionSource == DetectionSource.STRUCTURE
+                || record.hasDetectorIdentity(BUILTIN_STRUCTURE, refKey))
+                && PlacementPoint.fromStructureKey(record.dimension, refKey).isPresent()) {
+            return Optional.of(refKey);
+        }
+        return Optional.empty();
+    }
+
+    public TerritoryMode effectiveTerritoryMode() {
+        requireServerThread();
+        return effectiveTerritoryMode;
+    }
+
+    public TerritoryMode configuredTerritoryMode() {
+        return McaKingdomsConfig.TERRITORY_MODE.get();
+    }
+
+    public void setEffectiveTerritoryModeForTesting(TerritoryMode mode) {
+        requireServerThread();
+        this.effectiveTerritoryMode = Objects.requireNonNull(mode, "mode");
+        homelandLayouts.clear();
+        refreshHomelandStatusOnly();
+        territoryReview.invalidateAll();
+    }
+
+    public int upgradedRetainedCount() {
+        requireServerThread();
+        return upgradedRetainedCount;
+    }
+
+    public Optional<Integer> consumeUpgradeNotice(UUID playerId) {
+        requireServerThread();
+        Objects.requireNonNull(playerId, "playerId");
+        if (upgradedRetainedCount > 0 && upgradeNoticeDelivered.add(playerId)) {
+            return Optional.of(upgradedRetainedCount);
+        }
+        return Optional.empty();
+    }
+
+    MinecraftServer server() {
+        return server;
+    }
+
+    SettlementSavedData data() {
+        return data;
+    }
+
+    DefinitionRegistry definitions() {
+        return definitions;
+    }
+
+    OrderedSettlements orderedSettlements() {
+        return ordered;
+    }
+
+    Collection<ResourceLocation> registeredResolverIds() {
+        return List.copyOf(resolvers.keySet());
+    }
+
+    boolean hasMissingDefinition(ResourceLocation id) {
+        return definitions.snapshot().kingdom(id).isEmpty();
+    }
+
+    public TerritoryReviewService territoryReview() {
+        requireServerThread();
+        return territoryReview;
+    }
+
+    public void tickTerritoryBatch() {
+        requireServerThread();
+        territoryReview.tickBatch();
+    }
+
+    public void shutdownTerritory() {
+        territoryReview.shutdown();
+        homelandLayouts.clear();
+        deferredMissingChunks.clear();
+        loggedMissingDefinitions.clear();
     }
 
     /** A candidate after normalisation, with the village footprint that resolved it, when one did. */
@@ -1346,6 +2126,19 @@ public final class KingdomsServiceImpl implements KingdomsService {
         if (changed) data.changed(record);
     }
 
+    private GeneratedName resolveCandidateName(ServerLevel level, SettlementCandidate created, ResourceLocation kingdomId) {
+        if (created.proposedName().isPresent()) {
+            try {
+                return proposedName(created.proposedName().get());
+            } catch (IllegalArgumentException collisionOrInvalid) {
+                LOGGER.debug("[MCA: Kingdoms] Falling back from colliding proposed name '{}': {}",
+                        created.proposedName().get(), collisionOrInvalid.getMessage());
+            }
+        }
+        return definitions.snapshot().generateName(level.getSeed(), created,
+                kingdomId, this::normalizedNameTaken, this::slugTaken);
+    }
+
     private GeneratedName proposedName(String requestedName) {
         String display = requireName(requestedName);
         String normalized = VillageNameGenerator.normalize(display);
@@ -1394,6 +2187,13 @@ public final class KingdomsServiceImpl implements KingdomsService {
         return new SettlementCandidate(record.dimension, record.anchor, record.radius, record.bounds,
                 record.sourceId, record.sourceKey, record.detectionSource, Optional.ofNullable(record.styleId),
                 Optional.empty(), record.externalRefs, Optional.of(record.displayName));
+    }
+
+    private static ResourceLocation loadedBiomeAt(ServerLevel level, BlockPos pos) {
+        if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, pos.getX() >> 4, pos.getZ() >> 4)) {
+            return UNKNOWN_BIOME;
+        }
+        return biomeAt(level, pos);
     }
 
     private static ResourceLocation biomeAt(ServerLevel level, BlockPos pos) {

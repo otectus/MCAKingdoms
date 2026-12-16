@@ -294,9 +294,7 @@ public final class FieldCommandWheelScreen extends Screen {
     }
 
     private static void drawWalnutPlaque(GuiGraphics gfx, int x, int y, int w, int h) {
-        gfx.fill(x, y, x + w, y + h, 0xF2242629);
-        gfx.renderOutline(x, y, w, h, 0xFF111315);
-        gfx.renderOutline(x + 1, y + 1, Math.max(1, w - 2), Math.max(1, h - 2), 0xFF55595C);
+        dev.otectus.mcakingdoms.client.book.BookSkin.fieldPlate(gfx, x, y, w, h);
     }
 
     @Override

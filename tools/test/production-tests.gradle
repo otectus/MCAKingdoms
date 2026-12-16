@@ -1,0 +1,20 @@
+gradle.projectsEvaluated {
+    def p = gradle.rootProject
+    p.sourceSets {
+        runtimeTest {
+            java.setSrcDirs(['tools/test/runtime/java'])
+            resources.setSrcDirs(['tools/test/runtime/resources'])
+            compileClasspath += p.sourceSets.main.output + p.sourceSets.realms.output + p.sourceSets.main.compileClasspath
+            runtimeClasspath += output + compileClasspath
+        }
+    }
+    p.tasks.named('compileRuntimeTestJava').configure {
+        dependsOn p.tasks.named('classes'), p.tasks.named('realmsClasses')
+    }
+    p.tasks.register('productionTestJar', Jar) {
+        dependsOn p.tasks.named('runtimeTestClasses')
+        archiveClassifier = 'acceptance'
+        destinationDirectory = p.layout.buildDirectory.dir('test-artifacts')
+        from p.sourceSets.runtimeTest.output
+    }
+}

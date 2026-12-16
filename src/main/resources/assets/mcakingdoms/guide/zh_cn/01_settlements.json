@@ -80,7 +80,7 @@
         {
           "id": "p2",
           "type": "paragraph",
-          "text": "生物群系和结构证据有助于为新识别的聚居地选择初始王国。即使定义或附近地形发生变化，现有聚居地也会保留其已保存的归属。丛林生物群系不是实际的军事边界，更换旗帜颜色也不会转移主权。"
+          "text": "在默认的 HOMELANDS 模式下，新聚居地按连续区域领土分配初始王国；在 BIOME 模式下则由生物群系与结构风格规则决定。无论更新、重载或边界调整，现有聚居地都会保留已保存的王国归属，直到管理员显式重分类或指定。"
         },
         {
           "id": "p3",
@@ -101,6 +101,41 @@
       "commands": [
         "/kingdoms kingdom list",
         "/kingdoms kingdom info mcakingdoms:serenum"
+      ]
+    },
+    {
+      "id": "connected_homelands",
+      "task": "territory.here",
+      "category": "settlements",
+      "title": "连续领土",
+      "summary": "默认情况下，每个王国在每个维度中拥有一片连续的区域领土。",
+      "keywords": [
+        "领土",
+        "疆域",
+        "边界",
+        "生物群系",
+        "地图",
+        "区域"
+      ],
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "在默认设置（territory.mode = \"HOMELANDS\"）下，MCA: Kingdoms 会依据世界种子与保存的连续领土分布来分配新建聚居地的初始王国，而不是依赖零散的群系斑块。边界会平滑弯曲，因此穿越 Yew 境内的沙漠或雪地时，城镇仍属于 Yew，直到跨越国界线。"
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "世界首次初始化时会将初始主世界出生点（其余维度为 (0, 0)）、间距和王国名单固定写入存档，此后即使修改 /setworldspawn 也不会重绘疆界。每个聚居地都使用单一固定的判定坐标，不会随建筑扩张而漂移。"
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "按 {key:tasks} 打开“领土”地图即可查看区域轮廓、已知聚居地以及当前聚居地是否与所属连续领土一致。管理员可查询任意坐标，或通过 territory.mode = \"BIOME\" 切回旧版群系规则，现有聚居地绝不会被自动改写。"
+        }
+      ],
+      "commands": [
+        "/kingdoms territory here"
       ]
     },
     {

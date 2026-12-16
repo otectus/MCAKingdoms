@@ -312,7 +312,7 @@ public final class CivicService implements dev.otectus.mcakingdoms.api.civic.Ins
         var rules=CivicDefinitions.INSTANCE.get(ResourceLocation.parse(context.get().organization()));
         if(rules.isEmpty())return Result.deny("civic.commissions_no_rules");
         if(rules.get().commissions().isEmpty())return Result.deny("civic.commissions_none_defined");
-        String quests=dev.otectus.mcakingdoms.compat.quests.receipts.QuestCompletionBridge.capability();
+        String quests=dev.otectus.mcakingdoms.compat.quests.receipts.QuestCompletionBridge.commissionCapability();
         if(quests.equals("absent"))return Result.deny("civic.commissions_quests_absent");
         if(!quests.equals("available"))return Result.deny("civic.commissions_quests_unsupported");
         if(dev.otectus.mcakingdoms.compat.quests.QuestContent.installed(server,rules.get().commissions())==0)return Result.deny("civic.commissions_content_missing");

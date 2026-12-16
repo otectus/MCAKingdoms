@@ -641,6 +641,93 @@ public final class WarfareCommandService {
         return CommandResult.success(next.clock.copy(), next.revision);
     }
 
+    public void onSettlementRenamed(UUID settlementId, String oldName, String newName) {
+        requireServerThread();
+        if (settlementId == null || newName == null || newName.isBlank()) return;
+        WarfareStateData data = store();
+        if (!data.writable() || data.current().polities.isEmpty()) return;
+        boolean relevant = false;
+        for (var p : data.current().polities.values()) {
+            if (matchesSettlementPolity(p, settlementId)) {
+                relevant = true;
+                break;
+            }
+        }
+        if (!relevant) return;
+        WarfareState next = data.snapshot();
+        if (syncSettlementRename(next, settlementId, oldName, newName)) {
+            next.revision = Math.addExact(next.revision, 1L);
+            data.commitCoalesced(server, next);
+        }
+    }
+
+    public void onSettlementKingdomChanged(UUID settlementId, String newKingdomId) {
+        requireServerThread();
+        if (settlementId == null || newKingdomId == null || newKingdomId.isBlank()) return;
+        WarfareStateData data = store();
+        if (!data.writable() || data.current().polities.isEmpty()) return;
+        boolean relevant = false;
+        for (var p : data.current().polities.values()) {
+            if (matchesSettlementPolity(p, settlementId)) {
+                relevant = true;
+                break;
+            }
+        }
+        if (!relevant) return;
+        WarfareState next = data.snapshot();
+        if (syncSettlementKingdom(next, settlementId, newKingdomId)) {
+            next.revision = Math.addExact(next.revision, 1L);
+            data.commitCoalesced(server, next);
+        }
+    }
+
+    private static boolean matchesSettlementPolity(PolityModel.Polity p, UUID settlementId) {
+        return settlementId.equals(p.seatSettlementId())
+                || (p.memberSettlementIds().size() == 1 && p.memberSettlementIds().contains(settlementId));
+    }
+
+    public static boolean syncSettlementRename(WarfareState state, UUID settlementId, String oldName, String newName) {
+        if (state == null || settlementId == null || newName == null || newName.isBlank()) return false;
+        String cleanNew = WarfareIds.requireNonBlankBounded(newName, 120, "displayName");
+        String oldCouncil = oldName == null || oldName.isBlank() ? "" : boundedCouncilName(oldName);
+        String newCouncil = boundedCouncilName(cleanNew);
+        boolean changed = false;
+        for (var p : List.copyOf(state.polities.values())) {
+            if (!matchesSettlementPolity(p, settlementId)) continue;
+            boolean renameDisplay = (oldName != null && !oldName.isBlank() && p.displayName().equals(oldName))
+                    || p.origin() == PolityModel.PolityOrigin.INDEPENDENT_COUNCIL
+                    || p.origin() == PolityModel.PolityOrigin.EXTERNAL_CLAIM;
+            String nextDisplay = renameDisplay ? cleanNew : p.displayName();
+            boolean renameLeader = !oldCouncil.isEmpty() && p.leaderName().equals(oldCouncil);
+            String nextLeader = renameLeader ? newCouncil : p.leaderName();
+            if (!nextDisplay.equals(p.displayName()) || !nextLeader.equals(p.leaderName())) {
+                state.polities.put(p.id(), p.withIdentity(nextDisplay, nextLeader, p.kingdomId(), p.revision() + 1L));
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    public static boolean syncSettlementKingdom(WarfareState state, UUID settlementId, String newKingdomId) {
+        if (state == null || settlementId == null || newKingdomId == null || newKingdomId.isBlank()) return false;
+        String boundedKingdom = WarfareIds.requireNamespaced(newKingdomId, "kingdomId");
+        boolean changed = false;
+        for (var p : List.copyOf(state.polities.values())) {
+            if (!matchesSettlementPolity(p, settlementId)) continue;
+            if (!boundedKingdom.equals(p.kingdomId())) {
+                state.polities.put(p.id(), p.withIdentity(p.displayName(), p.leaderName(), boundedKingdom, p.revision() + 1L));
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    static String boundedCouncilName(String settlementName) {
+        String clean = settlementName == null ? "" : settlementName.strip();
+        String prefix = clean.length() > 72 ? clean.substring(0, 72).strip() : clean;
+        return prefix.isEmpty() ? "Council" : prefix + " Council";
+    }
+
     public HealthReport healthReport() {
         requireServerThread();
         WarfareStateData data = store();

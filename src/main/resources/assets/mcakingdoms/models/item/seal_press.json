@@ -1,3 +1,8 @@
 {
-  "parent": "mcakingdoms:block/seal_press"
+  "parent": "mcakingdoms:block/seal_press",
+  "display": {
+    "gui": {"rotation": [22, 150, 0], "translation": [0, 0.45, 0], "scale": [0.82, 0.82, 0.82]},
+    "firstperson_righthand": {"rotation": [0, 180, 0], "translation": [-1, 2.25, -0.5], "scale": [0.4, 0.4, 0.4]},
+    "firstperson_lefthand": {"rotation": [0, 180, 0], "translation": [-1, 2.25, -0.5], "scale": [0.4, 0.4, 0.4]}
+  }
 }

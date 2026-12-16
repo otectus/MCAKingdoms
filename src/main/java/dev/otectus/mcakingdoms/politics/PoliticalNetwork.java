@@ -44,7 +44,11 @@ public final class PoliticalNetwork {
         public Reply(Page page, Result result) { this(page, result, List.of(), List.of(), "", List.of(), List.of(), "", 0, false); }
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
         public void encode(FriendlyByteBuf b) { b.writeUtf(PoliticalPacking.bounded(this), LIMIT); }
-        public static Reply decode(FriendlyByteBuf b) { return PoliticalSavedData.JSON.fromJson(b.readUtf(60000), Reply.class); }
+        public static Reply decode(FriendlyByteBuf b) {
+            Reply reply = PoliticalSavedData.JSON.fromJson(b.readUtf(60000), Reply.class);
+            if (reply == null) throw new IllegalArgumentException("Invalid political reply");
+            return reply;
+        }
     }
     private PoliticalNetwork() { }
     public static void init() {

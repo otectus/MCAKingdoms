@@ -35,8 +35,9 @@ class LangCoverageTest {
     private static final Set<String> VANILLA = Set.of("gui.back", "gui.yes", "gui.no");
     /** Prefixes that local helpers put before a short key, such as {@code e("organization.line", ...)} in the evolution tasks. */
     private static final List<String> HELPER_PREFIXES = List.of("interaction.mcakingdoms.", "interaction.mcakingdoms.evolution.",
-            "interaction.mcakingdoms.warfare.", "interaction.mcakingdoms.settlement.", "facts.mcakingdoms.", "politics.mcakingdoms.row.",
-            "screen.mcakingdoms.ledger.", "interaction.mcakingdoms.outcome.", "dynasty.mcakingdoms.", "development.mcakingdoms.", "waystones.mcakingdoms.", "external.mcakingdoms.", "subtitles.mcakingdoms.");
+            "interaction.mcakingdoms.warfare.", "interaction.mcakingdoms.settlement.", "interaction.mcakingdoms.territory.",
+            "facts.mcakingdoms.", "politics.mcakingdoms.row.", "screen.mcakingdoms.ledger.", "screen.mcakingdoms.homelands.",
+            "interaction.mcakingdoms.outcome.", "dynasty.mcakingdoms.", "development.mcakingdoms.", "waystones.mcakingdoms.", "external.mcakingdoms.", "subtitles.mcakingdoms.");
 
     private static JsonObject lang() throws IOException {
         return JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/mcakingdoms/lang/en_us.json")))

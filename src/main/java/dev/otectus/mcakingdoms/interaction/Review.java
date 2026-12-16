@@ -72,6 +72,10 @@ public final class Review {
             case "hand" -> "what you hold";
             case "press" -> "the seal press nearby";
             case "stone" -> "the waystone";
+            case "layout" -> "the homeland layout profile";
+            case "page" -> "the review page";
+            case "resolvers" -> "registered kingdom resolvers";
+            case "territoryMode" -> "the server's territory mode";
             default -> ActionRegistry.words(part);
         });
     }

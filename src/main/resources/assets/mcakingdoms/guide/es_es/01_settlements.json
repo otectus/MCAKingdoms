@@ -80,7 +80,7 @@
         {
           "id": "p2",
           "type": "paragraph",
-          "text": "Las pruebas de bioma y de estructura ayudan a elegir el reino inicial de un asentamiento recién reconocido. Los asentamientos existentes conservan su asignación guardada aunque cambien las definiciones o el terreno cercano. Un bioma de jungla no es una frontera militar activa, y cambiar el color de un estandarte no transfiere la soberanía."
+          "text": "En modo HOMELANDS (predeterminado), la geografía regional asigna los reinos iniciales de los asentamientos nuevos; en modo BIOME, deciden las reglas de bioma y estilo. Los asentamientos existentes conservan su asignación guardada tras actualizaciones, recargas y cambios de frontera hasta que un operador los reclasifique."
         },
         {
           "id": "p3",
@@ -101,6 +101,41 @@
       "commands": [
         "/kingdoms kingdom list",
         "/kingdoms kingdom info mcakingdoms:serenum"
+      ]
+    },
+    {
+      "id": "connected_homelands",
+      "task": "territory.here",
+      "category": "settlements",
+      "title": "Patrias conectadas",
+      "summary": "Cada reino abarca una patria regional continua por dimensión de forma predeterminada.",
+      "keywords": [
+        "patria",
+        "territorio",
+        "fronteras",
+        "bioma",
+        "mapa",
+        "región"
+      ],
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Por defecto (territory.mode = \"HOMELANDS\"), MCA: Kingdoms asigna nuevos asentamientos según una geografía regional continua generada con la semilla del mundo, en lugar de parches aislados de bioma. Las fronteras se curvan suavemente entre terrenos: cruzar un desierto dentro de Yew mantiene los pueblos como parte de Yew hasta cruzar una frontera."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "El diseño inicial del mundo fija en disco su origen inicial del Overworld (y (0, 0) en otras dimensiones), el espaciado y la lista de reinos para que mover luego /setworldspawn nunca redibuje fronteras. Cada asentamiento usa un punto de asignación estable que no cambia al crecer sus casas."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "Usa {key:tasks} y abre Patrias para ver los contornos regionales, los pueblos conocidos y si tu asentamiento coincide o difiere de la patria circundante. Los operadores pueden inspeccionar coordenadas o volver a las reglas de bioma con territory.mode = \"BIOME\" sin reescribir pueblos existentes."
+        }
+      ],
+      "commands": [
+        "/kingdoms territory here"
       ]
     },
     {

@@ -32,8 +32,9 @@ public final class NetworkHandler {
      * 8 (0.4.0): settlement summaries carry other mods' settlements and waystone lines; the Ledger's external filter; the
      * discovered settlements for client-side maps (MapPointsPacket).
      * 9 (0.5.1): ambient notices (AmbientNoticePacket), direct task opens (InteractionNetwork), WarRoomV2 server sync.
+     * 10 (0.5.2): Connected Homelands map request/response payloads (HomelandMapRequestPacket/HomelandMapPacket).
      */
-    private static final String PROTOCOL = "9";
+    private static final String PROTOCOL = "11";
     /** The Ledger filter that lists other mods' settlements (Millénaire, MineColonies) the reader has discovered. */
     public static final ResourceLocation EXTERNAL_FILTER = ResourceLocation.fromNamespaceAndPath("mcakingdoms", "external");
     private static final int PAGE_SIZE_WITH_SENTINEL = 21;
@@ -54,6 +55,7 @@ public final class NetworkHandler {
     private static volatile Consumer<OfficeBadgePacket> badgeReceiver = ignored -> { };
     private static volatile Consumer<MapPointsPacket> mapPointsReceiver = ignored -> { };
     private static volatile Consumer<AmbientNoticePacket> ambientNoticeReceiver = ignored -> { };
+    private static volatile Consumer<HomelandMapPacket> homelandMapReceiver = ignored -> { };
 
     private NetworkHandler() {
     }
@@ -93,6 +95,14 @@ public final class NetworkHandler {
                 context.enqueueWork(() -> mapPointsReceiver.accept(packet)));
         registrar.playToClient(AmbientNoticePacket.TYPE, AmbientNoticePacket.STREAM_CODEC, (packet, context) ->
                 context.enqueueWork(() -> ambientNoticeReceiver.accept(packet)));
+        registrar.playToServer(HomelandMapRequestPacket.TYPE, HomelandMapRequestPacket.STREAM_CODEC, (packet, context) ->
+                context.enqueueWork(() -> {
+                    if (context.player() instanceof ServerPlayer player) {
+                        dev.otectus.mcakingdoms.territory.HomelandMapService.handleRequest(player, packet);
+                    }
+                }));
+        registrar.playToClient(HomelandMapPacket.TYPE, HomelandMapPacket.STREAM_CODEC, (packet, context) ->
+                context.enqueueWork(() -> homelandMapReceiver.accept(packet)));
         dev.otectus.mcakingdoms.civic.CivicNetwork.register(registrar);
         dev.otectus.mcakingdoms.interaction.InteractionNetwork.register(registrar);
         dev.otectus.mcakingdoms.politics.PoliticalNetwork.register(registrar);
@@ -120,6 +130,21 @@ public final class NetworkHandler {
 
     public static void setAmbientNoticeReceiver(Consumer<AmbientNoticePacket> receiver) {
         ambientNoticeReceiver = receiver == null ? ignored -> { } : receiver;
+    }
+
+    public static void setHomelandMapReceiver(Consumer<HomelandMapPacket> receiver) {
+        homelandMapReceiver = receiver == null ? ignored -> { } : receiver;
+    }
+
+    public static long requestHomelandMap(int zoomIndex, long clientKnownRevision) {
+        long requestId = CLIENT_REQUEST_IDS.updateAndGet(previous -> previous == Long.MAX_VALUE ? 1 : previous + 1);
+        PacketDistributor.sendToServer(new HomelandMapRequestPacket(requestId, zoomIndex, clientKnownRevision));
+        return requestId;
+    }
+
+    public static void sendHomelandMap(ServerPlayer player, HomelandMapPacket packet) {
+        if (player == null || packet == null) return;
+        PacketDistributor.sendToPlayer(player, packet);
     }
 
     public static void sendAmbientNotice(ServerPlayer player, Component message) {

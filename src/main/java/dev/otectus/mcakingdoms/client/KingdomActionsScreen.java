@@ -108,8 +108,9 @@ public final class KingdomActionsScreen extends Screen {
         int searchY=compactLayout()?32:37;
         if(listing){
             localPage=Math.min(localPage,Math.max(0,(reply.options().size()-1)/rows));
-            input=addPageWidget(new BookSearchBox(font,left+8,searchY,w-162,20,text("search.hint","Search by name or task")));input.setMaxLength(100);
-            input.setValue(!tasks&&typedSearch!=null?typedSearch:reply.value());input.setHint(text("search.hint","Search by name or task"));
+            Component searchHint = tasks ? text("search.hint","Search by name or task") : text("search","Search");
+            input=addPageWidget(new BookSearchBox(font,left+8,searchY,w-162,20,searchHint));input.setMaxLength(100);
+            input.setValue(!tasks&&typedSearch!=null?typedSearch:reply.value());input.setHint(searchHint);
             if(caret>=0&&input.getValue().length()>=caret){input.setCursorPosition(caret);input.setHighlightPos(Math.min(Math.max(0,highlight),input.getValue().length()));}
             input.setResponder(value->{var clear=controls.get("clear");if(clear!=null)clear.active=!value.isEmpty()&&pending==null;
                 // The catalogue is searched here as you type; record choices are searched on the server after a pause.
@@ -127,12 +128,16 @@ public final class KingdomActionsScreen extends Screen {
                         .bounds(left+8,rowTop+i*ROW,w-16,20)
                         .tooltip(Tooltip.create(label.copy().append("\n").append(second)))
                         .createNarration(supplier->supplier.get().append(". ").append(second)).build().kind(BookButton.Kind.INDEX).selected(!tasks&&option.selected());
+                if (!tasks && second.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents price
+                        && price.getKey().equals("interaction.mcakingdoms.realm.market.price")) row.offer(label, second);
                 rowButtons.add(addPageWidget(row));rowIds.put(row,option.id()==null?option.key():option.id());
             }
             if(reply.options().isEmpty()){detail=addPageWidget(new MenuTextPanel(left+8,rowTop,w-16,Math.max(36,pageHeight-(rowTop+73)),emptyHeading()).manuscript());detail.setContent(paragraphs(reply.detailComponent()));}
             int y=pageHeight-61;
-            var previous=control("previous",BookButton.builder(text("previous","Previous page"),b->{if(localPage>0){localPage--;rebuildWidgets();}else send("FILTER","",input.getValue(),reply.page()-1);}).bounds(left+8,y,Math.min(125,third),20).build());previous.active=localPage>0||!tasks&&reply.page()>0;
-            var next=control("next",BookButton.builder(text("next","Next page"),b->{if((localPage+1)*rows<reply.options().size()){localPage++;rebuildWidgets();}else{localPage=0;send("FILTER","",input.getValue(),reply.page()+1);}}).bounds(left+w-Math.min(125,third)-8,y,Math.min(125,third),20).build());next.active=(localPage+1)*rows<reply.options().size()||!tasks&&reply.more();
+            if (reply.options().size() > rows || !tasks && (reply.page() > 0 || reply.more())) {
+                var previous=control("previous",BookButton.builder(text("previous","Previous page"),b->{if(localPage>0){localPage--;rebuildWidgets();}else send("FILTER","",input.getValue(),reply.page()-1);}).bounds(left+8,y,Math.min(125,third),20).build());previous.active=localPage>0||!tasks&&reply.page()>0;
+                var next=control("next",BookButton.builder(text("next","Next page"),b->{if((localPage+1)*rows<reply.options().size()){localPage++;rebuildWidgets();}else{localPage=0;send("FILTER","",input.getValue(),reply.page()+1);}}).bounds(left+w-Math.min(125,third)-8,y,Math.min(125,third),20).build());next.active=(localPage+1)*rows<reply.options().size()||!tasks&&reply.more();
+            }
             if(reply.multi())control("use",BookButton.builder(text("use_selections","Use selections"),b->send("NEXT","","",0)).bounds(left+w/3,y,w/3,20).build());
             else if(tasks)control("categories",BookButton.builder(group.isEmpty()?text("categories","Categories…"):text("category.current","Category: %s",groupLabel(group)),b->{showingCategories=true;localPage=0;rebuildWidgets();}).bounds(left+w/3,y,w/3,20)
                     .tooltip(Tooltip.create(text("categories.help","Show only one kind of task: places, guilds and jobs, government, exploration, conflict or world events."))).build());
@@ -286,10 +291,12 @@ public final class KingdomActionsScreen extends Screen {
         }
         startPanel.setPieces(pieces.subList(0,split));
         int y=pageHeight-(compact?48:56),quarter=(w-40)/4;
-        control("all",BookButton.builder(text("all_tasks","All tasks"),b->{localPage=0;allTasks();}).bounds(left+8,y,third,20).build());
-        control("categories",BookButton.builder(text("categories","Categories…"),b->{showingCategories=true;categoryPage=0;localPage=0;rebuildWidgets();}).bounds(left+16+third,y,third,20)
+        control("all",BookButton.builder(text("all_tasks","All tasks"),b->{localPage=0;allTasks();}).bounds(left+8,y,quarter,20).build());
+        control("categories",BookButton.builder(text("categories","Categories…"),b->{showingCategories=true;categoryPage=0;localPage=0;rebuildWidgets();}).bounds(left+16+quarter,y,quarter,20)
                 .tooltip(Tooltip.create(text("categories.help","Show only one kind of task: places, guilds and jobs, government, exploration, conflict or world events."))).build());
-        control("guide",BookButton.builder(text("guide_recipes","Guide & Recipes"),b->openGuide("start_here")).bounds(left+24+2*third,y,third,20)
+        control("homelands",BookButton.builder(text("homelands","Homelands"),b->minecraft.setScreen(new HomelandsMapScreen(this))).bounds(left+24+2*quarter,y,quarter,20)
+                .tooltip(Tooltip.create(text("homelands.help","Opens the regional Homelands map and local frontier context."))).build());
+        control("guide",BookButton.builder(text("guide_recipes","Guide & Recipes"),b->openGuide("start_here")).bounds(left+32+3*quarter,y,w-40-3*quarter,20)
                 .tooltip(Tooltip.create(text("guide.help","Opens the Book of Kingdoms here; you do not need to own the book."))).build());
         y=pageHeight-(compact?25:32);
         control("ledger",BookButton.builder(text("known_settlements","Known Settlements"),b->ClientPresentationState.openLedger(this)).bounds(left+8,y,quarter,20)
@@ -320,8 +327,10 @@ public final class KingdomActionsScreen extends Screen {
             boolean isOfficial=pInfo.has("official")&&pInfo.get("official").getAsBoolean();
             boolean isSoldier=pInfo.has("soldier")&&pInfo.get("soldier").getAsBoolean();
             pieces.add(Pieces.heading("where_heading",text("start.where","Where you are")));
+            com.google.gson.JsonObject hl=json.has("homeland")&&json.get("homeland").isJsonObject()?json.getAsJsonObject("homeland"):null;
             if(json.has("here")){var here=json.getAsJsonObject("here");
                 pieces.add(Pieces.text("where",text("start.here.line","%s, a settlement of %s.",here.get("name").getAsString(),InteractionNetwork.component(here.get("kingdom").getAsString()))));
+                appendHomelandLines(pieces,hl,InteractionNetwork.component(here.get("kingdom").getAsString()));
                 if(hasRes){
                     String rName=pInfo.has("residenceName")?pInfo.get("residenceName").getAsString():"";
                     Component suffix=isRuler?text("start.role.ruler"," · Ruler")
@@ -332,6 +341,9 @@ public final class KingdomActionsScreen extends Screen {
                     pieces.add(Pieces.text("role_line",text("start.role.bed","Your bed is here, not yet recorded as your residence."),Pieces.MUTED,0));
                 }
                 String id=here.get("id").getAsString();
+                UUID parsedSettlementId;
+                try{parsedSettlementId=UUID.fromString(id);}catch(IllegalArgumentException invalid){parsedSettlementId=null;}
+                UUID targetSettlementId=parsedSettlementId;
                 var actions=new ArrayList<RichPanel.Target>();
                 actions.add(Pieces.button("inspect_here",text("start.inspect","Read this settlement"),text("start.inspect.help","Its kingdom, location and what you can do there."),()->open("settlement.here"),true));
                 if(!hasRes&&bedInHere)actions.add(Pieces.button("make_home",text("start.make_home","Make this my home"),text("start.make_home.help","Records this settlement as your civic residence."),()->open("citizen.register_residence"),true));
@@ -340,11 +352,12 @@ public final class KingdomActionsScreen extends Screen {
                 boolean warfareRelevant=here.has("warfareRelevant")&&here.get("warfareRelevant").getAsBoolean();
                 if(here.has("life")&&here.get("life").getAsBoolean())actions.add(Pieces.button("life_here",text("start.life_here","Village life here"),text("start.life_here.help","Its residents, needs and news, as Townstead knows them."),()->sendTask("townstead.life","{\"settlement\":\""+id+"\"}"),true));
                 else if(realmsActive)actions.add(Pieces.button("realm_here",text("start.realm_here","Realm overview"),text("start.realm_here.help","Treasury, taxes, laws, and local services for this realm."),()->open("realm.overview"),true));
-                if(warfareRelevant||warRoom)actions.add(Pieces.button("ledger_here",text("start.war_room","Open its War Room"),text("start.war_room.help","Who controls it, current campaigns and civilian options."),()->minecraft.setScreen(new dev.otectus.mcakingdoms.client.warfare.WarRoomV2Screen(this,UUID.fromString(id),here.get("name").getAsString())),true));
+                if(targetSettlementId!=null&&(warfareRelevant||warRoom))actions.add(Pieces.button("ledger_here",text("start.war_room","Open its War Room"),text("start.war_room.help","Who controls it, current campaigns and civilian options."),()->minecraft.setScreen(new dev.otectus.mcakingdoms.client.warfare.WarRoomV2Screen(this,targetSettlementId,here.get("name").getAsString())),true));
                 else if(!realmsActive&&!(here.has("life")&&here.get("life").getAsBoolean()))actions.add(Pieces.button("development_here",text("start.development","How it is developing"),text("start.development.help","Its public works and what they still need."),()->sendTask("development.read","{\"settlement\":\""+id+"\"}"),true));
                 pieces.add(Pieces.actions("where_actions",actions));
             }else{
                 boolean pending=json.has("pending")&&json.get("pending").getAsBoolean();
+                appendHomelandLines(pieces,hl,null);
                 pieces.add(Pieces.text("where",pending?text("start.nowhere.pending","You are not inside a recognized settlement yet. A look at this area is on its way; check again in a few seconds.")
                         :text("start.nowhere","You are not inside a recognized settlement. Walk into a village; the first time, a banner names it."),Pieces.MUTED,0));
                 pieces.add(Pieces.actions("where_actions",List.of(
@@ -372,6 +385,33 @@ public final class KingdomActionsScreen extends Screen {
         pieces.add(Pieces.heading("server_heading",text("start.server","This server")));
         pieces.add(Pieces.actions("server",List.of(Pieces.button("features",text("start.features","Features on this server"),text("start.features.help","Which systems and companion mods this server has, and your own access."),()->open("help.available"),true))));
         return pieces;
+    }
+    private static void appendHomelandLines(List<RichPanel.Piece> pieces,com.google.gson.JsonObject hl,Component savedKingdom){
+        if(hl==null)return;
+        if(hl.has("mode")&&"HOMELANDS".equals(hl.get("mode").getAsString())&&hl.has("homelandKey")){
+            boolean defined=!hl.has("homelandDefined")||hl.get("homelandDefined").getAsBoolean();
+            String hlId=hl.has("homelandId")?hl.get("homelandId").getAsString():"";
+            Component hlName=defined?Component.translatable(hl.get("homelandKey").getAsString())
+                    :text("start.homeland.missing_def","Definition missing (%s)",hlId);
+            boolean differs=hl.has("differsFromHomeland")&&hl.get("differsFromHomeland").getAsBoolean();
+            if(savedKingdom!=null&&differs){
+                pieces.add(Pieces.text("homeland_line",text("start.here.differing","%s settlement in the %s homeland.",savedKingdom,hlName),Pieces.MUTED,0));
+            }else{
+                pieces.add(Pieces.text("homeland_line",text("start.homeland","Homeland · %s",hlName),Pieces.MUTED,0));
+            }
+        }
+        if(hl.has("governmentLines")&&hl.get("governmentLines").isJsonArray()){
+            int idx=0;
+            for(var elem:hl.getAsJsonArray("governmentLines")){
+                pieces.add(Pieces.text("gov_line_"+(++idx),InteractionNetwork.component(elem.getAsString()),Pieces.MUTED,0));
+            }
+        }
+        if(hl.has("controllerLines")&&hl.get("controllerLines").isJsonArray()){
+            int idx=0;
+            for(var elem:hl.getAsJsonArray("controllerLines")){
+                pieces.add(Pieces.text("ctrl_line_"+(++idx),InteractionNetwork.component(elem.getAsString()),Pieces.MUTED,0));
+            }
+        }
     }
     /** Shortcut buttons for task ids still in this server's authorized index; others (another server's) are skipped. */
     private List<RichPanel.Target> shortcuts(List<String> ids){

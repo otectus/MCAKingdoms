@@ -119,7 +119,7 @@ def main(argv):
     if seed is not None:
         pin_seed(run_dir, seed)
         print(f'level-seed pinned to {seed} in {run_dir / "server.properties"}')
-    if not (run_dir / 'eula.txt').exists() and (environment.value('MCAKINGDOMS_ACCEPT_EULA') or environment.value('MCAKINGDOMS_EULA')):
+    if not (run_dir / 'eula.txt').exists() and environment.eula_accepted():
         environment.eula(run_dir)
     code, log = environment.gradle('runGameTestServer', f'-PrunDir={run_dir}', *gradle_args)
     print(f'gradle log: {log}\nserver logs: {run_dir / "logs"}')

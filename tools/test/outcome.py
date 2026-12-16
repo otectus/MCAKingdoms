@@ -8,7 +8,7 @@ EXIT = {'PASS': 0, 'FAIL': 1, 'SKIPPED': 3, 'BLOCKED': 4}
 
 
 def release():
-    return os.environ.get('MCAKINGDOMS_RELEASE', '').lower() in ('1', 'true', 'yes')
+    return os.environ.get('MCAKINGDOMS_RELEASE', '').strip().lower() in ('1', 'true', 'yes')
 
 
 def finish(status, reason, name=None):

@@ -41,7 +41,7 @@ dev.otectus.mcakingdoms.api.warfare.v1               2 files
 dev.otectus.mcakingdoms.api.worldcontext             1 file
 dev.otectus.mcakingdoms.citizen                      3 files
 dev.otectus.mcakingdoms.civic                        11 files
-dev.otectus.mcakingdoms.client                       22 files
+dev.otectus.mcakingdoms.client                       24 files
 dev.otectus.mcakingdoms.client.book                  9 files
 dev.otectus.mcakingdoms.client.guide                 4 files
 dev.otectus.mcakingdoms.client.maps                  4 files
@@ -50,7 +50,7 @@ dev.otectus.mcakingdoms.client.politics              1 file
 dev.otectus.mcakingdoms.client.rich                  2 files
 dev.otectus.mcakingdoms.client.townstead             1 file
 dev.otectus.mcakingdoms.client.warfare               6 files
-dev.otectus.mcakingdoms.command                      6 files
+dev.otectus.mcakingdoms.command                      7 files
 dev.otectus.mcakingdoms.compat                       1 file
 dev.otectus.mcakingdoms.compat.capitals              5 files
 dev.otectus.mcakingdoms.compat.crime                 3 files
@@ -69,7 +69,7 @@ dev.otectus.mcakingdoms.compat.townstead.network     3 files
 dev.otectus.mcakingdoms.compat.townstead.v1          2 files
 dev.otectus.mcakingdoms.compat.waystones             6 files
 dev.otectus.mcakingdoms.config                       2 files
-dev.otectus.mcakingdoms.core                         17 files
+dev.otectus.mcakingdoms.core                         18 files
 dev.otectus.mcakingdoms.data                         6 files
 dev.otectus.mcakingdoms.development                  15 files
 dev.otectus.mcakingdoms.document                     2 files
@@ -84,19 +84,20 @@ dev.otectus.mcakingdoms.guide                        2 files
 dev.otectus.mcakingdoms.heraldry                     7 files
 dev.otectus.mcakingdoms.integration                  3 files
 dev.otectus.mcakingdoms.integration.gating           1 file
-dev.otectus.mcakingdoms.interaction                  36 files
+dev.otectus.mcakingdoms.interaction                  37 files
 dev.otectus.mcakingdoms.item                         5 files
 dev.otectus.mcakingdoms.kingdom                      3 files
 dev.otectus.mcakingdoms.knowledge                    1 file
 dev.otectus.mcakingdoms.mixin                        25 files
 dev.otectus.mcakingdoms.naming                       3 files
-dev.otectus.mcakingdoms.network                      11 files
+dev.otectus.mcakingdoms.network                      13 files
 dev.otectus.mcakingdoms.perf                         2 files
 dev.otectus.mcakingdoms.persistence                  12 files
 dev.otectus.mcakingdoms.politics                     11 files
 dev.otectus.mcakingdoms.politics.dynasty             12 files
 dev.otectus.mcakingdoms.presentation                 5 files
 dev.otectus.mcakingdoms.settlement                   6 files
+dev.otectus.mcakingdoms.territory                    7 files
 dev.otectus.mcakingdoms.warfare                      12 files
 dev.otectus.mcakingdoms.warfare.block                1 file
 dev.otectus.mcakingdoms.warfare.compat               1 file
@@ -189,8 +190,8 @@ _No datagen providers detected — assets and data JSON are hand-written._
 | blockstates | 13 |
 | block models | 13 |
 | item models | 19 |
-| block textures | 24 |
-| item textures | 11 |
+| block textures | 36 |
+| item textures | 12 |
 | recipes | 14 |
 | block loot tables | 13 |
 | block tags | 0 |
@@ -205,19 +206,28 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 <!-- MODMAP:AUTO:END — everything below is hand-maintained and preserved -->
 
 
+
 ## Current focus
 
-State on `0.5.1` (`neoforge-1.21.1`): full `0.5.1` feature parity with Forge `1.20.1` (``main` branch `MODMAP.md``):
+State on `0.5.2` (`neoforge-1.21.1`): full **Connected Homelands** parity with Forge `1.20.1`:
+- Pure Voronoi regional geometry (`territory/HomelandV1`, `HomelandProfile`, `HomelandLayout`, `PlacementPoint`, `HomelandEvidence`, `TerritoryMode`) + `[territory]` section (`mode`, `spacingBlocks`, `kingdoms`) in `ModConfigSpec` (`44` config keys).
+- `SettlementSavedData` Schema 1/2 persistence (`Homelands` compound + optional `Placement` and `HomelandEvidence`), `TerritoryReviewService`, `TerritoryCommands` + `TerritoryTasks`, and `CustomPacketPayload` + `StreamCodec` `HomelandMapRequestPacket`/`HomelandMapPacket` (`NetworkHandler` protocol `10`).
+- `HomelandMapRasterizer`, `HomelandsMapScreen`, Hub context lines in `KingdomActionsScreen`, full `en_us`/`es_es`/`zh_cn` localization (`6357` keys each), guidebooks, docs, unit tests, and GameTests (`173` passing tests).
+- Full + standalone + API + sources artifact builds (`mcakingdoms-0.5.2.jar`, `-standalone.jar`, `-api.jar`, `-sources.jar`).
+
+State on `0.5.1` (`neoforge-1.21.1`): full `0.5.1` feature parity with Forge `1.20.1` (`main` branch `MODMAP.md`):
 - Kingdom Hub & responsive search/navigation UI (`KingdomActionsScreen`, `BookSkin`, `RichPanel`, `KingdomsSettingsScreen`, `PinnedTask` overlay, `WarRoomV2Screen` 7+`LEGACY` surfaces).
 - Direct world block & item interactions (`SealPressBlock` `useItemOn`/`useWithoutItem`, `CustodyCompatBlocks`, `WarfareBlocks`, `RealmsModuleBootstrap`, `KingdomCharterItem`, `WarfareItems`, `VillageLedgerItem`).
-- Pruned `mcakingdoms-*.toml` configs (`ConfigEnumCanonicalizer` using `ModConfigSpec`), `CustomPacketPayload` + `StreamCodec` channels (`NetworkHandler` protocol `9`, `InteractionNetwork` protocol `5`, `FieldCommandNetwork`), `DataComponents.CUSTOM_DATA` & `Item.TooltipContext`, and `1.21.1` singular datapack `advancement/recipes/` and `recipe/` folders.
-- Full + standalone + API + sources artifact builds (`mcakingdoms-0.5.1.jar`, `-standalone.jar`, `-api.jar`, `-sources.jar`).
+- Pruned `mcakingdoms-*.toml` configs (`ConfigEnumCanonicalizer` using `ModConfigSpec`), `CustomPacketPayload` + `StreamCodec` channels (`NetworkHandler` protocol `9` in `0.5.1`, `10` in `0.5.2`, `InteractionNetwork` protocol `5`, `FieldCommandNetwork`), `DataComponents.CUSTOM_DATA` & `Item.TooltipContext`, and `1.21.1` singular datapack `advancement/recipes/` and `recipe/` folders.
+- Historical `0.5.1` artifact names (`mcakingdoms-0.5.1.jar`, `-standalone.jar`, `-api.jar`, `-sources.jar`).
 
 ## Roadmap
 
 - Tracked jointly with Forge `1.20.1` in ``main` branch `MODMAP.md``.
 
 ## Decisions
+
+- Civic ledger styling lives in `client/book/BookSkin.java` and `BookButton.java`. Regenerate the shared material atlas and hand-drawn equipment with `python3 tools/art/book_materials.py`. See [visual guide](docs/VISUAL_GUIDE.md) for dimensions, reference captures and remaining checks.
 
 - **Active registrations (41/41):** All 41 registry entries match Forge `1.20.1` parity. `modscan.py` reports `35` because `DeferredHolder<SoundEvent, SoundEvent>` in `WarfareSounds` and `QuestTriggers` do not match its registration regex; `/home/otectus/Projects/.mcmod-tools/modscan.py` is intentionally untouched.
 - **Mixins (22):** `modmap.py` reports `Mixins: no` by heuristic; `src/main/resources/mcakingdoms.mixins.json` lists `22` common mixins (8 Recruits, 12 Living Villages, `WaystonesEditMixin`, and `FlushSaveMixin` with `@Inject(require = 1, allow = 1)`), gated via `RecruitsMixinPlugin`.

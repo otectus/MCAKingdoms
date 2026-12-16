@@ -2,6 +2,13 @@
 
 ## Settlements and Discovery
 
+**How are settlement kingdoms chosen in `0.5.2`, and can I switch back to biome rules?**
+- By default (`territory.mode = "HOMELANDS"` in `config/mcakingdoms-common.toml`), new settlements get their kingdom from their regional homeland (`K` › **Homelands** or `/kingdoms territory here`), keeping towns across varied local terrain unified by country.
+- Existing towns keep their saved kingdoms on update. To use classic biome & structure-style rules instead, set `territory.mode = "BIOME"` in `config/mcakingdoms-common.toml` and restart, or ask an operator to review specific towns with `/kingdoms territory review [page]`.
+
+**Why did a village settlement show "Lunari settlement in the Yew homeland"?**
+- That town has saved kingdom **Lunari** while sitting inside **Yew**'s homeland geography (for instance, from an older save, a border manual assignment, or an exception). Its government and military control are shown separately.
+
 **Read this settlement finds nothing, even though I am standing near houses.**
 - Generated villages and POI clusters are scanned gradually in loaded chunks (`2` chunks per tick by default). Walk closer to the village bell or center and wait a few seconds, or press `K` and run **Look for a settlement around me**.
 - If you built the village yourself, verify there are at least **5 village points of interest** (beds, bells, or villager workstations) within `48` blocks, spaced within `40` blocks of each other, including **at least one bed or bell**, and within 24 blocks of the surface (`settlementDiscovery.poiSurfaceOnly`).
@@ -65,7 +72,7 @@
 - **No.** On both **Forge `1.20.1`** and **NeoForge `1.21.1`**, [Standalone Native Warfare](NATIVE_WARFARE.md) includes its own `mcakingdoms:soldier` companies, 6-stage sieges, supply convoys, Field Journal, War Horn, 5 military site blocks, War Room V2, and Field Command wheel (`V`). Installing **Recruits `1.15.2`** adds optional legacy claim mapping and recruit deployments alongside native warfare.
 
 **What is the difference between `mcakingdoms-0.5.1.jar` and `mcakingdoms-0.5.1-standalone.jar`? Can I switch safely?**
-- `mcakingdoms-0.5.1.jar` includes both **Living Realms** and **Native Warfare** (`9` TOMLs); `mcakingdoms-0.5.1-standalone.jar` excludes Living Realms (`8` TOMLs, no `mcakingdoms-realms-common.toml`).
+- Both `mcakingdoms-0.5.2.jar` and `mcakingdoms-0.5.2-standalone.jar` are available (plus `mcakingdoms-0.5.1` legacy archive notes where noted). Make sure both client and server use matching `0.5.2` builds (`mcakingdoms:main` protocol `10`).
 - Switching between them (or toggling `mcakingdoms-realms-common.toml` `[startup].enabled = false`) is safe: `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`) stay registered in core, `mcakingdoms_warfare_state.dat` keeps running independently, and reattaching Living Realms reconciles through `RealmsWarfareBridge` without overwriting newer native war outcomes.
 
 **Why didn't pressing `V` open the Field Command wheel, or why do my soldiers say "No company selected"?**

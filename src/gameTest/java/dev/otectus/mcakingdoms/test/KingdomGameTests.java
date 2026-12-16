@@ -149,7 +149,14 @@ public class KingdomGameTests {
      */
     @GameTest(template="empty",timeoutTicks=6000)
     public static void loadedPoiClusterDiscoveredLazily(GameTestHelper h) {
-        var level=h.getLevel();var center=h.absolutePos(new BlockPos(500,2,0)).atY(level.getSeaLevel());level.getChunkAt(center);level.setChunkForced(center.getX()>>4,center.getZ()>>4,true);
+        var level=h.getLevel();
+        var base=h.absolutePos(new BlockPos(500,2,0));
+        // The default detector ignores underground POIs. Sea level may be deep inside a hill.
+        int surface=level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                base.getX()+2, base.getZ()+6);
+        var center=base.atY(Math.max(level.getSeaLevel(),surface));
+        level.getChunkAt(center);
+        level.setChunkForced(center.getX()>>4,center.getZ()>>4,true);
         level.setBlockAndUpdate(center.below(),net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(center,net.minecraft.world.level.block.Blocks.BELL.defaultBlockState());
         // Five points (poiMinimumCount), all in loaded chunks: the detector reads only points whose chunk is loaded.

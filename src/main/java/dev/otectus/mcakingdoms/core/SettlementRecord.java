@@ -51,6 +51,10 @@ final class SettlementRecord {
     String sourceKey;
     final Map<ResourceLocation, Set<String>> detectorIdentities = new LinkedHashMap<>();
     final Map<ResourceLocation, Set<String>> strongStructureIdentities = new LinkedHashMap<>();
+    dev.otectus.mcakingdoms.territory.PlacementPoint placement;
+    dev.otectus.mcakingdoms.territory.HomelandEvidence homelandEvidence;
+    final Map<String, String> lastSyncedMcaNames = new LinkedHashMap<>();
+    String lastSyncedMcaName;
     long revision;
 
     SettlementSnapshot snapshot() {
@@ -91,6 +95,14 @@ final class SettlementRecord {
         tag.putString("SourceKey", sourceKey);
         tag.put("DetectorIdentities", writeResourceLocationSets(detectorIdentities));
         tag.put("StrongStructureIdentities", writeResourceLocationSets(strongStructureIdentities));
+        if (placement != null) tag.put("Placement", placement.save());
+        if (homelandEvidence != null) tag.put("HomelandEvidence", homelandEvidence.save());
+        if (lastSyncedMcaName != null && !lastSyncedMcaName.isBlank()) {
+            tag.putString("LastSyncedMcaName", lastSyncedMcaName);
+        }
+        if (!lastSyncedMcaNames.isEmpty()) {
+            tag.put("LastSyncedMcaNames", writeMap(lastSyncedMcaNames));
+        }
         tag.putLong("Revision", revision);
         return tag;
     }
@@ -135,6 +147,31 @@ final class SettlementRecord {
         }
         record.detectorIdentities.getOrDefault(BUILTIN_VILLAGE_STRUCTURE, Set.of())
                 .forEach(key -> record.addStrongStructureIdentity(BUILTIN_VILLAGE_STRUCTURE, key));
+        if (tag.contains("Placement")) {
+            if (!tag.contains("Placement", Tag.TAG_COMPOUND)) {
+                throw new IllegalArgumentException("Malformed Placement tag");
+            }
+            record.placement = dev.otectus.mcakingdoms.territory.PlacementPoint.load(tag.getCompound("Placement"));
+        }
+        if (tag.contains("HomelandEvidence")) {
+            if (!tag.contains("HomelandEvidence", Tag.TAG_COMPOUND)) {
+                throw new IllegalArgumentException("Malformed HomelandEvidence tag");
+            }
+            record.homelandEvidence = dev.otectus.mcakingdoms.territory.HomelandEvidence.load(tag.getCompound("HomelandEvidence"));
+        }
+        record.lastSyncedMcaName = tag.contains("LastSyncedMcaName", Tag.TAG_STRING)
+                ? tag.getString("LastSyncedMcaName")
+                : null;
+        if (tag.contains("LastSyncedMcaNames")) {
+            if (!tag.contains("LastSyncedMcaNames", Tag.TAG_COMPOUND)) {
+                throw new IllegalArgumentException("Malformed LastSyncedMcaNames tag");
+            }
+            record.lastSyncedMcaNames.putAll(readMap(tag.getCompound("LastSyncedMcaNames")));
+        }
+        if (record.lastSyncedMcaName != null && record.lastSyncedMcaNames.isEmpty()) {
+            record.externalRefValues.getOrDefault("mca", Set.of()).forEach(ref ->
+                    record.lastSyncedMcaNames.put(ref, record.lastSyncedMcaName));
+        }
         record.revision = tag.getLong("Revision");
         return record;
     }

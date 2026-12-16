@@ -269,8 +269,8 @@ public final class TownsteadAuthority {
         }
         village(settlement).flatMap(v -> v.culture()).ifPresent(culture -> evidence.add(TownsteadText.tr("authority.evidence_culture", "Townstead culture: %s", culture.toString())));
         return new Resolution(Domain.NAMING, settlement.id(), Owner.MCA_KINGDOMS, State.NATIVE, evidence, differs
-                ? TownsteadText.tr("authority.naming_differs", "MCA: Kingdoms keeps the civic name; MCA's village name differs and is not synchronized (no supported rename transaction exists).")
-                : TownsteadText.tr("authority.naming", "MCA: Kingdoms keeps the civic name; MCA keeps the village name."), revision(), Set.of("rename"));
+                ? TownsteadText.tr("authority.naming_differs", "MCA: Kingdoms synchronizes the settlement name with MCA's village name; an existing conflict or truncation left them different.")
+                : TownsteadText.tr("authority.naming", "MCA: Kingdoms and MCA keep the settlement and village name synchronized."), revision(), Set.of("rename"));
     }
 
     private Optional<dev.otectus.mcakingdoms.api.townstead.TownsteadVillageView> village(SettlementView settlement) {

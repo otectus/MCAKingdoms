@@ -171,7 +171,7 @@ public final class VillageLedgerScreen extends Screen {
             SettlementSummary settlement = page.settlements().get(index);
             Component label = rowLabel(settlement);
             rowButtons.add(addRenderableWidget(BookButton.builder(label, b -> select(settlement)).bounds(x, listTop + slot * ROW_HEIGHT, rowWidth, 20)
-                    .tooltip(Tooltip.create(label)).build().kind(BookButton.Kind.INDEX).selected(settlement.id().equals(selectedId))));
+                    .tooltip(Tooltip.create(label)).build().kind(BookButton.Kind.INDEX).crest(kingdom(settlement.kingdomId())).selected(settlement.id().equals(selectedId))));
         }
         if (showRows && maxScroll > 0) {
             addRenderableWidget(BookButton.builder(Component.translatable("gui.mcakingdoms.scroll_up"), b -> scroll(-1)).bounds(x + w - 20, listTop, 20, 20)
@@ -603,7 +603,7 @@ public final class VillageLedgerScreen extends Screen {
     private void renderDetailHeader(GuiGraphics graphics, SettlementSummary settlement, int left) {
         KingdomSummary kingdom = kingdom(settlement.kingdomId());
         int y = panelTop() + 32;
-        if (kingdom != null) HeraldryRenderer.renderInBook(graphics, kingdom.heraldryIcon(), left + 13, y, 22);
+        if (kingdom != null) HeraldryRenderer.render(graphics, kingdom, left + 13, y, 22);
         else if (settlement.isExternal()) HeraldryRenderer.renderInBook(graphics, ResourceLocation.fromNamespaceAndPath("mcakingdoms", "external"), left + 13, y, 22);
         var name = Language.getInstance().getVisualOrder(font.ellipsize(Component.literal(settlement.displayName()), book.leafWidth() - 38));
         graphics.drawString(font, name, left + 43, y + 2, BookSkin.INK, false);

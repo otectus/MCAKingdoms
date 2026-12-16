@@ -30,6 +30,7 @@ For servers using **Standalone Native Warfare (`0.5.1`, Forge `1.20.1` and NeoFo
 
 ## In both presets
 
+- Every preset keeps Connected Homelands (`[territory].mode = "HOMELANDS"`) from `mcakingdoms-common.toml`; opt into per-biome rules anytime by setting `mode = "BIOME"` and restarting.
 - Kingdom standing synchronization starts in `SHADOW`: MCA Reputation changes are read and what they would do is recorded, but standing does not change. Review `/kingdoms faction diagnostics` before choosing `MCA_TO_FACTION` or `BIDIRECTIONAL_SEMANTIC` (MCA Reputation 0.6.1 or later).
 - World evolution and world events stay off. No configuration file turns them on: an operator opts each world in with **Configure world evolution** in Kingdom Tasks, and world events are a second, separate choice on that form.
 - Resident founding (`politics.openFounding`) and player residence registration (`civicIdentity.playerRegistration`) stay on. A player records their civic residence with Register my residence (their bed-set respawn point inside the settlement, while standing there); an operator or an addon can also record one.

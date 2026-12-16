@@ -114,6 +114,7 @@ public final class McaKingdoms {
         NeoForge.EVENT_BUS.register(dev.otectus.mcakingdoms.compat.livingvillages.LvHooks.class);
         NeoForge.EVENT_BUS.register(dev.otectus.mcakingdoms.compat.livingvillages.LvBindings.class);
         NeoForge.EVENT_BUS.register(dev.otectus.mcakingdoms.compat.livingvillages.LvCommands.class);
+        NeoForge.EVENT_BUS.register(dev.otectus.mcakingdoms.command.TerritoryCommands.class);
     }
 
     @SubscribeEvent
@@ -175,6 +176,7 @@ public final class McaKingdoms {
     public void serverStarting(ServerStartingEvent event) {
         MinecraftServer server = event.getServer();
         KingdomsServiceImpl service = new KingdomsServiceImpl(server, DEFINITIONS);
+        service.initializeHomelands();
         ApiBootstrap.attach(server, service);
         Registration mca = () -> { };
         Registration integrations = () -> { };
@@ -341,6 +343,10 @@ public final class McaKingdoms {
             RuntimeState runtime = RUNTIMES.get(event.getServer());
             if (runtime == null) return;
             runtime.service().tickDiscovery();
+            runtime.service().tickTerritoryBatch();
+            if (event.getServer().getTickCount() % 40 == 19) {
+                dev.otectus.mcakingdoms.compat.mca.McaCompat.syncNearOnlinePlayers(event.getServer(), runtime.service());
+            }
             // A store that was read-only or could not be written when a settlement changed is retried once a minute.
             if (event.getServer().getTickCount() % 1200 == 617) {
                 long outbox = KingdomsTiming.begin();
@@ -362,6 +368,15 @@ public final class McaKingdoms {
     @SubscribeEvent
     public void playerLoggedIn(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player)) return;
+        RuntimeState runtime = RUNTIMES.get(player.serverLevel().getServer());
+        if (runtime != null && player.hasPermissions(2)) {
+            runtime.service().consumeUpgradeNotice(player.getUUID()).ifPresent(retained ->
+                    player.sendSystemMessage(net.minecraft.network.chat.Component.translatableWithFallback(
+                            "notice.mcakingdoms.homelands.upgrade",
+                            "MCA: Kingdoms Connected Homelands: %s existing settlement(s) kept their saved kingdoms. "
+                                    + "Review changes with /kingdoms territory review (back up your world first) or opt into BIOME mode in mcakingdoms-common.toml.",
+                            retained)));
+        }
         var persisted = player.getPersistentData().getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG);
         if (persisted.getBoolean("mcakingdoms:welcomed")) return;
         // A player welcomed by Ultima Kingdoms (before the 0.1.1 rename) has already had the line.
@@ -465,6 +480,7 @@ public final class McaKingdoms {
     @SubscribeEvent
     public void playerLoggedOut(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
         BED_PROMPTS.remove(event.getEntity().getUUID());
+        dev.otectus.mcakingdoms.territory.HomelandMapService.forgetPlayer(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
@@ -487,6 +503,8 @@ public final class McaKingdoms {
         RuntimeState runtime = RUNTIMES.remove(event.getServer());
         dev.otectus.mcakingdoms.politics.OfficePresentation.stop(event.getServer());
         if (runtime != null) {
+            runtime.service().shutdownTerritory();
+            dev.otectus.mcakingdoms.territory.HomelandMapService.clearServer(event.getServer());
             NeoForge.EVENT_BUS.unregister(runtime.politics());
             NeoForge.EVENT_BUS.unregister(runtime.presentation());
             dev.otectus.mcakingdoms.api.politics.KingdomsPoliticsApi.detach(event.getServer());

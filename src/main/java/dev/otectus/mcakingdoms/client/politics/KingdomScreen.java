@@ -306,6 +306,8 @@ public final class KingdomScreen extends Screen {
     @Override public void render(GuiGraphics graphics, int mx, int my, float partial) {
         renderTransparentBackground(graphics);
         BookSkin.cover(graphics, folio.x(), folio.y(), folio.width(), folio.height(), folio.spread(), BookSkin.Binding.CHRONICLE);
+        if (spread()) BookSkin.nineSlice(graphics, BookSkin.MATERIALS, contentLeft() - 3, folio.y() + 12,
+                contentWidth() + 6, bodyTop() - folio.y() - 13, 6, 128, 128, 0, 0);
         Component name = kingdomName != null ? kingdomName : Component.literal(kingdom.substring(kingdom.indexOf(':') + 1));
         Component heading = title.copy().append(" — ").append(name);
         int crestSpace = heraldry == null ? 0 : 30;

@@ -2,6 +2,26 @@
   "parent": "minecraft:item/generated",
   "textures": {
     "layer0": "mcakingdoms:item/heraldic_shield_board",
-    "layer1": "mcakingdoms:item/heraldic_shield_rim"
+    "layer1": "mcakingdoms:item/heraldic_shield_rim",
+    "layer2": "mcakingdoms:item/heraldic_shield_iron"
+  },
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        -80,
+        22
+      ],
+      "translation": [
+        -0.75,
+        3.4,
+        0
+      ],
+      "scale": [
+        0.55,
+        0.55,
+        0.55
+      ]
+    }
   }
 }

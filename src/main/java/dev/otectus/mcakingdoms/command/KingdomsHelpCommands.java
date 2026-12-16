@@ -42,6 +42,10 @@ public final class KingdomsHelpCommands {
                         "/kingdoms village reclassify \"settlement name\"", "/kingdoms village lock|unlock \"settlement name\"",
                         "/kingdoms village discover [radiusChunks]", "/kingdoms village merge \"record to retire\" \"record to keep\"",
                         "/kingdoms village reconcile [radiusChunks]", "/kingdoms village debug [\"settlement name\"]"), false));
+        topics.put("territory", new Topic("Inspect connected homelands and, for operators, preview layout changes or paged settlement reviews.",
+                List.of("/kingdoms territory here", "/kingdoms territory inspect <dimension> <x> <z>",
+                        "/kingdoms territory layout preview", "/kingdoms territory layout apply <token>",
+                        "/kingdoms territory review [page]", "/kingdoms territory apply <token>"), false));
         topics.put("kingdom", new Topic("List the kingdoms and read one of them.", List.of("/kingdoms kingdom list", "/kingdoms kingdom info <kingdom id>"), false));
         topics.put("citizen", new Topic("Inspect or correct a person's civic origin and residence (operators).",
                 List.of("/kingdoms citizen info <entity>", "/kingdoms citizen setorigin <entity> \"settlement name\"", "/kingdoms citizen setresidence <entity> \"settlement name\""), true));

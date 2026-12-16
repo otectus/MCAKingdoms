@@ -37,7 +37,6 @@ public final class FieldCommandNetwork {
     private static Consumer<IntelSnapshot.ViewerMapSnapshot> mapReceiver = ignored -> { };
     private static Consumer<WarRoomV2SnapshotPacket> v2Receiver = ignored -> { };
     private static volatile IntelSnapshot.ViewerMapSnapshot latestMapSnapshot;
-    private static volatile WarRoomV2SnapshotPacket latestV2Snapshot;
 
     public record CompanySummary(UUID id, String name, String formation, String order, int morale, long nutrition) {
         public CompanySummary {
@@ -198,7 +197,7 @@ public final class FieldCommandNetwork {
         }
     }
 
-    public record RequestWarRoomV2Packet(boolean hasSettlement, UUID settlementId) implements CustomPacketPayload {
+    public record RequestWarRoomV2Packet(UUID requestId, UUID settlementId) implements CustomPacketPayload {
         public static final Type<RequestWarRoomV2Packet> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath("mcakingdoms", "field_request_war_room_v2"));
         public static final StreamCodec<FriendlyByteBuf, RequestWarRoomV2Packet> STREAM_CODEC =
@@ -210,16 +209,19 @@ public final class FieldCommandNetwork {
         }
 
         public void encode(FriendlyByteBuf b) {
-            b.writeBoolean(hasSettlement && settlementId != null);
-            if (hasSettlement && settlementId != null) b.writeUUID(settlementId);
+            b.writeUUID(requestId);
+            b.writeBoolean(settlementId != null);
+            if (settlementId != null) b.writeUUID(settlementId);
         }
 
         public static RequestWarRoomV2Packet decode(FriendlyByteBuf b) {
-            return new RequestWarRoomV2Packet(b.readBoolean(), b.readBoolean() ? b.readUUID() : null);
+            return new RequestWarRoomV2Packet(b.readUUID(), b.readBoolean() ? b.readUUID() : null);
         }
     }
 
     public record WarRoomV2SnapshotPacket(
+            UUID requestId,
+            boolean settlementVisible,
             String effectivePreset,
             String presetSource,
             boolean nativeActive,
@@ -243,9 +245,10 @@ public final class FieldCommandNetwork {
                 StreamCodec.ofMember(WarRoomV2SnapshotPacket::encode, WarRoomV2SnapshotPacket::decode);
 
         public WarRoomV2SnapshotPacket {
+            Objects.requireNonNull(requestId, "requestId");
             effectivePreset = clamp(effectivePreset, 32);
             presetSource = clamp(presetSource, 48);
-            kingdomName = clamp(kingdomName, 80);
+            kingdomName = clamp(kingdomName, 160);
             controllingPolity = clamp(controllingPolity, 80);
             careerRank = clamp(careerRank, 32);
         }
@@ -256,11 +259,13 @@ public final class FieldCommandNetwork {
         }
 
         public void encode(FriendlyByteBuf b) {
+            b.writeUUID(requestId);
+            b.writeBoolean(settlementVisible);
             b.writeUtf(effectivePreset, 32);
             b.writeUtf(presetSource, 48);
             b.writeBoolean(nativeActive);
             b.writeBoolean(legacyRecruitsPresent);
-            b.writeUtf(kingdomName, 80);
+            b.writeUtf(kingdomName, 160);
             b.writeUtf(controllingPolity, 80);
             b.writeBoolean(underSiege);
             b.writeVarInt(companyCount);
@@ -277,8 +282,9 @@ public final class FieldCommandNetwork {
 
         public static WarRoomV2SnapshotPacket decode(FriendlyByteBuf b) {
             return new WarRoomV2SnapshotPacket(
+                    b.readUUID(), b.readBoolean(),
                     b.readUtf(32), b.readUtf(48), b.readBoolean(), b.readBoolean(),
-                    b.readUtf(80), b.readUtf(80), b.readBoolean(),
+                    b.readUtf(160), b.readUtf(80), b.readBoolean(),
                     b.readVarInt(), b.readVarInt(), b.readVarLong(), b.readVarLong(),
                     b.readVarInt(), b.readVarInt(), b.readUtf(32),
                     b.readVarInt(), b.readVarInt(), b.readVarLong());
@@ -410,10 +416,7 @@ public final class FieldCommandNetwork {
                 }));
 
         registrar.playToClient(WarRoomV2SnapshotPacket.TYPE, WarRoomV2SnapshotPacket.STREAM_CODEC,
-                (pkt, ctx) -> ctx.enqueueWork(() -> {
-                    latestV2Snapshot = pkt;
-                    v2Receiver.accept(pkt);
-                }));
+                (pkt, ctx) -> ctx.enqueueWork(() -> v2Receiver.accept(pkt)));
 
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> RATE_STATE.remove(e.getEntity().getUUID()));
     }
@@ -442,12 +445,8 @@ public final class FieldCommandNetwork {
         v2Receiver = receiver == null ? ignored -> { } : receiver;
     }
 
-    public static Optional<WarRoomV2SnapshotPacket> latestV2Snapshot() {
-        return Optional.ofNullable(latestV2Snapshot);
-    }
-
-    public static void requestWarRoomV2(UUID settlementId) {
-        sendToServer(new RequestWarRoomV2Packet(settlementId != null, settlementId));
+    public static void requestWarRoomV2(UUID requestId, UUID settlementId) {
+        sendToServer(new RequestWarRoomV2Packet(requestId, settlementId));
     }
 
     public static void requestOpenWheel() {
@@ -456,7 +455,6 @@ public final class FieldCommandNetwork {
 
     public static void clearClientState() {
         latestMapSnapshot = null;
-        latestV2Snapshot = null;
     }
 
     public static void clearServerState() {
@@ -465,7 +463,12 @@ public final class FieldCommandNetwork {
 
     public static boolean sendOpenToPlayer(ServerPlayer sp) {
         if (!initialized) return false;
-        var state = WarfareStateData.get(sp.getServer()).current();
+        WarfareState state;
+        try {
+            state = WarfareStateData.get(sp.getServer()).current();
+        } catch (IllegalStateException unavailable) {
+            return false;
+        }
         List<CompanySummary> visible = new ArrayList<>();
         Set<UUID> ownedOrCommanded = new LinkedHashSet<>();
         for (var company : state.companies.values()) {
@@ -519,26 +522,30 @@ public final class FieldCommandNetwork {
     }
 
     private static void sendHudSnapshot(ServerPlayer sp, List<UUID> requestedCompanies) {
-        var res = FieldOrderService.createSelection(sp, new LinkedHashSet<>(requestedCompanies));
-        if (!res.ok()) {
-            String msg = res.reasonKey().isEmpty() ? res.fallbackMessage() : Keyed.text(res.reasonKey(), res.fallbackMessage());
-            PacketDistributor.sendToPlayer(sp,
-                    new HudSyncPacket(false, null, "", "", "", 0, 0L, msg, res.currentRevision()));
-            return;
+        try {
+            var res = FieldOrderService.createSelection(sp, new LinkedHashSet<>(requestedCompanies));
+            if (!res.ok()) {
+                String msg = res.reasonKey().isEmpty() ? res.fallbackMessage() : Keyed.text(res.reasonKey(), res.fallbackMessage());
+                PacketDistributor.sendToPlayer(sp,
+                        new HudSyncPacket(false, null, "", "", "", 0, 0L, msg, res.currentRevision()));
+                return;
+            }
+            var handle = res.value();
+            var state = WarfareStateData.get(sp.getServer()).current();
+            UUID firstCid = handle.companyIds().iterator().next();
+            var company = state.companies.get(firstCid);
+            PacketDistributor.sendToPlayer(sp, new HudSyncPacket(
+                    true, handle.handleId(),
+                    company == null ? "" : company.name(),
+                    company == null ? "" : company.order().name(),
+                    company == null ? "" : company.formation().name(),
+                    averageMorale(state, company),
+                    company == null ? 0L : company.carriesNutritionUnits(),
+                    Keyed.text("warfare.mcakingdoms.hud.ready", "Ready (%s soldiers)", handle.soldierIds().size()),
+                    res.currentRevision()));
+        } catch (IllegalStateException unavailable) {
+            // World/warfare state not active; ignore delayed client request.
         }
-        var handle = res.value();
-        var state = WarfareStateData.get(sp.getServer()).current();
-        UUID firstCid = handle.companyIds().iterator().next();
-        var company = state.companies.get(firstCid);
-        PacketDistributor.sendToPlayer(sp, new HudSyncPacket(
-                true, handle.handleId(),
-                company == null ? "" : company.name(),
-                company == null ? "" : company.order().name(),
-                company == null ? "" : company.formation().name(),
-                averageMorale(state, company),
-                company == null ? 0L : company.carriesNutritionUnits(),
-                Keyed.text("warfare.mcakingdoms.hud.ready", "Ready (%s soldiers)", handle.soldierIds().size()),
-                res.currentRevision()));
     }
 
     private static void handleOrder(ServerPlayer sp, SubmitOrderPacket pkt) {
@@ -589,8 +596,8 @@ public final class FieldCommandNetwork {
                 PacketDistributor.sendToPlayer(sp, new HudSyncPacket(
                         false, null, "", "", "", 0, 0L, msg, result.currentRevision()));
             }
-        } catch (IllegalArgumentException invalidEnum) {
-            // Silently refuse malformed client packet enums without side effects (§12).
+        } catch (IllegalArgumentException | IllegalStateException invalid) {
+            // Silently refuse malformed or unready client packet state without crashing server tick (§12).
         }
     }
 
@@ -653,96 +660,126 @@ public final class FieldCommandNetwork {
 
     private static void sendMapSnapshot(ServerPlayer sp, RequestMapPacket pkt) {
         if (!initialized) return;
-        IntelSnapshot.ViewerMapSnapshot view = buildViewerMapSnapshot(sp, pkt.preferredPolityId(), pkt.includeOpOverride());
-        PacketDistributor.sendToPlayer(sp, toPacket(view));
+        try {
+            IntelSnapshot.ViewerMapSnapshot view = buildViewerMapSnapshot(sp, pkt.preferredPolityId(), pkt.includeOpOverride());
+            PacketDistributor.sendToPlayer(sp, toPacket(view));
+        } catch (IllegalStateException unavailable) {
+            // Warfare state unavailable; skip snapshot cleanly.
+        }
+    }
+
+    record WarRoomWarfareSummary(int activeWars, int activePacts, boolean underSiege) { }
+
+    static WarRoomWarfareSummary summarizeSettlementWarfare(
+            WarfareState state, UUID settlementId, UUID polityId, boolean settlementVisible) {
+        if (state == null || !settlementVisible || settlementId == null || polityId == null) {
+            return new WarRoomWarfareSummary(0, 0, false);
+        }
+        int activeWars = 0;
+        for (var w : state.wars.values()) {
+            if (w.phase() == dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarPhase.CLOSED
+                    || w.phase() == dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarPhase.RECOVERY_TRUCE) continue;
+            if (w.isAttackerSide(polityId) || w.isDefenderSide(polityId)) {
+                activeWars++;
+            }
+        }
+        boolean underSiege = false;
+        for (var siege : state.sieges.values()) {
+            if (!siege.concluded() && settlementId.equals(siege.settlementId())) {
+                underSiege = true;
+                break;
+            }
+        }
+        int activePacts = 0;
+        var pol = state.polities.get(polityId);
+        if (pol != null) activePacts = pol.defensePactIds().size() + pol.tributaryIds().size();
+        else {
+            for (var p : state.pacts.values()) {
+                if (p.active() && p.involves(polityId)) activePacts++;
+            }
+        }
+        return new WarRoomWarfareSummary(activeWars, activePacts, underSiege);
     }
 
     private static void sendWarRoomV2Snapshot(ServerPlayer sp, RequestWarRoomV2Packet pkt) {
         if (!initialized) return;
-        var server = sp.getServer();
-        var cmdService = dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.get(server);
-        var policy = cmdService.effectivePolicy();
         boolean legacyRecruits = WarfareConfig.enabled()
                 && WarfareConfig.get(WarfareConfig.MILITARY, Boolean.TRUE)
                 && net.neoforged.fml.ModList.get().isLoaded("recruits");
-        var api = McaKingdomsApi.get(server);
-        var knowledge = dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.get(server);
-        Optional<dev.otectus.mcakingdoms.api.SettlementView> settlementOpt = pkt.hasSettlement() && pkt.settlementId() != null
-                ? api.getSettlement(pkt.settlementId()).filter(s -> knowledge.visible(sp, s.id()))
-                : api.getSettlementAt(sp.serverLevel(), sp.blockPosition());
-        var state = WarfareStateData.get(server).current();
-        String kingdomName = "";
-        String polityName = "";
-        UUID polityId = null;
-        long serviceCredits = 0L;
-        long foodReserve = 0L;
-        if (settlementOpt.isPresent()) {
-            var s = settlementOpt.get();
-            kingdomName = api.getKingdom(s.kingdomId()).map(k -> k.translationKey()).orElse("");
-            var profile = state.settlements.get(s.id());
-            if (profile != null) {
-                polityId = profile.sovereignPolityId();
-                var pol = state.polities.get(polityId);
-                if (pol != null) polityName = pol.displayName();
+        try {
+            var server = sp.getServer();
+            var cmdService = dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.get(server);
+            var policy = cmdService.effectivePolicy();
+            var api = McaKingdomsApi.get(server);
+            var knowledge = dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.get(server);
+            Optional<dev.otectus.mcakingdoms.api.SettlementView> settlementOpt = pkt.settlementId() != null
+                    ? api.getSettlement(pkt.settlementId()).filter(s -> knowledge.visible(sp, s.id()))
+                    : api.getSettlementAt(sp.serverLevel(), sp.blockPosition());
+            var state = WarfareStateData.get(server).current();
+            String kingdomName = "";
+            String polityName = "";
+            UUID polityId = null;
+            UUID resolvedSettlementId = null;
+            long serviceCredits = 0L;
+            long foodReserve = 0L;
+            if (settlementOpt.isPresent()) {
+                var s = settlementOpt.get();
+                resolvedSettlementId = s.id();
+                kingdomName = api.getKingdom(s.kingdomId()).map(k -> k.translationKey()).orElse("");
+                var profile = state.settlements.get(s.id());
+                if (profile != null) {
+                    polityId = profile.sovereignPolityId();
+                    var pol = state.polities.get(polityId);
+                    if (pol != null) polityName = pol.displayName();
+                }
+                var ledger = state.ledgers.get(s.id());
+                if (ledger != null) {
+                    serviceCredits = ledger.serviceCredits();
+                    foodReserve = ledger.foodReserveUnits();
+                }
             }
-            var ledger = state.ledgers.get(s.id());
-            if (ledger != null) {
-                serviceCredits = ledger.serviceCredits();
-                foodReserve = ledger.foodReserveUnits();
+            int companyCount = 0;
+            int activeSoldiers = 0;
+            for (var co : state.companies.values()) {
+                boolean owns = sp.getUUID().equals(co.commanderId()) || (polityId != null && polityId.equals(co.polityId()));
+                if (!owns) continue;
+                companyCount++;
+                for (UUID sid : co.soldierIds()) {
+                    var sr = state.soldiers.get(sid);
+                    if (sr != null && sr.status() == ForceModel.SoldierStatus.FIT) activeSoldiers++;
+                }
             }
+            WarRoomWarfareSummary summary = summarizeSettlementWarfare(state, resolvedSettlementId, polityId, settlementOpt.isPresent());
+            var career = state.careers.get(sp.getUUID());
+            String careerRank = career != null ? career.rank().name() : "NONE";
+            int careerMerit = career != null ? career.meritPoints() : 0;
+            int borrowed = career != null && career.borrowedEquipmentOutstanding() ? career.borrowedItemTags().size() : 0;
+            PacketDistributor.sendToPlayer(sp, new WarRoomV2SnapshotPacket(
+                    pkt.requestId(), settlementOpt.isPresent(),
+                    policy.preset().name(),
+                    policy.source(),
+                    policy.nativeWarfareActive(),
+                    legacyRecruits,
+                    kingdomName,
+                    polityName,
+                    summary.underSiege(),
+                    companyCount,
+                    activeSoldiers,
+                    serviceCredits,
+                    foodReserve,
+                    summary.activeWars(),
+                    summary.activePacts(),
+                    careerRank,
+                    careerMerit,
+                    borrowed,
+                    state.revision));
+        } catch (IllegalStateException unavailable) {
+            var preset = WarfareConfig.get(WarfareConfig.Presets.PRESET, WarfareConfig.Presets.WarfarePreset.LIVING_WORLD);
+            PacketDistributor.sendToPlayer(sp, new WarRoomV2SnapshotPacket(
+                    pkt.requestId(), false,
+                    preset.name(), "unavailable", activeNativeWarfare(), legacyRecruits,
+                    "", "", false, 0, 0, 0L, 0L, 0, 0, "NONE", 0, 0, 0L));
         }
-        int companyCount = 0;
-        int activeSoldiers = 0;
-        for (var co : state.companies.values()) {
-            boolean owns = sp.getUUID().equals(co.commanderId()) || (polityId != null && polityId.equals(co.polityId()));
-            if (!owns) continue;
-            companyCount++;
-            for (UUID sid : co.soldierIds()) {
-                var sr = state.soldiers.get(sid);
-                if (sr != null && sr.status() == ForceModel.SoldierStatus.FIT) activeSoldiers++;
-            }
-        }
-        int activeWars = 0;
-        boolean underSiege = false;
-        for (var w : state.wars.values()) {
-            if (w.phase() == dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarPhase.CLOSED
-                    || w.phase() == dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarPhase.RECOVERY_TRUCE) continue;
-            if (polityId == null || w.isAttackerSide(polityId) || w.isDefenderSide(polityId)) {
-                activeWars++;
-                underSiege = true;
-            }
-        }
-        int activePacts = 0;
-        if (polityId != null) {
-            var pol = state.polities.get(polityId);
-            if (pol != null) activePacts = pol.defensePactIds().size() + pol.tributaryIds().size();
-        } else {
-            for (var p : state.pacts.values()) {
-                if (p.active()) activePacts++;
-            }
-        }
-        var career = state.careers.get(sp.getUUID());
-        String careerRank = career != null ? career.rank().name() : "NONE";
-        int careerMerit = career != null ? career.meritPoints() : 0;
-        int borrowed = career != null && career.borrowedEquipmentOutstanding() ? career.borrowedItemTags().size() : 0;
-        PacketDistributor.sendToPlayer(sp, new WarRoomV2SnapshotPacket(
-                policy.preset().name(),
-                policy.source(),
-                policy.nativeWarfareActive(),
-                legacyRecruits,
-                kingdomName,
-                polityName,
-                underSiege,
-                companyCount,
-                activeSoldiers,
-                serviceCredits,
-                foodReserve,
-                activeWars,
-                activePacts,
-                careerRank,
-                careerMerit,
-                borrowed,
-                state.revision));
     }
 
     private static void encodeMap(MapSnapshotPacket p, FriendlyByteBuf b) {
@@ -794,12 +831,12 @@ public final class FieldCommandNetwork {
         for (String n : p.notices()) b.writeUtf(clamp(n, 96), 96);
     }
 
-    private static MapSnapshotPacket decodeMap(FriendlyByteBuf b) {
+    static MapSnapshotPacket decodeMap(FriendlyByteBuf b) {
         boolean hasPol = b.readBoolean();
         UUID pid = hasPol ? b.readUUID() : null;
         long tick = b.readVarLong();
         long rev = b.readVarLong();
-        int sc = Math.min(64, b.readVarInt());
+        int sc = readBoundedCount(b, 64, "settlement");
         List<IntelSnapshot.ViewerSettlementMarker> settlements = new ArrayList<>(sc);
         for (int i = 0; i < sc; i++) {
             settlements.add(new IntelSnapshot.ViewerSettlementMarker(
@@ -807,7 +844,7 @@ public final class FieldCommandNetwork {
                     b.readInt(), b.readInt(), b.readBoolean(), b.readBoolean(),
                     b.readBoolean(), b.readBoolean(), b.readUtf(24)));
         }
-        int ec = Math.min(96, b.readVarInt());
+        int ec = readBoundedCount(b, 96, "edge");
         List<IntelSnapshot.ViewerRouteEdge> edges = new ArrayList<>(ec);
         for (int i = 0; i < ec; i++) {
             edges.add(new IntelSnapshot.ViewerRouteEdge(
@@ -815,17 +852,25 @@ public final class FieldCommandNetwork {
                     b.readInt(), b.readInt(), b.readInt(), b.readInt(),
                     b.readBoolean(), b.readBoolean(), b.readBoolean()));
         }
-        int sigc = Math.min(48, b.readVarInt());
+        int sigc = readBoundedCount(b, 48, "sighting");
         List<IntelSnapshot.ViewerSightingMarker> sightings = new ArrayList<>(sigc);
         for (int i = 0; i < sigc; i++) {
             sightings.add(new IntelSnapshot.ViewerSightingMarker(
                     b.readUUID(), b.readUUID(), b.readUtf(64), b.readUtf(80),
                     b.readInt(), b.readInt(), b.readVarInt(), b.readVarLong(), b.readVarInt(), b.readBoolean()));
         }
-        int nc = Math.min(8, b.readVarInt());
+        int nc = readBoundedCount(b, 8, "notice");
         List<String> notices = new ArrayList<>(nc);
         for (int i = 0; i < nc; i++) notices.add(b.readUtf(96));
         return new MapSnapshotPacket(hasPol, pid, tick, rev, settlements, edges, sightings, notices);
+    }
+
+    private static int readBoundedCount(FriendlyByteBuf b, int max, String field) {
+        int count = b.readVarInt();
+        if (count < 0 || count > max) {
+            throw new IllegalArgumentException("Invalid " + field + " count: " + count);
+        }
+        return count;
     }
 
     public static void sendToServer(CustomPacketPayload packet) {

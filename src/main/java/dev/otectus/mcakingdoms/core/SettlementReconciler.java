@@ -263,6 +263,7 @@ public final class SettlementReconciler {
             target.kingdomId = plan.kingdom();
             target.kingdomLocked = true;
             target.assignmentSource = source.assignmentSource;
+            target.homelandEvidence = source.homelandEvidence == null ? null : source.homelandEvidence.asInherited();
             target.assignmentTrace.clear();
             target.assignmentTrace.addAll(source.assignmentTrace);
             target.assignmentTrace.add("Kingdom carried over from merged settlement " + source.displayName);
@@ -276,6 +277,16 @@ public final class SettlementReconciler {
         source.detectorIdentities.forEach((detector, keys) -> keys.forEach(key -> target.addDetectorIdentity(detector, key)));
         source.strongStructureIdentities.forEach((detector, keys) ->
                 keys.forEach(key -> target.addStrongStructureIdentity(detector, key)));
+        // Watermarks belong to individual linked MCA villages. Materialize the legacy settlement-wide value while
+        // merging so a retired record's villages never inherit the survivor's unrelated rename history.
+        target.externalRefValues.getOrDefault("mca", Set.of()).forEach(ref -> {
+            String synced = target.lastSyncedMcaNames.getOrDefault(ref, target.lastSyncedMcaName);
+            if (synced != null && !synced.isBlank()) target.lastSyncedMcaNames.putIfAbsent(ref, synced);
+        });
+        source.externalRefValues.getOrDefault("mca", Set.of()).forEach(ref -> {
+            String synced = source.lastSyncedMcaNames.getOrDefault(ref, source.lastSyncedMcaName);
+            if (synced != null && !synced.isBlank()) target.lastSyncedMcaNames.put(ref, synced);
+        });
         source.externalRefs.forEach(target::addExternalRef);
         source.externalRefValues.forEach((namespace, values) -> values.forEach(value -> target.addExternalRef(namespace, value)));
         grow(target, source.bounds, maxSpan);

@@ -443,7 +443,9 @@ public class VillageIdentityGameTests {
                 CompoundTag file = net.minecraft.nbt.NbtIo.readCompressed(level.getServer()
                         .getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("data/mcakingdoms_settlements.dat"), net.minecraft.nbt.NbtAccounter.unlimitedHeap());
                 check(file.getCompound("data").getInt("Reconciled") == SettlementSavedData.RECONCILIATION_VERSION
-                        && file.getCompound("data").getInt("Schema") == 1, "Reconciled was not written to the settlements file");
+                        && file.getCompound("data").getInt("Schema") == 2
+                        && file.getCompound("data").contains("Homelands"),
+                        "Reconciled or Schema 2 Homelands was not written to the settlements file");
             } catch (java.io.IOException failure) {
                 throw new GameTestAssertException("Settlements file unreadable: " + failure);
             }

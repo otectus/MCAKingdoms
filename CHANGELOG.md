@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+- Combined War Room V2 and village name sync with Connected Homelands, the guild deed fix and new block art. Update both client and server to protocol 11. Each village now has its own saved sync marker. Existing MCA names are preserved on first sync and rejected renames remain pending.
+- Settlement rows now show the kingdom crest. Guild membership and progress come before the description.
+- The market picker shows item icons, stock, unit prices and stalls. The confirmation names the stall and total payment.
+- Updated paper, brass edges, controls, selection and keyboard feedback. Redrew the field journal and horn. Moved the Field Command panel clear of normal chat and kept morale visible beside long orders.
+- Campaign map labels turn inward near the edge. Clicks outside visible map rows and markers no longer select hidden entries. Homelands headings sit inside the page.
+- Fixed the settlement War Room request decoder and a second background pass that blurred the War Room text.
+
+## 0.5.2 — 2026-12-14 (Connected Homelands — Forge 1.20.1 & NeoForge 1.21.1 Parity)
+
+- **Connected Homelands (`territory` package, default `territory.mode = "HOMELANDS"`):**
+  - Replaces scattered local-biome settlements with one seeded, continuous, smoothly warped homeland region per participating kingdom per dimension (`HomelandV1` / `HomelandLayout` / `HomelandProfile`). Existing worlds keep every saved settlement identity unchanged on upgrade; setting `territory.mode = "BIOME"` in `config/mcakingdoms-common.toml` preserves the legacy biome and structure-style classifier (`DefinitionSnapshot.resolve`) as an opt-in without creating a homeland profile (`Schema = 1` retained when unused).
+  - Anchors automatic placement to the normalized village start-chunk center `(16 * chunkX + 8, 16 * chunkZ + 8)` (`PlacementPoint`), keeping placement invariant to detector order (structure-first vs. POI-first vs. manual-inside-footprint) and bounds expansion.
+  - Persists `Homelands` world profiles (`OriginX/Z` captured once at initial Overworld spawn, `0/0` in other dimensions, `Spacing`, sorted `KingdomIds`, server-only `SeedCheck` SHA-256 digest — never exposing raw world seeds) and per-settlement `Placement` / `HomelandEvidence` under `mcakingdoms_settlements.dat` (`Schema = 2` when a profile exists), failing closed on seed mismatch or corrupt profiles and reserving polygons as *Definition missing* with deferred recovery if a datapack definition is removed.
+- **Operator tools, Kingdom Tasks & serialized review workflow (`/kingdoms territory`, `TerritoryReviewService`):**
+  - Added `/kingdoms territory here` (public), `/kingdoms territory inspect <dimension> <x> <z>` (non-chunk-loading coordinate lookup), `/kingdoms territory layout preview|apply <token>`, and `/kingdoms territory review [page]|apply <token>`, plus enhanced `/kingdoms village debug` (showing placement, recorded evidence, lock, and regional homeland) and Kingdom Tasks `settlement.reclassify` / `settlement.debug` / `territory.*` parity.
+  - Added single-use expiring operator-bound tokens, read-only 16-row stable paging over `OrderedSettlements` keeping unchanged rows in place, conservative batch eligibility checks (skipping locked, manual/addon, external, uncertain/inherited provenance, pending identity operations, custom resolvers, missing definitions, and preflight vetoes), and serialized 1-per-20-tick server-thread batch execution through `reclassify` / `IdentityOperation.Kind.REASSIGN`.
+- **Player Homelands UI & Hub context (`HomelandsMapScreen`, `HomelandMapRasterizer`, `HomelandMapService`):**
+  - Added **Homelands** button and local bearings to **Kingdom Hub** (`K`) with separate homeland, saved kingdom, and permission-checked government/controller lines, plus the Book-styled **Homelands** contour map (`4,096` / `8,192` / `16,384` windows, client 4-triangle cell contour smoothing, accessible geometric pattern mode, clipped region labels, direction/distance list, and knowledge-filtered markers highlighting saved exceptions; `BIOME` mode links directly to Known Settlements).
+  - Updated `mcakingdoms:main` network protocol to `10` (`HomelandMapRequestPacket`, bounded worker-sampled `HomelandMapPacket`), bumped translations (`en_us`, `es_es`, `zh_cn`), Book of Kingdoms entries, documentation, and full Forge 1.20.1 & NeoForge 1.21.1 test/GameTest/perf verification suites.
+- **Guild deeds are credited again with MCA: Quests on NeoForge 1.21.1 (`QuestCompletionBridge`):**
+  - The bridge also required `McaQuestsApi.openCommissionMenu`, which MCA: Quests has only on Forge. Its absence switched off quest completion receipts as well, so finished guild quests never counted. The commission menu is now optional, and only commission tasks are reported as unsupported without it.
+  - Server health and the government page no longer promise paid workshop commissions when the installed MCA: Quests has none.
+
 ## 0.5.1 — 2026-12-14 (Config & Townstead 0.8.1 Compatibility)
 
 - **Townstead `0.8.1+1.20.1` validation (`gradle.properties` / `mcakingdoms-politics.properties`):** Added `0.8.1+1.20.1` to `politics_townstead_version` on Forge 1.20.1 so `TownsteadRuntime` no longer logs an unvalidated-version warning when paired with Townstead `0.8.1+1.20.1` (`neoforge-1.21.1` already listed `0.8.1+1.21.1`).

@@ -69,7 +69,7 @@ public final class InteractionNetwork {
         public static final Type<Reply> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("mcakingdoms", "interaction_reply"));
         public static final StreamCodec<FriendlyByteBuf, Reply> STREAM_CODEC = StreamCodec.ofMember(
                 (r, b) -> b.writeUtf(encodeReply(r), REPLY_LIMIT),
-                b -> { var r = JSON.fromJson(b.readUtf(REPLY_LIMIT), Reply.class); if (r.options() == null || r.options().size() > 20) throw new IllegalArgumentException("Invalid form reply"); return r; });
+                b -> { var r = JSON.fromJson(b.readUtf(REPLY_LIMIT), Reply.class); if (r == null || r.options() == null || r.options().size() > 20) throw new IllegalArgumentException("Invalid form reply"); return r; });
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
         public Reply(UUID request,UUID session,UUID state,String mode,String title,String detail,List<Option> options,String value,int page,boolean more,boolean back,boolean multi){
             this(request,session,state,mode,title,detail,options,value,page,more,back,multi,0,0,"");
