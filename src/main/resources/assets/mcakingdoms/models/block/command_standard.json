@@ -1,6 +1,113 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/block",
   "textures": {
-    "all": "mcakingdoms:block/command_standard"
-  }
+    "particle": "#wood",
+    "flag": "mcakingdoms:block/command_standard",
+    "gold": "mcakingdoms:block/standard_finial",
+    "iron": "mcakingdoms:block/seal_press_iron",
+    "wood": "mcakingdoms:block/spruce_rail",
+    "end": "mcakingdoms:block/timber_end"
+  },
+  "elements": [
+    {
+      "from": [7, 0, 3],
+      "to": [15, 2, 13],
+      "faces": {
+        "north": {"uv": [0, 6, 8, 8], "texture": "#wood"},
+        "south": {"uv": [0, 6, 8, 8], "texture": "#wood"},
+        "west": {"uv": [0, 0, 10, 2], "texture": "#end"},
+        "east": {"uv": [0, 0, 10, 2], "texture": "#end"},
+        "up": {"uv": [0, 6, 8, 16], "texture": "#wood"},
+        "down": {"uv": [0, 6, 8, 16], "texture": "#wood", "cullface": "down"}
+      }
+    },
+    {
+      "from": [8, 2, 6],
+      "to": [14, 4, 10],
+      "faces": {
+        "north": {"uv": [4, 1, 10, 3], "texture": "#iron"},
+        "south": {"uv": [4, 1, 10, 3], "texture": "#iron"},
+        "west": {"uv": [4, 1, 8, 3], "texture": "#iron"},
+        "east": {"uv": [4, 1, 8, 3], "texture": "#iron"},
+        "up": {"uv": [2, 4, 8, 8], "texture": "#iron"}
+      }
+    },
+    {
+      "from": [10, 4, 7],
+      "to": [12, 12, 9],
+      "faces": {
+        "north": {"uv": [0, 2, 8, 4], "texture": "#wood", "rotation": 90},
+        "south": {"uv": [0, 2, 8, 4], "texture": "#wood", "rotation": 90},
+        "west": {"uv": [0, 2, 8, 4], "texture": "#wood", "rotation": 90},
+        "east": {"uv": [0, 2, 8, 4], "texture": "#wood", "rotation": 90}
+      }
+    },
+    {
+      "from": [9, 12, 6],
+      "to": [13, 14, 10],
+      "faces": {
+        "north": {"uv": [0, 1, 4, 3], "texture": "#gold"},
+        "south": {"uv": [0, 1, 4, 3], "texture": "#gold"},
+        "west": {"uv": [0, 1, 4, 3], "texture": "#gold"},
+        "east": {"uv": [0, 1, 4, 3], "texture": "#gold"},
+        "up": {"uv": [0, 4, 4, 8], "texture": "#gold"},
+        "down": {"uv": [0, 1, 4, 5], "texture": "#gold"}
+      }
+    },
+    {
+      "from": [10, 14, 7],
+      "to": [12, 16, 9],
+      "faces": {
+        "north": {"uv": [1, 0, 3, 2], "texture": "#gold"},
+        "south": {"uv": [1, 0, 3, 2], "texture": "#gold"},
+        "west": {"uv": [1, 0, 3, 2], "texture": "#gold"},
+        "east": {"uv": [1, 0, 3, 2], "texture": "#gold"},
+        "up": {"uv": [1, 4, 3, 6], "texture": "#gold", "cullface": "up"}
+      }
+    },
+    {
+      "from": [2, 7, 7],
+      "to": [3, 9, 8],
+      "faces": {
+        "north": {"uv": [7, 3, 8, 5], "texture": "#flag"},
+        "south": {"uv": [7, 3, 8, 5], "texture": "#flag", "rotation": 180},
+        "west": {"uv": [7, 3, 8, 5], "texture": "#flag"},
+        "up": {"uv": [7, 3, 8, 4], "texture": "#flag"},
+        "down": {"uv": [7, 4, 8, 5], "texture": "#flag"}
+      }
+    },
+    {
+      "from": [3, 6, 7],
+      "to": [5, 10, 8],
+      "faces": {
+        "north": {"uv": [5, 2, 7, 6], "texture": "#flag"},
+        "south": {"uv": [5, 2, 7, 6], "texture": "#flag", "rotation": 180},
+        "west": {"uv": [5, 2, 6, 6], "texture": "#flag"},
+        "up": {"uv": [5, 2, 7, 3], "texture": "#flag"},
+        "down": {"uv": [5, 5, 7, 6], "texture": "#flag"}
+      }
+    },
+    {
+      "from": [5, 5, 7],
+      "to": [7, 11, 8],
+      "faces": {
+        "north": {"uv": [3, 1, 5, 7], "texture": "#flag"},
+        "south": {"uv": [3, 1, 5, 7], "texture": "#flag", "rotation": 180},
+        "west": {"uv": [3, 1, 4, 7], "texture": "#flag"},
+        "up": {"uv": [3, 1, 5, 2], "texture": "#flag"},
+        "down": {"uv": [3, 6, 5, 7], "texture": "#flag"}
+      }
+    },
+    {
+      "from": [7, 4, 7],
+      "to": [10, 12, 8],
+      "faces": {
+        "north": {"uv": [0, 0, 3, 8], "texture": "#flag"},
+        "south": {"uv": [0, 0, 3, 8], "texture": "#flag", "rotation": 180},
+        "west": {"uv": [0, 0, 1, 8], "texture": "#flag"},
+        "up": {"uv": [0, 0, 3, 1], "texture": "#flag"},
+        "down": {"uv": [0, 7, 3, 8], "texture": "#flag"}
+      }
+    }
+  ]
 }

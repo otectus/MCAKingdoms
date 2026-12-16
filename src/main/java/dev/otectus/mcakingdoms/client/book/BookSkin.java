@@ -10,7 +10,7 @@ import net.minecraft.util.FormattedCharSequence;
 /** Pixel manuscript materials and ornaments, shared by the chronicle, ledger and task folio. */
 public final class BookSkin {
     public static final int INK = 0x302D29, MUTED = 0x68513A, RED = 0x802D34, GOLD = 0x92703B;
-    public static final int PAPER = 0xD6CDBA, LINE = 0x9A896B, FOCUS = 0xC7B58E;
+    public static final int PAPER = 0xDED2B8, LINE = 0x9A896B, FOCUS = 0xC7B58E;
     public static final int CONTROL_TEXT = 0xE3DFD4;
     public static final ResourceLocation MATERIALS = new ResourceLocation("mcakingdoms", "textures/gui/book/materials.png");
 
@@ -28,18 +28,26 @@ public final class BookSkin {
     }
 
     public static FormattedCharSequence controlText(FormattedCharSequence text) {
-        return sink -> text.accept((index, style, codepoint) -> sink.accept(index, style.withColor(CONTROL_TEXT), codepoint));
+        return label(text, CONTROL_TEXT);
     }
 
-    /** The paper field's thumb uses the native scrollbar hit area and scroll range. */
+    static FormattedCharSequence label(FormattedCharSequence text, int color) {
+        return sink -> text.accept((index, style, codepoint) -> sink.accept(index, style.withColor(color), codepoint));
+    }
+
+    public static int thumbHeight(int height, int innerHeight) {
+        return Math.min(height, Math.max(12, height * height / Math.max(1, innerHeight)));
+    }
+
+    /** Shared thumb geometry for painting and pointer input. */
     public static void scrollbar(GuiGraphics g, int x, int top, int height, int innerHeight, double scroll, int maxScroll) {
         if (maxScroll <= 0 || height <= 0) return;
-        int thumb = Math.min(height, Math.max(12, height * height / Math.max(1, innerHeight)));
+        int thumb = thumbHeight(height, innerHeight);
         int y = top + (int) (scroll / maxScroll * (height - thumb));
-        g.fill(x + 2, top, x + 6, top + height, 0x30000000 | GOLD);
+        g.fill(x + 2, top, x + 6, top + height, 0xFFB5A180);
         g.fill(x + 1, y, x + 7, y + thumb, 0xFF000000 | MUTED);
-        g.fill(x + 2, y + 1, x + 6, y + thumb - 1, 0xFF797C7B);
-        g.fill(x + 2, y + 1, x + 6, y + 2, 0xFF929497);
+        g.fill(x + 2, y + 1, x + 6, y + thumb - 1, 0xFF554331);
+        g.fill(x + 2, y + 1, x + 6, y + 2, 0xFF756047);
         if (thumb >= 10) {
             int middle = y + thumb / 2;
             g.fill(x + 2, middle, x + 6, middle + 1, 0xFF000000 | MUTED);
@@ -78,7 +86,7 @@ public final class BookSkin {
         g.fill(x + 4, y + 6, x + width + 2, y + height + 7, 0x20000000);
         g.blitNineSliced(MATERIALS, x, y, width, height, 8, 64, 64, binding.u, binding.v);
         // Gilt tooling and the edges of the page block remain pixel crisp at every GUI scale.
-        g.renderOutline(x + 4, y + 4, width - 8, height - 8, 0xFF55595C);
+        g.renderOutline(x + 4, y + 4, width - 8, height - 8, 0xFF9A896B);
         g.renderOutline(x + 6, y + 6, width - 12, height - 12, 0x80000000);
         int innerX = x + 12, innerY = y + 10, innerW = width - 24, innerH = height - 22;
         if (spread) {
@@ -99,6 +107,20 @@ public final class BookSkin {
         corner(g, x + width - 6, y + height - 6, -1, -1);
     }
 
+    public static void fieldPlate(GuiGraphics g, int x, int y, int w, int h) {
+        g.fill(x, y, x + w, y + h, 0xF2242629);
+        g.renderOutline(x, y, w, h, 0xFF181A1C);
+        g.renderOutline(x + 1, y + 1, w - 2, h - 2, 0xFF000000 | LINE);
+        if (w >= 12 && h >= 12) {
+            g.fill(x + 2, y + 2, x + 4, y + 4, 0xFF000000 | FOCUS);
+            g.fill(x + w - 4, y + 2, x + w - 2, y + 4, 0xFF000000 | FOCUS);
+        }
+    }
+
+    public static void headerBand(GuiGraphics g, int x, int y, int width, int height) {
+        g.blitNineSliced(MATERIALS, x, y, width, height, 6, 128, 128, 0, 0);
+    }
+
     private static void leaf(GuiGraphics g, int x, int y, int w, int h, boolean left) {
         g.fill(x, y + 3, x + w, y + h + 3, 0xFF948673);
         g.fill(x + 1, y + h, x + w - 1, y + h + 1, 0xFFDBCEB7);
@@ -111,8 +133,8 @@ public final class BookSkin {
 
     private static void corner(GuiGraphics g, int x, int y, int dx, int dy) {
         for (int i = 0; i < 9; i++) {
-            g.fill(x + i * dx, y, x + i * dx + 1, y + 1, 0xFF797C7B);
-            g.fill(x, y + i * dy, x + 1, y + i * dy + 1, 0xFF797C7B);
+            g.fill(x + i * dx, y, x + i * dx + 1, y + 1, 0xFFC7B58E);
+            g.fill(x, y + i * dy, x + 1, y + i * dy + 1, 0xFFC7B58E);
         }
         g.fill(x + 3 * dx, y + 3 * dy, x + 3 * dx + 2, y + 3 * dy + 2, 0xFF9A896B);
     }
@@ -137,7 +159,10 @@ public final class BookSkin {
     public static void button(GuiGraphics g, int x, int y, int w, int h, boolean active, boolean hover, boolean row, boolean selected) {
         int tile = selected ? 3 : !active ? 2 : hover ? 1 : 0;
         g.blitNineSliced(MATERIALS, x, y, w, h, 3, 64, 32, tile * 64, 128);
-        if (row) g.fill(x + 2, y + h - 2, x + w - 2, y + h - 1, 0x35000000);
+        if (row && !selected) {
+            g.fill(x + 2, y + 2, x + w - 2, y + h - 2, 0x35000000);
+            g.fill(x + 4, y + h / 2 - 1, x + 6, y + h / 2 + 1, 0xFF000000 | LINE);
+        }
         if (selected) {
             g.fill(x + 2, y + 3, x + 4, y + h - 3, 0xFF000000 | FOCUS);
             // A physical tab, not just a change of color, marks the current entry.
@@ -155,7 +180,7 @@ public final class BookSkin {
         g.fill(x, y, x + w, y + h, 0xFF242629);
         g.renderOutline(x, y, w, h, 0xFF000000 | (focused ? FOCUS : hover ? LINE : GOLD));
         g.fill(x + 1, y + 1, x + w - 1, y + 2, 0xFF181A1C);
-        g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, 0xFF55595C);
+        g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, 0xFF9A896B);
         if (focused) g.fill(x + 2, y + h - 2, x + w - 2, y + h - 1, 0xFF000000 | FOCUS);
     }
 

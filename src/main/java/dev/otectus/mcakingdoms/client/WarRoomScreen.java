@@ -30,7 +30,7 @@ public final class WarRoomScreen extends Screen {
     private Component error;
     private RichPanel intelligence;
     private Button refresh;
-    public WarRoomScreen(Screen parent,UUID settlement,String settlementName){super(Component.translatable("menu.mcakingdoms.war_room"));this.parent=parent;this.settlement=settlement;this.settlementName=settlementName;}
+    public WarRoomScreen(Screen parent,UUID settlement,String settlementName){super(Component.translatable("menu.mcakingdoms.war_room"));this.parent=parent;this.settlement=settlement;this.settlementName=settlementName==null?"":settlementName;}
     private int panelWidth(){return folio.width();}
     private int panelHeight(){return folio.height();}
     private int left(){return (width-panelWidth())/2;}
@@ -40,13 +40,15 @@ public final class WarRoomScreen extends Screen {
     private static Component t(String key,String fallback,Object... args){return Component.translatableWithFallback("menu.mcakingdoms.war_room."+key,fallback,args);}
     @Override protected void init(){
         folio=BookLayout.folio(width,height,620,430);
-        int quarter = Math.max(48, (panelWidth() - 56) / 4);
-        addRenderableWidget(BookButton.builder(Component.translatable("gui.back"),b->onClose()).bounds(left()+22,bottom()-40,quarter,20).build());
-        addRenderableWidget(BookButton.builder(t("campaign_hq","Campaign HQ"),b->minecraft.setScreen(new dev.otectus.mcakingdoms.client.warfare.WarRoomV2Screen(this,settlement,settlementName))).bounds(left()+26+quarter,bottom()-40,quarter,20).build());
-        addRenderableWidget(BookButton.builder(t("help","Help"),b->minecraft.setScreen(new KingdomGuideScreen(this,"identity_government_control"))).bounds(left()+30+2*quarter,bottom()-40,quarter,20)
+        boolean headquarters = !(parent instanceof dev.otectus.mcakingdoms.client.warfare.WarRoomV2Screen);
+        int slots = headquarters ? 4 : 3;
+        int quarter = (panelWidth() - 44 - 4 * (slots - 1)) / slots;
+        addRenderableWidget(BookButton.builder(Component.translatable(parent == null ? "interaction.mcakingdoms.close" : "gui.back"),b->onClose()).bounds(left()+22,bottom()-40,quarter,20).build());
+        if (headquarters) addRenderableWidget(BookButton.builder(t("campaign_hq","Campaign HQ"),b->minecraft.setScreen(new dev.otectus.mcakingdoms.client.warfare.WarRoomV2Screen(this,settlement,settlementName))).bounds(left()+26+quarter,bottom()-40,quarter,20).build());
+        addRenderableWidget(BookButton.builder(t("help","Help"),b->minecraft.setScreen(new KingdomGuideScreen(this,"identity_government_control"))).bounds(left()+22+(slots-2)*(quarter+4),bottom()-40,quarter,20)
                 .tooltip(Tooltip.create(t("help.tip","Kingdom, government and military control, in the Book."))).build());
-        refresh=addRenderableWidget(BookButton.builder(Component.translatable("menu.mcakingdoms.refresh"),b->request()).bounds(left()+34+3*quarter,bottom()-40,panelWidth()-56-3*quarter,20).build());
-        refresh.active=snapshot!=null||error!=null;
+        refresh=addRenderableWidget(BookButton.builder(Component.translatable("menu.mcakingdoms.refresh"),b->request()).bounds(left()+22+(slots-1)*(quarter+4),bottom()-40,panelWidth()-44-(slots-1)*(quarter+4),20).build());
+        refresh.active=settlement!=null&&(snapshot!=null||error!=null);
         if(intelligence==null)intelligence=new RichPanel(left()+22,top()+54,panelWidth()-44,panelHeight()-104,label("local_intelligence")).manuscript();
         else intelligence.place(left()+22,top()+54,panelWidth()-44,panelHeight()-104);
         intelligence.setPieces(pieces(),intelligence.anchor());
@@ -54,13 +56,20 @@ public final class WarRoomScreen extends Screen {
         if(snapshot==null&&timeout==0&&error==null)request();
     }
     private void request(){
+        if(settlement==null){
+            request=null;snapshot=null;timeout=0;
+            error=t("missing_settlement","This settlement is unavailable.");
+            if(refresh!=null)refresh.active=false;
+            if(intelligence!=null)intelligence.setPieces(pieces());
+            return;
+        }
         request=UUID.randomUUID();snapshot=null;error=null;timeout=100;
         if(refresh!=null)refresh.active=false;
         WarfareNetwork.request(request,settlement);
         if(intelligence!=null)intelligence.setPieces(pieces());
     }
     public static boolean receive(WarfareNetwork.Snapshot value){
-        if(net.minecraft.client.Minecraft.getInstance().screen instanceof WarRoomScreen screen&&value.request().equals(screen.request)&&screen.settlement.equals(value.settlement())){
+        if(net.minecraft.client.Minecraft.getInstance().screen instanceof WarRoomScreen screen&&screen.settlement!=null&&value.request().equals(screen.request)&&screen.settlement.equals(value.settlement())){
             screen.snapshot=value;screen.timeout=0;screen.error=null;screen.rebuildWidgets();return true;
         }return false;
     }
@@ -88,13 +97,14 @@ public final class WarRoomScreen extends Screen {
             var actions=new ArrayList<RichPanel.Target>();
             for(var command:snapshot.commands())if(sectionFor(command.value()).equals(section.key())){
                 Component label=Component.translatableWithFallback("menu.mcakingdoms.war_room.command."+command.value(),command.label());
-                // A task this server cannot run says so on the link; opening it shows why and the Book topic, never a form.
+                // The server supplies the feature gate and reason used by Kingdom Tasks.
                 boolean unavailable=!command.unavailable().isEmpty();
-                actions.add(Pieces.button("task:"+command.value(),unavailable?Component.translatableWithFallback("interaction.mcakingdoms.unavailable.row","%s — not available here",label):label,
+                actions.add(Pieces.button("task:"+command.value(),label,
                         unavailable?InteractionNetwork.component(command.unavailable())
                                 :command.group().equals("civilian")?t("civilian_hint","A civilian option: choose named targets and review it; no fighting is involved.")
                                 :Component.translatableWithFallback("menu.mcakingdoms.war_room.action_hint","Choose named targets and review this action."),
-                        ()->InteractionClient.open(this,command.value(),"",InteractionClient.prefill("settlement",settlement)),true));
+                        ()->InteractionClient.open(this,command.value(),"",InteractionClient.prefill("settlement",settlement)),!unavailable));
+                if (unavailable) out.add(Pieces.text("unavailable:" + command.value(), t("unavailable.reason", "%s · %s", label, InteractionNetwork.component(command.unavailable())), Pieces.MUTED, 0));
             }
             if(!actions.isEmpty())out.add(Pieces.actions(section.key()+"_actions",actions));
         }

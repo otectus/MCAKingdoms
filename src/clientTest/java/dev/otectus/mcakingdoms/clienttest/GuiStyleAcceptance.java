@@ -29,12 +29,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 final class GuiStyleAcceptance {
     private static final String[] PAGES={"ledger","settlement","guild","kingdom","form","blueprint-header","guide","war-room","entry","getting-started",
-            "start","categories","settings","guide-recipe","settings-tasks","history-confirm","settings-politics","residence"};
+            "start","categories","settings","guide-recipe","settings-tasks","history-confirm","settings-politics","residence","market"};
     private static final int STEPS=PAGES.length*3;
     private final Path output;
     /** Screenshot name prefix, such as {@code es_es-} for a tour in another language; empty for English. */
     private final String prefix;
-    private int step, ticks;
+    private int step, ticks, purchaseStep;
     private Screen screen;
     private boolean captured, behaviorChecked;
     private boolean artworkChecked;
@@ -42,6 +42,31 @@ final class GuiStyleAcceptance {
     private List<String> historyBookmarks, historyTopics, historyTasks, historyFavorites;
     private String historyLastRead;
     private VillageLedgerScreen ledger;
+    private java.util.concurrent.CompletableFuture<Void> market;
+
+    // A disposable, server-side fixture. Only Full includes the stall provider.
+    private static void stockMarket(net.minecraft.server.MinecraftServer server) {
+        var player = server.getPlayerList().getPlayers().get(0);
+        var stall = new dev.otectus.mcakingdoms.realm.model.Economy.Store();
+        stall.id = java.util.UUID.nameUUIDFromBytes(new byte[]{3, 5, 7});
+        stall.owner = java.util.UUID.randomUUID();
+        dev.otectus.mcakingdoms.realm.world.RealmService.enroll(server, 64);
+        var state = dev.otectus.mcakingdoms.realm.world.RealmService.state(server);
+        stall.ownerKind = dev.otectus.mcakingdoms.realm.model.Economy.OwnerKind.PLAYER;
+        stall.settlement = state.sovereignty.keySet().iterator().next();
+        stall.realm = state.realmOf(stall.settlement).orElseThrow();
+        stall.kind = dev.otectus.mcakingdoms.realm.model.Economy.StoreKind.BUSINESS;
+        stall.name = "Rivergate";
+        stall.dimension = player.level().dimension().location().toString();
+        stall.pos = player.blockPosition().asLong();
+        for (String item : List.of("bread", "apple", "iron_ingot", "golden_carrot", "oak_planks", "book", "diamond")) {
+            var goods = dev.otectus.mcakingdoms.realm.model.Stack.of("minecraft:" + item, 16);
+            stall.contents.add(goods);
+            stall.prices.put(goods.kindKey(), (long)stall.contents.size() * 3);
+        }
+        state.stores.put(stall.id, stall);
+        state.validate();
+    }
     GuiStyleAcceptance(Path output) { this(output,""); }
     GuiStyleAcceptance(Path output,String prefix) { this.output=output; this.prefix=prefix; }
     private static InteractionNetwork.Reply reply(Screen screen)throws Exception{return (InteractionNetwork.Reply)field(screen,"reply");}
@@ -63,6 +88,15 @@ final class GuiStyleAcceptance {
         }
         int page=step%PAGES.length,scale=step/PAGES.length;
         if(Boolean.getBoolean("mcakingdoms.clientTest.taskStyle")&&!java.util.Set.of(4,9,10,11).contains(page)){step++;return step==STEPS;}
+        if (page == 18) {
+            if (dev.otectus.mcakingdoms.interaction.ActionRegistry.find("market.buy").isEmpty()) return ++step == STEPS;
+            if (market == null) {
+                var server = mc.getSingleplayerServer();
+                market = java.util.concurrent.CompletableFuture.runAsync(() -> stockMarket(server), server);
+            }
+            if (!market.isDone()) return false;
+            market.join();
+        }
         if(mc.getOverlay()!=null){ticks=0;return false;}
         if(screen==null) {
             mc.options.guiScale().set(2+scale);mc.options.pauseOnLostFocus=false;mc.resizeDisplay();
@@ -80,10 +114,16 @@ final class GuiStyleAcceptance {
                     var selected=(dev.otectus.mcakingdoms.presentation.SettlementSummary)field(ledger,"selected");
                     yield new WarRoomScreen(null,selected.id(),selected.displayName());
                 }
-                case 8 -> new EntryPreview((dev.otectus.mcakingdoms.presentation.SettlementSummary)field(ledger,"selected"));
+                case 8 -> {
+                    var selected = (dev.otectus.mcakingdoms.presentation.SettlementSummary)field(ledger,"selected");
+                    var pageData = (dev.otectus.mcakingdoms.network.LedgerPagePacket)field(ledger,"page");
+                    yield new EntryPreview(selected, pageData.kingdoms().stream()
+                            .filter(k -> k.id().equals(selected.kingdomId())).findFirst().orElseThrow());
+                }
                 case 12 -> new KingdomsSettingsScreen(null);
                 case 13 -> new KingdomGuideScreen(null,"ledger_recipe");
                 case 14, 15, 16 -> new KingdomsSettingsScreen(null);
+                case 18 -> new KingdomActionsScreen(null,"market.buy","");
                 case 17 -> new KingdomActionsScreen(null,"citizen.register_residence","");
                 default -> new KingdomActionsScreen(null,"","");
             };
@@ -102,7 +142,7 @@ final class GuiStyleAcceptance {
             case 1 -> field(screen,"selected")!=null;
             case 2 -> field(screen,"view")!=null&&field(screen,"pending")==null;
             case 3 -> field(screen,"page")!=null&&field(screen,"pending")==null;
-            case 4, 17 -> reply(screen)!=null&&field(screen,"pending")==null;
+            case 4, 17, 18 -> reply(screen)!=null&&field(screen,"pending")==null;
             case 7 -> field(screen,"snapshot")!=null;
             case 9, 10, 11 -> reply(screen)!=null&&field(screen,"pending")==null&&reply(screen).mode().equals("start");
             default -> true;
@@ -112,6 +152,11 @@ final class GuiStyleAcceptance {
             if(screen instanceof KingdomActionsScreen){
                 for(var child:screen.children())if(child instanceof net.minecraft.client.gui.components.Button
                         &&!(child instanceof dev.otectus.mcakingdoms.client.book.BookButton))throw new AssertionError("Task button lost its shared manuscript styling");
+                if (page == 18 && purchaseStep == 0) {
+                    var rows = (List<?>)field(screen, "rowButtons");
+                    if (rows.isEmpty() || field(rows.get(0), "trailing") == null || field(rows.get(0), "icon") == null)
+                        throw new AssertionError("Market must display the server price beside the goods");
+                }
                 if(page==4){
                     Object detail=field(screen,"detail");
                     if(!((boolean)field(detail,"manuscript")))throw new AssertionError("Task form has no paper content theme");
@@ -343,10 +388,33 @@ final class GuiStyleAcceptance {
                     &&one.getY()<two.getY()+two.getHeight()&&one.getY()+one.getHeight()>two.getY())
                 throw new AssertionError("Overlapping widgets on "+PAGES[page]+": "+one.getMessage().getString()+" / "+two.getMessage().getString());
         }
-        String name=prefix+"gui-"+(scale==2?"compact":2+scale)+"-"+PAGES[page]+".png";
+        if (page == 18 && purchaseStep == 1) {
+            var input = (net.minecraft.client.gui.components.EditBox)field(screen, "input");
+            input.setValue("2");
+            press(screen, Component.translatable("interaction.mcakingdoms.continue").getString());
+            purchaseStep++;
+            ticks = 0;
+            return false;
+        }
+        if (page == 18 && purchaseStep == 2) {
+            var review = reply(screen);
+            if (!review.mode().equals("review") || !review.actionComponent().getString().contains("6 ")
+                    || !review.actionComponent().getString().contains("Rivergate"))
+                throw new AssertionError("Market review missing the quoted total and stall " + review.actionComponent());
+        }
+        String name=prefix+"gui-"+(scale==2?"compact":2+scale)+"-"+PAGES[page]+(purchaseStep == 2 ? "-review" : "")+".png";
         Path image=output.resolve("screenshots").resolve(name);
         if(!captured){Screenshot.grab(output.toFile(),name,mc.getMainRenderTarget(),message->{});captured=true;return false;}
         if(!Files.isRegularFile(image)||Files.size(image)==0)return false;
+        if (page == 18 && purchaseStep == 0) {
+            var first = (AbstractWidget)((List<?>)field(screen, "rowButtons")).get(0);
+            press(screen, first.getMessage().getString());
+            purchaseStep++;
+            captured = false;
+            ticks = 0;
+            return false;
+        }
+        purchaseStep = 0;
         if(page==15&&!historyChecked){
             Screen confirmation=screen;
             confirmation.keyPressed(GLFW.GLFW_KEY_ESCAPE,0,0);
@@ -387,6 +455,9 @@ final class GuiStyleAcceptance {
         if(!((boolean)field(panel,"manuscript")))throw new AssertionError(owner+" has no paper content theme");
     }
     private static void press(Screen screen,String label){
+        if (screen instanceof KingdomsSettingsScreen && screen.children().stream().filter(BookButton.class::isInstance)
+                .map(AbstractWidget.class::cast).noneMatch(button -> button.getMessage().getString().equals(label)))
+            screen.keyPressed(GLFW.GLFW_KEY_PAGE_DOWN, 0, 0);
         var button=screen.children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
                 .map(net.minecraft.client.gui.components.Button.class::cast).filter(b->b.getMessage().getString().equals(label)).findFirst().orElseThrow(()->new AssertionError("Missing button "+label));
         if(!button.active)throw new AssertionError("Disabled button: "+label);
@@ -395,7 +466,13 @@ final class GuiStyleAcceptance {
     }
     private static final class EntryPreview extends Screen {
         private final dev.otectus.mcakingdoms.presentation.SettlementSummary settlement;
-        EntryPreview(dev.otectus.mcakingdoms.presentation.SettlementSummary settlement){super(Component.literal("Entry banner"));this.settlement=settlement;}
+        private final dev.otectus.mcakingdoms.presentation.KingdomSummary kingdom;
+        EntryPreview(dev.otectus.mcakingdoms.presentation.SettlementSummary settlement,
+                     dev.otectus.mcakingdoms.presentation.KingdomSummary kingdom) {
+            super(Component.literal("Entry banner"));
+            this.settlement=settlement;
+            this.kingdom=kingdom;
+        }
         @Override public void render(GuiGraphics graphics,int x,int y,float tick){
             renderBackground(graphics);
             try {
@@ -403,14 +480,19 @@ final class GuiStyleAcceptance {
                 var draw=type.getDeclaredMethod("render",GuiGraphics.class,net.minecraft.client.gui.Font.class,
                         dev.otectus.mcakingdoms.presentation.SettlementSummary.class,dev.otectus.mcakingdoms.presentation.KingdomSummary.class,
                         int.class,int.class,int.class,int.class,int.class,float.class);draw.setAccessible(true);
-                draw.invoke(null,graphics,font,settlement,new dev.otectus.mcakingdoms.presentation.KingdomSummary(
-                        new ResourceLocation("mcakingdoms:serenum"),"kingdom.mcakingdoms.serenum",new ResourceLocation("mcakingdoms:serenum"),0x426946),width,height,54,40,80,0.0F);
+                draw.invoke(null,graphics,font,settlement,kingdom,width,height,54,40,80,0.0F);
             }catch(ReflectiveOperationException failure){throw new RuntimeException(failure);}
             super.render(graphics,x,y,tick);
         }
         @Override public boolean isPauseScreen(){return false;}
     }
-    private static Object field(Object instance,String name)throws Exception {var f=instance.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(instance);}
+    private static Object field(Object instance,String name)throws Exception {
+        for (Class<?> type = instance.getClass(); type != null; type = type.getSuperclass()) {
+            try { var f = type.getDeclaredField(name); f.setAccessible(true); return f.get(instance); }
+            catch (NoSuchFieldException ignored) { }
+        }
+        throw new NoSuchFieldException(name);
+    }
     private static final class HeaderPreview extends Screen {
         HeaderPreview(){super(Component.literal("Blueprint header"));}
         @Override public void render(GuiGraphics graphics,int x,int y,float tick) {

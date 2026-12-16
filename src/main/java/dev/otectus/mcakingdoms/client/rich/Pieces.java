@@ -91,6 +91,7 @@ public final class Pieces {
 
         @Override protected int layout(Font font, int width) {
             lines = text.getString().isEmpty() ? List.of() : font.split(text, Math.max(16, width - indent));
+            breakLines(0, lines.size(), lineHeight(font), color == HEADING);
             return lines.size() * lineHeight(font) + (manuscript && color == HEADING ? 4 : 0);
         }
 
@@ -98,6 +99,8 @@ public final class Pieces {
             for (int i = 0; i < lines.size(); i++) drawText(g, font, lines.get(i), x + indent, y + i * lineHeight(font), color, false);
             if (manuscript && color == HEADING) g.fill(x, y + lines.size() * lineHeight(font), x + Math.min(width, 64), y + lines.size() * lineHeight(font) + 1, 0xFFBA9A66);
         }
+
+        @Override protected boolean keepWithNext() { return color == HEADING; }
 
         @Override protected Component narration() { return text; }
     }
@@ -128,15 +131,20 @@ public final class Pieces {
             numberWidth = font.width(steps.size() + ". ") + 2;
             int y = 0;
             for (Step step : steps) {
+                if (y > 0) cuts.add(y);
                 tops.add(y);
                 var lines = font.split(step.text(), Math.max(16, width - numberWidth));
                 wrapped.add(lines);
+                breakLines(y, lines.size(), lineHeight(font), true);
                 y += lines.size() * lineHeight(font);
                 if (step.action() != null) {
                     int w = Math.min(width - numberWidth, Math.max(80, font.width(step.action().label) + 24));
-                    target(step.action().at(numberWidth, y + 2, w, 20));
-                    y += 24;
+                    int h = actionHeight(font, step.action(), w);
+                    lineCuts.add(y + 2);
+                    target(step.action().at(numberWidth, y + 2, w, h));
+                    y += h + 4;
                 }
+                cuts.add(y);
                 y += 3;
             }
             return Math.max(0, y - 3);
@@ -583,15 +591,24 @@ public final class Pieces {
             lines.clear();
             colors.clear();
             if (title != null && !title.getString().isEmpty()) add(font.split(title.copy().withStyle(ChatFormatting.BOLD), width), HEADING);
-            for (Row row : rows) {
-                MutableComponent line = Component.empty().append(checkWord(row.check()).copy().withStyle(s -> s.withColor(checkColor(row.check())).withBold(true)))
-                        .append(" ").append(row.label());
-                add(font.split(line, width), TEXT);
-                if (row.detail() != null && !row.detail().getString().isEmpty()) {
-                    for (FormattedCharSequence detail : font.split(row.detail(), Math.max(16, width - 12))) { lines.add(detail); colors.add(-MUTED); }
-                }
+            for (int i = 0; i < rows.size(); i++) {
+                Row row = rows.get(i);
+                int first = lines.size();
+                MutableComponent summary = Component.empty().append(row.label());
+                if (row.detail() != null && !row.detail().getString().isBlank()) summary.append(" · ").append(row.detail());
+                if (row.check() != Check.NOTE) summary.append(" · ").append(checkWord(row.check()).copy()
+                        .withStyle(style -> style.withColor(checkColor(row.check())).withBold(true)));
+                add(font.split(summary, width), TEXT);
+                if (i > 0) cuts.add(first * lineHeight(font));
+                else if (first > 0) lineCuts.add(first * lineHeight(font));
+                breakLines(first * lineHeight(font), lines.size() - first, lineHeight(font), true);
             }
-            if (note != null && !note.getString().isEmpty()) add(font.split(note, width), MUTED);
+            if (note != null && !note.getString().isEmpty()) {
+                int first = lines.size();
+                if (first > 0) cuts.add(first * lineHeight(font));
+                add(font.split(note, width), MUTED);
+                breakLines(first * lineHeight(font), lines.size() - first, lineHeight(font), false);
+            }
             return lines.size() * lineHeight(font);
         }
 
@@ -639,8 +656,11 @@ public final class Pieces {
         @Override protected int layout(Font font, int width) {
             lines.clear();
             for (Field field : fields) {
+                int first = lines.size();
+                if (first > 0) cuts.add(first * lineHeight(font));
                 MutableComponent line = Component.empty().append(field.label().copy().withStyle(s -> s.withColor(MUTED).withBold(true))).append(": ").append(field.value());
                 for (Component part : split(line)) lines.addAll(font.split(part, Math.max(16, width)));
+                breakLines(first * lineHeight(font), lines.size() - first, lineHeight(font), true);
             }
             return lines.size() * lineHeight(font);
         }
@@ -692,13 +712,16 @@ public final class Pieces {
         @Override protected int layout(Font font, int width) {
             lines = font.split(line(), width);
             details = detail == null || detail.getString().isEmpty() ? List.of() : font.split(detail, width);
-            return lines.size() * lineHeight(font) + 2 + 6 + (details.isEmpty() ? 0 : 2 + details.size() * lineHeight(font));
+            breakLines(0, lines.size(), lineHeight(font), true);
+            if (!details.isEmpty()) cuts.add(lines.size() * lineHeight(font) + 8);
+            breakLines(lines.size() * lineHeight(font) + 8, details.size(), lineHeight(font), false);
+            return lines.size() * lineHeight(font) + 8 + details.size() * lineHeight(font);
         }
 
         @Override protected void render(GuiGraphics g, Font font, int x, int y, int width, int mx, int my, Hover hover) {
             for (int i = 0; i < lines.size(); i++) drawText(g, font, lines.get(i), x, y + i * lineHeight(font), TEXT, false);
             int barTop = y + lines.size() * lineHeight(font) + 2, barWidth = Math.min(width, 200);
-            g.fill(x, barTop, x + barWidth, barTop + 6, manuscript ? 0xFFD7C39B : 0xFF555555);
+            g.fill(x, barTop, x + barWidth, barTop + 6, manuscript ? 0xFF625341 : 0xFF555555);
             if (manuscript) g.renderOutline(x, barTop, barWidth, 6, 0xFF92703B);
             int filled = (int) Math.round(fraction() * (barWidth - 2));
             if (filled > 0) g.fill(x + 1, barTop + 1, x + 1 + filled, barTop + 5,
@@ -715,29 +738,42 @@ public final class Pieces {
 
     /** In-place actions (links, task entry points), one per row, each a vanilla-looking button inside the field. */
     public static Piece actions(String anchor, List<Target> actions) {
-        return new Actions(anchor, actions);
+        return new Actions(anchor, actions, 1);
+    }
+
+    public static Piece actionGrid(String anchor, List<Target> actions) {
+        return new Actions(anchor, actions, 2);
     }
 
     static final class Actions extends Piece {
         private final List<Target> actions;
+        private final int columns;
 
-        Actions(String anchor, List<Target> actions) {
+        Actions(String anchor, List<Target> actions, int columns) {
             super(anchor);
             this.actions = List.copyOf(actions);
+            this.columns = columns;
         }
 
         @Override protected int layout(Font font, int width) {
             int y = 0;
-            for (Target action : actions) {
-                int w = Math.min(width, Math.max(120, font.width(action.label) + 24));
-                target(action.at(0, y, w, 20));
-                y += 22;
+            int count = width >= 252 ? columns : 1;
+            for (int i = 0; i < actions.size(); i += count) {
+                if (y > 0) cuts.add(y);
+                int w = (width - (count - 1) * 4) / count;
+                int end = Math.min(i + count, actions.size());
+                int rowHeight = 20;
+                for (int j = i; j < end; j++)
+                    rowHeight = Math.max(rowHeight, actionHeight(font, actions.get(j), w));
+                for (int j = i; j < end; j++) target(actions.get(j).at((j - i) * (w + 4), y, w, rowHeight));
+                cuts.add(y + rowHeight);
+                y += rowHeight + 3;
             }
-            return Math.max(0, y - 2);
+            return Math.max(0, y - 3);
         }
 
         @Override protected void render(GuiGraphics g, Font font, int x, int y, int width, int mx, int my, Hover hover) {
-            for (Target action : actions) if (action.hint != null && !action.hint.getString().isBlank() && action.contains(mx, my)) hover.set(textTooltip(action.hint));
+
         }
 
         @Override protected Component narration() {

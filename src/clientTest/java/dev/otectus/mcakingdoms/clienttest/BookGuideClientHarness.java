@@ -277,8 +277,11 @@ public final class BookGuideClientHarness {
                 case 18 -> {
                     shot("12-book-narrow-article.png");
                     Screen vanilla = guide();
-                    check(vanilla.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0), "Escape is handled by the reader");
-                    check(mc.screen == null, "Escape closes the item-opened reader");
+                    int history = ((java.util.Deque<?>) field(KingdomGuideScreen.class, vanilla, "history")).size();
+                    for (int i = 0; i < history; i++) {
+                        check(vanilla.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0) && mc.screen == vanilla, "Escape follows topic history first");
+                    }
+                    check(vanilla.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0) && mc.screen == null, "Escape closes the reader at the root");
                     mc.options.guiScale().set(2);
                     mc.resizeDisplay();
                     next();
@@ -473,7 +476,7 @@ public final class BookGuideClientHarness {
                     shot("22-ledger-live-record.png");
                     inBounds(mc.screen);
                     check(((SettlementSummary) field(VillageLedgerScreen.class, mc.screen, "selected")).displayName().equals("Royal Record 07"), "The facing record is the selected real server record");
-                    click(label("gui.mcakingdoms.back", "Back to list"));
+                    click(label("screen.mcakingdoms.ledger.record.notes", "Return to Field notes"));
                     ((EditBox) field(VillageLedgerScreen.class, mc.screen, "search")).setValue(""); next();
                 }
                 case 41 -> {
@@ -501,8 +504,8 @@ public final class BookGuideClientHarness {
                 }
                 case 46 -> {
                     check(mc.screen instanceof VillageLedgerScreen, "Closing contextual Help returns to the live Ledger");
-                    click(net.minecraft.network.chat.CommonComponents.GUI_DONE.getString());
-                    check(mc.screen == null, "Done closes the live Ledger and returns to play"); next();
+                    click(label("interaction.mcakingdoms.close", "Close"));
+                    check(mc.screen == null, "Close returns from the live Ledger to play"); next();
                 }
                 case 47 -> finish();
             }
@@ -753,7 +756,7 @@ public final class BookGuideClientHarness {
                         + "Saved; synonym search; kingdom gallery from the server; collapsed commands; compact and narrow layouts; Escape; item-use reopen at the last topic; "
                         + "manuscript page turns; chapter cross-references and restored reading position; Ctrl+F and Alt+Left; all " + topicsLaidOut + " topics at 320x240, 426x240, 640x360 and 960x540 "
                         + "in English, Spanish and Chinese; actual scale-one, scale-two and compact displays; smaller real window; Ledger presentation fixtures with long names and facing record links; "
-                        + "real Ledger item use and 23 server records; server paging, search, distance sort, kingdom filtering, selection, contextual Help round-trip and Done.\n");
+                        + "real Ledger item use and 23 server records; server paging, search, distance sort, kingdom filtering, selection, contextual Help round-trip and Close.\n");
         finished = true;
         log("PASS all Book of Kingdoms client checks");
         mc.stop();

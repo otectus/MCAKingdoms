@@ -47,7 +47,7 @@ Stand within `contactRange` (`8` blocks, clear line of sight) of an appointed ad
 
 Warfare settings live in `mcakingdoms-warfare-common.toml` (native warfare runs standalone out of the box under `[warfare_presets]` `LIVING_WORLD`, while optional **Recruits 1.15.2** and **Living Realms** add legacy claim/realm synchronization when installed).
 
-### Standalone Native Warfare & Campaigns (`0.5.1`)
+### Standalone Native Warfare & Campaigns (`0.5.2`)
 
 *(See [Standalone Native Warfare](NATIVE_WARFARE.md) for full `mcakingdoms:soldier` mechanics, War Room V2, `V` Field Command wheel, 6-stage sieges, and presets across Forge `1.20.1` and NeoForge `1.21.1`, and [Compatibility](COMPATIBILITY.md) for optional **Recruits `1.15.2`** legacy claim/accord bridges.)*
 

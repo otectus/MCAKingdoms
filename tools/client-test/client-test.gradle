@@ -6,7 +6,7 @@ allprojects {
             clientTest {
                 java.setSrcDirs(['src/clientTest/java'])
                 resources.setSrcDirs(['src/clientTest/resources'])
-                compileClasspath += p.sourceSets.main.output + p.sourceSets.main.compileClasspath
+                compileClasspath += p.sourceSets.realms.output + p.sourceSets.main.output + p.sourceSets.main.compileClasspath
                 runtimeClasspath += output + compileClasspath + p.sourceSets.main.runtimeClasspath
             }
         }

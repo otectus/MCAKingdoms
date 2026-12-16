@@ -10,6 +10,9 @@ public final class McaKingdomsConfig {
     public enum VillageIdentity { STRUCTURE, SPATIAL }
 
     public static final ForgeConfigSpec SPEC;
+    public static final ForgeConfigSpec.EnumValue<dev.otectus.mcakingdoms.territory.TerritoryMode> TERRITORY_MODE;
+    public static final ForgeConfigSpec.IntValue TERRITORY_SPACING;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> TERRITORY_KINGDOMS;
     public static final ForgeConfigSpec.IntValue DEFAULT_SETTLEMENT_RADIUS;
     public static final ForgeConfigSpec.IntValue POI_SEARCH_RADIUS;
     public static final ForgeConfigSpec.IntValue POI_MINIMUM_COUNT;
@@ -49,6 +52,22 @@ public final class McaKingdomsConfig {
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
+        builder.push("territory");
+        TERRITORY_MODE = builder
+                .comment("HOMELANDS: one continuous regional homeland per kingdom per dimension (the default). Restart to switch.",
+                        "BIOME: legacy biome and structure-style classifier. Switching modes preserves saved settlements.")
+                .defineEnum("mode", dev.otectus.mcakingdoms.territory.TerritoryMode.HOMELANDS);
+        TERRITORY_SPACING = builder
+                .comment("Scale in blocks between homeland sites when creating a new homeland layout (512 to 32768).",
+                        "Try 1536 for compact campaigns, 3072 normally, 6144 for long expeditions.")
+                .defineInRange("spacingBlocks", 3072,
+                        dev.otectus.mcakingdoms.territory.HomelandProfile.MIN_SPACING,
+                        dev.otectus.mcakingdoms.territory.HomelandProfile.MAX_SPACING);
+        TERRITORY_KINGDOMS = builder
+                .comment("Empty includes every defined kingdom (including the fallback) when creating a homeland layout.",
+                        "Non-empty selects unique fully qualified IDs (for example \"mcakingdoms:yew\").")
+                .defineListAllowEmpty(List.of("kingdoms"), List::of, value -> value instanceof String);
+        builder.pop();
         builder.push("settlementDiscovery");
         DEFAULT_SETTLEMENT_RADIUS = builder
                 .comment("Default horizontal territory radius for detected settlements.")

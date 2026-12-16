@@ -1,8 +1,12 @@
 {
-  "parent": "minecraft:block/orientable",
+  "parent": "minecraft:block/cube",
   "textures": {
-    "front": "mcakingdoms:block/storehouse_front",
-    "side": "mcakingdoms:block/storehouse_side",
-    "top": "mcakingdoms:block/storehouse_top"
+    "particle": "#north",
+    "north": "mcakingdoms:block/storehouse_front",
+    "south": "mcakingdoms:block/storehouse_side",
+    "west": "mcakingdoms:block/storehouse_side",
+    "east": "mcakingdoms:block/storehouse_side",
+    "up": "mcakingdoms:block/storehouse_top",
+    "down": "mcakingdoms:block/storehouse_side"
   }
 }

@@ -106,7 +106,7 @@ public final class InteractionNetwork {
         channel.messageBuilder(Request.class,0,NetworkDirection.PLAY_TO_SERVER).encoder((q,b)->{b.writeUUID(q.request());b.writeUUID(q.session());b.writeUUID(q.state());b.writeUtf(q.operation(),24);b.writeUtf(q.value(),2048);b.writeUtf(q.search(),100);b.writeVarInt(q.page());b.writeUtf(q.prefill(),2048);})
             .decoder(b->new Request(b.readUUID(),b.readUUID(),b.readUUID(),b.readUtf(24),b.readUtf(2048),b.readUtf(100),b.readVarInt(),b.readUtf(2048)))
             .consumerMainThread((q,ctx)->{var player=ctx.get().getSender();if(player!=null)channel.send(PacketDistributor.PLAYER.with(()->player),handleEnvelope(player,q));}).add();
-        channel.messageBuilder(Reply.class,1,NetworkDirection.PLAY_TO_CLIENT).encoder((r,b)->b.writeUtf(encodeReply(r),REPLY_LIMIT)).decoder(b->{var r=JSON.fromJson(b.readUtf(REPLY_LIMIT),Reply.class);if(r.options()==null||r.options().size()>20)throw new IllegalArgumentException("Invalid form reply");return r;})
+        channel.messageBuilder(Reply.class,1,NetworkDirection.PLAY_TO_CLIENT).encoder((r,b)->b.writeUtf(encodeReply(r),REPLY_LIMIT)).decoder(b->{var r=JSON.fromJson(b.readUtf(REPLY_LIMIT),Reply.class);if(r==null||r.options()==null||r.options().size()>20)throw new IllegalArgumentException("Invalid form reply");return r;})
             .consumerMainThread((r,ctx)->receiver.accept(r)).add();
         channel.messageBuilder(OpenTaskPacket.class,2,NetworkDirection.PLAY_TO_CLIENT)
             .encoder((p,b)->{b.writeUtf(p.task(),128);b.writeUtf(p.search(),256);b.writeUtf(p.prefill(),1024);})

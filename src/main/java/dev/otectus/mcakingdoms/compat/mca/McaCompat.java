@@ -46,8 +46,47 @@ public final class McaCompat {
         if(!ModList.get().isLoaded("mca"))return List.of();var result=new ArrayList<CommunityChoice>();
         var kingdoms=dev.otectus.mcakingdoms.api.McaKingdomsApi.get(server);
         for(var level:server.getAllLevels())for(var village:McaAccess.villages(level))McaAccess.candidate(level,village).ifPresent(candidate->{
-            var reference=dev.otectus.mcakingdoms.api.McaCommunityRef.parse(candidate.externalRefs().get("mca"));reference.ifPresent(ref->result.add(new CommunityChoice(ref,kingdoms.getSettlementForMcaVillage(ref.dimension(),ref.villageId()).map(SettlementView::displayName).orElse("Native community at "+candidate.anchor().toShortString()))));
+            var reference=dev.otectus.mcakingdoms.api.McaCommunityRef.parse(candidate.externalRefs().get("mca"));reference.ifPresent(ref->result.add(new CommunityChoice(ref,kingdoms.getSettlementForMcaVillage(ref.dimension(),ref.villageId()).map(SettlementView::displayName).orElseGet(() -> McaAccess.villageName(village).map(n -> "MCA village " + n).orElse("Native community at "+candidate.anchor().toShortString())))));
         });return List.copyOf(result);
+    }
+
+    public static Optional<SettlementView> findOrLinkVillageSettlement(ServerLevel level, KingdomsService service, int villageId) {
+        if (level == null || service == null) return Optional.empty();
+        Optional<SettlementView> existing = service.getSettlementForMcaVillage(level.dimension().location(), villageId);
+        if (existing.isPresent()) return existing;
+        Optional<Object> villageOpt = McaAccess.findVillage(level, villageId);
+        if (villageOpt.isEmpty()) return Optional.empty();
+        Object village = villageOpt.get();
+        Optional<SettlementView> registered = McaAccess.candidate(level, village).map(candidate -> {
+            try {
+                return service.registerCandidate(level, candidate);
+            } catch (RuntimeException deferred) {
+                return null;
+            }
+        });
+        if (registered.isPresent()) return registered;
+        Optional<BlockPos> center = McaAccess.villageCenter(village);
+        if (center.isPresent() && service instanceof dev.otectus.mcakingdoms.core.KingdomsServiceImpl impl) {
+            Optional<SettlementView> spatial = service.getSettlementAt(level, center.get());
+            if (spatial.isPresent()) {
+                String ref = level.dimension().location() + "#" + villageId;
+                try {
+                    impl.linkMcaVillageRef(spatial.get().id(), ref);
+                } catch (IllegalArgumentException ignored) {
+                    // External ref belongs to another settlement or cannot be claimed.
+                }
+                return service.getSettlementForMcaVillage(level.dimension().location(), villageId).or(() -> spatial);
+            }
+        }
+        return Optional.empty();
+    }
+
+    public static void reconcileVillageName(ServerLevel level, KingdomsService service, UUID settlementId) {
+        McaVillageNameSync.reconcile(level, service, settlementId);
+    }
+
+    public static void syncNearOnlinePlayers(MinecraftServer server, KingdomsService service) {
+        McaVillageNameSync.syncNearOnlinePlayers(server, service);
     }
 
     /** MCA integration state for capability reports: the installed version and which capabilities bound. */
@@ -97,6 +136,23 @@ public final class McaCompat {
         if (registrations.isEmpty()) {
             return () -> { };
         }
+        java.util.function.Consumer<dev.otectus.mcakingdoms.api.event.SettlementRenamedEvent> renameListener = event -> {
+            if (server.isSameThread()) {
+                McaVillageNameSync.onSettlementRenamed(server, service, event.settlement().id(), event.settlement().displayName());
+            }
+        };
+        java.util.function.Consumer<dev.otectus.mcakingdoms.api.event.SettlementCreatedEvent> createdListener = event -> {
+            if (server.isSameThread()) {
+                ServerLevel level = server.getLevel(event.settlement().dimension());
+                if (level != null) McaVillageNameSync.reconcile(level, service, event.settlement().id());
+            }
+        };
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(renameListener);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(createdListener);
+        registrations.add(() -> {
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(renameListener);
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(createdListener);
+        });
         LOGGER.info("[MCA: Kingdoms] Attached MCA {} integration through package root {} (detection={}, civicEvidence={})",
                 installed.get(), McaAccess.root(), McaAccess.detectorAvailable(), McaAccess.evidenceAvailable());
         return combined(registrations);
@@ -162,12 +218,19 @@ public final class McaCompat {
             Optional<CivicIdentityView> current = service.getCivicIdentity(entity);
             Optional<Object> home = McaAccess.homeVillage(entity);
             if (home.isPresent()) {
-                Optional<SettlementView> settlement = McaAccess.candidate(level, home.get())
-                        .map(candidate -> service.registerCandidate(level, candidate));
+                Optional<SettlementView> settlement;
+                try {
+                    settlement = McaAccess.candidate(level, home.get())
+                            .map(candidate -> service.registerCandidate(level, candidate));
+                } catch (dev.otectus.mcakingdoms.core.KingdomsServiceImpl.MissingHomelandDefinitionException
+                        | dev.otectus.mcakingdoms.core.KingdomsServiceImpl.HomelandUnavailableException deferred) {
+                    return Optional.empty();
+                }
                 if (settlement.isEmpty()) {
                     return Optional.empty();
                 }
                 UUID settlementId = settlement.get().id();
+                McaVillageNameSync.reconcile(level, service, settlementId);
                 if (current.flatMap(CivicIdentityView::residenceSettlement).filter(settlementId::equals).isPresent()) {
                     return Optional.empty();
                 }

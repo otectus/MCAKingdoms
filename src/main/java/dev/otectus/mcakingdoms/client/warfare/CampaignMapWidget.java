@@ -64,9 +64,11 @@ public final class CampaignMapWidget {
             double mouseX,
             double mouseY) {
         if (snapshot == null || snapshot.settlements().isEmpty()) return false;
-        if (mouseX < x || mouseX > x + width || mouseY < y || mouseY > y + height) return false;
+        if (mouseX < x || mouseX >= x + width || mouseY < y || mouseY >= y + height) return false;
         if (listFallback || width < 180 || height < 120) {
             List<IntelSnapshot.ViewerSettlementMarker> sorted = sortedSettlements(snapshot);
+            int rows = Math.min(sorted.size(), visibleRows(height - 16));
+            if (mouseX < x + 8 || mouseX >= x + width - 8 || mouseY < y + 8 || mouseY >= y + 8 + rows * 13) return false;
             int idx = scrollOffset + (int) ((mouseY - (y + 8)) / 13);
             if (idx >= 0 && idx < sorted.size()) {
                 selectedSettlementId = sorted.get(idx).settlementId();
@@ -81,6 +83,7 @@ public final class CampaignMapWidget {
         for (var s : snapshot.settlements()) {
             int px = cx + (int) Math.round((s.x() - panX) * zoom);
             int py = cy + (int) Math.round((s.z() - panZ) * zoom);
+            if (!visibleMarker(px, py, x, y, width, height)) continue;
             double dSq = (mouseX - px) * (mouseX - px) + (mouseY - py) * (mouseY - py);
             if (dSq <= bestDistSq) {
                 bestDistSq = dSq;
@@ -111,13 +114,7 @@ public final class CampaignMapWidget {
             int width,
             int height) {
         // High-contrast Stoneborn walnut cartography frame with brass border & corner rivets
-        gfx.fill(x, y, x + width, y + height, 0xF2242629);
-        gfx.renderOutline(x, y, width, height, 0xFF111315);
-        gfx.renderOutline(x + 1, y + 1, width - 2, height - 2, 0xFF55595C);
-        gfx.fill(x + 2, y + 2, x + 4, y + 4, 0xFF797C7B);
-        gfx.fill(x + width - 4, y + 2, x + width - 2, y + 4, 0xFF797C7B);
-        gfx.fill(x + 2, y + height - 4, x + 4, y + height - 2, 0xFF797C7B);
-        gfx.fill(x + width - 4, y + height - 4, x + width - 2, y + height - 2, 0xFF797C7B);
+        dev.otectus.mcakingdoms.client.book.BookSkin.fieldPlate(gfx, x, y, width, height);
 
         if (snapshot == null || (snapshot.settlements().isEmpty() && snapshot.sightings().isEmpty())) {
             String emptyMsg = Component.translatableWithFallback(
@@ -133,6 +130,22 @@ public final class CampaignMapWidget {
         }
 
         renderSchematicCanvas(gfx, font, snapshot, x, y, width, height);
+    }
+
+    private static int visibleRows(int innerHeight) {
+        return Math.max(0, innerHeight / 13);
+    }
+
+    private static boolean visibleMarker(int px, int py, int x, int y, int width, int height) {
+        return px >= x + 10 && px <= x + width - 10 && py >= y + 10 && py <= y + height - 28;
+    }
+
+    private static void markerLabel(GuiGraphics gfx, Font font, String text, int x, int width,
+                                    int px, int py, int gap, int color) {
+        String label = font.plainSubstrByWidth(text, width / 3);
+        int labelWidth = font.width(label);
+        int left = px + gap + labelWidth <= x + width - 4 ? px + gap : px - gap - labelWidth;
+        gfx.drawString(font, label, left, py - 4, color);
     }
 
     private void renderSchematicCanvas(
@@ -161,7 +174,7 @@ public final class CampaignMapWidget {
         for (var s : snapshot.settlements()) {
             int px = cx + (int) Math.round((s.x() - panX) * zoom);
             int py = cy + (int) Math.round((s.z() - panZ) * zoom);
-            if (px < x + 10 || px > x + width - 10 || py < y + 10 || py > y + height - 28) continue;
+            if (!visibleMarker(px, py, x, y, width, height)) continue;
 
             int color = s.ownOrAllied() ? 0xFF9DAB94 : (s.atWarWithViewer() ? 0xFFD69D96 : 0xFFC7B58E);
             int size = s.exactCoordinates() ? 4 : 3;
@@ -184,7 +197,7 @@ public final class CampaignMapWidget {
                 gfx.fill(px - size - 2, py + size + 1, px + size + 2, py + size + 2, 0xFFE3DFD4);
             }
             String tag = stanceTag + s.name() + (s.exactCoordinates() ? "" : " (~)");
-            gfx.drawString(font, font.plainSubstrByWidth(tag, Math.max(48, width / 3)), px + 6, py - 4, 0xFFE3DFD4);
+            markerLabel(gfx, font, tag, x, width, px, py, 6, 0xFFE3DFD4);
         }
 
         // Dated sighting markers (bounded uncertainty box + age)
@@ -193,7 +206,7 @@ public final class CampaignMapWidget {
             int rz = cy + (int) Math.round((r.approxZ() - panZ) * zoom);
             if (rx < x + 8 || rx > x + width - 8 || rz < y + 8 || rz > y + height - 28) continue;
             gfx.fill(rx - 2, rz - 2, rx + 2, rz + 2, 0xFF9A896B);
-            gfx.drawString(font, font.plainSubstrByWidth(r.confidence() + "%", 32), rx + 4, rz - 4, 0xFFD0B58A);
+            markerLabel(gfx, font, r.confidence() + "%", x, width, rx, rz, 4, 0xFFD0B58A);
         }
 
         // High-contrast Legend Bar
@@ -214,7 +227,7 @@ public final class CampaignMapWidget {
             int width,
             int height) {
         List<IntelSnapshot.ViewerSettlementMarker> sorted = sortedSettlements(snapshot);
-        int maxRows = Math.max(1, height / 13);
+        int maxRows = visibleRows(height);
         int maxOffset = Math.max(0, sorted.size() - maxRows);
         scrollOffset = Math.min(scrollOffset, maxOffset);
         int start = scrollOffset;

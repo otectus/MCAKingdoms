@@ -85,6 +85,7 @@ final class Suggestions {
 
         if (here.isEmpty() && api instanceof dev.otectus.mcakingdoms.core.KingdomsServiceImpl impl)
             out.addProperty("pending", impl.scanPending(player.serverLevel(), player.blockPosition()));
+        out.add("homeland", dev.otectus.mcakingdoms.territory.HomelandMapService.hubContextJson(server, player, here));
         List<Suggestion> suggestions = new ArrayList<>();
         // Things waiting on this player come first: they are the reason to open the menu now.
         add(suggestions, () -> transferConsents(player));

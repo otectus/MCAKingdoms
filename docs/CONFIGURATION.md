@@ -1,6 +1,6 @@
 # Configuration Reference
 
-MCA: Kingdoms creates **nine TOML files** inside the instance's `config/` directory in the full build (`mcakingdoms-0.5.1.jar`) or **eight TOML files** in `mcakingdoms-0.5.1-standalone.jar` (which excludes Living Realms and omits `mcakingdoms-realms-common.toml`): eight (or seven) **common** files (authoritative on the server, and on the integrated server in single-player) plus one **client** file (`mcakingdoms-client.toml`).
+MCA: Kingdoms creates **nine TOML files** inside the instance's `config/` directory in the full build (`mcakingdoms-0.5.2.jar`) or **eight TOML files** in `mcakingdoms-0.5.2-standalone.jar` (which excludes Living Realms and omits `mcakingdoms-realms-common.toml`): eight (or seven) **common** files (authoritative on the server, and on the integrated server in single-player) plus one **client** file (`mcakingdoms-client.toml`).
 
 > [!TIP]
 > **Modpacks & Dedicated Servers:** Put pre-configured common files in your instance's `config/` folder (or `defaultconfigs/` if your pack tools synchronize `config/` defaults). Never copy `mcakingdoms-client-state.json`—that file holds each player's personal bookmarks and history.
@@ -19,9 +19,17 @@ Inspect live switches and effective settings anytime via **Server health** (`K`)
 
 ---
 
-## `mcakingdoms-common.toml` *(41 keys)*
+## `mcakingdoms-common.toml` *(44 keys)*
 
-Core settlement recognition, civic identity, founding, Capitals interop, heraldry, dynasty, settlement development, and Waystones timing.
+Connected Homelands (`[territory]`), core settlement recognition, civic identity, founding, Capitals interop, heraldry, dynasty, settlement development, and Waystones timing.
+
+### `[territory]`
+
+| Key | Default | Range / Allowed | Applies | Effect |
+| --- | --- | --- | --- | --- |
+| `mode` | `HOMELANDS` | `HOMELANDS`, `BIOME` | `start` | `HOMELANDS`: one continuous regional homeland per kingdom per dimension (default). `BIOME`: legacy per-biome & structure-style classifier. Switching modes never alters saved settlements |
+| `spacingBlocks` | `3072` | `512`–`32768` | creation / `/kingdoms territory layout` | Scale between homeland sites when creating a new layout (`1536` compact, `3072` standard, `6144` long expeditions). Does not rewrite an existing saved profile until applied |
+| `kingdoms` | `[]` | Valid unique `namespace:path` IDs | creation / `/kingdoms territory layout` | Empty includes every loaded kingdom at layout creation; non-empty selects specific IDs (excluded kingdoms stay valid for explicit assignment) |
 
 ### `[settlementDiscovery]`
 
@@ -328,7 +336,7 @@ Section `[townstead]`:
 
 ## `mcakingdoms-realms-common.toml` *(51 keys — Full edition only)*
 
-Settings for **Living Realms (omitted in `mcakingdoms-0.5.1-standalone.jar`)**. Turning a system off stops new dependent work while keeping payments, appeals, release, refunds, and cancellations functional.
+Settings for **Living Realms (omitted in `mcakingdoms-0.5.2-standalone.jar`)**. Turning a system off stops new dependent work while keeping payments, appeals, release, refunds, and cancellations functional.
 
 | Section & Key | Default | Range / Allowed | Effect |
 | --- | --- | --- | --- |

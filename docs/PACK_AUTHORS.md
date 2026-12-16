@@ -393,12 +393,17 @@ Run `/kingdoms maintenance capacity` to inspect bounded collections (Server heal
 
 ### Upgrading and Clean Removal
 
+- **From `0.5.1` to `0.5.2` (Connected Homelands & Schema 2):**
+  1. Existing settlements are **never** rewritten automatically on update. When a world starts under `territory.mode = "HOMELANDS"`, `mcakingdoms_settlements.dat` writes `Schema = 2` with the frozen `Homelands` profile (using initial shared Overworld spawn X/Z, `(0, 0)` elsewhere, spacing, sorted roster, and server-only `SeedCheck` digest).
+  2. Worlds running `territory.mode = "BIOME"` with no profile ever created retain `Schema = 1`. Once a `Homelands` profile exists, switching modes preserves it without losing layout revisions.
+  3. Custom datapack kingdoms still require valid JSON (and at least one fallback kingdom across packs). If a frozen homeland kingdom definition is removed later, its polygon stays reserved (`Definition missing`), automatic registration inside it pauses cleanly until restored (`/reload`) or replaced (`/kingdoms territory layout preview|apply`), and neighboring polygons remain fixed.
+  4. **Operator review & rollback:** Back up the stopped full world and `config/` before using `/kingdoms territory layout apply` or `/kingdoms territory review` / `apply` (at most 1 automatic unlocked settlement per 20 ticks). Downgrading to `0.5.1` or restoring pre-reclassification state requires stopping the server and restoring the matching full-world backup + `config/` together.
 - **From `0.4.2` / `0.3.x` to `0.5.1`:**
   1. Stop the server completely and back up the **entire** stopped world (`world/data/`, `world/entities/`, `world/region/`, `config/`).
   2. Start `0.5.1` and run `/kingdoms warfare migrate preview` (read-only) to inspect legacy `mcakingdoms_campaigns.dat`, `mcakingdoms_control.dat`, `mcakingdoms_mobilization.dat`, and `mcakingdoms_realms.dat` counts, aliases, and expected deadlines.
   3. Apply migration once with `/kingdoms warfare migrate apply <revision> <reason...>` — writes deterministic idempotent `importReceiptId` receipts while keeping legacy `.dat` stores intact and preserving remaining-tick deadlines and restrictive policy choices (`PEACEFUL`/`WITNESSED`). Replaying import produces zero duplicates.
 - **Removing or Disabling Living Realms (`mcakingdoms_realms`):**
-  1. Switch `config/mcakingdoms-realms-common.toml` `[startup].enabled = false` or replace `mcakingdoms-0.5.1.jar` with `mcakingdoms-0.5.1-standalone.jar` on a stopped server.
+  1. Switch `config/mcakingdoms-realms-common.toml` `[startup].enabled = false` or replace `mcakingdoms-0.5.2.jar` with `mcakingdoms-0.5.2-standalone.jar` on a stopped server.
   2. Native warfare continues running independently from `mcakingdoms_warfare_state.dat` without touching or corrupting dormant `mcakingdoms_realms.dat`.
   3. Reattaching Living Realms later reconciles by deterministic revision (`RealmsWarfareBridge`) so an older civic snapshot never overwrites newer native treaties or outcomes.
 - **From Ultima Kingdoms (`0.1.x`):** Files `ultima_kingdoms_*.dat` and old configs copy automatically once to `mcakingdoms_*.dat` / `mcakingdoms-*.toml` without touching originals (`world/data/mcakingdoms_migration_report.txt` logs results). Set `migration.legacyProgress = true` to migrate old advancements/stats once. Move pack folders from `data/ultima_kingdoms/` to `data/mcakingdoms/`.

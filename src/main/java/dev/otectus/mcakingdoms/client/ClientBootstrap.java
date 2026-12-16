@@ -14,6 +14,7 @@ public final class ClientBootstrap {
         NetworkHandler.setClientReceivers(ClientPresentationState::receiveLedgerPage,
                 ClientPresentationState::receiveOverlay, ClientPresentationState::openLedger);
         NetworkHandler.setAmbientNoticeReceiver(ClientPresentationState::receiveAmbientNotice);
+        NetworkHandler.setHomelandMapReceiver(HomelandsMapScreen::receivePacket);
         NetworkHandler.setGalleryReceiver(dev.otectus.mcakingdoms.client.guide.GuideKingdoms::receive);
         NetworkHandler.setGalleryStaleReceiver(ignored -> dev.otectus.mcakingdoms.client.guide.GuideKingdoms.invalidate());
         NetworkHandler.setMapPointsReceiver(dev.otectus.mcakingdoms.client.maps.ClientMapPoints::receive);

@@ -260,6 +260,26 @@ public final class WarfareRuntime {
             dev.otectus.mcakingdoms.warfare.service.PolityEnrollmentService.get(server).enqueue(event.settlement().id());
         }
     }
+
+    @SubscribeEvent
+    public static void settlementRenamed(dev.otectus.mcakingdoms.api.event.SettlementRenamedEvent event) {
+        var server = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (server != null && server.isSameThread() && WarfareConfig.enabled()
+                && WarfareConfig.get(WarfareConfig.NativeWarfare.ENABLED, Boolean.TRUE)) {
+            dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.get(server)
+                    .onSettlementRenamed(event.settlement().id(), event.oldName(), event.settlement().displayName());
+        }
+    }
+
+    @SubscribeEvent
+    public static void settlementKingdomChanged(dev.otectus.mcakingdoms.api.event.SettlementKingdomChangedEvent event) {
+        var server = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (server != null && server.isSameThread() && WarfareConfig.enabled()
+                && WarfareConfig.get(WarfareConfig.NativeWarfare.ENABLED, Boolean.TRUE)) {
+            dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.get(server)
+                    .onSettlementKingdomChanged(event.settlement().id(), event.newKingdom().toString());
+        }
+    }
     @SubscribeEvent public static void preflight(SettlementMutationPreflightEvent event) {
         // Even when disabled, do not silently orphan a registered identity or change its civic meaning.
         var runtime = get(event.server());

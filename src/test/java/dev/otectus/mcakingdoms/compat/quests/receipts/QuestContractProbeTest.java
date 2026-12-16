@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Test;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * F04: paid institutional work is offered only when the installed MCA: Quests exposes the complete institutional
@@ -35,6 +37,11 @@ class QuestContractProbeTest {
         public static boolean openInstitutionalCommissionMenu(ServerPlayer player, Entity giver, Set<?> quests, String token) { return false; }
     }
 
+    /** A provider whose guild contacts can open a commission menu. */
+    public static final class WithCommissions {
+        public static boolean openCommissionMenu(ServerPlayer player, Entity giver, Set<?> quests) { return false; }
+    }
+
     /** Older still: no institutional commissions at all. */
     public static final class NoInstitutions {
         public static ResourceLocation institutionalCompletionConsumer() { return new ResourceLocation("mcakingdoms", "regional_civic_network"); }
@@ -54,6 +61,13 @@ class QuestContractProbeTest {
     @Test
     void missingMethodsAreUnsupportedNotAssumed() {
         assertEquals("missing_institutional_methods", QuestCompletionBridge.institutionalContract(NoInstitutions.class));
+    }
+
+    /** A missing commission menu must not cost guild deeds their credit, as it did with MCA: Quests on NeoForge 1.21.1. */
+    @Test
+    void aProviderWithoutACommissionMenuIsNotAnError() {
+        assertNull(QuestCompletionBridge.commissionMenu(NoInstitutions.class));
+        assertNotNull(QuestCompletionBridge.commissionMenu(WithCommissions.class));
     }
 
     @Test

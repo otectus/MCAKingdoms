@@ -288,6 +288,62 @@ public final class RealmService {
         return store;
     }
 
+    public static void onSettlementRenamed(MinecraftServer server, UUID settlementId, String oldName, String newName) {
+        if (server == null || !server.isSameThread() || settlementId == null || newName == null || newName.isBlank()) {
+            return;
+        }
+        RealmStore store = store(server);
+        if (!store.writable() || !needsSettlementRename(store.read(), settlementId, oldName, newName)) {
+            return;
+        }
+        store.commitSoon(server, "rename", s -> syncSettlementRename(s, settlementId, oldName, newName));
+    }
+
+    private static boolean needsSettlementRename(RealmState s, UUID settlementId, String oldName, String newName) {
+        for (Realm realm : s.realms.values()) {
+            if (shouldRenameRealm(realm, settlementId, oldName, newName)) return true;
+        }
+        for (Economy.Store store : s.stores.values()) {
+            if (shouldRenameStore(store, settlementId, oldName, newName)) return true;
+        }
+        return false;
+    }
+
+    public static boolean syncSettlementRename(RealmState s, UUID settlementId, String oldName, String newName) {
+        if (s == null || settlementId == null || newName == null || newName.isBlank()) return false;
+        boolean changed = false;
+        for (Realm realm : s.realms.values()) {
+            if (shouldRenameRealm(realm, settlementId, oldName, newName)) {
+                realm.name = newName;
+                changed = true;
+            }
+        }
+        for (Economy.Store store : s.stores.values()) {
+            if (shouldRenameStore(store, settlementId, oldName, newName)) {
+                store.name = newName;
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static boolean shouldRenameRealm(Realm realm, UUID settlementId, String oldName, String newName) {
+        if (realm == null || realm.origin != Origin.NATIVE || newName.equals(realm.name)) return false;
+        boolean matchesSeat = settlementId.equals(realm.capital)
+                || (realm.settlements.size() == 1 && realm.settlements.contains(settlementId));
+        if (!matchesSeat) return false;
+        return oldName == null || oldName.isBlank() || realm.name.isBlank() || realm.name.equals(oldName);
+    }
+
+    private static boolean shouldRenameStore(Economy.Store store, UUID settlementId, String oldName, String newName) {
+        if (store == null || !settlementId.equals(store.settlement) || newName.equals(store.name)) return false;
+        if (store.kind == Economy.StoreKind.GENERAL || store.kind == Economy.StoreKind.GRANARY) {
+            return true;
+        }
+        return store.kind == Economy.StoreKind.TREASURY
+                && (store.name.isBlank() || (oldName != null && !oldName.isBlank() && store.name.equals(oldName)));
+    }
+
     public static Optional<Economy.Store> treasury(RealmState s, UUID realm) {
         for (var store : s.stores.values())
             if (store.kind == Economy.StoreKind.TREASURY && realm.equals(store.realm) && store.ownerKind == Economy.OwnerKind.REALM && !store.closed) return Optional.of(store);

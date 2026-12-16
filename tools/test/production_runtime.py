@@ -32,9 +32,15 @@ def main():
     if args.lifecycle_only:work=work.with_name(work.name+'-lifecycle')
     if args.commands_only:work=work.with_name(work.name+'-commands')
     if args.work_dir:work=args.work_dir.resolve()
+    environment.require_eula('production-runtime')
     if work.exists():raise SystemExit(f'Refusing to reuse runtime directory {work}')
     work.mkdir(parents=True);(work/'libraries').symlink_to(root/'build/forge-server/libraries',target_is_directory=True)
-    properties=dict(line.strip().split('=',1) for line in (root/'gradle.properties').read_text().splitlines() if '=' in line and not line.startswith('#'))
+    properties={}
+    for line in (root/'gradle.properties').read_text().splitlines():
+        stripped=line.strip()
+        if '=' in stripped and not stripped.startswith('#'):
+            key,val=stripped.split('=',1);properties[key.strip()]=val.strip()
+    forge_version=f"{properties['minecraft_version']}-{properties['forge_version']}"
     (work/'mods').mkdir(); jar=root/'build/libs'/f"{properties['mod_id']}-{properties['mod_version']}.jar";shutil.copy2(jar,work/'mods'/jar.name)
     if args.mca:
         source=environment.pack_mods()  # MCAKINGDOMS_PACK
@@ -44,7 +50,7 @@ def main():
         harness=root/'build/test-artifacts'/f"{properties['mod_id']}-{properties['mod_version']}-acceptance.jar";shutil.copy2(harness,work/'mods'/harness.name)
     environment.eula(work)  # MCAKINGDOMS_EULA; acceptance is never assumed
     (work/'server.properties').write_text('online-mode=false\nserver-ip=127.0.0.1\nserver-port=0\nlevel-type=minecraft:flat\ngenerate-structures=false\nview-distance=2\nsimulation-distance=2\nspawn-protection=0\ngenerator-settings={"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains"}\n')
-    launcher='@libraries/net/minecraftforge/forge/1.20.1-47.4.23/unix_args.txt'
+    launcher=f'@libraries/net/minecraftforge/forge/{forge_version}/unix_args.txt'
     import atexit
     running=[]
     def cleanup():

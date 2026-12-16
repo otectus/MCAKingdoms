@@ -42,22 +42,22 @@ dev.otectus.mcakingdoms.api.warfare.v1               2 files
 dev.otectus.mcakingdoms.api.worldcontext             1 file
 dev.otectus.mcakingdoms.citizen                      3 files
 dev.otectus.mcakingdoms.civic                        11 files
-dev.otectus.mcakingdoms.client                       21 files
+dev.otectus.mcakingdoms.client                       23 files
 dev.otectus.mcakingdoms.client.book                  9 files
 dev.otectus.mcakingdoms.client.guide                 4 files
 dev.otectus.mcakingdoms.client.maps                  4 files
 dev.otectus.mcakingdoms.client.maps.journeymap       2 files
 dev.otectus.mcakingdoms.client.politics              1 file
-dev.otectus.mcakingdoms.client.rich                  2 files
+dev.otectus.mcakingdoms.client.rich                  3 files
 dev.otectus.mcakingdoms.client.townstead             1 file
 dev.otectus.mcakingdoms.client.warfare               6 files
-dev.otectus.mcakingdoms.command                      6 files
+dev.otectus.mcakingdoms.command                      7 files
 dev.otectus.mcakingdoms.compat                       1 file
 dev.otectus.mcakingdoms.compat.capitals              5 files
 dev.otectus.mcakingdoms.compat.crime                 3 files
 dev.otectus.mcakingdoms.compat.livingvillages        23 files
 dev.otectus.mcakingdoms.compat.maps                  3 files
-dev.otectus.mcakingdoms.compat.mca                   4 files
+dev.otectus.mcakingdoms.compat.mca                   5 files
 dev.otectus.mcakingdoms.compat.millenaire            4 files
 dev.otectus.mcakingdoms.compat.minecolonies          2 files
 dev.otectus.mcakingdoms.compat.progression           1 file
@@ -70,7 +70,7 @@ dev.otectus.mcakingdoms.compat.townstead.network     3 files
 dev.otectus.mcakingdoms.compat.townstead.v1          2 files
 dev.otectus.mcakingdoms.compat.waystones             6 files
 dev.otectus.mcakingdoms.config                       2 files
-dev.otectus.mcakingdoms.core                         17 files
+dev.otectus.mcakingdoms.core                         18 files
 dev.otectus.mcakingdoms.data                         6 files
 dev.otectus.mcakingdoms.development                  15 files
 dev.otectus.mcakingdoms.document                     2 files
@@ -85,19 +85,20 @@ dev.otectus.mcakingdoms.guide                        2 files
 dev.otectus.mcakingdoms.heraldry                     7 files
 dev.otectus.mcakingdoms.integration                  3 files
 dev.otectus.mcakingdoms.integration.gating           1 file
-dev.otectus.mcakingdoms.interaction                  36 files
+dev.otectus.mcakingdoms.interaction                  37 files
 dev.otectus.mcakingdoms.item                         5 files
 dev.otectus.mcakingdoms.kingdom                      3 files
 dev.otectus.mcakingdoms.knowledge                    1 file
 dev.otectus.mcakingdoms.mixin                        25 files
 dev.otectus.mcakingdoms.naming                       3 files
-dev.otectus.mcakingdoms.network                      11 files
+dev.otectus.mcakingdoms.network                      13 files
 dev.otectus.mcakingdoms.perf                         2 files
 dev.otectus.mcakingdoms.persistence                  12 files
 dev.otectus.mcakingdoms.politics                     11 files
 dev.otectus.mcakingdoms.politics.dynasty             12 files
 dev.otectus.mcakingdoms.presentation                 5 files
 dev.otectus.mcakingdoms.settlement                   6 files
+dev.otectus.mcakingdoms.territory                    7 files
 dev.otectus.mcakingdoms.warfare                      12 files
 dev.otectus.mcakingdoms.warfare.block                1 file
 dev.otectus.mcakingdoms.warfare.compat               1 file
@@ -195,8 +196,8 @@ _No datagen providers detected — assets and data JSON are hand-written._
 | blockstates | 13 |
 | block models | 13 |
 | item models | 19 |
-| block textures | 24 |
-| item textures | 11 |
+| block textures | 36 |
+| item textures | 12 |
 | recipes | 14 |
 | block loot tables | 13 |
 | block tags | 0 |
@@ -217,7 +218,15 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
+
 ## Current focus
+
+State on `0.5.2` (`main`): Adds **Connected Homelands** in Core (Full & Standalone) across Forge `1.20.1` and NeoForge `1.21.1`:
+- **Pure Voronoi regional geometry (`territory/`):** `HomelandV1` (exact SHA-256 + 3 continuous inverse shears per spacing cell, zero chunk/registry lookups), `HomelandProfile` (monolithic world profile with SHA-256 `SeedCheck` of 8 big-endian bytes), `HomelandLayout` (cached immutable per-dimension grid & lookup), `PlacementPoint` (`(16L*cx+8, 16L*cz+8)` start-chunk normalization with round-trip structure-key verification), `HomelandEvidence`, and `TerritoryMode` (`HOMELANDS` default / `BIOME` opt-in, configured via `[territory]` in `config/mcakingdoms-common.toml`, bringing it to 44 config keys).
+- **Lifecycle, persistence & migration (`core/`):** `SettlementSavedData` supports Schema 1 (retained when no profile ever existed in `BIOME` mode) and Schema 2 (`Homelands` compound + optional `Placement` and `HomelandEvidence` per settlement), reserve-polygon `"Definition missing"` handling for dropped frozen IDs (`MissingKingdomView`), fail-closed `SeedCheck` mismatch/corruption handling, `TerritoryReviewService` (16-row stable paging, read-only previews, single-use bound tokens, serialized 1-per-20-ticks `reclassify` transaction batches), and `command/TerritoryCommands` + `interaction/TerritoryTasks` (`here`, `inspect`, `layout`, `review`/`apply`).
+- **Map networking & Book UI (`network/`, `territory/HomelandMapService`, `client/`):** `NetworkHandler` bumped to protocol `10` (`HomelandMapRequestPacket`, `HomelandMapPacket` with server-selected player center, 65×65 corners + mixed-cell centers, knowledge-filtered markers, and permission-filtered Hub `governmentLines`/`controllerLines`); `HomelandMapRasterizer` (4-triangle cell subdivision, midpoint contours, pattern accessibility overlay) & `HomelandsMapScreen`.
+- **War Room V2 handshake & MCA Village Name Sync (`0.5.2`):** `FieldCommandNetwork` (`PROTOCOL = "4"`, `RequestWarRoomV2Packet`/`WarRoomV2SnapshotPacket` requestId correlation), `WarRoomV2Screen` & `WarRoomScreen` missing/incomplete snapshot hardening (`WarRoomRequestTest`), and bidirectional MCA Reborn village ↔ `SettlementRecord.displayName` sync via `compat/mca/McaVillageNameSync` (`LastSyncedMcaName` watermark, `McaVillageNameSyncTest`, `RealmVillageNameSyncTest`, `SettlementRecordWatermarkTest`).
 
 State on `0.5.1` (`main`): Forge `1.20.1` and NeoForge `1.21.1` share full feature parity (including Kingdom Hub, search/responsive UI, direct world block/item interactions, pruned configs, and cross-loader CI). Key architecture highlights:
 - **Source & jar separation (`build.gradle`):** Separated optional Living Realms into `src/realms/` behind `core/OptionalRealmsHook`, producing both `mcakingdoms-0.5.1.jar` and `mcakingdoms-0.5.1-standalone.jar` (verified pure-domain isolation via `:standaloneTest` and `:verifyStandaloneJar` with zero `net/minecraft/`, `realm/`, `client/`, `talhanation/`, or `mca/` refs inside `warfare/domain/**`).
@@ -307,6 +316,8 @@ The 0.2.0 manuscript interface (`docs/KINGDOM_TASKS_AND_BOOKS.md`) and the usabi
 
 ## Decisions
 
+- Civic ledger styling lives in `client/book/BookSkin.java` and `BookButton.java`. Regenerate the shared material atlas and hand-drawn equipment with `python3 tools/art/book_materials.py`. See [visual guide](docs/VISUAL_GUIDE.md) for dimensions, reference captures and remaining checks.
+
 - **Living Realms is one store** (`realm/RealmStore`, `mcakingdoms_realms.dat`): the whole model is JSON in NBT parts,
   so the clock, cursors, custody, fiscal records and obligations commit atomically; `commit` rolls back on any refusal
   or failed write, and `pass` writes only when a scheduler pass changed something. The model (`realm/model`) needs no
@@ -368,7 +379,7 @@ The 0.2.0 manuscript interface (`docs/KINGDOM_TASKS_AND_BOOKS.md`) and the usabi
   bundled languages. `START` returns the start view (`interaction/Suggestions`); replies carry the confirm label, a status
   (`done`, `waiting`, `refused`, `unknown`, or `read` for read-only tasks) and a Book topic. Handlers return a typed
   `ActionRegistry.Outcome` (applied, pending, refused, unknown, read); `CHECK` asks the task's registered `Probe` and never
-  runs the handler again (F07). `NetworkHandler` is at protocol `9` in `0.5.1` (adding `AmbientNoticePacket`; historical 2026-10-27 baseline: `main` 7 / `tasks` 4 / `civic` 4 / `politics` 4 / `war_room` 4).
+  runs the handler again (F07). `NetworkHandler` is at protocol `10` in `0.5.2` (adding `HomelandMapRequestPacket` and `HomelandMapPacket`; historical baselines: `0.5.1` main 9 / `0.5.0` main 8 / 2026-10-27 main 7 / `tasks` 5 / `civic` 4 / `politics` 4 / `war_room` 4 / `field_commands` 3).
 - **Feature checks before forms.** `interaction/TaskMeta` maps each task to the server features it needs (config switches,
   companion mods, capability probes); an unavailable task is listed and explained, never opened as a form. The War Room
   marks its links the same way. Owning services still decide every request. `TaskMeta.Intent` keeps cleanup reachable:

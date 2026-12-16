@@ -1,6 +1,12 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/cube",
   "textures": {
-    "all": "mcakingdoms:block/supply_depot"
+    "particle": "#north",
+    "north": "mcakingdoms:block/supply_depot",
+    "south": "mcakingdoms:block/supply_depot",
+    "west": "mcakingdoms:block/supply_depot_side",
+    "east": "mcakingdoms:block/supply_depot_side",
+    "up": "mcakingdoms:block/supply_depot_top",
+    "down": "mcakingdoms:block/supply_depot_top"
   }
 }

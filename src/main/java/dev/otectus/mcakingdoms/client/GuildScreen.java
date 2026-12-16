@@ -40,12 +40,16 @@ public final class GuildScreen extends Screen {
         folio=BookLayout.folio(width,height,620,430);
         int x=left(), y=top(), w=panelWidth(), footer=bottom()-40;
         boolean ready=pending==null&&view!=null&&view.total()>0;
-        addRenderableWidget(BookButton.builder(label("previous_guild"), b -> request(index-1)).bounds(x+22,y+32,24,20)
-                .tooltip(Tooltip.create(label("previous_guild"))).build().glyph("‹")).active=ready&&index>0;
-        addRenderableWidget(BookButton.builder(label("next_guild"), b -> request(index+1)).bounds(x+w-46,y+32,24,20)
-                .tooltip(Tooltip.create(label("next_guild"))).build().glyph("›")).active=ready&&view!=null&&index+1<view.total();
-        if(record==null) record=new RichPanel(x+22,y+64,w-44,panelHeight()-122,label("guild_record")).manuscript();
-        else record.place(x+22,y+64,w-44,panelHeight()-122);
+        boolean multiple = view != null && view.total() > 1;
+        if (multiple) {
+            addRenderableWidget(BookButton.builder(label("previous_guild"), b -> request(index-1)).bounds(x+22,y+31,24,20)
+                    .tooltip(Tooltip.create(label("previous_guild"))).build().glyph("‹")).active=ready&&index>0;
+            addRenderableWidget(BookButton.builder(label("next_guild"), b -> request(index+1)).bounds(x+w-46,y+31,24,20)
+                    .tooltip(Tooltip.create(label("next_guild"))).build().glyph("›")).active=ready&&index+1<view.total();
+        }
+        int recordTop = y + (multiple ? 60 : 42);
+        if(record==null) record=new RichPanel(x+22,recordTop,w-44,footer-recordTop-12,label("guild_record")).manuscript();
+        else record.place(x+22,recordTop,w-44,footer-recordTop-12);
         record.setPieces(pieces(),record.anchor());
         addRenderableWidget(record);
         int quarter=(w-56)/4;
@@ -58,7 +62,7 @@ public final class GuildScreen extends Screen {
         addRenderableWidget(BookButton.builder(Component.translatable("civic.mcakingdoms.refresh"), b -> request(index)).bounds(x+26+quarter+20,footer,quarter-8,20).build()).active=pending==null;
         addRenderableWidget(BookButton.builder(t("help","Help"), b -> {refreshOnReturn=true;minecraft.setScreen(new KingdomGuideScreen(this,"guild_requirements"));}).bounds(x+30+2*quarter+12,footer,quarter-8,20)
                 .tooltip(Tooltip.create(t("help.tip","Standing, jobs and rank, in the Book."))).build());
-        addRenderableWidget(BookButton.builder(Component.translatable("gui.back"), b -> onClose()).bounds(x+34+3*quarter+4,footer,w-56-3*quarter-4,20).build());
+        addRenderableWidget(BookButton.builder(Component.translatable(parent == null ? "interaction.mcakingdoms.close" : "gui.back"), b -> onClose()).bounds(x+34+3*quarter+4,footer,w-56-3*quarter-4,20).build());
         if(refreshOnReturn&&pending==null){refreshOnReturn=false;request(index);}
         else if(view==null&&pending==null) request(index);
     }
@@ -76,15 +80,14 @@ public final class GuildScreen extends Screen {
         var g=view.guild();
         if(!outcome.getString().isEmpty())out.add(Pieces.callout("outcome",Pieces.Tone.NOTE,null,outcome));
         out.add(Pieces.heading("membership",t("section.membership","Membership")));
-        out.add(Pieces.text("membership_text",CivicViews.decode(g.membership())));
-        var description=CivicViews.decode(g.description());
-        if(!description.getString().isBlank())out.add(Pieces.text("description",description,Pieces.MUTED,0));
+        out.add(Pieces.callout("membership_text", g.member() ? Pieces.Tone.TIP : Pieces.Tone.NOTE, null, CivicViews.decode(g.membership())));
         out.add(Pieces.heading("progress",t("section.progress","Progress")));
+        out.add(Pieces.fields("rank", List.of(new Pieces.Field(t("rank.current", "Current rank"), CivicViews.decode(g.rank())))));
         if(g.nextRankStanding()>=0)out.add(Pieces.progress("standing",t("progress.standing","Guild standing toward %s",CivicViews.decode(g.nextRank())),g.standing(),g.nextRankStanding(),null));
         else out.add(Pieces.text("standing",t("progress.standing.max","Guild standing: %s (no higher rank)",g.standing())));
-        out.add(Pieces.fields("progress_fields",List.of(new Pieces.Field(t("progress.deeds","Different service jobs completed"),Component.literal(Integer.toString(g.deeds()))),
-                new Pieces.Field(t("progress.rank","Rank"),CivicViews.decode(g.rank())))));
-        out.add(Pieces.text("progress_note",t("progress.note","Standing and different jobs are checked separately; each service below shows the numbers it needs."),Pieces.MUTED,0));
+        out.add(Pieces.fields("progress_fields",List.of(new Pieces.Field(t("progress.deeds","Different service jobs completed"),Component.literal(Integer.toString(g.deeds()))))));
+        var description=CivicViews.decode(g.description());
+        if(!description.getString().isBlank())out.add(Pieces.text("description",description,Pieces.MUTED,0));
         out.add(Pieces.heading("services",t("section.services","Services")));
         if(g.services().isEmpty())out.add(Pieces.text("services_none",t("services.none","This guild offers no services here."),Pieces.MUTED,0));
         int n=0;
@@ -95,7 +98,7 @@ public final class GuildScreen extends Screen {
             out.add(Pieces.requirements("service_"+n,t("service.title","%s — %s",service.nameComponent(),status),rows,null));
             var actions=new ArrayList<RichPanel.Target>();
             if(!service.task().isEmpty())actions.add(Pieces.button("use_"+n,t("service.use","Use: %s",service.nameComponent()),t("service.use.help","Opens the task with this guild chosen; its review shows what happens before anything does."),
-                    ()->openTask(service.task(),Map.of("organization",view.organization())),pending==null));
+                    ()->openTask(service.task(),Map.of("organization",view.organization())),pending==null&&service.decision().equals("ALLOW")));
             if(!service.permission().endsWith(":hospitality")&&!service.permission().endsWith(":workshop"))
                 actions.add(Pieces.button("explain_"+n,t("service.explain","Explain this service's requirements"),t("service.explain.help","The current decision and every requirement, from the guild's rules."),
                         ()->openTask("civic.explain",Map.of("organization",view.organization(),"permission",service.permission())),pending==null));
@@ -116,6 +119,8 @@ public final class GuildScreen extends Screen {
     }
     public static void receive(CivicNetwork.Reply reply) {
         if (!(Minecraft.getInstance().screen instanceof GuildScreen screen) || !reply.request().equals(screen.pending)) return;
+        if (screen.view != null && !screen.view.organization().equals(reply.view().organization()) && screen.record != null)
+            screen.record.setPieces(List.of());
         screen.view=reply.view(); screen.index=reply.view().index(); screen.pending=null; screen.timeout=0;
         screen.outcome=reply.outcome().isEmpty()?Component.empty():dev.otectus.mcakingdoms.civic.CivicText.reason(reply.outcome());
         screen.rebuildWidgets();
@@ -127,12 +132,12 @@ public final class GuildScreen extends Screen {
         renderBackground(graphics);
         int x=left(),y=top(),w=panelWidth();
         BookSkin.cover(graphics,x,y,w,panelHeight(),false,BookSkin.Binding.LEDGER);
-        BookSkin.title(graphics,font,title,x+22,y+18,w-44);
-        if(view!=null&&view.guild()!=null) {
-            BookSkin.title(graphics,font,CivicViews.decode(view.guild().name()),x+50,y+32,w-100);
-            BookSkin.title(graphics,font,t("page","Guild %s of %s",view.total()==0?0:view.index()+1,view.total()),x+50,y+44,w-100);
-        }
-        BookSkin.divider(graphics,x+22,y+57,w-44);
+        boolean multiple = view != null && view.total() > 1;
+        Component name = view != null && view.guild() != null ? CivicViews.decode(view.guild().name()) : title;
+        graphics.blit(BookSkin.MATERIALS, x + 22, y + 14, 0, 160, 16, 16, 256, 256);
+        BookSkin.title(graphics,font,name,x+42,y+18,w-84);
+        if (multiple) BookSkin.title(graphics,font,t("page","Guild %s of %s",view.index()+1,view.total()),x+50,y+37,w-100);
+        BookSkin.divider(graphics,x+22,y+(multiple ? 54 : 34),w-44);
         BookSkin.divider(graphics,x+22,bottom()-46,w-44);
         if(pending!=null)BookSkin.title(graphics,font,Component.translatable("civic.mcakingdoms.loading"),x+22,bottom()-56,w-44);
         super.render(graphics,mouseX,mouseY,partialTick);
@@ -144,7 +149,7 @@ public final class GuildScreen extends Screen {
         }
         if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP || key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN) {
             int dir = key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN ? 1 : -1;
-            if (record != null && record.turnPage(dir)) return true;
+            if (record != null && record.isFocused()) { record.turnPage(dir); return true; }
             if (pending == null && view != null && view.total() > 0) {
                 int target = index + dir;
                 if (target >= 0 && target < view.total()) {

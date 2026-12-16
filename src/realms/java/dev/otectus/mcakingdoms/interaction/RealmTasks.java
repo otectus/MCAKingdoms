@@ -5,6 +5,8 @@ import dev.otectus.mcakingdoms.realm.model.*;
 import dev.otectus.mcakingdoms.realm.world.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -108,13 +110,30 @@ public final class RealmTasks {
         return out;
     }
 
+    private static Component marketAmount(RealmState state, UUID realm, long amount) {
+        var currency = state.currencyOf(realm);
+        if ("mcakingdoms:emerald".equals(currency.id) && "emerald".equals(currency.unit)) {
+            return amount == 1 ? r("market.emerald", "1 emerald") : r("market.emeralds", "%s emeralds", amount);
+        }
+        return Component.literal(amount + " " + currency.unit);
+    }
+
     static List<Choice> nearbyStalls(Context c) {
         var out = new ArrayList<Choice>();
         for (var st : state(c).stores.values()) {
             if (st.kind != Economy.StoreKind.BUSINESS || st.closed || !st.dimension.equals(c.player.level().dimension().location().toString())) continue;
             if (BlockPos.of(st.pos).distSqr(c.player.blockPosition()) > 64) continue;
-            for (var offer : MarketService.offers(state(c), st))
-                out.add(choice(st.id + "|" + offer.stack().kindKey(), RealmItems.describe(List.of(offer.stack())), r("market.price", "%s each at %s", offer.price(), st.name)));
+            for (var offer : MarketService.offers(state(c), st)) {
+                var goods = offer.stack();
+                var item = RealmItems.item(goods.item).map(ItemStack::new);
+                Component name = item.map(ItemStack::getHoverName).orElseGet(() -> Component.literal(goods.item));
+                var label = r("market.stock", "%s · %s in stock", name, goods.count).copy();
+                // Transmit only a plain item icon. Custom stack data stays on the server.
+                item.ifPresent(stack -> label.withStyle(style -> style.withHoverEvent(
+                        new HoverEvent(HoverEvent.Action.SHOW_ITEM, new HoverEvent.ItemStackInfo(stack)))));
+                Component price = marketAmount(state(c), st.realm, offer.price());
+                out.add(choice(st.id + "|" + goods.kindKey(), label, r("market.price", "%s each at %s", price, st.name)));
+            }
         }
         return out;
     }
@@ -368,7 +387,13 @@ public final class RealmTasks {
             return Outcome.applied(r("done.designated", "The storehouse now keeps %s.", RealmText.label(kind)), id.toString());
         })));
 
-        // Markets.
+        // Price the review from the same validated store and quantity as the transaction.
+        applyLabel("market.buy", c -> {
+            String[] offer = c.text("offer").split("\\|", 2);
+            var stall = state(c).stores.get(UUID.fromString(offer[0]));
+            long total = Math.multiplyExact(stall.prices.get(offer[1]), c.number("count"));
+            return r("market.pay", "Pay %s at %s", marketAmount(state(c), stall.realm, total), stall.name);
+        });
         add(new Task("market.buy", "Settlements", "Buy from a market stall",
                 "Buy priced goods from a registered stall beside you. You pay the stall's owner; you owe no tax as a visitor. Confirmed when your progress is saved.",
                 false, true, List.of(pick("offer", "Goods", RealmTasks::nearbyStalls), number("count", "How many", 1, Constraint.range(1, 2304, "", 1))),

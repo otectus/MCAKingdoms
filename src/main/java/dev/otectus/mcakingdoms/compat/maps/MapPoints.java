@@ -107,6 +107,24 @@ public final class MapPoints {
     }
 
     @SubscribeEvent
+    public static void settlementRenamed(dev.otectus.mcakingdoms.api.event.SettlementRenamedEvent event) {
+        refreshOnlinePlayers(net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer());
+    }
+
+    @SubscribeEvent
+    public static void settlementKingdomChanged(dev.otectus.mcakingdoms.api.event.SettlementKingdomChangedEvent event) {
+        refreshOnlinePlayers(net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer());
+    }
+
+    public static void refreshOnlinePlayers(net.minecraft.server.MinecraftServer server) {
+        if (server == null || !server.isSameThread()) return;
+        SENT.clear();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            refresh(player, true);
+        }
+    }
+
+    @SubscribeEvent
     public static void stopped(ServerStoppedEvent event) {
         SENT.clear();
         SurveyorLandmarks.clear();

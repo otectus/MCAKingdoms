@@ -27,7 +27,7 @@ public final class NetworkHandler {
      * 8 (0.4.0): settlement summaries carry other mods' settlements and waystone lines; the Ledger's external filter; the
      * discovered settlements for client-side maps (MapPointsPacket).
      */
-    private static final String PROTOCOL = "9";
+    private static final String PROTOCOL = "10";
     /** The Ledger filter that lists other mods' settlements (Millénaire, MineColonies) the reader has discovered. */
     public static final ResourceLocation EXTERNAL_FILTER = new ResourceLocation("mcakingdoms", "external");
     private static final int PAGE_SIZE_WITH_SENTINEL = 21;
@@ -53,6 +53,7 @@ public final class NetworkHandler {
     private static volatile Consumer<OfficeBadgePacket> badgeReceiver = ignored -> { };
     private static volatile Consumer<MapPointsPacket> mapPointsReceiver = ignored -> { };
     private static volatile Consumer<AmbientNoticePacket> ambientNoticeReceiver = ignored -> { };
+    private static volatile Consumer<HomelandMapPacket> homelandMapReceiver = ignored -> { };
     private static boolean initialized;
 
     private NetworkHandler() {
@@ -116,6 +117,17 @@ public final class NetworkHandler {
                 .decoder(AmbientNoticePacket::decode)
                 .consumerMainThread((packet, ignored) -> ambientNoticeReceiver.accept(packet))
                 .add();
+        CHANNEL.messageBuilder(HomelandMapRequestPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(HomelandMapRequestPacket::encode)
+                .decoder(HomelandMapRequestPacket::decode)
+                .consumerMainThread((packet, context) ->
+                        dev.otectus.mcakingdoms.territory.HomelandMapService.handleRequest(context.get().getSender(), packet))
+                .add();
+        CHANNEL.messageBuilder(HomelandMapPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(HomelandMapPacket::encode)
+                .decoder(HomelandMapPacket::decode)
+                .consumerMainThread((packet, ignored) -> homelandMapReceiver.accept(packet))
+                .add();
         dev.otectus.mcakingdoms.politics.PoliticalNetwork.init();
         initialized = true;
     }
@@ -135,6 +147,20 @@ public final class NetworkHandler {
 
     public static void setAmbientNoticeReceiver(Consumer<AmbientNoticePacket> receiver) {
         ambientNoticeReceiver = receiver;
+    }
+
+    public static void setHomelandMapReceiver(Consumer<HomelandMapPacket> receiver) {
+        homelandMapReceiver = receiver;
+    }
+
+    public static void sendHomelandMap(ServerPlayer player, HomelandMapPacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+    }
+
+    public static long requestHomelandMap(int zoomIndex, long clientKnownRevision) {
+        long requestId = CLIENT_REQUEST_IDS.updateAndGet(previous -> previous == Long.MAX_VALUE ? 1 : previous + 1);
+        CHANNEL.sendToServer(new HomelandMapRequestPacket(requestId, zoomIndex, clientKnownRevision));
+        return requestId;
     }
 
     public static void sendAmbientNotice(ServerPlayer player, net.minecraft.network.chat.Component message) {
@@ -216,12 +242,14 @@ public final class NetworkHandler {
         LAST_LEDGER_REQUEST.remove(playerId);
         LAST_RETRY_RESPONSE.remove(playerId);
         LAST_GALLERY_REQUEST.remove(playerId);
+        dev.otectus.mcakingdoms.territory.HomelandMapService.forgetPlayer(playerId);
     }
 
     public static void clear() {
         LAST_LEDGER_REQUEST.clear();
         LAST_RETRY_RESPONSE.clear();
         LAST_GALLERY_REQUEST.clear();
+        dev.otectus.mcakingdoms.territory.HomelandMapService.clearAll();
     }
 
     /** Public kingdom definitions plus this viewer's own count of known settlements per kingdom. Read-only. */

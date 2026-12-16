@@ -47,7 +47,9 @@ public final class WarRoomV2Screen extends Screen {
     private Surface activeSurface = Surface.OVERVIEW;
     private BookLayout folio;
     private boolean mapRequested = false;
-    private boolean v2Requested = false;
+    private UUID v2Request;
+    private int v2Timeout;
+    private FieldCommandNetwork.WarRoomV2SnapshotPacket snapshot;
     private UUID legacyRequest = null;
     private dev.otectus.mcakingdoms.warfare.WarfareNetwork.Snapshot legacySnapshot = null;
     private int surfaceScroll = 0;
@@ -72,9 +74,11 @@ public final class WarRoomV2Screen extends Screen {
         }
     }
 
-    public static void onV2Snapshot(FieldCommandNetwork.WarRoomV2SnapshotPacket ignored) {
+    public static void onV2Snapshot(FieldCommandNetwork.WarRoomV2SnapshotPacket reply) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen instanceof WarRoomV2Screen screen) {
+        if (mc.screen instanceof WarRoomV2Screen screen && reply.requestId().equals(screen.v2Request)) {
+            screen.snapshot = reply;
+            screen.v2Timeout = 0;
             screen.rebuildWidgets();
         }
     }
@@ -92,7 +96,7 @@ public final class WarRoomV2Screen extends Screen {
     }
 
     private Surface[] visibleTabs() {
-        var v2 = FieldCommandNetwork.latestV2Snapshot().orElse(null);
+        var v2 = snapshot;
         boolean showLegacy = settlementId != null
                 && (legacySnapshot != null || (v2 != null && v2.legacyRecruitsPresent()));
         if (showLegacy) return Surface.values();
@@ -106,10 +110,7 @@ public final class WarRoomV2Screen extends Screen {
     protected void init() {
         super.init();
         clearWidgets();
-        if (!v2Requested) {
-            v2Requested = true;
-            FieldCommandNetwork.requestWarRoomV2(settlementId);
-        }
+        if (v2Request == null) requestSnapshot();
         folio = BookLayout.folio(width, height, 620, 430);
         int lx = Math.max(4, folio.x() + 18);
         int ty = Math.max(4, folio.y() + 42);
@@ -132,7 +133,7 @@ public final class WarRoomV2Screen extends Screen {
                     .bounds(bx, by, tabW, 20)
                     .build()
                     .selected(s == activeSurface);
-            btn.active = s != activeSurface;
+
             addRenderableWidget(btn);
         }
 
@@ -143,13 +144,13 @@ public final class WarRoomV2Screen extends Screen {
 
         // Footer navigation bar
         int fw = (usableW - 12) / 3;
-        addRenderableWidget(BookButton.builder(Component.translatable("gui.back"), b -> onClose())
+        addRenderableWidget(BookButton.builder(Component.translatable(parent == null ? "menu.mcakingdoms.close" : "gui.back"), b -> onClose())
                 .bounds(lx, fy, fw, 20).build());
         addRenderableWidget(BookButton.builder(t("guide", "Warfare Guide"),
                 b -> minecraft.setScreen(new KingdomGuideScreen(this, "native_warfare_standalone")))
                 .bounds(lx + fw + 6, fy, fw, 20).build());
         addRenderableWidget(BookButton.builder(t("refresh", "Refresh Intel"), b -> requestAllSync())
-                .bounds(lx + (fw + 6) * 2, fy, usableW - (fw + 6) * 2, 20).build());
+                .bounds(lx + (fw + 6) * 2, fy, usableW - (fw + 6) * 2, 20).build()).active = v2Timeout == 0;
 
         if (activeSurface == Surface.MAP && !mapRequested) {
             requestMapSync();
@@ -173,16 +174,27 @@ public final class WarRoomV2Screen extends Screen {
     }
 
     private void switchSurface(Surface next) {
+        if (activeSurface == next) return;
         this.activeSurface = next;
         this.surfaceScroll = 0;
         rebuildWidgets();
     }
 
     private void requestAllSync() {
-        this.v2Requested = true;
-        FieldCommandNetwork.requestWarRoomV2(settlementId);
+        requestSnapshot();
+        rebuildWidgets();
         if (activeSurface == Surface.MAP) requestMapSync();
         if (activeSurface == Surface.LEGACY && settlementId != null) requestLegacySync();
+    }
+
+    private void requestSnapshot() {
+        v2Request = UUID.randomUUID();
+        v2Timeout = 100;
+        FieldCommandNetwork.requestWarRoomV2(v2Request, settlementId);
+    }
+
+    @Override public void tick() {
+        if (v2Timeout > 0 && --v2Timeout == 0) rebuildWidgets();
     }
 
     private void requestLegacySync() {
@@ -203,15 +215,18 @@ public final class WarRoomV2Screen extends Screen {
     private record ActionSpec(Component label, Runnable onPress) { }
 
     private Component surfaceSummary() {
-        var v2 = FieldCommandNetwork.latestV2Snapshot().orElse(null);
+        var v2 = snapshot;
         if (v2 == null) {
-            return t("body." + activeSurface.id, defaultBodyFor(activeSurface));
+            return v2Timeout > 0 ? t("summary.loading", "Requesting intelligence…")
+                    : t("summary.timeout", "No intelligence received. Use Refresh Intel to try again.");
         }
         return switch (activeSurface) {
             case OVERVIEW -> {
                 String kStr = v2.kingdomName().isBlank() ? "-" : Component.translatable(v2.kingdomName()).getString();
                 String pStr = v2.controllingPolity().isBlank() ? "-" : v2.controllingPolity();
-                yield t("summary.overview", "Government: %s · Realm Council: %s · %s · Wars: %s · Pacts: %s",
+                if (settlementId != null && !v2.settlementVisible())
+                    yield t("summary.no_settlement", "This settlement is no longer available.");
+                yield t("summary.overview.context", "Cultural kingdom: %s · Governing polity: %s · %s · Wars: %s · Pacts: %s",
                         kStr, pStr, v2.underSiege() ? t("status.siege", "Under siege").getString() : t("status.calm", "At peace").getString(),
                         v2.activeWars(), v2.activePacts());
             }
@@ -219,8 +234,13 @@ public final class WarRoomV2Screen extends Screen {
                     v2.companyCount(), v2.activeSoldiers(), v2.careerRank(), v2.careerMerit(), v2.borrowedGear());
             case LOGISTICS -> t("summary.logistics", "Service credits: %s · Food reserves: %s",
                     v2.serviceCredits(), v2.foodReserve());
-            case DIPLOMACY -> t("summary.diplomacy", "Active wars: %s · Defense & treaty pacts: %s",
-                    v2.activeWars(), v2.activePacts());
+            case DIPLOMACY -> {
+                if (settlementId != null && !v2.settlementVisible()) {
+                    yield t("summary.no_settlement", "This settlement is no longer available.");
+                }
+                yield t("summary.diplomacy", "Active wars: %s · Defense & treaty pacts: %s",
+                        v2.activeWars(), v2.activePacts());
+            }
             case FIELD -> t("summary.field", "Native warfare: %s · Ready soldiers: %s",
                     v2.nativeActive() ? t("status.active", "Active").getString() : t("status.off", "Inactive").getString(),
                     v2.activeSoldiers());
@@ -238,9 +258,9 @@ public final class WarRoomV2Screen extends Screen {
                     }
                     if (count >= 4) break;
                 }
-                yield sb.length() > 0 ? Component.literal(sb.toString()) : t("body.legacy", defaultBodyFor(Surface.LEGACY));
+                yield sb.length() > 0 ? Component.literal(sb.toString()) : Component.empty();
             }
-            case MAP -> t("body.map", defaultBodyFor(Surface.MAP));
+            case MAP -> Component.empty();
         };
     }
 
@@ -286,7 +306,12 @@ public final class WarRoomV2Screen extends Screen {
         List<ActionSpec> actions = new ArrayList<>();
         switch (activeSurface) {
             case OVERVIEW -> {
-                actions.add(taskAction("action.inspect_here", "Inspect Local Control", "warfare.here", ""));
+                if (settlementId != null && snapshot != null && snapshot.settlementVisible()) {
+                    actions.add(new ActionSpec(t("action.local_record", "Local Control and Campaigns"),
+                            () -> minecraft.setScreen(new dev.otectus.mcakingdoms.client.WarRoomScreen(this, settlementId, settlementName))));
+                } else if (settlementId == null) {
+                    actions.add(taskAction("action.inspect_here", "Inspect Local Control", "warfare.here", ""));
+                }
                 actions.add(taskAction("action.enlist", "Volunteer for Service", "warfare.enlist", settlementPrefill()));
                 actions.add(taskAction("action.contract", "Service & Relief Contracts", "warfare.service_contract", settlementPrefill()));
                 actions.add(taskAction("action.features", "Server Features & Access", "help.available", ""));
@@ -447,13 +472,12 @@ public final class WarRoomV2Screen extends Screen {
         int lx = Math.max(4, folio.x() + 18);
         int usableW = Math.max(180, folio.width() - 36);
         BookSkin.title(gfx, font, getTitle(), lx, folio.y() + 14, usableW);
-        var v2 = FieldCommandNetwork.latestV2Snapshot().orElse(null);
+        var v2 = snapshot;
         String presetName = v2 != null ? v2.effectivePreset()
                 : WarfareConfig.get(WarfareConfig.Presets.PRESET, WarfareConfig.Presets.WarfarePreset.LIVING_WORLD).name();
-        String subtitle = settlementName.isEmpty()
-                ? t("preset_line", "Ruleset preset: %s", presetName).getString()
-                : settlementName + " · " + presetName;
-        gfx.drawString(font, font.plainSubstrByWidth(subtitle, usableW), lx, folio.y() + 28, BookSkin.MUTED, false);
+        Component subtitle = settlementName.isEmpty() ? t("preset_line", "Ruleset preset: %s", presetName)
+                : t("selected_settlement", "%s · Ruleset: %s", settlementName, presetName);
+        BookSkin.title(gfx, font, subtitle, lx, folio.y() + 28, usableW);
 
         int tabCount = visibleTabs().length;
         int ty = Math.max(4, folio.y() + 42);
@@ -475,19 +499,6 @@ public final class WarRoomV2Screen extends Screen {
         }
 
         super.render(gfx, mouseX, mouseY, partialTick);
-    }
-
-    private static String defaultBodyFor(Surface s) {
-        return switch (s) {
-            case OVERVIEW -> "Review current sovereignty, ruleset preset, next deadlines, and volunteer or relief service actions. Server authority validates every step.";
-            case MAP -> "Server-filtered schematic map with confirmed and dated sighting markers, plus keyboard-sortable list fallback.";
-            case FORCES -> "Enlist at a recognized settlement, inspect your military career, run non-lethal drills, return borrowed gear, or request honorable discharge.";
-            case LOGISTICS -> "Monitor local stocks, wages, escorted supply routes, neutral resource access, and paid civilian contracts.";
-            case DIPLOMACY -> "Inspect active campaigns, sovereign treaties, war goals, and reasons for policy refusals across known realms.";
-            case FIELD -> "Switch between quiet HUD notifications and the Field Command Wheel without typing commands.";
-            case CHRONICLE -> "Inspect recovery work, companion module compatibility status, and the Book of Kingdoms reference.";
-            case LEGACY -> "Optional Recruits campaigns, settlements control agreements, and temporary troop deployments.";
-        };
     }
 
     private static String capitalize(String id) {

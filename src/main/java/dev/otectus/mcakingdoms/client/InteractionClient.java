@@ -4,6 +4,7 @@ import dev.otectus.mcakingdoms.interaction.InteractionNetwork;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -23,6 +24,12 @@ public final class InteractionClient {
     /** Opens a task with context from the calling screen; {@code prefill} is a JSON object of field key to value (for example the shown settlement). */
     public static void open(Screen parent,String task,String search,String prefill){Minecraft.getInstance().setScreen(new KingdomActionsScreen(parent,task,search,prefill));}
     public static String prefill(String key,Object value){if(value==null)return "";var json=new com.google.gson.JsonObject();json.addProperty(key,String.valueOf(value));return json.toString();}
+    static Component hubKeyHint() {
+        return OPEN.isUnbound()
+                ? Component.translatable("overlay.mcakingdoms.hub_unbound")
+                : Component.translatable("overlay.mcakingdoms.hub_cue", OPEN.getTranslatedKeyMessage());
+    }
+
     static void tickKeys(){while(OPEN.consumeClick())if(Minecraft.getInstance().player!=null&&Minecraft.getInstance().screen==null)open(null,"","");}
     private InteractionClient(){}
 }

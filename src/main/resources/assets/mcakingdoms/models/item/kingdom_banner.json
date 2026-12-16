@@ -4,5 +4,24 @@
     "layer0": "mcakingdoms:item/kingdom_banner_cloth",
     "layer1": "mcakingdoms:item/kingdom_banner_trim",
     "layer2": "mcakingdoms:item/kingdom_banner_pole"
+  },
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        -80,
+        22
+      ],
+      "translation": [
+        -0.75,
+        3.4,
+        0
+      ],
+      "scale": [
+        0.55,
+        0.55,
+        0.55
+      ]
+    }
   }
 }

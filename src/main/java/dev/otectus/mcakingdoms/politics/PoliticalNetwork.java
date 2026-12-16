@@ -68,7 +68,11 @@ public final class PoliticalNetwork {
                 }).add();
         CHANNEL.messageBuilder(Reply.class, 1, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder((r, b) -> b.writeUtf(PoliticalPacking.bounded(r), LIMIT))
-                .decoder(b -> PoliticalSavedData.JSON.fromJson(b.readUtf(60000), Reply.class))
+                .decoder(b -> {
+                    Reply reply = PoliticalSavedData.JSON.fromJson(b.readUtf(60000), Reply.class);
+                    if (reply == null) throw new IllegalArgumentException("Invalid political reply");
+                    return reply;
+                })
                 .consumerMainThread((r, ctx) -> receiver.accept(r)).add();
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(PoliticalNetwork.class);
     }

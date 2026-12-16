@@ -37,6 +37,8 @@ SCREENSHOTS = [
     '03-rename-result.png',
     '04-compact-tasks.png',
     '05-war-room-unavailable.png',
+    '06-hub-war-room.png',
+    '07-ledger-war-room.png',
 ]
 
 
@@ -71,6 +73,8 @@ def main():
     parser.add_argument('--harness', type=pathlib.Path, default=DEFAULT_HARNESS)
     parser.add_argument('--xvfb', type=pathlib.Path, default=DEFAULT_XVFB)
     parser.add_argument('--display', default=':95')
+    parser.add_argument('--width', type=int, default=1280)
+    parser.add_argument('--height', type=int, default=800)
     parser.add_argument('--languages', default='', help='Comma-separated client languages (for example es_es,zh_cn) for extra GUI tours after the English one; needs --gui-style')
     args = parser.parse_args()
     if args.task_style:
@@ -136,7 +140,7 @@ def main():
         'java', '-Xmx4G', f'-Dmcakingdoms.clientTest.output={work}', f'-Dmcakingdoms.clientTest.{args.suite}=true',
         *expand(vanilla['arguments']['jvm'] + forge['arguments']['jvm'], values), forge['mainClass'],
         *expand(vanilla['arguments']['game'] + forge['arguments']['game'], values),
-        '--width', '1280', '--height', '800',
+        '--width', str(args.width), '--height', str(args.height),
     ]
     if args.gui_style:
         command.insert(1, '-Dmcakingdoms.clientTest.guiStyle=true')
@@ -151,7 +155,7 @@ def main():
     environment.update(DISPLAY=args.display, LIBGL_ALWAYS_SOFTWARE='1')
     completed = None
     with (work / 'xvfb.log').open('w') as display_log, (work / 'client.log').open('w') as client_log:
-        display = subprocess.Popen([str(xvfb), args.display, '-screen', '0', '1600x1000x24', '-nolisten', 'tcp', '-ac'], stdout=display_log, stderr=display_log)
+        display = subprocess.Popen([str(xvfb), args.display, '-screen', '0', f'{max(1600, args.width)}x{max(1000, args.height)}x24', '-nolisten', 'tcp', '-ac'], stdout=display_log, stderr=display_log)
         try:
             time.sleep(1)
             completed = subprocess.run(command, cwd=work, env=environment, stdout=client_log, stderr=subprocess.STDOUT,

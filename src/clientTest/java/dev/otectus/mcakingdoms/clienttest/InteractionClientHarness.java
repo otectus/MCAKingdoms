@@ -3,6 +3,11 @@ package dev.otectus.mcakingdoms.clienttest;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.otectus.mcakingdoms.api.McaKingdomsApi;
 import dev.otectus.mcakingdoms.client.*;
+import dev.otectus.mcakingdoms.client.rich.Pieces;
+import dev.otectus.mcakingdoms.client.rich.RichPanel;
+import dev.otectus.mcakingdoms.client.warfare.WarRoomV2Screen;
+import dev.otectus.mcakingdoms.warfare.FieldCommandNetwork;
+import net.minecraft.network.chat.Component;
 import dev.otectus.mcakingdoms.interaction.InteractionNetwork;
 import dev.otectus.mcakingdoms.knowledge.SettlementKnowledge;
 import net.minecraft.client.*;
@@ -23,7 +28,7 @@ import java.util.*;
 
 /** Packaged-client acceptance for the authenticated named-task wizard. */
 public final class InteractionClientHarness {
-    private static final List<String> SCREENSHOTS=List.of("00-start-view.png","01-create-review.png","02-created-read.png","03-rename-result.png","04-compact-tasks.png","05-war-room-unavailable.png");
+    private static final List<String> SCREENSHOTS=List.of("00-start-view.png","01-create-review.png","02-created-read.png","03-rename-result.png","04-compact-tasks.png","05-war-room-unavailable.png","06-hub-war-room.png","07-ledger-war-room.png");
     private final Minecraft mc=Minecraft.getInstance();
     private final Path output=Path.of(System.getProperty("mcakingdoms.clientTest.output"));
     private final long started=System.currentTimeMillis();
@@ -32,6 +37,9 @@ public final class InteractionClientHarness {
     private int stage,ticks,entered;private boolean creating,finished;private volatile UUID settlement;private volatile String serverName="";
 
     private GuiStyleAcceptance guiStyle;
+    private KingdomActionsScreen hub;
+    private VillageLedgerScreen ledger;
+    private WarRoomV2Screen warRoom;
     /** Further client languages for the GUI tour after English, from {@code mcakingdoms.clientTest.languages} (comma separated). */
     private final java.util.ArrayDeque<String> languages=new java.util.ArrayDeque<>(java.util.Arrays.stream(System.getProperty("mcakingdoms.clientTest.languages","").split(",")).map(String::strip).filter(v->!v.isEmpty()).toList());
     private java.util.concurrent.CompletableFuture<Void> languageReload;
@@ -65,7 +73,13 @@ public final class InteractionClientHarness {
                 case 8->{if(!ready("tasks"))return;click("Read a known settlement");next();}
                 case 9->{if(!ready("choice"))return;check(reply().options().stream().anyMatch(o->o.labelText().equals("Wizard Reach")),"Settlement picker uses the created name");click("Wizard Reach");next();}
                 case 10->{if(!ready("result"))return;next();}
-                case 11->{if(!ready("result"))return;check(reply().detailText().contains("Wizard Reach")&&reply().detailText().contains("Location"),"Read task returns usable settlement details");shot("02-created-read.png");click("All tasks");next();}
+                case 11->{if(!ready("result"))return;check(reply().detailText().contains("Wizard Reach")&&reply().detailText().contains("Location"),"Read task returns usable settlement details");shot("02-created-read.png");
+                    click("Back");
+                    check(ready("tasks") && ((EditBox) field(KingdomActionsScreen.class, mc.screen, "input")).getValue().equals("Read a known settlement"),
+                            "Back restores the originating task query");
+                    check(mc.screen.getFocused() instanceof Button row && row.getMessage().getString().equals("Read a known settlement"),
+                            "Back restores the originating task focus");
+                    click("All tasks");next();}
                 case 12->{if(!ready("tasks"))return;search("Rename a settlement");next();}
                 case 13->{if(!ready("tasks"))return;click("Rename a settlement");next();}
                 case 14->{if(!ready("choice"))return;click("Wizard Reach");next();}
@@ -82,19 +96,92 @@ public final class InteractionClientHarness {
                     var sections=((dev.otectus.mcakingdoms.warfare.WarfareNetwork.Snapshot)field(WarRoomScreen.class,mc.screen,"snapshot")).sections().stream().map(dev.otectus.mcakingdoms.warfare.WarfareNetwork.Section::key).toList();
                     check(sections.containsAll(java.util.List.of("control","campaigns","orders","civilian")),"The War Room is divided into control, campaigns, orders and civilian options: "+sections);
                     check(panel.targets().stream().anyMatch(t->t.key().equals("task:warfare.contract")),"Civilian recovery work is offered beside military actions");
-                    // This client runs MCA: Kingdoms alone: campaigns act through Recruits factions, so the link says it cannot work
-                    // here instead of leading into a form the server would refuse at the end.
-                    var declare=panel.targets().stream().filter(t->t.key().equals("task:warfare.declare")).findFirst().orElseThrow(()->new AssertionError("No campaign link in the War Room"));
-                    check(declare.label().getString().endsWith("not available here"),"Without Recruits the campaign link is marked unavailable: "+declare.label().getString());
-                    check(panel.targets().stream().filter(t->t.key().equals("task:warfare.contract")).noneMatch(t->t.label().getString().endsWith("not available here")),"Civilian recovery work stays available");
-                    declare.activate();next();}
-                case 23->{if(!ready("unavailable"))return;check(!(mc.screen instanceof ChatScreen),"War-room Campaign opens the named task without chat");
-                    check(reply().detailText().contains("Recruits"),"The campaign task names the missing companion mod before any form: "+reply().detailText());
-                    check(!reply().learnOrEmpty().isEmpty(),"The explanation links its Book topic: "+reply().learnOrEmpty());
-                    button("Learn more in the Book");button("Copy support details");next();}
-                case 24->{shot("05-war-room-unavailable.png");if(Boolean.getBoolean("mcakingdoms.clientTest.guiStyle")){guiStyle=new GuiStyleAcceptance(output);deadline=System.currentTimeMillis()+240_000L;}else finish();}
+                    var declare=panel.targets().stream().filter(t->t.key().equals("task:warfare.declare")).findFirst().orElseThrow();
+                    check(!declare.active(), "Campaign is disabled when the server reports it unavailable");
+                    check(panel.narrationText().getString().contains("Recruits"), "The unavailable reason appears in the record");
+                    mc.screen.setFocused(panel);
+                    check(panel.focusTarget(declare.key()), "The disabled campaign is focusable for its reason");
+                    mc.screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+                    check(mc.screen instanceof WarRoomScreen, "Keyboard cannot submit an unavailable campaign");
+                    next();}
+                case 23->{shot("05-war-room-unavailable.png");
+                    hub = new KingdomActionsScreen(null, "", "");
+                    mc.setScreen(hub);
+                    next();}
+                case 24->{if (!ready("start")) return;
+                    checkPanelInput();
+                    var panel = (RichPanel) field(KingdomActionsScreen.class, hub, "startPanel");
+                    if (!panel.targets().stream().anyMatch(t -> t.key().equals("ledger_here"))) return;
+                    pressTarget(panel, "ledger_here");
+                    warRoom = expectWarRoom();
+                    next();}
+                case 25->{if (!warRoomReady()) return;
+                    shot("06-hub-war-room.png");
+                    click("Warfare Guide");
+                    check(mc.screen instanceof KingdomGuideScreen, "War Room Help opens the Book");
+                    next();}
+                case 26->{mc.screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0);
+                    check(mc.screen == warRoom, "Help returns to the same War Room");
+                    mc.screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0);
+                    check(mc.screen == hub, "War Room Back returns to the Hub");
+                    click(Component.translatable("interaction.mcakingdoms.ledger.open").getString());
+                    check(mc.screen instanceof VillageLedgerScreen, "Hub opens the Village Ledger");
+                    ledger = (VillageLedgerScreen) mc.screen;
+                    next();}
+                case 27->{if ((boolean) field(VillageLedgerScreen.class, ledger, "loading")) return;
+                    Button row = ((List<?>) field(VillageLedgerScreen.class, ledger, "rowButtons")).stream()
+                            .map(Button.class::cast).filter(b -> b.getMessage().getString().contains("Wizard Harbor")).findFirst().orElseThrow();
+                    click(row);
+                    pressTarget((RichPanel) field(VillageLedgerScreen.class, ledger, "details"), "war_room");
+                    warRoom = expectWarRoom();
+                    next();}
+                case 28->{if (!warRoomReady()) return;
+                    shot("07-ledger-war-room.png");
+                    next();}
+                case 29->{mc.screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0);
+                    check(mc.screen == ledger && settlement.equals(field(VillageLedgerScreen.class, ledger, "selectedId")),
+                            "War Room Back restores the Ledger and its selected record");
+                    if(Boolean.getBoolean("mcakingdoms.clientTest.guiStyle")){
+                        guiStyle=new GuiStyleAcceptance(output);deadline=System.currentTimeMillis()+240_000L;
+                    }else finish();}
             }
         }catch(Throwable failure){fail(failure);}
+    }
+
+    private WarRoomV2Screen expectWarRoom() {
+        check(mc.screen instanceof WarRoomV2Screen, "Real input opens War Room Campaign Headquarters");
+        var room = (WarRoomV2Screen) mc.screen;
+        check(settlement.equals(field(WarRoomV2Screen.class, room, "settlementId"))
+                && "Wizard Harbor".equals(field(WarRoomV2Screen.class, room, "settlementName")), "War Room retains the selected settlement");
+        return room;
+    }
+
+    private boolean warRoomReady() {
+        check(mc.screen == warRoom, "Capture still targets the expected War Room");
+        var snapshot = (FieldCommandNetwork.WarRoomV2SnapshotPacket) field(WarRoomV2Screen.class, warRoom, "snapshot");
+        return snapshot != null && snapshot.settlementVisible() && snapshot.requestId().equals(field(WarRoomV2Screen.class, warRoom, "v2Request"));
+    }
+
+    private void pressTarget(RichPanel panel, String key) {
+        mc.screen.setFocused(panel);
+        check(panel.focusTarget(key), "Focus reaches " + key);
+        check(mc.screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0), "Enter is handled by " + key);
+    }
+
+    private void checkPanelInput() {
+        var hits = new java.util.concurrent.atomic.AtomicInteger();
+        var pane = new RichPanel(10, 10, 150, 48, Component.literal("Test viewport")).manuscript();
+        pane.setPieces(List.of(Pieces.text("line", Component.literal("One line of text")),
+                Pieces.actions("button", List.of(Pieces.button("offscreen",
+                        Component.literal("A long action wrapped onto two lines"), null, hits::incrementAndGet, true)))));
+        check(pane.pageCount() > 1, "A long action reserves wrapped height");
+        AbstractWidget widget = pane;
+        widget.mouseClicked(18, 46, 0);
+        check(hits.get() == 0, "The deferred portion does not receive a click");
+        widget.setFocused(true);
+        check(pane.focusTarget("offscreen") && pane.scroll() > 0, "Focusing a deferred control reveals it");
+        widget.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+        check(hits.get() == 1, "A fully revealed control activates once");
     }
 
     private void createWorld(){creating=true;mc.options.pauseOnLostFocus=false;mc.options.renderDistance().set(3);mc.options.guiScale().set(2);mc.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);mc.resizeDisplay();
@@ -114,7 +201,7 @@ public final class InteractionClientHarness {
         var json=com.google.gson.JsonParser.parseString(reply().value()).getAsJsonObject();
         check(!json.has("here"),"The start view knows the player is not in a settlement");
         check(reply().value().contains("ledger_recipe"),"A new player is pointed at the first-village guide");
-        for(String key:new String[]{"interaction.mcakingdoms.all_tasks","interaction.mcakingdoms.categories","interaction.mcakingdoms.guide","interaction.mcakingdoms.settings"})
+        for(String key:new String[]{"interaction.mcakingdoms.all_tasks","interaction.mcakingdoms.categories","interaction.mcakingdoms.guide_book","interaction.mcakingdoms.settings"})
             button(net.minecraft.network.chat.Component.translatable(key).getString());
         shot("00-start-view.png");startChecked=true;
         click(net.minecraft.network.chat.Component.translatable("interaction.mcakingdoms.all_tasks").getString());}
@@ -127,6 +214,6 @@ public final class InteractionClientHarness {
     private void next(){stage++;entered=ticks;log("stage="+stage);}
     private void check(boolean value,String message){if(!value)throw new AssertionError(message);log("PASS "+message);}
     private void log(String message){System.out.println("INTERACTION_CLIENT "+message);}
-    private void finish()throws Exception{for(String name:SCREENSHOTS){Path image=output.resolve("screenshots").resolve(name);check(Files.isRegularFile(image)&&Files.size(image)>0,"Screenshot written: "+name);}Files.writeString(output.resolve("INTERACTION_PASS.txt"),"PASS packaged interaction client: K key opens the start view, All tasks, named search, create/read/rename review and named confirm, no ChatScreen, compact paging, screenshots, and the sectioned War Room, whose campaign link without Recruits says it is not available here and explains why with its Book topic.\n");finished=true;mc.stop();}
+    private void finish()throws Exception{for(String name:SCREENSHOTS){Path image=output.resolve("screenshots").resolve(name);check(Files.isRegularFile(image)&&Files.size(image)>0,"Screenshot written: "+name);}Files.writeString(output.resolve("INTERACTION_PASS.txt"),"PASS packaged interaction client: K key opens the start view, All tasks, named search, create/read/rename review and named confirm, no ChatScreen, compact paging, screenshots, and both War Room entry points with the selected settlement and Back routes. The unavailable campaign cannot submit.\n");finished=true;mc.stop();}
     private void fail(Throwable failure){if(finished)return;finished=true;failure.printStackTrace();try{Files.createDirectories(output);Files.writeString(output.resolve("INTERACTION_FAIL.txt"),"stage="+stage+"\n"+failure+"\n");}catch(Exception writing){writing.printStackTrace();}mc.execute(mc::stop);}
 }

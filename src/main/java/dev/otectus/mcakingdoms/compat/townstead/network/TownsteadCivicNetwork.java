@@ -86,12 +86,19 @@ public final class TownsteadCivicNetwork {
         } catch (IllegalStateException unavailable) {
             return;
         }
-        Optional<SettlementView> settlement = kingdoms.getSettlementForMcaVillage(packet.dimension(), packet.villageId());
+        Optional<SettlementView> settlement = kingdoms.getSettlementForMcaVillage(packet.dimension(), packet.villageId())
+                .or(() -> dev.otectus.mcakingdoms.compat.mca.McaCompat.findOrLinkVillageSettlement(
+                        player.serverLevel(), kingdoms, packet.villageId()));
         Optional<TownsteadCivicHeaderPacket.Header> header = settlement
                 .filter(value -> authorized(player, value))
-                .flatMap(value -> kingdoms.getKingdom(value.kingdomId())
+                .map(value -> {
+                    dev.otectus.mcakingdoms.compat.mca.McaCompat.reconcileVillageName(player.serverLevel(), kingdoms, value.id());
+                    return kingdoms.getSettlement(value.id()).orElse(value);
+                })
+                .map(value -> kingdoms.getKingdom(value.kingdomId())
                         .filter(KingdomView::defined)
-                        .map(kingdom -> header(player, value, kingdom)));
+                        .map(kingdom -> header(player, value, kingdom))
+                        .orElseGet(() -> fallbackHeader(player, value)));
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
                 new TownsteadCivicHeaderPacket(packet.requestId(), packet.dimension(), packet.villageId(), header));
     }
@@ -129,6 +136,21 @@ public final class TownsteadCivicNetwork {
         }
         return new TownsteadCivicHeaderPacket.Header(settlement.displayName(), kingdom.id(),
                 kingdom.translationKey(), kingdom.heraldryIcon(), kingdom.uiColor(), standing, authority, settlement.id());
+    }
+
+    private static TownsteadCivicHeaderPacket.Header fallbackHeader(ServerPlayer player, SettlementView settlement) {
+        String authority = "";
+        try {
+            authority = dev.otectus.mcakingdoms.compat.townstead.TownsteadAuthority.get(player.getServer())
+                    .map(a -> a.resolve(settlement.id(), dev.otectus.mcakingdoms.compat.townstead.TownsteadAuthority.Domain.LOCAL_GOVERNMENT))
+                    .map(TownsteadCivicNetwork::authorityKey).orElse("");
+        } catch (RuntimeException ignored) {
+        }
+        ResourceLocation kId = settlement.kingdomId();
+        String translationKey = "kingdom." + kId.getNamespace() + "." + kId.getPath();
+        ResourceLocation fallbackEmblem = new ResourceLocation("mcakingdoms", "textures/gui/heraldry/external.png");
+        return new TownsteadCivicHeaderPacket.Header(settlement.displayName(), kId,
+                translationKey, fallbackEmblem, 0xC8B68A, "neutral", authority, settlement.id());
     }
 
     static String authorityKey(dev.otectus.mcakingdoms.compat.townstead.TownsteadAuthority.Resolution local) {

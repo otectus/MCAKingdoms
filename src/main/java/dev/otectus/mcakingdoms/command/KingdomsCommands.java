@@ -295,8 +295,10 @@ public final class KingdomsCommands {
         context.getSource().sendSuccess(() -> Component.translatable("command.mcakingdoms.village.debug_structure",
                 structures.isEmpty() ? "none" : String.join(", ", structures)), false);
         var level = context.getSource().getServer().getLevel(view.dimension());
-        var footprint = level != null && service(context) instanceof dev.otectus.mcakingdoms.core.KingdomsServiceImpl implementation
-                ? implementation.villageAt(level, view.anchor()) : Optional.<dev.otectus.mcakingdoms.api.VillageFootprint>empty();
+        var impl = service(context) instanceof dev.otectus.mcakingdoms.core.KingdomsServiceImpl implementation
+                ? implementation : null;
+        var footprint = level != null && impl != null
+                ? impl.villageAt(level, view.anchor()) : Optional.<dev.otectus.mcakingdoms.api.VillageFootprint>empty();
         footprint.ifPresentOrElse(village -> {
             var box = village.box();
             context.getSource().sendSuccess(() -> Component.translatable("command.mcakingdoms.village.debug_footprint",
@@ -304,6 +306,34 @@ public final class KingdomsCommands {
                     box.maxX() + " " + box.maxY() + " " + box.maxZ()), false);
         }, () -> context.getSource().sendSuccess(() -> Component.translatable(
                 "command.mcakingdoms.village.debug_no_footprint"), false));
+        if (impl != null) {
+            var report = impl.debugReport(view.id());
+            var resolved = report.resolvedPlacement();
+            context.getSource().sendSuccess(() -> Component.translatable(
+                    "command.mcakingdoms.village.debug_placement",
+                    resolved.source().name(),
+                    resolved.point().kind().name(),
+                    resolved.point().x(),
+                    resolved.point().z(),
+                    view.kingdomLocked() ? "locked" : "unlocked"), false);
+            report.evidence().ifPresentOrElse(ev -> context.getSource().sendSuccess(() -> Component.translatable(
+                    "command.mcakingdoms.village.debug_evidence",
+                    ev.algorithm(), ev.layoutRevision(), ev.x(), ev.z(), ev.kingdomId(),
+                    Boolean.toString(ev.inherited())), false),
+                    () -> context.getSource().sendSuccess(() -> Component.translatable(
+                            "command.mcakingdoms.village.debug_evidence_none"), false));
+            var regional = report.regionalAtPlacement();
+            context.getSource().sendSuccess(() -> Component.translatable(
+                    "command.mcakingdoms.village.debug_homeland",
+                    regional.state().name(),
+                    regional.kingdomId().map(ResourceLocation::toString).orElse("none"),
+                    regional.layoutRevision().map(String::valueOf).orElse("-"),
+                    regional.defined() ? "defined" : regional.detail().orElse("unavailable")), false);
+            for (String note : report.notes()) {
+                context.getSource().sendSuccess(() -> Component.translatable(
+                        "command.mcakingdoms.village.trace", note), false);
+            }
+        }
         return 1;
     }
 

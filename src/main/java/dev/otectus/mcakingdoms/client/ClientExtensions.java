@@ -19,7 +19,7 @@ final class ClientExtensions {
     static void register() {
         // A resource pack or language change can replace Book topics; they are read again on next use.
         FMLJavaModLoadingContext.get().getModEventBus().addListener((RegisterClientReloadListenersEvent event) ->
-                event.registerReloadListener((ResourceManagerReloadListener) manager -> GuideLibrary.invalidate()));
+                event.registerReloadListener((ResourceManagerReloadListener) manager -> { GuideLibrary.invalidate(); HeraldryRenderer.invalidate(); }));
         // Mods › MCA: Kingdoms › Config opens the same settings screen as Kingdom Tasks › Settings.
         ModLoadingContext.get().registerExtensionPoint(ConfigScreenHandler.ConfigScreenFactory.class,
                 () -> new ConfigScreenHandler.ConfigScreenFactory((minecraft, parent) -> new KingdomsSettingsScreen(parent)));

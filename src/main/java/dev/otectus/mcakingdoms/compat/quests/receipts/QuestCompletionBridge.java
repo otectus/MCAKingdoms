@@ -44,6 +44,7 @@ public final class QuestCompletionBridge {
      */
     private static String institutionalCapability="not_probed";
     private static int cursor;
+    /** {@code commission} is null when the provider has no commission menu; guild deed credit does not need it. */
     private record Binding(Method read,Method ack,Method status,Method commission) { }
     private QuestCompletionBridge(){ }
     @SuppressWarnings("unchecked") public static void register() {
@@ -55,12 +56,17 @@ public final class QuestCompletionBridge {
             institutionalCapability=institutionalContract(api);
             binding=new Binding(api.getMethod("readCompletionReceipts",ServerPlayer.class,ResourceLocation.class,int.class),
                     api.getMethod("acknowledgeCompletionReceipt",ServerPlayer.class,ResourceLocation.class,UUID.class,UUID.class),
-                    api.getMethod("completionReceiptStatus",ServerPlayer.class),api.getMethod("openCommissionMenu",ServerPlayer.class,Entity.class,Set.class));
+                    api.getMethod("completionReceiptStatus",ServerPlayer.class),commissionMenu(api));
             Class<? extends Event> event=(Class<? extends Event>)Class.forName("dev.otectus.mcaquests.api.event.QuestCompletionReceiptReadyEvent");
             Method player=event.getMethod("getPlayer");
             MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL,false,(Class<Event>)event,e->{try{ServerPlayer p=(ServerPlayer)player.invoke(e);if(WAKE.size()<4096)WAKE.add(p.getUUID());}catch(ReflectiveOperationException ignored){}});
             capability="available";
         }catch(ReflectiveOperationException|LinkageError failure){binding=null;capability="unsupported_completion_api";com.mojang.logging.LogUtils.getLogger().warn("Guild completion credit unavailable: provider completion API missing",failure);}
+    }
+    /** The provider's commission menu, or null: MCA: Quests on NeoForge 1.21.1 issues completion receipts but has no commissions. */
+    static Method commissionMenu(Class<?> api) {
+        try { return api.getMethod("openCommissionMenu",ServerPlayer.class,Entity.class,Set.class); }
+        catch(NoSuchMethodException|LinkageError noCommissions) { return null; }
     }
     /** The provider's own consumer id when it names one; otherwise {@link #DEFAULT_CONSUMER}. */
     static ResourceLocation providerConsumer(Class<?> api) {
@@ -89,6 +95,8 @@ public final class QuestCompletionBridge {
     }
     /** Whether the provider API bound: {@code available}, {@code absent}, {@code not_probed}, or why not. */
     public static String capability(){return capability;}
+    /** Whether guild contacts can open a commission menu: {@link #capability()}, or {@code missing_commission_menu}. */
+    public static String commissionCapability(){return binding!=null&&binding.commission()==null?"missing_commission_menu":capability;}
     /** Whether paid institutional commissions can complete; see {@link #institutionalContract}. */
     public static String institutionalCapability(){return binding==null&&!capability.equals("absent")&&!capability.equals("not_probed")?capability:institutionalCapability;}
     /** The completion-receipt consumer id this server polls and acknowledges as. */
@@ -209,7 +217,7 @@ public final class QuestCompletionBridge {
                 .map(effect->new CommittedEffect(intent.effectReceipt(),intent.quest(),effect.credit(),Optional.ofNullable(intent.settlement()))));
     }
     public static boolean openCommissions(ServerPlayer player,Entity giver,Set<ResourceLocation> quests){
-        if(binding==null||quests.isEmpty())return false;
+        if(binding==null||binding.commission()==null||quests.isEmpty())return false;
         try{return (boolean)binding.commission.invoke(null,player,giver,quests);}catch(ReflectiveOperationException|RuntimeException failure){HEALTH.put(player.getUUID(),"commission_provider_failed");return false;}
     }
     public static boolean openInstitutionalCommissions(ServerPlayer player,Entity giver,Set<ResourceLocation> quests,String token) {

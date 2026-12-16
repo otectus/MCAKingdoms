@@ -2,14 +2,42 @@
 """Fresh packaged-server integration checks; optional source/target process-crash replay."""
 import argparse, json, gzip, hashlib, pathlib, shutil, subprocess, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import environment
+import environment, outcome
+
+
+def _print_log_tail(log, limit=60):
+    if not log.is_file():
+        return
+    lines = log.read_text(errors='replace').splitlines()
+    if not lines:
+        return
+    print(f'--- tail of {log} ({min(len(lines), limit)}/{len(lines)} lines) ---', flush=True)
+    for line in lines[-limit:]:
+        print(line, flush=True)
+
+
+def _load_properties(root):
+    props = {}
+    for line in (root / 'gradle.properties').read_text(encoding='utf-8').splitlines():
+        stripped = line.strip()
+        if '=' in stripped and not stripped.startswith('#'):
+            key, val = stripped.split('=', 1)
+            props[key.strip()] = val.strip()
+    return props
+
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--work-dir',required=True,type=pathlib.Path);p.add_argument('--mod',action='append',default=[],type=pathlib.Path);p.add_argument('--crash-replay',action='store_true');p.add_argument('--standalone',action='store_true');p.add_argument('--phase',default='initial');p.add_argument('--startup-only',action='store_true');p.add_argument('--seed-world',type=pathlib.Path);args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--work-dir',required=True,type=pathlib.Path);p.add_argument('--server-dir',type=pathlib.Path,default=None);p.add_argument('--mod',action='append',default=[],type=pathlib.Path);p.add_argument('--crash-replay',action='store_true');p.add_argument('--standalone',action='store_true');p.add_argument('--phase',default='initial');p.add_argument('--startup-only',action='store_true');p.add_argument('--seed-world',type=pathlib.Path);args=p.parse_args()
+    environment.require_eula('dedicated-server-smoke')  # an EULA you accepted; acceptance is never assumed
     root=pathlib.Path(__file__).resolve().parents[2];work=args.work_dir.resolve()
+    server_dir=(args.server_dir if args.server_dir else root/'build/forge-server').resolve()
+    props=_load_properties(root)
+    forge_version=f"{props['minecraft_version']}-{props['forge_version']}"
+    unix_args_rel=f'libraries/net/minecraftforge/forge/{forge_version}/unix_args.txt'
+    if not (server_dir/'libraries').is_dir() or not (server_dir/unix_args_rel).is_file():
+        outcome.finish('FAIL',f'missing Forge dedicated server libraries in {server_dir} (expected {unix_args_rel}); run python3 -I tools/test/forge_server.py first','dedicated-server-smoke')
     if work.exists():raise SystemExit(f'Refusing to reuse {work}')
-    work.mkdir(parents=True);(work/'mods').mkdir();(work/'libraries').symlink_to(root/'build/forge-server/libraries',target_is_directory=True)
-    props=dict(l.split('=',1) for l in (root/'gradle.properties').read_text().splitlines() if '=' in l and not l.startswith('#'))
+    work.mkdir(parents=True);(work/'mods').mkdir();(work/'libraries').symlink_to(server_dir/'libraries',target_is_directory=True)
     mod_jar=f"{props['mod_id']}-{props['mod_version']}-standalone.jar" if args.standalone else f"{props['mod_id']}-{props['mod_version']}.jar"
     jars=[*args.mod] if args.startup_only else [root/'build/libs'/mod_jar,root/'build/test-artifacts'/f"{props['mod_id']}-{props['mod_version']}-acceptance.jar",*args.mod]
     for jar in jars:shutil.copy2(jar,work/'mods'/jar.name)
@@ -61,7 +89,7 @@ def main():
     def boot(phase,crash=False):
         log=work/f'{phase}.log'
         with log.open('w') as out:
-            proc=subprocess.Popen([environment.java(),'-Xmx2G',f'-Dmcakingdoms.acceptance.integration={phase}','@libraries/net/minecraftforge/forge/1.20.1-47.4.23/unix_args.txt','nogui'],cwd=work,stdin=subprocess.PIPE,stdout=out,stderr=out,text=True)
+            proc=subprocess.Popen([environment.java(),'-Xmx2G',f'-Dmcakingdoms.acceptance.integration={phase}',f'@{unix_args_rel}','nogui'],cwd=work,stdin=subprocess.PIPE,stdout=out,stderr=out,text=True)
             try:
                 deadline=time.monotonic()+(1500 if args.phase=='politics-cycle' else 180)
                 while proc.poll() is None and time.monotonic()<deadline:
@@ -71,9 +99,13 @@ def main():
                     if crash and 'CRASH_READY integration' in body:
                         proc.kill();proc.wait(timeout=20);print(f'PASS process killed after durable source/target/ack: {log}',flush=True);return
                     time.sleep(.25)
-                if proc.poll() is None:raise RuntimeError(f'Timeout: {log}')
+                if proc.poll() is None:
+                    _print_log_tail(log)
+                    raise RuntimeError(f'Timeout: {log}')
                 result=work/'mca-lifecycle-results.txt'
-                if proc.returncode!=0 or not result.exists() or not result.read_text().startswith('PASS integration'):raise RuntimeError(f'Integration failed: {log}')
+                if proc.returncode!=0 or not result.exists() or not result.read_text().startswith('PASS integration'):
+                    _print_log_tail(log)
+                    raise RuntimeError(f'Integration failed (exit={proc.returncode}): {log}')
                 print(result.read_text().strip()+f'; log: {log}',flush=True);result.unlink()
                 if crash:raise RuntimeError(f'Expected crash checkpoint never reached: {log}')
             finally:
@@ -139,7 +171,7 @@ def main():
         with zipfile.ZipFile(patched,'a') as jar:jar.writestr('mcakingdoms-acceptance-marker.txt','unaudited')
         log=work/'lv-unaudited.log'
         with log.open('w') as out:
-            proc=subprocess.Popen([environment.java(),'-Xmx2G','-Dmcakingdoms.acceptance.integration=lv-unaudited','@libraries/net/minecraftforge/forge/1.20.1-47.4.23/unix_args.txt','nogui'],cwd=work,stdin=subprocess.PIPE,stdout=out,stderr=out,text=True)
+            proc=subprocess.Popen([environment.java(),'-Xmx2G','-Dmcakingdoms.acceptance.integration=lv-unaudited',f'@{unix_args_rel}','nogui'],cwd=work,stdin=subprocess.PIPE,stdout=out,stderr=out,text=True)
             try:proc.wait(timeout=240)
             except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=20);raise RuntimeError(f'Unaudited start did not stop: {log}')
         body=log.read_text(errors='replace')

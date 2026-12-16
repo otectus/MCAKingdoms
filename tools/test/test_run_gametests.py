@@ -105,6 +105,12 @@ class Launcher(unittest.TestCase):
             self.run_main()
         self.assertEqual(failed.exception.code, 1)
 
+    def test_false_eula_flag_does_not_trigger_eula_copy_or_skip(self):
+        environment.value = lambda name: 'false' if name == 'MCAKINGDOMS_ACCEPT_EULA' else None
+        self.run_main()
+        target = pathlib.Path(self.calls[-1][1][0][len('-PrunDir='):])
+        self.assertFalse((target / 'eula.txt').exists())
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=1)

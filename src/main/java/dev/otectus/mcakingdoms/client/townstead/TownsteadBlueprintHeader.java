@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class TownsteadBlueprintHeader {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final long RETRY_MILLIS = 1_000L;
-    private static final long REFRESH_MILLIS = 5_000L;
+    private static final long REFRESH_MILLIS = 2_000L;
     private static final int MAX_HEADER_WIDTH = 230;
     private static final int MIN_HEADER_WIDTH = 96;
     private static final int HEADER_HEIGHT = 22;
@@ -97,6 +97,25 @@ public final class TownsteadBlueprintHeader {
                 .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("townstead.mcakingdoms.header.services_help"))).build();
         navigation.visible = false;
         event.addListener(navigation);
+    }
+
+    @SubscribeEvent
+    public static void keyPressed(ScreenEvent.KeyPressed.Post event) {
+        if (event.getScreen() == activeScreen && isBlueprint(event.getScreen())
+                && (event.getKeyCode() == 257 || event.getKeyCode() == 335)) {
+            scheduleSoonRefresh();
+        }
+    }
+
+    @SubscribeEvent
+    public static void mouseReleased(ScreenEvent.MouseButtonReleased.Post event) {
+        if (event.getScreen() == activeScreen && isBlueprint(event.getScreen())) {
+            scheduleSoonRefresh();
+        }
+    }
+
+    private static void scheduleSoonRefresh() {
+        lastRequestMillis = Math.min(lastRequestMillis, System.currentTimeMillis() - REFRESH_MILLIS + 150L);
     }
 
     @SubscribeEvent

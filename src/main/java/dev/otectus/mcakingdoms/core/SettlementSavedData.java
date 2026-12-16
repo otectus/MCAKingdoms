@@ -19,7 +19,8 @@ import java.util.UUID;
 final class SettlementSavedData extends dev.otectus.mcakingdoms.persistence.DurableSavedData {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final String DATA_NAME = "mcakingdoms_settlements";
-    private static final int SCHEMA = 1;
+    private static final int SCHEMA_V1 = 1;
+    private static final int SCHEMA_V2 = 2;
     /** Bump when reconciliation learns something new, so the start-up pass runs once more on existing worlds. */
     static final int RECONCILIATION_VERSION = 1;
 
@@ -37,6 +38,7 @@ final class SettlementSavedData extends dev.otectus.mcakingdoms.persistence.Dura
     private long revision;
     /** Optional root key {@code Reconciled}: the reconciliation version whose start-up pass completed; absent is 0. */
     private int reconciled;
+    private dev.otectus.mcakingdoms.territory.HomelandProfile homelandProfile;
     private String loadError;
     /** The payload exactly as loaded, kept while refused. */
     private CompoundTag preserved;
@@ -110,6 +112,21 @@ final class SettlementSavedData extends dev.otectus.mcakingdoms.persistence.Dura
 
     int reconciled() {
         return reconciled;
+    }
+
+    Optional<dev.otectus.mcakingdoms.territory.HomelandProfile> homelandProfile() {
+        return Optional.ofNullable(homelandProfile);
+    }
+
+    void setHomelandProfile(dev.otectus.mcakingdoms.territory.HomelandProfile profile) {
+        writable();
+        java.util.Objects.requireNonNull(profile, "profile");
+        if (homelandProfile != null && profile.layoutRevision() <= homelandProfile.layoutRevision()) {
+            throw new IllegalArgumentException("Homeland layoutRevision must increase monotonically (was "
+                    + homelandProfile.layoutRevision() + ", got " + profile.layoutRevision() + ")");
+        }
+        homelandProfile = profile;
+        setDirty();
     }
 
     /** Records that the start-up reconciliation completed. Not a record change, so the revision stays put. */
@@ -189,6 +206,7 @@ final class SettlementSavedData extends dev.otectus.mcakingdoms.persistence.Dura
         outbox.clear();
         revision = 0;
         reconciled = 0;
+        homelandProfile = null;
         read(snapshot);
         setDirty(false);
     }
@@ -236,9 +254,12 @@ final class SettlementSavedData extends dev.otectus.mcakingdoms.persistence.Dura
     @Override
     public CompoundTag save(CompoundTag tag) {
         if (loadError != null) return preserved == null ? tag : preserved.copy();
-        tag.putInt("Schema", SCHEMA);
+        tag.putInt("Schema", homelandProfile == null ? SCHEMA_V1 : SCHEMA_V2);
         tag.putLong("Revision", revision);
         tag.putInt("Reconciled", reconciled);
+        if (homelandProfile != null) {
+            tag.put("Homelands", homelandProfile.save());
+        }
         ListTag settlementList = new ListTag();
         settlements.values().forEach(record -> settlementList.add(record.save()));
         tag.put("Settlements", settlementList);
@@ -279,7 +300,20 @@ final class SettlementSavedData extends dev.otectus.mcakingdoms.persistence.Dura
 
     private void read(CompoundTag tag) {
         int schema = tag.getInt("Schema");
-        if (schema != SCHEMA) throw new IllegalArgumentException("Unsupported MCA: Kingdoms save schema " + schema);
+        if (schema != SCHEMA_V1 && schema != SCHEMA_V2) {
+            throw new IllegalArgumentException("Unsupported MCA: Kingdoms save schema " + schema);
+        }
+        if (schema == SCHEMA_V2) {
+            if (!tag.contains("Homelands", Tag.TAG_COMPOUND)) {
+                throw new IllegalArgumentException("Settlement save schema 2 is missing Homelands profile");
+            }
+            homelandProfile = dev.otectus.mcakingdoms.territory.HomelandProfile.load(tag.getCompound("Homelands"));
+        } else {
+            if (tag.contains("Homelands")) {
+                throw new IllegalArgumentException("Settlement save schema 1 cannot contain Homelands profile");
+            }
+            homelandProfile = null;
+        }
         revision = tag.getLong("Revision");
         if (revision < 0) throw new IllegalArgumentException("Negative settlement revision " + revision);
         reconciled = tag.getInt("Reconciled");
@@ -370,6 +404,7 @@ final class SettlementSavedData extends dev.otectus.mcakingdoms.persistence.Dura
         redirects.clear();
         externalRefs.clear();
         outbox.clear();
+        homelandProfile = null;
         LOGGER.error(loadError, failure);
     }
 

@@ -54,7 +54,7 @@ public final class TaskMeta {
         if (explicit != null) return explicit;
         String prefix = task.id().substring(0, task.id().indexOf('.'));
         return switch (prefix) {
-            case "settlement", "kingdom", "citizen", "development", "villages", "waystones", "external", "economy", "market", "taxes", "justice" -> Group.PLACES;
+            case "settlement", "kingdom", "citizen", "development", "villages", "waystones", "external", "economy", "market", "taxes", "justice", "territory" -> Group.PLACES;
             case "civic", "organization", "jobs" -> Group.GUILDS;
             case "politics", "dynasty", "documents", "heraldry" -> Group.GOVERNMENT;
             case "world" -> Group.EXPLORATION;
@@ -101,7 +101,8 @@ public final class TaskMeta {
         REALM_MISSIONS("covert operations", "covert_operations"),
         PLAYER_REGISTRATION("self-registration of homes", "register_residence"),
         NUMISMATIC_OVERHAUL("Numismatic Overhaul", "realm_economy"),
-        NATIVE_WARFARE("native warfare", "native_warfare_standalone");
+        NATIVE_WARFARE("native warfare", "native_warfare_standalone"),
+        HOMELANDS("connected homelands", "connected_homelands");
 
         public final String english, learnMore;
 
@@ -154,6 +155,8 @@ public final class TaskMeta {
             Map.entry("warfare.deployments", Intent.INSPECT), Map.entry("warfare.campaigns", Intent.INSPECT),
             Map.entry("warfare.campaign_overview", Intent.INSPECT), Map.entry("warfare.career", Intent.INSPECT),
             Map.entry("warfare.here", Intent.INSPECT), Map.entry("warfare.inspect", Intent.INSPECT),
+            Map.entry("territory.here", Intent.INSPECT), Map.entry("territory.inspect", Intent.INSPECT),
+            Map.entry("territory.layout_preview", Intent.INSPECT), Map.entry("territory.review", Intent.INSPECT),
             Map.entry("transfer.overview", Intent.INSPECT),
             Map.entry("transfer.inspect", Intent.INSPECT), Map.entry("drama.overview", Intent.INSPECT),
             Map.entry("drama.inspect", Intent.INSPECT), Map.entry("evolution.overview", Intent.INSPECT),
@@ -242,6 +245,8 @@ public final class TaskMeta {
         if (id.startsWith("waystones.")) out.add(Feature.WAYSTONES);
         if (id.equals("citizen.register_residence") || id.equals("citizen.move_residence")) out.add(Feature.PLAYER_REGISTRATION);
         if (id.equals("economy.fund_purse")) out.add(Feature.NUMISMATIC_OVERHAUL);
+        if (id.equals("territory.layout_preview") || id.equals("territory.layout_apply")
+                || id.equals("territory.review") || id.equals("territory.apply_page")) out.add(Feature.HOMELANDS);
         if (id.equals("external.pledge")) out.add(Feature.MINECOLONIES);
         if ((id.startsWith("realm.") || id.startsWith("economy.") || id.startsWith("market.") || id.startsWith("jobs.") || id.startsWith("covert.")) && task.consequential()) out.add(Feature.REALMS);
         if (id.startsWith("taxes.")) { out.add(Feature.REALMS); out.add(Feature.REALM_TAXES); }
@@ -259,7 +264,7 @@ public final class TaskMeta {
         return switch (feature) {
             case CHAPTER_SERVICES -> CivicConfig.ENABLED.get() ? Availability.AVAILABLE : disabled(feature);
             case INSTITUTIONAL_SERVICES -> CivicConfig.ENABLED.get() && CivicConfig.INSTITUTIONAL_SERVICES.get() ? Availability.AVAILABLE : disabled(feature);
-            case GUILD_QUESTS -> switch (dev.otectus.mcakingdoms.compat.quests.receipts.QuestCompletionBridge.capability()) {
+            case GUILD_QUESTS -> switch (dev.otectus.mcakingdoms.compat.quests.receipts.QuestCompletionBridge.commissionCapability()) {
                 case "available" -> Availability.AVAILABLE;
                 case "absent" -> missing(feature);
                 default -> unsupported(feature);
@@ -321,6 +326,9 @@ public final class TaskMeta {
                     dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().checkFeature(feature, server).orElse(disabled(feature));
             case PLAYER_REGISTRATION -> dev.otectus.mcakingdoms.config.McaKingdomsConfig.PLAYER_REGISTRATION.get() ? Availability.AVAILABLE : disabled(feature);
             case NUMISMATIC_OVERHAUL -> ModList.get().isLoaded("numismaticoverhaul") ? Availability.AVAILABLE : missing(feature);
+            case HOMELANDS -> dev.otectus.mcakingdoms.api.McaKingdomsApi.get(server) instanceof dev.otectus.mcakingdoms.core.KingdomsServiceImpl impl
+                    && impl.effectiveTerritoryMode() == dev.otectus.mcakingdoms.territory.TerritoryMode.HOMELANDS
+                    ? Availability.AVAILABLE : disabled(feature);
             // One shared capability snapshot decides the tasks, the Book and the services alike.
             case LIVING_VILLAGES -> {
                 if (!dev.otectus.mcakingdoms.compat.livingvillages.LvCompat.installed()) yield missing(feature);

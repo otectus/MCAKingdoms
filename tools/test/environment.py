@@ -34,10 +34,17 @@ PREREQUISITES = {
 
 
 def _local():
+    if is_truthy(os.environ.get('MCAKINGDOMS_IGNORE_LOCAL_ENV')):
+        return {}
     try:
         return json.loads(LOCAL.read_text())
     except (OSError, ValueError):
         return {}
+
+
+def is_truthy(raw):
+    """True only for explicit affirmative boolean strings."""
+    return str(raw or '').strip().lower() in ('1', 'true', 'yes')
 
 
 def value(name):
@@ -65,18 +72,75 @@ def path(name, required=True, kind='any'):
     return found
 
 
-def eula(destination):
+def eula_accepted():
+    """Returns True only when the Minecraft EULA has been explicitly accepted by the caller."""
+    if is_truthy(value('MCAKINGDOMS_ACCEPT_EULA')):
+        return True
+    raw = value('MCAKINGDOMS_EULA')
+    if not raw:
+        return False
+    found = pathlib.Path(raw).expanduser()
+    if not found.is_file():
+        return False
+    try:
+        text = found.read_text(errors='replace')
+    except OSError:
+        return False
+    return any(line.strip().lower() == 'eula=true' for line in text.splitlines())
+
+
+def require_eula(name=None):
+    """Validates explicit EULA acceptance before server setup or downloads; skips clearly when absent (H04)."""
+    import outcome
+    if is_truthy(value('MCAKINGDOMS_ACCEPT_EULA')):
+        return ('env', None)
+    raw_eula = value('MCAKINGDOMS_EULA')
+    if raw_eula:
+        source = pathlib.Path(raw_eula).expanduser()
+        if not source.is_file():
+            outcome.finish(
+                'SKIPPED',
+                f'missing prerequisite MCAKINGDOMS_EULA: {source} does not exist. '
+                f'Accept https://aka.ms/MinecraftEULA and set MCAKINGDOMS_ACCEPT_EULA=true or point MCAKINGDOMS_EULA '
+                f'at an accepted eula.txt (or configure {LOCAL.relative_to(ROOT)}).',
+                name,
+            )
+        try:
+            text = source.read_text(errors='replace')
+        except OSError as failure:
+            outcome.finish(
+                'SKIPPED',
+                f'could not read MCAKINGDOMS_EULA ({source}): {failure}. '
+                f'Set MCAKINGDOMS_ACCEPT_EULA=true or fix {source}.',
+                name,
+            )
+        if not any(line.strip().lower() == 'eula=true' for line in text.splitlines()):
+            outcome.finish(
+                'SKIPPED',
+                f'MCAKINGDOMS_EULA ({source}) does not contain eula=true; accept https://aka.ms/MinecraftEULA yourself first.',
+                name,
+            )
+        return ('file', source)
+    raw_accept = value('MCAKINGDOMS_ACCEPT_EULA')
+    detail = f' (MCAKINGDOMS_ACCEPT_EULA={raw_accept!r} is not accepted)' if raw_accept is not None else ''
+    outcome.finish(
+        'SKIPPED',
+        f'Minecraft EULA not accepted{detail}: set MCAKINGDOMS_ACCEPT_EULA=true or MCAKINGDOMS_EULA=/path/to/eula.txt '
+        f'(only if you accept https://aka.ms/MinecraftEULA), or add it to {LOCAL.relative_to(ROOT)}.',
+        name,
+    )
+
+
+def eula(destination, name=None):
     """Writes the server EULA acceptance into a fresh server folder, only from an explicit acceptance: MCAKINGDOMS_ACCEPT_EULA=true,
     or an eula.txt you accepted named by MCAKINGDOMS_EULA. Acceptance is never assumed or inherited silently (H04)."""
-    if str(value('MCAKINGDOMS_ACCEPT_EULA') or '').lower() in ('1', 'true', 'yes'):
-        (pathlib.Path(destination) / 'eula.txt').write_text('# Accepted for this temporary test server by MCAKINGDOMS_ACCEPT_EULA=true\n'
-                                                            '# https://aka.ms/MinecraftEULA\neula=true\n')
+    mode, source = require_eula(name=name)
+    dest_file = pathlib.Path(destination) / 'eula.txt'
+    if mode == 'env':
+        dest_file.write_text('# Accepted for this temporary test server by MCAKINGDOMS_ACCEPT_EULA=true\n'
+                             '# https://aka.ms/MinecraftEULA\neula=true\n')
         return
-    source = path('MCAKINGDOMS_EULA', kind='file')
-    text = source.read_text(errors='replace')
-    if not any(line.strip().lower() == 'eula=true' for line in text.splitlines()):
-        fail('MCAKINGDOMS_EULA', f'{source} does not contain eula=true; accept the EULA yourself first. ')
-    shutil.copy2(source, pathlib.Path(destination) / 'eula.txt')
+    shutil.copy2(source, dest_file)
 
 
 def install():
@@ -136,7 +200,9 @@ def report():
         elif name == 'MCAKINGDOMS_JAVA':
             try: found = java()
             except SystemExit: found = None
-        elif name == 'MCAKINGDOMS_ACCEPT_EULA': found = value(name)
+        elif name == 'MCAKINGDOMS_ACCEPT_EULA':
+            raw = value(name)
+            found = raw if is_truthy(raw) else None
         else: found = path(name, required=False, kind={'MCAKINGDOMS_EULA': 'file', 'MCAKINGDOMS_GRADLEW_QUIET': 'file'}.get(name, 'dir'))
         print(f'{"found  " if found else "missing"} {name:28} {found or meaning}')
 

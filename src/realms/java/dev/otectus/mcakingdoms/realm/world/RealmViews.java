@@ -42,17 +42,14 @@ public final class RealmViews {
         List<Component> out = new ArrayList<>();
         out.add(heading(t("realm.mcakingdoms.view.realm.title", "%s (%s)", r.name, RealmText.label(r.origin))));
         var ruler = RealmService.ruler(server, r);
-        out.add(t("realm.mcakingdoms.view.realm.ruler", "Ruler: %s%s.", ruler.map(p -> p.name).orElse("—"),
-                r.court.regent == null ? "" : " (regent " + r.court.regent.name + ")"));
+        out.add(t("realm.mcakingdoms.view.realm.holder", "%s · %s", RealmText.label(Role.RULER),
+                ruler.map(p -> holderName(server, p)).orElseGet(() -> t("realm.mcakingdoms.view.office.vacant", "Vacant"))));
+        if (r.court.regent != null)
+            out.add(t("realm.mcakingdoms.view.realm.holder", "%s · %s", RealmText.label(Role.REGENT), holderName(server, r.court.regent)));
         if (!r.court.officials.isEmpty()) {
-            MutableComponent names = Component.empty();
-            boolean first = true;
-            for (var entry : r.court.officials.entrySet()) {
-                if (!first) names.append("; ");
-                first = false;
-                names.append(RealmText.label(entry.getKey())).append(": " + entry.getValue().name);
-            }
-            out.add(t("realm.mcakingdoms.view.realm.officials", "Officials: %s.", names));
+            out.add(heading(t("realm.mcakingdoms.view.realm.offices", "Officials")));
+            for (var entry : r.court.officials.entrySet())
+                out.add(t("realm.mcakingdoms.view.realm.holder", "%s · %s", RealmText.label(entry.getKey()), holderName(server, entry.getValue())));
         }
         if (r.liege != null) out.add(t("realm.mcakingdoms.view.realm.liege", "Vassal of %s under a charter.", Optional.ofNullable(s.realms.get(r.liege)).map(x -> x.name).orElse("?")));
         List<UUID> vassals = Vassalage.vassals(s, r.id);
@@ -60,7 +57,10 @@ public final class RealmViews {
         out.add(t("realm.mcakingdoms.view.realm.standing", "Legitimacy %s of 100; war weariness %s of 100.", r.legitimacy, r.warWeariness));
         int people = 0, beds = 0;
         for (UUID settlement : r.settlements) { var l = s.life.get(settlement); if (l != null) { people += l.residents; beds += l.beds; } }
-        out.add(t("realm.mcakingdoms.view.realm.people", "%s settlements, %s people, %s beds.", r.settlements.size(), people, beds));
+        out.add(heading(t("realm.mcakingdoms.view.realm.totals", "Realm totals")));
+        Component places = r.settlements.size() == 1 ? t("realm.mcakingdoms.view.realm.one_settlement", "1 settlement")
+                : t("realm.mcakingdoms.view.realm.many_settlements", "%s settlements", r.settlements.size());
+        out.add(t("realm.mcakingdoms.view.realm.population", "%s · Residents: %s · Beds: %s", places, people, beds));
         boolean member = affiliations(server, viewer).contains(r.id);
         if (member) {
             Currency currency = s.currencyOf(r.id);
@@ -76,15 +76,36 @@ public final class RealmViews {
         return out;
     }
 
+    private static Component holderName(MinecraftServer server, PersonRef holder) {
+        if (!holder.player) for (var level : server.getAllLevels()) {
+            if (level.getEntity(holder.id) instanceof net.minecraft.world.entity.npc.Villager villager) {
+                Component name = villager.getCustomName();
+                return name == null || name.getString().isBlank()
+                        ? t("realm.mcakingdoms.view.office.unnamed", "Unnamed resident")
+                        : name;
+            }
+        }
+        return holder.name.isBlank() ? t("realm.mcakingdoms.view.office.unrecorded", "Name unrecorded") : Component.literal(holder.name);
+    }
+
     /** A settlement's living state: needs, services, grievances, work and stock (members see stock detail). */
     public static List<Component> settlement(MinecraftServer server, ServerPlayer viewer, UUID settlement) {
         RealmState s = RealmService.state(server);
         List<Component> out = new ArrayList<>();
+        var name = dev.otectus.mcakingdoms.interaction.Names.settlement(server, settlement);
+        out.add(heading(t("realm.mcakingdoms.view.settlement.local", "Settlement · %s", name)));
         var life = s.life.get(settlement);
         if (life == null) { out.add(t("realm.mcakingdoms.view.settlement.unenrolled", "This settlement is not enrolled in a realm yet.")); return out; }
         out.add(t("realm.mcakingdoms.view.settlement.people", "%s residents (%s adults, %s children), %s beds.", life.residents, life.adults, life.children, life.beds));
-        out.add(t("realm.mcakingdoms.view.settlement.needs", "Food lasts %s days; hunger %s, thirst %s (needs kept by %s). Work runs at %s%%.",
-                String.format(Locale.ROOT, "%.1f", Math.min(99, PopulationService.foodDays(s, settlement))), life.hunger, life.thirst, life.needsOwner, life.productivityPercent));
+        out.add(heading(t("realm.mcakingdoms.view.settlement.services", "Food and services")));
+        double days = PopulationService.foodDays(s, settlement);
+        Component food = days <= 0 ? t("realm.mcakingdoms.view.settlement.food.none", "Food reserves: empty")
+                : days < 0.05 ? t("realm.mcakingdoms.view.settlement.food.low", "Food reserves: less than 0.1 days")
+                : t("realm.mcakingdoms.view.settlement.food.days", "Food reserves: about %s days",
+                        String.format(Locale.ROOT, "%.1f", Math.min(99, days)));
+        out.add(food);
+        out.add(t("realm.mcakingdoms.view.settlement.work_needs", "Hunger: %s / 100 · Thirst: %s / 100 · Work output: %s%%",
+                life.hunger, life.thirst, life.productivityPercent));
         out.add(t("realm.mcakingdoms.view.settlement.wellbeing", "Services %s of 100; grievance %s of 100.", life.services, life.grievance));
         for (var g : life.grievances.values()) out.add(t("realm.mcakingdoms.view.settlement.grievance", "• Grievance: %s (%s).", RealmText.label(g.kind), g.weight));
         UUID realm = s.sovereignty.get(settlement);

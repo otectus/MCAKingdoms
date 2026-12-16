@@ -165,6 +165,13 @@ public final class PolityModel {
                     civilizationProfileId, defensePactIds, overlordPolityId, tributaryIds, controlMode, protection,
                     foundedTick, nextRevision);
         }
+
+        public Polity withIdentity(String nextDisplayName, String nextLeaderName, String nextKingdomId, long nextRevision) {
+            return new Polity(id, nextDisplayName, origin, nextKingdomId, cultureId, seatSettlementId, memberSettlementIds,
+                    leaderId, nextLeaderName, npcRuled, successionRule, regentId, doctrineId,
+                    civilizationProfileId, defensePactIds, overlordPolityId, tributaryIds, controlMode, protection,
+                    foundedTick, nextRevision);
+        }
     }
 
     public record SettlementMilitaryProfile(

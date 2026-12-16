@@ -404,7 +404,7 @@ public final class CampaignService implements WarfareApi.Provider {
                 control.add(w("native.polity", "Polity: %s (%s) · Leader: %s",
                         o.polityName(), dev.otectus.mcakingdoms.interaction.Names.words(o.origin().name()), o.leaderName()));
                 control.add(o.foundingProtected()
-                        ? w("native.protection", "Founding protection: %s ticks left · Defends immediately", o.protectionRemainingTicks())
+                        ? w("native.protection.remaining", "Founding protection: %s remaining. The settlement can defend itself during this period.", dev.otectus.mcakingdoms.interaction.Names.durationText(o.protectionRemainingTicks()))
                         : w("native.status", "War stance: %s · Preset: %s · Day %s",
                         dev.otectus.mcakingdoms.interaction.Names.words(o.controlMode().name()), o.effectivePreset(), o.simDay()));
             } else {

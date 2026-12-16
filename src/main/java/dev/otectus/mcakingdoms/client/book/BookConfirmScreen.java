@@ -24,7 +24,7 @@ public final class BookConfirmScreen extends Screen {
     @Override protected void init() {
         book = BookLayout.folio(width, height, 480, 280);
         int x = book.x() + 22, w = book.width() - 44;
-        var explanation = addRenderableWidget(new MenuTextPanel(x, book.y() + 48, w, book.height() - 98, title).manuscript());
+        var explanation = addRenderableWidget(new MenuTextPanel(x, book.y() + 48, w, book.height() - 98, title).manuscript().beneathTitle());
         explanation.setContent(List.of(message));
         int half = (w - 6) / 2;
         addRenderableWidget(BookButton.builder(CommonComponents.GUI_YES, b -> answer(true)).bounds(x, book.footer(), half, 20).build());

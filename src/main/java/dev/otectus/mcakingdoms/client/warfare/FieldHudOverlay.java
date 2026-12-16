@@ -82,30 +82,26 @@ public final class FieldHudOverlay {
 
         Font font = mc.font;
         int w = Math.min(180, Math.max(120, screenWidth / 3));
-        int h = 42;
+        String statusText = Keyed.component(pkt.statusLine()).getString();
+        int h = pkt.hasSelection() && !statusText.isBlank() ? 42 : 30;
         int x = 8;
-        int y = Math.max(8, screenHeight - h - 56);
+        // Chat grows upward from the hotbar. Reserve the top center for boss bars.
+        int y = x + w + 4 <= screenWidth / 2 - 91 ? 8 : Math.max(8, screenHeight / 3);
 
-        gfx.fill(x, y, x + w, y + h, 0xF2242629);
-        gfx.renderOutline(x, y, w, h, 0xFF111315);
-        gfx.renderOutline(x + 1, y + 1, w - 2, h - 2, 0xFF55595C);
-        gfx.fill(x + 2, y + 2, x + 4, y + 4, 0xFF797C7B);
-        gfx.fill(x + w - 4, y + 2, x + w - 2, y + 4, 0xFF797C7B);
-        gfx.fill(x + 2, y + h - 4, x + 4, y + h - 2, 0xFF797C7B);
-        gfx.fill(x + w - 4, y + h - 4, x + w - 2, y + h - 2, 0xFF797C7B);
+        dev.otectus.mcakingdoms.client.book.BookSkin.fieldPlate(gfx, x, y, w, h);
 
         String title = pkt.hasSelection()
                 ? (pkt.companyName().isEmpty() ? Component.translatableWithFallback("hud.mcakingdoms.command_active", "Command Active").getString() : pkt.companyName())
                 : Component.translatableWithFallback("hud.mcakingdoms.command_notice", "Field Notice").getString();
         gfx.drawString(font, font.plainSubstrByWidth(title, w - 12), x + 6, y + 5, 0xFFE3DFD4, true);
         if (pkt.hasSelection()) {
-            String orderLine = formatOrder(pkt.activeOrder()).getString()
-                    + " · " + formatFormation(pkt.formation()).getString()
-                    + " · " + pkt.morale() + "%";
-            gfx.drawString(font, font.plainSubstrByWidth(orderLine, w - 12), x + 6, y + 17, 0xFFBDBAB1, true);
+            String morale = pkt.morale() + "%";
+            int moraleX = x + w - 6 - font.width(morale);
+            String orderLine = formatOrder(pkt.activeOrder()).getString() + " · " + formatFormation(pkt.formation()).getString();
+            gfx.drawString(font, font.plainSubstrByWidth(orderLine, moraleX - x - 10), x + 6, y + 17, 0xFFBDBAB1, true);
+            gfx.drawString(font, morale, moraleX, y + 17, 0xFFD0BFA0, true);
         }
-        String statusText = Keyed.component(pkt.statusLine()).getString();
         String status = font.plainSubstrByWidth(statusText, w - 12);
-        gfx.drawString(font, status, x + 6, y + 29, 0xFFE3DFD4, true);
+        if (!status.isBlank()) gfx.drawString(font, status, x + 6, y + (pkt.hasSelection() ? 29 : 17), 0xFFE3DFD4, true);
     }
 }

@@ -32,6 +32,7 @@
       "summary": "Know which setting controls each part before diagnosing missing behavior.",
       "body": [
         "The base common config, mcakingdoms-common.toml, controls settlement discovery. Defaults include a 64-block settlement radius, 48-block point-of-interest search radius, five village points of interest (with a bed or bell among them, near the surface) to recognize a cluster outside a generated village, two queued chunk scans per tick, and a 32-block weak-candidate matching distance. Positive NPC home evidence is checked at a default interval of 200 ticks.",
+        "The [territory] section controls whether new settlements use Connected Homelands (mode = \"HOMELANDS\", default) or biome & style rules (mode = \"BIOME\"), along with creation-time spacingBlocks (default 3072) and frozen kingdoms list. Existing worlds keep their saved settlement identities when upgrading; review potential changes read-only with /kingdoms territory review [page].",
         "The client entry-overlay config controls whether entry titles appear, whether they appear only on a player's first visit to each settlement (the default) or on every entry, whether only kingdom changes trigger them, duration (default 80 ticks), and vertical position (default 54). This is presentation, not discovery or sovereignty. A hidden entry title does not delete a settlement.",
         "The faction common config controls reputation synchronization and migration policy. The integrations common config controls kingdom-gated addon content, with gating enabled and unknown identity denied by default. An explicitly authored predicate can state its own unknown policy; do not globally treat missing evidence as a successful qualification.",
         "Civic configuration controls the regional network and institutional services. Warfare configuration controls native political warfare and its subordinate features. These are independent of the per-world evolution opt-in. Evolution's common config sets evaluation interval, regional sampling budget, maximum concurrent scenarios, and personal digest cadence; the default values are 1,200 ticks, four sampled players/regions, eight scenarios, and 24,000 ticks.",
@@ -89,11 +90,14 @@
         "Resolve every unavailable source, missing community mapping, and conflicting existing baseline before import. A completed import marker prevents treating the same old data as new repeatedly. Import creates baselines without fabricating a stream of historical incidents or guild deeds.",
         "For any migration, use a whole-world backup and a quiet maintenance window. Settlement merges, kingdom reassignment, organization mergers, and provider removal are different operations with different owners. Choose the tool matching the change; one operation is not a substitute for the others.",
         "Unknown future or malformed data is retained read-only by affected ledgers. A settlement file that cannot be read completely, or a failed Ultima carry-over, stops the server from starting instead of starting it empty; the log names the file and what to do. Restore a compatible version or a coherent backup; overwriting that file with an empty one can orphan native effects that already happened. Capacity limits also stop new writes rather than silently erasing retained proof; see Capacity and record maintenance.",
-        "Removing a mod that owns entities can cause vanilla to discard unknown entity types when their chunks load. Test optional-provider absence on a copy. Reinstall tests that need those entities must use the retained pre-removal world snapshot. MCA: Kingdoms preserves its own suspended records; it does not reconstruct native mobs deleted by vanilla."
+        "Removing a mod that owns entities can cause vanilla to discard unknown entity types when their chunks load. Test optional-provider absence on a copy. Reinstall tests that need those entities must use the retained pre-removal world snapshot. MCA: Kingdoms preserves its own suspended records; it does not reconstruct native mobs deleted by vanilla.",
+        "Once a Connected Homelands profile is saved, mcakingdoms_settlements.dat upgrades cleanly to Schema 2 (worlds remaining in BIOME mode with no profile keep Schema 1). Back up the full world and configs before applying /kingdoms territory layout apply or /kingdoms territory apply <token>; mode switches or layout replacements never undo earlier settlements' reassignments, so exact rollback requires restoring the stopped world backup together with its matching config."
       ],
       "commands": [
         "/kingdoms faction migration dry_run",
-        "/kingdoms faction migration import"
+        "/kingdoms faction migration import",
+        "/kingdoms territory layout preview",
+        "/kingdoms territory review [page]"
       ],
       "task": "standing.migration_preview",
       "operator": true

@@ -80,7 +80,7 @@
         {
           "id": "p2",
           "type": "paragraph",
-          "text": "Biome and structure evidence help choose an initial kingdom for a newly recognized settlement. Existing settlements keep their saved assignments when definitions or nearby terrain change. A jungle biome is not a live military border, and recoloring a banner does not transfer sovereignty."
+          "text": "In HOMELANDS mode (the default), regional geography assigns initial kingdoms for newly recognized settlements; in BIOME mode, biome and structure-style rules decide instead. Existing settlements keep their saved assignments across updates, reloads, and border shifts until an operator explicitly reclassifies or reassigns them."
         },
         {
           "id": "p3",
@@ -101,6 +101,41 @@
       "commands": [
         "/kingdoms kingdom list",
         "/kingdoms kingdom info mcakingdoms:serenum"
+      ]
+    },
+    {
+      "id": "connected_homelands",
+      "task": "territory.here",
+      "category": "settlements",
+      "title": "Connected homelands",
+      "summary": "Each kingdom covers one continuous regional homeland per dimension by default.",
+      "keywords": [
+        "homeland",
+        "territory",
+        "borders",
+        "biome",
+        "map",
+        "region"
+      ],
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "By default (territory.mode = \"HOMELANDS\"), MCA: Kingdoms assigns new settlements from a continuous, seeded regional geography rather than scattered local biome pockets. Borders bend smoothly across terrains so crossing a desert or snowy ridge inside Yew still leaves villages Yewish until you cross a frontier."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "The world's initial layout locks its origin at initial Overworld spawn (and (0, 0) in other dimensions), its spacing, and its kingdom roster once on disk so later /setworldspawn moves never redraw boundaries. A settlement uses one fixed placement coordinate rather than shifting as houses grow."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "Press {key:tasks} and open Homelands to view regional contours, visible towns, and whether your current settlement matches or differs from the surrounding homeland. Server operators can inspect coordinates or opt back into per-biome rules via territory.mode = \"BIOME\" without rewriting existing towns."
+        }
+      ],
+      "commands": [
+        "/kingdoms territory here"
       ]
     },
     {
