@@ -115,6 +115,7 @@ public final class McaKingdoms {
         NeoForge.EVENT_BUS.register(dev.otectus.mcakingdoms.compat.livingvillages.LvBindings.class);
         NeoForge.EVENT_BUS.register(dev.otectus.mcakingdoms.compat.livingvillages.LvCommands.class);
         NeoForge.EVENT_BUS.register(dev.otectus.mcakingdoms.command.TerritoryCommands.class);
+        NeoForge.EVENT_BUS.register(dev.otectus.mcakingdoms.conversation.AudienceRuntime.class);
     }
 
     @SubscribeEvent
@@ -190,6 +191,8 @@ public final class McaKingdoms {
             service.liveExternalReferences(McaCompat.EXTERNAL_REF, McaCompat::liveVillageReferences);
             var politics = new dev.otectus.mcakingdoms.politics.GovernmentService(server, service, POLITICS);
             dev.otectus.mcakingdoms.api.politics.KingdomsPoliticsApi.attach(server, politics);
+            dev.otectus.mcakingdoms.api.authority.KingdomsAuthorityApi.attach(
+                    server, new dev.otectus.mcakingdoms.politics.KingdomsAuthorityServiceImpl(server));
             dev.otectus.mcakingdoms.warfare.CampaignService.attach(server);
             dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.get(server);
             dev.otectus.mcakingdoms.warfare.service.PolityEnrollmentService.get(server);
@@ -200,6 +203,7 @@ public final class McaKingdoms {
             // A02: notices and office badges, derived from committed authority only.
             var presentation = dev.otectus.mcakingdoms.politics.OfficePresentation.start(server);
             NeoForge.EVENT_BUS.register(presentation);
+            dev.otectus.mcakingdoms.conversation.AudienceRuntime.start(server);
             RUNTIMES.put(server, new RuntimeState(service, mca, integrations, politics, presentation));
             Set<PendingChunk> pending = PENDING_CHUNKS.remove(server);
             if (pending != null) {
@@ -234,8 +238,10 @@ public final class McaKingdoms {
                 NeoForge.EVENT_BUS.unregister(failedRuntime.politics());
                 NeoForge.EVENT_BUS.unregister(failedRuntime.presentation());
             }
+            dev.otectus.mcakingdoms.conversation.AudienceRuntime.stop(server);
             dev.otectus.mcakingdoms.politics.OfficePresentation.stop(server);
             dev.otectus.mcakingdoms.api.politics.KingdomsPoliticsApi.detach(server);
+            dev.otectus.mcakingdoms.api.authority.KingdomsAuthorityApi.detach(server);
             dev.otectus.mcakingdoms.compat.crime.JurisdictionPolicyBridge.detach(server);
             dev.otectus.mcakingdoms.warfare.CampaignService.clear(server);
             dev.otectus.mcakingdoms.warfare.service.PolityEnrollmentService.clear(server);
@@ -274,6 +280,7 @@ public final class McaKingdoms {
             IntegrationBootstrap.commitPending(runtime.service());
             runtime.service().definitionsReloaded();
             dev.otectus.mcakingdoms.compat.mca.McaBlueprintRankService.invalidateAll(server);
+            dev.otectus.mcakingdoms.conversation.AudienceRuntime.onReload(server);
         }
         // Only a reload whose every preparation succeeded reaches this sync, so its definitions are now the active ones.
         dev.otectus.mcakingdoms.data.ReloadReport.committed();
@@ -510,6 +517,7 @@ public final class McaKingdoms {
         dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.clear(event.getServer());
         PENDING_CHUNKS.remove(event.getServer());
         RuntimeState runtime = RUNTIMES.remove(event.getServer());
+        dev.otectus.mcakingdoms.conversation.AudienceRuntime.stop(event.getServer());
         dev.otectus.mcakingdoms.politics.OfficePresentation.stop(event.getServer());
         if (runtime != null) {
             runtime.service().shutdownTerritory();
@@ -517,6 +525,7 @@ public final class McaKingdoms {
             NeoForge.EVENT_BUS.unregister(runtime.politics());
             NeoForge.EVENT_BUS.unregister(runtime.presentation());
             dev.otectus.mcakingdoms.api.politics.KingdomsPoliticsApi.detach(event.getServer());
+            dev.otectus.mcakingdoms.api.authority.KingdomsAuthorityApi.detach(event.getServer());
             try {
                 runtime.mca().close();
             } finally {

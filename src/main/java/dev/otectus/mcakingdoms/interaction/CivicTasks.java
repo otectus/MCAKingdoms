@@ -56,8 +56,14 @@ public final class CivicTasks {
         task("institutions","Browse known institutions",false,List.of(pick("institution","Institution","institution")),c->List.of(c.choice("institution").shown(),c.choice("institution").shownDetail()));
         task("charter","Establish a guild chapter",true,List.of(pick("organization","Organization","organization"),pick("institution","Recognized institution","institution")),c->result(c,civic(c).charter(c.player,c.id("organization"),c.uuid("institution"))));
         task("appoint","Appoint a chapter contact",true,List.of(pick("chapter","Chapter","chapter"),pick("npc","Nearby resident","nearby_npc")),c->result(c,civic(c).appoint(c.player,c.uuid("chapter"),BasicTargets.contact(c,"npc"))));
+        task("replace_contact","Replace a chapter contact","Atomically replace one chapter contact with another eligible nearby adult resident without disturbing other chapter contacts.",true,
+                List.of(pick("chapter","Chapter","chapter"),pick("contact","Current contact","contact").after("chapter"),pick("npc","Incoming resident","nearby_npc").after("chapter")),
+                c->result(c,civic(c).replaceContact(c.player,c.uuid("chapter"),c.uuid("contact"),BasicTargets.contact(c,"npc"))));
         task("dismiss","Dismiss a chapter contact",true,List.of(pick("contact","Chapter contact","contact")),c->result(c,civic(c).dismiss(c.player,c.uuid("contact"))));
         task("qualify","Check a personal qualification",false,List.of(pick("kind","Qualification",c->enums(ProgressionPredicate.Kind.values())),text("subject","Skill, deity, race or lore entry name"),number("minimum","Minimum level or amount",1,MINIMUM)),c->{int minimum=c.integer("minimum",MINIMUM);var answer=ProgressionApi.evaluate(c.player,new ProgressionPredicate(ProgressionPredicate.Kind.valueOf(c.text("kind").toUpperCase(Locale.ROOT)),c.text("subject"),minimum));return List.of(answer.matches()?"Qualified":"Not qualified",answer.reason());});
+        probe("civic.appoint",(c,op)->{try{UUID npc=UUID.fromString(op);return civic(c).chapterForContact(npc).map(ch->Outcome.applied(PlayerWords.component("civic.contact_appointed"),op));}catch(IllegalArgumentException ignored){return Optional.empty();}});
+        probe("civic.replace_contact",(c,op)->{try{UUID npc=UUID.fromString(op);return civic(c).chapterForContact(npc).map(ch->Outcome.applied(PlayerWords.component("civic.contact_replaced"),op));}catch(IllegalArgumentException ignored){return Optional.empty();}});
+        probe("civic.dismiss",(c,op)->{try{UUID npc=UUID.fromString(op);return civic(c).chapterForContact(npc).isEmpty()?Optional.of(Outcome.applied(PlayerWords.component("civic.contact_dismissed"),op)):Optional.empty();}catch(IllegalArgumentException ignored){return Optional.empty();}});
     }
     /**
      * The service's reason travels as its translation key (F14): each player reads it in their own language, and a

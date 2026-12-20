@@ -510,6 +510,16 @@ public final class WarfareCommandService {
         return CommandResult.success(revoked, nextRev);
     }
 
+    /** Submits a standalone town governance petition using server-verified standing for non-operators. */
+    public CommandResult<PolityModel.GovernancePetition> submitPetition(
+            ServerPlayer petitioner,
+            UUID requestId,
+            long expectedRevision,
+            UUID settlementId,
+            String kind) {
+        return submitPetition(petitioner, requestId, expectedRevision, settlementId, kind, 0);
+    }
+
     /** Submits a standalone town governance petition requiring standing threshold, review interval, and council consent. */
     public CommandResult<PolityModel.GovernancePetition> submitPetition(
             ServerPlayer petitioner,
@@ -524,6 +534,17 @@ public final class WarfareCommandService {
         if (!data.writable()) {
             return CommandResult.refuse("warfare.mcakingdoms.store.read_only", "Warfare state is read-only.", "", "", current.revision);
         }
+        if (requestId != null && current.receipts.containsKey(requestId)) {
+            var r = current.receipts.get(requestId);
+            if (!r.actorId().equals(petitioner.getUUID())) {
+                return CommandResult.refuse("warfare.mcakingdoms.cmd.receipt_owner_mismatch",
+                        "That request ID belongs to another actor.", "", "", current.revision);
+            }
+            var existing = current.petitions.get(UUID.fromString(r.resultId()));
+            return existing != null
+                    ? CommandResult.success(existing, current.revision)
+                    : CommandResult.refuse(r.messageKey(), "Request failed earlier.", "", "", current.revision);
+        }
         if (expectedRevision != current.revision) {
             return CommandResult.refuse("warfare.mcakingdoms.cmd.stale_revision", "Stale revision.", "", "", current.revision);
         }
@@ -533,9 +554,19 @@ public final class WarfareCommandService {
             return CommandResult.refuse("warfare.mcakingdoms.settlement.not_enrolled",
                     "Settlement is not yet enrolled in native warfare.", "", "", current.revision);
         }
-        if (petitionerStanding < PETITION_REQUIRED_STANDING) {
+        // 0.6.0 §6.3: non-operators always use server-verified kingdom standing; caller-supplied standing is never trusted.
+        int verifiedStanding = petitionerStanding;
+        if (!petitioner.hasPermissions(2)) {
+            var settlementOpt = McaKingdomsApi.get(server).getSettlement(resolvedSettlement);
+            verifiedStanding = settlementOpt
+                    .flatMap(s -> dev.otectus.mcakingdoms.api.factions.KingdomsFactionsApi.get(server)
+                            .getStanding(petitioner.getUUID(), s.kingdomId()))
+                    .map(dev.otectus.mcakingdoms.api.factions.FactionStandingSnapshot::score)
+                    .orElse(0);
+        }
+        if (verifiedStanding < PETITION_REQUIRED_STANDING) {
             return CommandResult.refuse("warfare.mcakingdoms.petition.insufficient_standing",
-                    "Standing " + petitionerStanding + " is below council threshold (" + PETITION_REQUIRED_STANDING + ").",
+                    "Standing " + verifiedStanding + " is below council threshold (" + PETITION_REQUIRED_STANDING + ").",
                     "warfare.mcakingdoms.next.build_standing",
                     "Complete civic service, defense, or relief deliveries for this town first.",
                     current.revision);
@@ -545,7 +576,7 @@ public final class WarfareCommandService {
         PolityModel.GovernancePetition petition = new PolityModel.GovernancePetition(
                 petitionId, resolvedSettlement, profile.sovereignPolityId(),
                 petitioner.getUUID(), petitioner.getGameProfile().getName(),
-                kind, PETITION_REQUIRED_STANDING, petitionerStanding,
+                kind, PETITION_REQUIRED_STANDING, verifiedStanding,
                 simTick, Math.addExact(simTick, PETITION_REVIEW_TICKS),
                 Math.addExact(simTick, PETITION_EXPIRY_TICKS),
                 PolityModel.GovernancePetitionState.OPEN, false, null, "", current.revision + 1L);
@@ -574,12 +605,46 @@ public final class WarfareCommandService {
         if (!data.writable()) {
             return CommandResult.refuse("warfare.mcakingdoms.store.read_only", "Warfare state is read-only.", "", "", current.revision);
         }
+        if (requestId != null && current.receipts.containsKey(requestId)) {
+            var r = current.receipts.get(requestId);
+            if (!r.actorId().equals(actor.getUUID())) {
+                return CommandResult.refuse("warfare.mcakingdoms.cmd.receipt_owner_mismatch",
+                        "That request ID belongs to another actor.", "", "", current.revision);
+            }
+            var existing = current.petitions.get(UUID.fromString(r.resultId()));
+            return existing != null
+                    ? CommandResult.success(existing, current.revision)
+                    : CommandResult.refuse(r.messageKey(), "Request failed earlier.", "", "", current.revision);
+        }
         if (expectedRevision != current.revision) {
             return CommandResult.refuse("warfare.mcakingdoms.cmd.stale_revision", "Stale revision.", "", "", current.revision);
         }
         PolityModel.GovernancePetition pet = current.petitions.get(petitionId);
         if (pet == null) {
             return CommandResult.refuse("warfare.mcakingdoms.petition.unknown", "Petition does not exist.", "", "", current.revision);
+        }
+        if (pet.state() != PolityModel.GovernancePetitionState.OPEN) {
+            return CommandResult.refuse("warfare.mcakingdoms.petition.already_decided",
+                    "This petition has already been decided.", "", "", current.revision);
+        }
+        // 0.6.0 §6.3: enforce council/polity authority on non-operator actors and disallow self-decision.
+        if (!actor.hasPermissions(2)) {
+            if (actor.getUUID().equals(pet.petitionerId())) {
+                return CommandResult.refuse("warfare.mcakingdoms.petition.self_decide",
+                        "You may not decide your own governance petition.", "", "", current.revision);
+            }
+            PolityModel.Polity polity = current.polities.get(pet.polityId());
+            boolean legal = polity != null && (isPoliticsAuthorized(actor, polity.kingdomId(), Politics.Permission.REVIEW)
+                    || isPoliticsAuthorized(actor, polity.kingdomId(), Politics.Permission.APPOINT));
+            var dec = AuthorityRules.evaluate(
+                    new AuthorityRules.AuthorityRequest(actor.getUUID(), pet.polityId(), pet.settlementId(), null,
+                            AuthorityRules.Permission.APPOINT_OFFICER, 0L, true, false, false),
+                    current.grantsOfActor(actor.getUUID()), legal, false, false,
+                    current.clock.simTick(), current.revision, polity == null ? "" : polity.leaderName());
+            if (!dec.allowed()) {
+                return CommandResult.refuse(dec.reasonKey(),
+                        "You lack council authority to decide this petition.", "", "", current.revision);
+            }
         }
         long simTick = current.clock.simTick();
         if (!actor.hasPermissions(2) && simTick < pet.reviewAfterTick()) {

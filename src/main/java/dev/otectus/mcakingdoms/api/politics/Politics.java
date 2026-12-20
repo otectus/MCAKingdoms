@@ -10,7 +10,9 @@ public final class Politics {
     public enum Action { BOOTSTRAP, SEAT, APPOINT, REMOVE_OFFICE, DELEGATE, REVOKE,
         PROPOSE, SIGN, DECLINE, WITHDRAW, TERMINATE, PETITION, REVIEW, APPROVE, REJECT,
         RECOGNIZE, REVALIDATE, SUSPEND_RECOGNITION, HONOR, REVOKE_HONOR, ABDICATE, NAME_SUCCESSOR, SUCCEED, HOUSE,
-        ADOPT_TRANSITION_RULE, OPEN_ELECTION, CAST_BALLOT, CLOSE_ELECTION, APPOINT_REGENT, END_REGENCY }
+        ADOPT_TRANSITION_RULE, OPEN_ELECTION, CAST_BALLOT, CLOSE_ELECTION, APPOINT_REGENT, END_REGENCY,
+        REPLACE_OFFICE, TRANSFER_OFFICE, RESIGN_OFFICE, OFFER_OFFICE, ANSWER_OFFICE_OFFER, WITHDRAW_OFFICE_OFFER,
+        AMEND_OFFICES, ADOPT_NPC_RESPONSE_POLICY }
     public enum State { ACTIVE, INTERREGNUM, DORMANT }
     public enum AgreementState { PROPOSED, ACTIVE, DECLINED, WITHDRAWN, EXPIRED, TERMINATED }
     /** Explicit, frozen civilian effects. Legacy agreements acquire no new effects on upgrade. */
@@ -113,6 +115,82 @@ public final class Politics {
                        boolean hasMore, List<Row> rows, List<Choice> definitions, Map<Action, String> actionDenials, String diagnostic) {
         public Page { rows = List.copyOf(rows); definitions = List.copyOf(definitions); actionDenials = Map.copyOf(actionDenials); }
     }
+    public enum OfferKind { APPOINTMENT, REPLACEMENT, TRANSFER, NOMINATION }
+    public enum OfferStatus { PENDING, CONSENTED_NEEDS_ISSUER, ACCEPTED, DECLINED, WITHDRAWN, EXPIRED, INVALIDATED, SUPERSEDED }
+    public record OfficeOffer(UUID id, OfferKind kind, String kingdom, String officeKey, String definitionId, UUID settlement,
+                              String secondaryOfficeKey, Person expectedIncumbent, Person expectedSecondaryIncumbent,
+                              long seatGeneration, long secondarySeatGeneration, UUID issuer, Person candidate,
+                              String termsFingerprint, String authorityFingerprint, List<String> workRefs,
+                              long createdAt, long expiresAt, OfferStatus status, long revision, String note) {
+        public OfficeOffer {
+            Objects.requireNonNull(id); Objects.requireNonNull(kind);
+            kingdom = bounded(kingdom, 128); officeKey = bounded(officeKey, 192); definitionId = bounded(definitionId, 128);
+            secondaryOfficeKey = secondaryOfficeKey == null ? "" : bounded(secondaryOfficeKey, 192);
+            Objects.requireNonNull(issuer); Objects.requireNonNull(candidate);
+            termsFingerprint = bounded(termsFingerprint, 64); authorityFingerprint = bounded(authorityFingerprint, 64);
+            workRefs = workRefs == null ? List.of() : List.copyOf(workRefs);
+            if (workRefs.size() > 16) throw new IllegalArgumentException("Too many work refs");
+            workRefs.forEach(ref -> bounded(ref, 128));
+            Objects.requireNonNull(status);
+            note = note == null ? "" : bounded(note, 256);
+            if (seatGeneration < 0 || secondarySeatGeneration < 0 || revision < 0) throw new IllegalArgumentException("Invalid offer generation");
+        }
+        public boolean open() { return status == OfferStatus.PENDING || status == OfferStatus.CONSENTED_NEEDS_ISSUER; }
+    }
+    public enum ConcernState { RAISED, SPONSORED, REFERRED, RESOLVED, DISMISSED, SUPERSEDED }
+    public record PublicConcern(UUID id, String bodyKey, String kingdom, UUID settlement, String sourceKind, String sourceRef,
+                                String summaryKey, List<String> summaryArgs, ConcernState state, UUID raisedBy, UUID sponsoredBy,
+                                String assignedSeat, String resolutionRef, String reason, String evidenceHash,
+                                long createdAt, long updatedAt, long revision) {
+        public PublicConcern {
+            Objects.requireNonNull(id);
+            bodyKey = bounded(bodyKey, 128); kingdom = kingdom == null ? "" : bounded(kingdom, 128);
+            Objects.requireNonNull(settlement);
+            sourceKind = bounded(sourceKind, 64); sourceRef = bounded(sourceRef, 128);
+            summaryKey = bounded(summaryKey, 128);
+            summaryArgs = summaryArgs == null ? List.of() : List.copyOf(summaryArgs);
+            if (summaryArgs.size() > 8) throw new IllegalArgumentException("Too many summary args");
+            summaryArgs.forEach(arg -> bounded(arg, 128));
+            Objects.requireNonNull(state);
+            assignedSeat = assignedSeat == null ? "" : bounded(assignedSeat, 192);
+            resolutionRef = resolutionRef == null ? "" : bounded(resolutionRef, 128);
+            reason = reason == null ? "" : bounded(reason, 256);
+            evidenceHash = bounded(evidenceHash, 64);
+        }
+        public boolean active() { return state == ConcernState.RAISED || state == ConcernState.SPONSORED || state == ConcernState.REFERRED; }
+    }
+    public enum DraftState { DRAFT, SENT, RETURNED, ACCEPTED_FOR_PROPOSAL, WITHDRAWN, EXPIRED }
+    public record AgreementDraft(UUID id, UUID author, String proposer, String recipient, String definitionId,
+                                 String definitionVersion, UUID replacesAgreement, String explanation, long durationTicks,
+                                 boolean sent, DraftState state, String returnReason, long createdAt, long expiresAt, long revision) {
+        public AgreementDraft {
+            Objects.requireNonNull(id); Objects.requireNonNull(author);
+            proposer = bounded(proposer, 128); recipient = bounded(recipient, 128);
+            if (proposer.equals(recipient)) throw new IllegalArgumentException("Draft needs two kingdoms");
+            definitionId = bounded(definitionId, 128); definitionVersion = bounded(definitionVersion, 64);
+            explanation = bounded(explanation, 512);
+            Objects.requireNonNull(state);
+            returnReason = returnReason == null ? "" : bounded(returnReason, 256);
+            if (durationTicks < 0 || durationTicks > 2_400_000_000L) throw new IllegalArgumentException("Invalid draft duration");
+        }
+        public boolean open() { return state == DraftState.DRAFT || state == DraftState.SENT || state == DraftState.RETURNED; }
+        public String pairKey() { return proposer.compareTo(recipient) < 0 ? proposer + "|" + recipient : recipient + "|" + proposer; }
+    }
+    public enum AssignmentStatus { ACTIVE, DELIVERED, RETURNED, EXPIRED, CANCELLED }
+    public record LimitedAssignment(UUID id, String bodyKey, String kingdom, UUID settlement, String issuingSeat, UUID issuer,
+                                    Person assignee, String taskKind, String sourceRef, String targetRef, String summaryKey,
+                                    long createdAt, long expiresAt, AssignmentStatus status, long revision) {
+        public LimitedAssignment {
+            Objects.requireNonNull(id); bodyKey = bounded(bodyKey, 128);
+            kingdom = kingdom == null ? "" : bounded(kingdom, 128); Objects.requireNonNull(settlement);
+            issuingSeat = bounded(issuingSeat, 192); Objects.requireNonNull(issuer); Objects.requireNonNull(assignee);
+            taskKind = bounded(taskKind, 64); sourceRef = bounded(sourceRef, 128);
+            targetRef = targetRef == null ? "" : bounded(targetRef, 128);
+            summaryKey = bounded(summaryKey, 128); Objects.requireNonNull(status);
+        }
+        public boolean active() { return status == AssignmentStatus.ACTIVE; }
+    }
+    public enum NpcWillingness { WILLING, BUSY, CONFLICTED, UNABLE }
     public static String bounded(String value, int limit) {
         Objects.requireNonNull(value);
         if (value.length() > limit || value.indexOf('\u0000') >= 0) throw new IllegalArgumentException("Text exceeds limit");

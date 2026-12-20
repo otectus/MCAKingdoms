@@ -15,7 +15,7 @@ import java.util.*;
 public final class PoliticalSavedData extends dev.otectus.mcakingdoms.persistence.DurableSavedData {
     public static final Gson JSON = new GsonBuilder().disableHtmlEscaping().create();
     public static final String NAME = "mcakingdoms_politics";
-    static final int SCHEMA = 1;
+    public static final int SCHEMA = 2;
     static final class Records {
         long revision;
         Map<String, Government> governments = new LinkedHashMap<>();
@@ -32,11 +32,35 @@ public final class PoliticalSavedData extends dev.otectus.mcakingdoms.persistenc
         Map<String, Regency> regencies = new LinkedHashMap<>();
         /** Kingdom to the player whose mandate came from a resolved election; appointment authority cannot displace it. */
         Map<String, UUID> electedMandates = new LinkedHashMap<>();
+        /** Monotonic seat generation per {@code kingdom|officeKey} (1-based for existing seats; prevents ABA stale swaps). */
+        Map<String, Long> seatGenerations = new LinkedHashMap<>();
+        /** Pending and recently closed staffing offers/nominations. */
+        Map<UUID, OfficeOffer> officeOffers = new LinkedHashMap<>();
+        /** Typed signatory principal per agreement and party; absent entries default to PLAYER for v1 compatibility. */
+        Map<UUID, Map<String, Person>> agreementSignatories = new LinkedHashMap<>();
+        /** Per-kingdom opt-in for civilian NPC agreement evaluation (enabled on new bundled charters, false on upgraded worlds). */
+        Map<String, Boolean> npcAgreementResponse = new LinkedHashMap<>();
+        /** Grounded local public concerns keyed by concern id. */
+        Map<UUID, PublicConcern> publicConcerns = new LinkedHashMap<>();
+        /** Nonbinding diplomatic agreement drafts keyed by draft id. */
+        Map<UUID, AgreementDraft> agreementDrafts = new LinkedHashMap<>();
+        /** Bounded expiring limited assignments for small settlements. */
+        Map<UUID, LimitedAssignment> limitedAssignments = new LinkedHashMap<>();
+        /** Works reeve local priority & posted material request per canonical settlement UUID string. */
+        Map<String, String> localWorkPriorities = new LinkedHashMap<>();
+        /** Herald daily public notice recordId per kingdom. */
+        Map<String, String> heraldNotices = new LinkedHashMap<>();
+        /** Keeper of Records public record index / correction annotations keyed by recordId. */
+        Map<String, String> keeperIndexes = new LinkedHashMap<>();
         void validate() {
             if (revision < 0 || governments.size() > 128 || agreements.size() > 4096 || petitions.size() > 4096
                     || recognitions.size() > 4096 || honors.size() > 8192 || houses.size() > 128
                     || receipts.size() > 8192 || journal.size() > 32768 || facts.size() > 32768
-                    || transitionRules.size() > 128 || elections.size() > 512 || regencies.size() > 128) throw new IllegalArgumentException("Political save limits exceeded");
+                    || transitionRules.size() > 128 || elections.size() > 512 || regencies.size() > 128
+                    || seatGenerations.size() > 4096 || officeOffers.size() > 2048 || agreementSignatories.size() > 4096
+                    || npcAgreementResponse.size() > 128 || publicConcerns.size() > 2048 || agreementDrafts.size() > 1024
+                    || limitedAssignments.size() > 1024 || localWorkPriorities.size() > 512
+                    || heraldNotices.size() > 128 || keeperIndexes.size() > 2048) throw new IllegalArgumentException("Political save limits exceeded");
             governments.forEach((key, value) -> {
                 id(key); id(value.profileId());
                 if (!key.equals(value.kingdom()) || value.revision() < 0 || value.revision() > revision || value.offices().size() > 64 || value.mandates().size() > 128)
@@ -75,6 +99,44 @@ public final class PoliticalSavedData extends dev.otectus.mcakingdoms.persistenc
             regencies.forEach((kingdom, regency) -> { id(kingdom); Objects.requireNonNull(regency); Government government=governments.get(kingdom);Rule rule=transitionRules.get(kingdom);
                 if (!kingdom.equals(regency.kingdom()) || government==null || regency.active()&&(rule==null||!rule.regency()||!rule.regentPermissions().containsAll(regency.permissions())
                         ||!Objects.equals(regency.preservedSuccessor(),government.successor()))) throw new IllegalArgumentException("Invalid regency identity"); });
+            seatGenerations.forEach((seat, gen) -> {
+                if (seat == null || seat.isBlank() || seat.length() > 320 || gen == null || gen < 1L)
+                    throw new IllegalArgumentException("Invalid seat generation");
+            });
+            officeOffers.forEach((key, offer) -> {
+                Objects.requireNonNull(offer); id(offer.kingdom()); id(offer.definitionId());
+                if (!key.equals(offer.id())) throw new IllegalArgumentException("Invalid office offer ID");
+            });
+            agreementSignatories.forEach((agreementId, map) -> {
+                Objects.requireNonNull(agreementId); Objects.requireNonNull(map);
+                if (map.size() > 2) throw new IllegalArgumentException("Too many signatories");
+                map.forEach((party, principal) -> { id(party); Objects.requireNonNull(principal); });
+            });
+            npcAgreementResponse.forEach((kingdom, enabled) -> { id(kingdom); Objects.requireNonNull(enabled); });
+            publicConcerns.forEach((key, concern) -> {
+                Objects.requireNonNull(concern);
+                if (!key.equals(concern.id())) throw new IllegalArgumentException("Invalid concern ID");
+            });
+            agreementDrafts.forEach((key, draft) -> {
+                Objects.requireNonNull(draft); id(draft.proposer()); id(draft.recipient()); id(draft.definitionId());
+                if (!key.equals(draft.id())) throw new IllegalArgumentException("Invalid agreement draft ID");
+            });
+            limitedAssignments.forEach((key, assignment) -> {
+                Objects.requireNonNull(assignment);
+                if (!key.equals(assignment.id())) throw new IllegalArgumentException("Invalid limited assignment ID");
+            });
+            localWorkPriorities.forEach((settlementKey, ref) -> {
+                if (settlementKey == null || settlementKey.length() > 64 || ref == null || ref.length() > 256)
+                    throw new IllegalArgumentException("Invalid work priority");
+            });
+            heraldNotices.forEach((kingdom, ref) -> {
+                id(kingdom);
+                if (ref == null || ref.length() > 256) throw new IllegalArgumentException("Invalid herald notice");
+            });
+            keeperIndexes.forEach((recordId, note) -> {
+                if (recordId == null || recordId.isBlank() || recordId.length() > 128 || note == null || note.length() > 256)
+                    throw new IllegalArgumentException("Invalid keeper index");
+            });
         }
         private static void id(String id) {
             if (id == null || id.length() > 128 || net.minecraft.resources.ResourceLocation.tryParse(id) == null) throw new IllegalArgumentException("Malformed political resource ID");
@@ -89,8 +151,10 @@ public final class PoliticalSavedData extends dev.otectus.mcakingdoms.persistenc
     static PoliticalSavedData load(CompoundTag tag) {
         PoliticalSavedData data = new PoliticalSavedData();
         try {
-            if (!tag.contains("Schema", Tag.TAG_INT) || tag.getInt("Schema") != SCHEMA
-                    || !tag.contains("Records", Tag.TAG_STRING)) throw new IllegalArgumentException("Unsupported political schema/payload");
+            if (!tag.contains("Schema", Tag.TAG_INT) || !tag.contains("Records", Tag.TAG_STRING))
+                throw new IllegalArgumentException("Unsupported political schema/payload");
+            int schema = tag.getInt("Schema");
+            if (schema < 1 || schema > SCHEMA) throw new IllegalArgumentException("Unsupported political schema/payload");
             var json = com.google.gson.JsonParser.parseString(tag.getString("Records")).getAsJsonObject();
             boolean legacyHistory = !json.has("facts");
             boolean hasTransitionRules=json.has("transitionRules"),hasElections=json.has("elections"),hasRegencies=json.has("regencies");
@@ -108,6 +172,22 @@ public final class PoliticalSavedData extends dev.otectus.mcakingdoms.persistenc
             } else if (data.records.transitionRules == null || data.records.elections == null || data.records.regencies == null)
                 throw new IllegalArgumentException("Malformed constitutional transitions");
             if (data.records.electedMandates == null) data.records.electedMandates = new LinkedHashMap<>(); // predates elected-mandate protection
+            // Schema 1 -> 2 additive fields default cleanly without retroactive invitations, amendments, or notices.
+            if (data.records.seatGenerations == null) data.records.seatGenerations = new LinkedHashMap<>();
+            if (data.records.officeOffers == null) data.records.officeOffers = new LinkedHashMap<>();
+            if (data.records.agreementSignatories == null) data.records.agreementSignatories = new LinkedHashMap<>();
+            if (data.records.npcAgreementResponse == null) data.records.npcAgreementResponse = new LinkedHashMap<>();
+            if (data.records.publicConcerns == null) data.records.publicConcerns = new LinkedHashMap<>();
+            if (data.records.agreementDrafts == null) data.records.agreementDrafts = new LinkedHashMap<>();
+            if (data.records.limitedAssignments == null) data.records.limitedAssignments = new LinkedHashMap<>();
+            if (data.records.localWorkPriorities == null) data.records.localWorkPriorities = new LinkedHashMap<>();
+            if (data.records.heraldNotices == null) data.records.heraldNotices = new LinkedHashMap<>();
+            if (data.records.keeperIndexes == null) data.records.keeperIndexes = new LinkedHashMap<>();
+            if (schema == 1) {
+                // Give existing occupied offices a stable initial generation without rewriting their revision or emitting events.
+                data.records.governments.forEach((kingdom, gov) -> gov.offices().keySet().forEach(officeKey ->
+                        data.records.seatGenerations.putIfAbsent(kingdom + "|" + officeKey, 1L)));
+            }
             data.records.validate();
         } catch (RuntimeException failure) {
             data.records = new Records(); data.preserved = tag.copy();
@@ -125,6 +205,10 @@ public final class PoliticalSavedData extends dev.otectus.mcakingdoms.persistenc
                 new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "institution recognitions", r.recognitions.size(), 4096, dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE),
                 new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "honors", r.honors.size(), 8192, dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE),
                 new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "elections", r.elections.size(), 512, dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE),
+                new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "office offers", r.officeOffers.size(), 2048, dev.otectus.mcakingdoms.persistence.Capacity.Relief.RETENTION),
+                new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "public concerns", r.publicConcerns.size(), 2048, dev.otectus.mcakingdoms.persistence.Capacity.Relief.RETENTION),
+                new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "agreement drafts", r.agreementDrafts.size(), 1024, dev.otectus.mcakingdoms.persistence.Capacity.Relief.RETENTION),
+                new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "limited assignments", r.limitedAssignments.size(), 1024, dev.otectus.mcakingdoms.persistence.Capacity.Relief.RETENTION),
                 new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "request receipts", r.receipts.size(), 8192, dev.otectus.mcakingdoms.persistence.Capacity.Relief.RETENTION),
                 new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "history", r.facts.size(), 32768, dev.otectus.mcakingdoms.persistence.Capacity.Relief.RETENTION));
     }

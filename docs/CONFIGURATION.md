@@ -400,3 +400,15 @@ Settings for **Living Realms (omitted in `mcakingdoms-0.5.4-standalone.jar`)**. 
 **Currency Provider Notes (`economy.currencyProvider`):**
 - Existing realms keep their founded/enrolled currency ID in `mcakingdoms_realms.dat`. Changing `economy.currencyProvider` applies only to **newly created/enrolled realms** so earlier treasuries and debts are never silently revalued.
 - Setting `NUMISMATIC_OVERHAUL` binds **Numismatic Overhaul Reforged Again** (`2.0.2` on Forge `1.20.1`; `2.0.0`/`2.0.1` on NeoForge `1.21.1`) and **Numismatic Overhaul: Neoforged** (`4.0.0` on NeoForge `1.21.1`) under `numismaticoverhaul:coins` (`1:100:10000`), while **Deposit from Numismatic purse** (`economy.fund_purse`) works with an empty inventory and leaves any bronze remainder below 1 minor unit (such as under a `100`-bronze silver ladder) untouched in the player's purse.
+
+### `[conversation]` *(0.6.0+, in `config/mcakingdoms-common.toml`)*
+
+Server-authoritative controls for the 0.6.0 conversational governance bridge (`KingdomAudienceApi`), pending appointment offers, NPC clerical duties, public concerns, and opt-in civilian NPC agreement evaluation:
+
+| Key | Default | Values | Effect |
+| --- | --- | --- | --- |
+| `conversation.access` | `FULL` | `FULL`, `READ_ONLY`, `OFF` | `FULL`: review and commit governance decisions through MCA: Conversations. `READ_ONLY`: explain live facts without mutating state. `OFF`: disables the audience bridge; Kingdom Hub and commands remain usable. |
+| `conversation.appointmentOffers` | `true` | `true` / `false` | Allows creating new pending appointment offers/nominations. Existing pending offers remain answerable and withdrawable when `false`. |
+| `conversation.npcClericalDuties` | `true` | `true` / `false` | Enables bounded clerical maintenance by NPC officials (Registrar, Reeve of Works, Speaker for the Commons, Herald). |
+| `conversation.publicConcernIntervalTicks` | `2400` | `200`–`72000` | Ticks between bounded public-concern evaluation passes per settlement. |
+| `conversation.civilianNpcResponses` | `true` | `true` / `false` | Allows governments whose charter opted into civilian NPC responses to evaluate incoming recognition and eligible nonmilitary accords. |

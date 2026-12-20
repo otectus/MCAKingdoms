@@ -238,6 +238,48 @@ public interface OptionalRealmsHook {
         return false;
     }
 
+    /** Pending court offer or open human-ruler petition surfaced in the existing Hub Journal and conversations (0.6.0). */
+    record PendingRealmsDecision(String kind, UUID id, UUID realmId, String realmName, String roleOrKind,
+                                 String titleFallback, String detailFallback, String taskId, Map<String, String> prefill,
+                                 long expiresAt, boolean actionRequired) { }
+
+    /** Read-only realms snapshot for one conversation turn (never exposes realm.* types to core). */
+    record RealmsAudienceSnapshot(boolean present, UUID realmId, String realmName, String origin, boolean npcRuled,
+                                  UUID rulerId, String rulerName, boolean rulerIsPlayer, boolean rulerIncapacitated,
+                                  boolean viewerCanAppoint, boolean viewerCanGovern, boolean viewerCanFiscal,
+                                  boolean viewerCanAppropriate, boolean viewerCanBuild, boolean viewerCanStoreManage,
+                                  boolean viewerCanVassalage, boolean viewerCanMilitary, boolean viewerOutlaw,
+                                  boolean speakerIsOfficial, String speakerRole, String speakerName,
+                                  int viewerCompletedJobs, int viewerFavors, long treasuryAvailable, String currencyUnit,
+                                  List<Map<String, Object>> courtSeats, List<Map<String, Object>> openOffers,
+                                  List<Map<String, Object>> openPetitions, List<Map<String, Object>> openJobs,
+                                  List<Map<String, Object>> favorsList, List<Map<String, Object>> unpaidBills,
+                                  List<Map<String, Object>> activeWarrants, List<Map<String, Object>> knownRealms,
+                                  List<Map<String, Object>> openCharters) {
+        public static RealmsAudienceSnapshot absent() {
+            return new RealmsAudienceSnapshot(false, null, "", "", false, null, "", false, false,
+                    false, false, false, false, false, false, false, false, false,
+                    false, "resident", "", 0, 0, 0L, "",
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        }
+    }
+
+    default List<PendingRealmsDecision> pendingRealmsDecisions(MinecraftServer server, ServerPlayer player) {
+        return List.of();
+    }
+
+    default RealmsAudienceSnapshot realmsAudienceSnapshot(MinecraftServer server, ServerPlayer viewer,
+                                                          net.minecraft.world.entity.Entity speaker, UUID settlementId) {
+        return RealmsAudienceSnapshot.absent();
+    }
+
+    default Map<String, Object> executeRealmsAudienceAction(MinecraftServer server, ServerPlayer viewer,
+                                                            net.minecraft.world.entity.Entity speaker,
+                                                            UUID operationId, String action, Map<String, String> params) {
+        return Map.of("outcome", "REFUSED", "reasonKey", "realm.mcakingdoms.disabled",
+                "message", "Living Realms is not active on this server.");
+    }
+
     default int onRealmsReattached(MinecraftServer server) {
         return 0;
     }

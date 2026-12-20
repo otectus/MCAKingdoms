@@ -16,20 +16,24 @@ public record Sovereignty(Mode mode, String statusKey) {
 
     public static final Sovereignty NATIVE = new Sovereignty(Mode.NATIVE, "politics.mcakingdoms.sovereignty.native");
 
-    /** Actions that found, seat, crown, succeed, house or elect a ruler: the crown's own processes. */
+    /** Actions that found, seat, crown, succeed, house, amend or elect a ruler: the crown's own processes. */
     private static final Set<Action> CROWN = Set.of(Action.BOOTSTRAP, Action.SEAT, Action.ABDICATE, Action.NAME_SUCCESSOR, Action.SUCCEED,
             Action.HOUSE, Action.ADOPT_TRANSITION_RULE, Action.OPEN_ELECTION, Action.CAST_BALLOT, Action.CLOSE_ELECTION,
-            Action.APPOINT_REGENT, Action.END_REGENCY);
+            Action.APPOINT_REGENT, Action.END_REGENCY, Action.AMEND_OFFICES, Action.ADOPT_NPC_RESPONSE_POLICY);
 
     public boolean native_() {
         return mode == Mode.NATIVE;
     }
 
-    /** True when {@code action} on {@code office} is the crown's: the actions above, and appointing or removing the leader. */
+    /** True when {@code action} on {@code office} is the crown's: the actions above, and appointing, replacing or removing the leader. */
     public static boolean crown(Action action, String office) {
         if (CROWN.contains(action)) return true;
         // Without a named office the action is a generic one (some office); only the leader's office is the crown's.
-        return (action == Action.APPOINT || action == Action.REMOVE_OFFICE) && GovernmentActionPolicy.LEADER.equals(office);
+        boolean seatMutation = action == Action.APPOINT || action == Action.REMOVE_OFFICE
+                || action == Action.REPLACE_OFFICE || action == Action.TRANSFER_OFFICE
+                || action == Action.RESIGN_OFFICE || action == Action.OFFER_OFFICE;
+        return seatMutation && (GovernmentActionPolicy.LEADER.equals(office)
+                || (office != null && office.startsWith(GovernmentActionPolicy.LEADER + "@")));
     }
 
     /** The refusal for a crown action of a kingdom this mod does not govern. */

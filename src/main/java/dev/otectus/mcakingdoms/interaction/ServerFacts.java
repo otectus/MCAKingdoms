@@ -224,6 +224,7 @@ public final class ServerFacts {
                 onOff(dev.otectus.mcakingdoms.compat.crime.InstitutionalCrimeBridge.providerPresent())));
         lines.add(f("health.reputation", "MCA Reputation: %s; synchronization %s.", installed("mcareputation"), syncMode()));
         lines.add(f("health.conversations", "MCA Conversations: %s.", installed("mcaconversations")));
+        lines.addAll(conversationHealth(server));
         lines.addAll(capitalsHealth(server));
         var mode = dev.otectus.mcakingdoms.development.DevelopmentMode.current();
         if (mode != dev.otectus.mcakingdoms.development.DevelopmentMode.OFF) {
@@ -420,6 +421,38 @@ public final class ServerFacts {
                 installed(dev.otectus.mcakingdoms.compat.livingvillages.LvCompat.MOD_ID), state)
                 : f("health.living_villages_reason", "Recruits: Living Villages: %s; integration %s (%s). Details: /kingdoms livingvillages status.",
                 installed(dev.otectus.mcakingdoms.compat.livingvillages.LvCompat.MOD_ID), state, binding.why());
+    }
+
+    private static List<Component> conversationHealth(MinecraftServer server) {
+        List<Component> lines = new ArrayList<>();
+        var access = McaKingdomsConfig.CONVERSATION_ACCESS.get();
+        var caps = dev.otectus.mcakingdoms.api.conversation.KingdomAudienceApi.capabilities(server);
+        int activeSessions = 0;
+        long commits = 0, stale = 0, refusals = 0;
+        var rt = dev.otectus.mcakingdoms.conversation.AudienceRuntime.get(server);
+        if (rt.isPresent()) {
+            var diag = rt.get().store().diagnostics();
+            activeSessions = ((Number) diag.getOrDefault("activeSessions", 0)).intValue();
+            commits = ((Number) diag.getOrDefault("totalCommits", 0L)).longValue();
+            stale = ((Number) diag.getOrDefault("staleRejections", 0L)).longValue();
+            refusals = ((Number) diag.getOrDefault("refusals", 0L)).longValue();
+        }
+        lines.add(f("health.conversation_audience",
+                "Conversational governance: contract v%s, access %s, offers %s, NPC duties %s, civilian NPC responses %s; active sessions %s (commits %s, stale %s, refusals %s).",
+                dev.otectus.mcakingdoms.api.conversation.KingdomAudienceApi.contractVersion(),
+                access.name(), onOff(McaKingdomsConfig.APPOINTMENT_OFFERS.get()),
+                onOff(McaKingdomsConfig.NPC_CLERICAL_DUTIES.get()),
+                onOff(McaKingdomsConfig.CIVILIAN_NPC_RESPONSES.get()),
+                activeSessions, commits, stale, refusals));
+        lines.add(f("health.conversation_owners",
+                "Audience owners active: politics %s, realms %s, civic %s, warfare %s, development %s; politics schema v%s.",
+                onOff(Boolean.TRUE.equals(caps.get("politics"))),
+                onOff(Boolean.TRUE.equals(caps.get("realms"))),
+                onOff(Boolean.TRUE.equals(caps.get("civic"))),
+                onOff(Boolean.TRUE.equals(caps.get("warfare"))),
+                onOff(Boolean.TRUE.equals(caps.get("development"))),
+                dev.otectus.mcakingdoms.politics.PoliticalSavedData.SCHEMA));
+        return lines;
     }
 
     private static List<Component> capitalsHealth(net.minecraft.server.MinecraftServer server) {

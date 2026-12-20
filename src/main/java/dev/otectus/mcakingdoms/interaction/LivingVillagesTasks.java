@@ -172,13 +172,13 @@ final class LivingVillagesTasks {
         task("villages.supply", "Provide supplies", "Hands over currency or smithing materials to the village you stand in. Only what its stores have room for is taken.",
                 false, true, List.of(pick("kind", "What to give", "lv_supply"), number("amount", "How many", 64, AMOUNT)),
                 c -> LvEconomy.supply(rt(c), c.player, here(c).orElseThrow(() -> LvText.refuse("none_here", "No settlement here.")), c.text("kind"),
-                        c.integer("amount", AMOUNT), UUID.randomUUID()));
+                        c.integer("amount", AMOUNT), c.operationId()));
         task("villages.quiet", "Living Villages announcements", "Choose whether you hear about agreements and defeats of realms other than your own.", false, true,
                 List.of(toggle("quiet", "Only my realm and places I know")), c -> LvNotices.quiet(rt(c), c.player, c.bool("quiet")));
         task("warfare.realm_peace", "War and peace with a realm", "Proposes peace, a ceasefire, an alliance or a cession between a party you speak for and a realm or kingdom. An AI realm answers at once by its own interests; a player-led party must sign.",
                 false, true, List.of(pick("proposer", "Speaking for", "lv_party"), pick("counterpart", "With", "lv_counterpart"),
                         pick("term", "Agreement", c -> enums(LvState.Term.values())), number("days", "For how many Minecraft days", 3, DAYS), text("reason", "Terms in your words", "", true)),
-                c -> LvDiplomacy.propose(rt(c), c.player, UUID.randomUUID(), c.text("proposer"), c.text("counterpart"),
+                c -> LvDiplomacy.propose(rt(c), c.player, c.operationId(), c.text("proposer"), c.text("counterpart"),
                         LvState.Term.valueOf(c.text("term").toUpperCase(Locale.ROOT)), c.number("days", DAYS) * 24000L, c.text("reason")));
         task("warfare.realm_sign", "Sign an agreement with a realm", "Signs a proposed agreement for the party you speak for; it takes effect at once.", false, true,
                 List.of(pick("treaty", "Agreement", "lv_treaty")), c -> LvDiplomacy.sign(rt(c), c.player, c.uuid("treaty")));
@@ -208,7 +208,7 @@ final class LivingVillagesTasks {
         task("villages.dissociate", "Remove a realm's association", "Ends a kingdom government's association with a realm; agreements already signed stay.", true, true,
                 List.of(pick("realm", "Realm", "lv_realm")), c -> LvDiplomacy.dissociate(rt(c), c.uuid("realm")));
         task("villages.adopt", "Enable Living Villages management here", "Places an existing settlement under Living Villages' simulation, counted from the people and beds already there. Nothing is built, flattened or replaced while construction in adopted villages is off.",
-                true, true, List.of(pick("settlement", "Settlement", "settlement")), c -> LvAdoption.apply(rt(c), c.uuid("settlement"), c.player.getUUID(), UUID.randomUUID()));
+                true, true, List.of(pick("settlement", "Settlement", "settlement")), c -> LvAdoption.apply(rt(c), c.uuid("settlement"), c.player.getUUID(), c.operationId()));
         effects("villages.adopt", c -> {
             if (c.text("settlement").isBlank() || LvRuntime.get(c.server()).isEmpty()) return List.of();
             var preview = LvAdoption.preview(rt(c), c.uuid("settlement"));

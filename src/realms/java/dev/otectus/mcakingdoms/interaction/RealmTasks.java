@@ -747,8 +747,11 @@ public final class RealmTasks {
             String chain = c.text("chain");
             int cycles = c.integer("cycles");
             var o = RealmService.store(c.server()).commit(c.server(), "order", s -> {
+                UUID opId = c.operationId();
+                var existing = s.orders.get(opId);
+                if (existing != null) return existing;
                 var order = new Society.WorkOrder();
-                order.id = UUID.randomUUID();
+                order.id = opId;
                 order.settlement = settlement;
                 order.realm = realm.id;
                 order.chain = chain;
@@ -783,7 +786,7 @@ public final class RealmTasks {
             String item = c.text("item").strip();
             if (RealmItems.item(item).isEmpty()) throw new Stores.Refusal("realm.mcakingdoms.job.no_item", "That item does not exist.");
             long count = c.number("count"), reward = c.number("reward");
-            var j = RealmService.store(c.server()).commit(c.server(), "post-job", s -> JobService.offer(s, realm.id, settlement, Society.JobKind.DELIVER, UUID.randomUUID(), "posted",
+            var j = RealmService.store(c.server()).commit(c.server(), "post-job", s -> JobService.offer(s, realm.id, settlement, Society.JobKind.DELIVER, c.operationId(), "posted",
                     List.of(Stack.of(item, count)), reward, "realm.mcakingdoms.job.title.supply", "realm.mcakingdoms.job.detail.supply", 6 * RealmState.DAY)
                     .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.job.unfunded", "The treasury cannot set aside that reward.")));
             return Outcome.applied(r("done.job", "Job posted with its reward reserved."), j.id.toString());
@@ -820,7 +823,7 @@ public final class RealmTasks {
         });
         add(new Task("realm.army_home", "Conflict", "Bring an army home",
                 "Order your realm's armies home: they withdraw, return surviving equipment to the armoury and resume their trades.",
-                false, true, List.of(pick("realm", "Realm", c -> myRealms(c, Polity.Power.MILITARY))), c -> c.text("realm") + "|" + state(c).revision, c -> guard(() -> {
+                false, true, List.of(pick("realm", "Realm", c -> myRealms(c, Polity.Power.MILITARY))), RealmTasks::armyHomeVersion, c -> guard(() -> {
             UUID realm = c.uuid("realm");
             RealmService.require(c.server(), realm, c.player, Polity.Power.MILITARY);
             int n = RealmService.store(c.server()).commit(c.server(), "army-home", s -> {
@@ -830,6 +833,14 @@ public final class RealmTasks {
             });
             return Outcome.applied(r("done.home", "%s armies ordered home.", n), realm.toString());
         })));
+        ActionRegistry.probe("realm.army_home", (c, op) -> {
+            try {
+                UUID realm = UUID.fromString(op);
+                long active = state(c).armies.values().stream().filter(a -> realm.equals(a.realm) && a.status != Conflict.ArmyStatus.DISBANDED).count();
+                return Optional.of(active == 0 ? Outcome.applied(r("check.army_disbanded", "The army has disbanded and returned home."), op)
+                        : Outcome.pending(r("done.home", "%s armies ordered home.", active), op));
+            } catch (IllegalArgumentException bad) { return Optional.empty(); }
+        });
 
         // Diplomacy and vassalage.
         add(new Task("realm.charter_propose", "Government", "Propose a vassal charter",
@@ -881,7 +892,7 @@ public final class RealmTasks {
         ActionRegistry.probe("realm.charter_sign", charterProbe());
         add(new Task("realm.charter_end", "Government", "Release a vassal or claim independence",
                 "As overlord, release your vassal. As vassal, claim independence: it ends peacefully when the overlord breached the charter, and otherwise needs a war of independence.",
-                false, true, List.of(pick("charter", "Charter", RealmTasks::activeCharters)), c -> c.text("charter") + "|" + state(c).revision, c -> guard(() -> {
+                false, true, List.of(pick("charter", "Charter", RealmTasks::activeCharters)), RealmTasks::charterVersion, c -> guard(() -> {
             UUID id = c.uuid("charter");
             boolean ended = RealmService.store(c.server()).commit(c.server(), "charter-end", s -> {
                 var charter = s.charters.get(id);
@@ -893,13 +904,22 @@ public final class RealmTasks {
             return ended ? Outcome.applied(r("done.charter_ended", "The charter has ended; each realm keeps what is its own."), id.toString())
                     : Outcome.refused(r("done.independence_war", "No recorded breach by the overlord: independence would need a war, which a battle near the realms must decide."), id.toString());
         })));
+        ActionRegistry.probe("realm.charter_end", charterProbe());
 
         // Petitions and service.
         add(new Task("realm.petition", "Government", "Petition the ruler",
-                "Ask the ruler of the realm you stand in for relief, lower taxes, an exemption, a building, food imports, protection or peace. The ruler decides from the realm's records and your standing, not from your wording.",
-                false, true, List.of(pick("kind", "Request", c -> enums(Conflict.PetitionKind.values())), text("text", "Your words", "", true)), c -> c.text("kind") + "|" + state(c).revision, c -> guard(() -> {
+                "Ask the ruler of the realm you stand in for relief, lower taxes, an exemption, a building, food imports, protection or peace. Name an open post when applying for office, and choose a favour explicitly if you want to spend one.",
+                false, true, List.of(
+                        pick("kind", "Request", c -> enums(Conflict.PetitionKind.values())),
+                        new Field("role", "Requested court post (optional)", "interaction.mcakingdoms.help.pick", Kind.CHOICE, "", true, RealmTasks::ordinaryRoleChoices, "").after("kind"),
+                        new Field("favor", "Offer a favour (optional)", "interaction.mcakingdoms.help.pick", Kind.CHOICE, "", true, RealmTasks::availableFavorChoices, "").after("kind"),
+                        text("text", "Your words", "", true)),
+                RealmTasks::petitionVersion, c -> guard(() -> {
             var realm = hereOrRefuse(c);
-            var p = RealmService.store(c.server()).commit(c.server(), "petition", s -> RealmPetitions.file(c.server(), s, realm.id, c.player, Conflict.PetitionKind.valueOf(c.text("kind").toUpperCase(Locale.ROOT)), c.text("text")));
+            Polity.Role role = c.text("role").isBlank() ? null : Polity.Role.valueOf(c.text("role").toUpperCase(Locale.ROOT));
+            UUID favorId = c.text("favor").isBlank() ? null : c.uuid("favor");
+            var p = RealmService.store(c.server()).commit(c.server(), "petition", s -> RealmPetitions.file(c.server(), s, realm.id, c.player,
+                    Conflict.PetitionKind.valueOf(c.text("kind").toUpperCase(Locale.ROOT)), c.text("text"), role, favorId));
             return p.status == Conflict.PetitionStatus.GRANTED ? Outcome.applied(Component.translatableWithFallback(p.reason, p.reason), p.id.toString())
                     : p.status == Conflict.PetitionStatus.REFUSED ? Outcome.refused(Component.translatableWithFallback(p.reason, p.reason), p.id.toString())
                     : Outcome.pending(r("done.petition", "Your petition is with the court."), p.id.toString());
@@ -915,6 +935,124 @@ public final class RealmTasks {
                 });
             } catch (IllegalArgumentException bad) { return Optional.empty(); }
         });
+
+        // 0.6.0 Native court staffing & human-ruler petition resolution.
+        add(new Task("realm.appoint_official", "Government", "Appoint a native court official",
+                "Appoint an eligible adult resident or send a court offer to another player for a vacant ordinary court post (including Treasurer and Clerk).",
+                false, true, List.of(
+                        pick("realm", "Realm", c -> myRealms(c, Polity.Power.APPOINT)),
+                        pick("role", "Court post", RealmTasks::vacantCourtRoles).after("realm"),
+                        pick("person", "Candidate", "person")),
+                RealmTasks::courtSeatVersion, c -> guard(() -> {
+            UUID realmId = c.uuid("realm");
+            Polity.Role role = Polity.Role.valueOf(c.text("role").toUpperCase(Locale.ROOT));
+            var entity = BasicTargets.entity(c, "person");
+            boolean isPlayer = entity instanceof net.minecraft.world.entity.player.Player;
+            Polity.PersonRef incoming = new Polity.PersonRef(entity.getUUID(), isPlayer, entity.getName().getString());
+            Polity.Realm realm = state(c).realms.get(realmId);
+            long gen = realm == null ? 0L : RealmService.seatGeneration(realm.court, role);
+            boolean inPerson = !isPlayer && entity.distanceToSqr(c.player) <= 64.0;
+            String res = RealmService.appointOrReplaceOfficial(c.player, c.operationId(), realmId, role, null, incoming, gen, inPerson, "");
+            return res.startsWith("offer:")
+                    ? Outcome.pending(r("court.offer_sent", "Court offer sent; awaiting acceptance."), res.substring(6))
+                    : Outcome.applied(r("court.committed", "Court appointment recorded."), realmId + ":" + role.name());
+        })));
+        add(new Task("realm.replace_official", "Government", "Replace a native court official",
+                "Atomically replace the current holder of an ordinary court post, or send a replacement offer while the current holder remains in office.",
+                false, true, List.of(
+                        pick("realm", "Realm", c -> myRealms(c, Polity.Power.APPOINT)),
+                        pick("role", "Occupied post", RealmTasks::occupiedCourtRoles).after("realm"),
+                        pick("person", "Incoming candidate", "person")),
+                RealmTasks::courtSeatVersion, c -> guard(() -> {
+            UUID realmId = c.uuid("realm");
+            Polity.Role role = Polity.Role.valueOf(c.text("role").toUpperCase(Locale.ROOT));
+            var entity = BasicTargets.entity(c, "person");
+            boolean isPlayer = entity instanceof net.minecraft.world.entity.player.Player;
+            Polity.PersonRef incoming = new Polity.PersonRef(entity.getUUID(), isPlayer, entity.getName().getString());
+            Polity.Realm realm = state(c).realms.get(realmId);
+            Polity.PersonRef expected = realm == null ? null : realm.court.officials.get(role);
+            long gen = realm == null ? 0L : RealmService.seatGeneration(realm.court, role);
+            boolean inPerson = !isPlayer && entity.distanceToSqr(c.player) <= 64.0;
+            String res = RealmService.appointOrReplaceOfficial(c.player, c.operationId(), realmId, role, expected, incoming, gen, inPerson, "");
+            return res.startsWith("offer:")
+                    ? Outcome.pending(r("court.offer_sent", "Court offer sent; awaiting acceptance."), res.substring(6))
+                    : Outcome.applied(r("court.committed", "Court appointment recorded."), realmId + ":" + role.name());
+        })));
+        add(new Task("realm.dismiss_official", "Government", "Dismiss a native court official",
+                "Relieve an ordinary court official of duty and pause automatic re-hiring for that seat for three days.",
+                false, true, List.of(
+                        pick("realm", "Realm", c -> myRealms(c, Polity.Power.APPOINT)),
+                        pick("role", "Occupied post", RealmTasks::occupiedCourtRoles).after("realm")),
+                RealmTasks::courtSeatVersion, c -> guard(() -> {
+            UUID realmId = c.uuid("realm");
+            Polity.Role role = Polity.Role.valueOf(c.text("role").toUpperCase(Locale.ROOT));
+            RealmService.dismissOfficial(c.player, c.operationId(), realmId, role);
+            return Outcome.applied(r("court.dismissed", "Official relieved of duty; automatic staffing paused for three days."), realmId + ":" + role.name());
+        })));
+        add(new Task("realm.resign_official", "Government", "Step down from a court post",
+                "Resign from one ordinary native court post you currently hold.",
+                false, true, List.of(
+                        pick("realm", "Realm", RealmTasks::myHeldCourtRealms),
+                        pick("role", "Your court post", RealmTasks::myHeldCourtRoles).after("realm")),
+                RealmTasks::courtSeatVersion, c -> guard(() -> {
+            UUID realmId = c.uuid("realm");
+            Polity.Role role = Polity.Role.valueOf(c.text("role").toUpperCase(Locale.ROOT));
+            RealmService.resignOfficial(c.player, c.operationId(), realmId, role);
+            return Outcome.applied(r("court.resigned", "You stepped down from the court post."), realmId + ":" + role.name());
+        })));
+        add(new Task("realm.answer_offer", "Government", "Answer a court offer",
+                "Accept or decline a pending native court appointment or replacement offer addressed to you.",
+                false, true, List.of(
+                        pick("offer", "Court offer", RealmTasks::myCourtOffers),
+                        toggle("accept", "Accept this court post?")),
+                RealmTasks::courtOfferVersion, c -> guard(() -> {
+            UUID offerId = c.uuid("offer");
+            boolean accept = c.bool("accept");
+            String res = RealmService.answerCourtOffer(c.player, c.operationId(), offerId, accept);
+            return Outcome.applied(accept ? r("court.offer_accepted", "You accepted the court post.")
+                    : r("court.offer_declined", "You declined the court offer."), offerId.toString());
+        })));
+        add(new Task("realm.withdraw_offer", "Government", "Withdraw a court offer",
+                "Withdraw a pending native court offer and release the seat's automation hold; any current holder remains in place.",
+                false, true, List.of(pick("offer", "Court offer", RealmTasks::withdrawableCourtOffers)),
+                RealmTasks::courtOfferVersion, c -> guard(() -> {
+            UUID offerId = c.uuid("offer");
+            RealmService.withdrawCourtOffer(c.player, c.operationId(), offerId);
+            return Outcome.applied(r("court.offer_withdrawn", "Court offer withdrawn."), offerId.toString());
+        })));
+        add(new Task("realm.release_staffing_hold", "Government", "Let the ruler choose",
+                "Release a post-dismissal hiring hold so automatic court staffing can fill vacant seats again.",
+                false, true, List.of(
+                        pick("realm", "Realm", c -> myRealms(c, Polity.Power.APPOINT)),
+                        new Field("role", "Specific post (blank for all)", "interaction.mcakingdoms.help.pick", Kind.CHOICE, "", true, RealmTasks::ordinaryRoleChoices, "").after("realm")),
+                RealmTasks::courtSeatVersion, c -> guard(() -> {
+            UUID realmId = c.uuid("realm");
+            Polity.Role role = c.text("role").isBlank() ? null : Polity.Role.valueOf(c.text("role").toUpperCase(Locale.ROOT));
+            RealmService.releaseStaffingHold(c.player, c.operationId(), realmId, role);
+            return Outcome.applied(r("court.hold_released", "Automatic staffing hold released."), realmId.toString());
+        })));
+        add(new Task("realm.decide_petition", "Government", "Hear a court petition",
+                "Review and decide an open petition addressed to a realm you govern, applying its real effects or declining with a reason.",
+                false, true, List.of(
+                        pick("petition", "Open petition", RealmTasks::hearablePetitions),
+                        toggle("grant", "Grant this petition?"),
+                        text("reason", "Reason (optional)", "", true)),
+                RealmTasks::singlePetitionVersion, c -> guard(() -> {
+            UUID pid = c.uuid("petition");
+            boolean grant = c.bool("grant");
+            var p = RealmPetitions.decideByPlayer(c.server(), c.player, pid, grant, c.text("reason"));
+            return grant ? Outcome.applied(tr(p.reason, p.reason), pid.toString())
+                    : Outcome.applied(r("court.petition_declined", "Petition declined and recorded."), pid.toString());
+        })));
+        add(new Task("realm.withdraw_petition", "Government", "Withdraw my petition",
+                "Withdraw one of your open court petitions and release any favour offered with it.",
+                false, true, List.of(pick("petition", "Your open petition", RealmTasks::myOpenPetitions)),
+                RealmTasks::singlePetitionVersion, c -> guard(() -> {
+            UUID pid = c.uuid("petition");
+            RealmPetitions.withdrawByPetitioner(c.server(), c.player, pid);
+            return Outcome.applied(r("court.petition_withdrawn", "Petition withdrawn."), pid.toString());
+        })));
+        registerAdditionalProbes();
 
         // Covert operations.
         add(new Task("covert.scout", "Conflict", "Scout this settlement",
@@ -1298,5 +1436,236 @@ public final class RealmTasks {
             } catch (IllegalArgumentException ignored) { }
         }
         return offer + "|" + c.text("count") + "|" + s.revision + "|" + price + "|" + stock;
+    }
+
+    private static void registerAdditionalProbes() {
+        ActionRegistry.probe("jobs.accept", (c, op) -> {
+            try {
+                var j = state(c).jobs.get(UUID.fromString(op));
+                if (j == null) return Optional.empty();
+                return Optional.of(switch (j.status) {
+                    case COMPLETED -> Outcome.applied(r("check.job_completed", "Job completed."), op);
+                    case ACCEPTED -> Outcome.pending(r("conversation.job_accepted", "Job accepted."), op);
+                    default -> Outcome.refused(r("job.closed", "This job is no longer open."), op);
+                });
+            } catch (IllegalArgumentException bad) { return Optional.empty(); }
+        });
+        ActionRegistry.probe("taxes.installments", (c, op) -> {
+            try {
+                UUID tpId = UUID.fromString(op);
+                var s = state(c);
+                var t = s.taxpayers.get(tpId);
+                if (t == null || !c.player.getUUID().equals(t.player)) return Optional.empty();
+                return Optional.of(Outcome.applied(r("done.installments", "Installment schedule recorded."), op));
+            } catch (IllegalArgumentException bad) { return Optional.empty(); }
+        });
+        ActionRegistry.probe("taxes.close", (c, op) -> {
+            try {
+                var tp = state(c).taxpayers.get(UUID.fromString(op));
+                return tp == null ? Optional.empty() : Optional.of(tp.closedAt >= 0 ? Outcome.applied(r("done.closed", "Tax registration closed."), op) : Outcome.pending(r("done.closed", "Tax registration pending closure."), op));
+            } catch (IllegalArgumentException bad) { return Optional.empty(); }
+        });
+        ActionRegistry.probe("justice.surrender", (c, op) -> Optional.of(Outcome.applied(r("done.surrendered", "Surrender recorded."), op)));
+        ActionRegistry.probe("realm.preset", (c, op) -> Optional.of(Outcome.applied(r("done.preset", "Fiscal ordinance updated."), op)));
+        ActionRegistry.probe("realm.job", (c, op) -> {
+            try {
+                var j = state(c).jobs.get(UUID.fromString(op));
+                return j == null ? Optional.empty() : Optional.of(Outcome.applied(r("done.job", "Job posted with its reward reserved."), op));
+            } catch (IllegalArgumentException bad) { return Optional.empty(); }
+        });
+        ActionRegistry.probe("realm.answer_offer", courtOfferProbe());
+        ActionRegistry.probe("realm.withdraw_offer", courtOfferProbe());
+        ActionRegistry.probe("realm.decide_petition", (c, op) -> {
+            try {
+                var p = state(c).petitions.get(UUID.fromString(op));
+                if (p == null) return Optional.empty();
+                return Optional.of(p.status == Conflict.PetitionStatus.OPEN
+                        ? Outcome.pending(r("done.petition", "Your petition is with the court."), op)
+                        : Outcome.applied(p.reason.isEmpty() ? r("check.petition_granted", "Petition decided.") : tr(p.reason, p.reason), op));
+            } catch (IllegalArgumentException bad) { return Optional.empty(); }
+        });
+        ActionRegistry.probe("realm.withdraw_petition", (c, op) -> {
+            try {
+                var p = state(c).petitions.get(UUID.fromString(op));
+                return p == null ? Optional.empty() : Optional.of(Outcome.applied(r("court.petition_withdrawn", "Petition withdrawn."), op));
+            } catch (IllegalArgumentException bad) { return Optional.empty(); }
+        });
+    }
+
+    private static ActionRegistry.Probe courtOfferProbe() {
+        return (c, op) -> {
+            try {
+                var o = state(c).courtOffers.get(UUID.fromString(op));
+                if (o == null) return Optional.empty();
+                return Optional.of(switch (o.status) {
+                    case "ACCEPTED" -> Outcome.applied(r("court.offer_accepted", "You accepted the court post."), op);
+                    case "DECLINED" -> Outcome.refused(r("court.offer_declined", "You declined the court offer."), op);
+                    case "WITHDRAWN" -> Outcome.applied(r("court.offer_withdrawn", "Court offer withdrawn."), op);
+                    case "PENDING" -> Outcome.pending(r("court.offer_sent", "Court offer sent; awaiting acceptance."), op);
+                    default -> Outcome.refused(r("court.offer_closed", "That court offer is no longer open."), op);
+                });
+            } catch (IllegalArgumentException bad) { return Optional.empty(); }
+        };
+    }
+
+    private static List<Choice> ordinaryRoleChoices(Context c) {
+        return Polity.Role.ORDINARY.stream().map(role -> Choice.of(role.name().toLowerCase(Locale.ROOT), Component.literal(RealmText.words(role.name())))).toList();
+    }
+
+    private static List<Choice> vacantCourtRoles(Context c) {
+        UUID rid = parseUuidOrNull(c.text("realm"));
+        var realm = rid == null ? null : state(c).realms.get(rid);
+        if (realm == null || realm.origin == Polity.Origin.LEGACY_KINGDOM) return List.of();
+        return Polity.Role.ORDINARY.stream()
+                .filter(role -> realm.court.officials.get(role) == null)
+                .map(role -> Choice.of(role.name().toLowerCase(Locale.ROOT), Component.literal(RealmText.words(role.name())),
+                        Component.literal(RealmService.hasOpenOfferForRole(state(c), rid, role) ? "Offer pending" : "Vacant")))
+                .toList();
+    }
+
+    private static List<Choice> occupiedCourtRoles(Context c) {
+        UUID rid = parseUuidOrNull(c.text("realm"));
+        var realm = rid == null ? null : state(c).realms.get(rid);
+        if (realm == null || realm.origin == Polity.Origin.LEGACY_KINGDOM) return List.of();
+        var out = new ArrayList<Choice>();
+        for (Polity.Role role : Polity.Role.ORDINARY) {
+            var holder = realm.court.officials.get(role);
+            if (holder != null) {
+                out.add(Choice.of(role.name().toLowerCase(Locale.ROOT), Component.literal(RealmText.words(role.name())),
+                        Component.literal("Held by " + holder.name)));
+            }
+        }
+        return out;
+    }
+
+    private static List<Choice> myHeldCourtRealms(Context c) {
+        UUID pid = c.player.getUUID();
+        var out = new ArrayList<Choice>();
+        for (var realm : state(c).realms.values()) {
+            if (realm.status != Polity.Status.ACTIVE || realm.origin == Polity.Origin.LEGACY_KINGDOM) continue;
+            boolean holds = realm.court.officials.entrySet().stream()
+                    .anyMatch(e -> e.getKey().isOrdinary() && e.getValue() != null && e.getValue().player && pid.equals(e.getValue().id));
+            if (holds) out.add(Choice.of(realm.id.toString(), Component.literal(realm.name)));
+        }
+        return out;
+    }
+
+    private static List<Choice> myHeldCourtRoles(Context c) {
+        UUID rid = parseUuidOrNull(c.text("realm"));
+        UUID pid = c.player.getUUID();
+        var realm = rid == null ? null : state(c).realms.get(rid);
+        if (realm == null) return List.of();
+        var out = new ArrayList<Choice>();
+        for (var e : realm.court.officials.entrySet()) {
+            if (e.getKey().isOrdinary() && e.getValue() != null && e.getValue().player && pid.equals(e.getValue().id)) {
+                out.add(Choice.of(e.getKey().name().toLowerCase(Locale.ROOT), Component.literal(RealmText.words(e.getKey().name()))));
+            }
+        }
+        return out;
+    }
+
+    private static List<Choice> myCourtOffers(Context c) {
+        UUID pid = c.player.getUUID();
+        RealmState s = state(c);
+        var out = new ArrayList<Choice>();
+        for (var o : s.courtOffers.values()) {
+            if (!o.open() || s.clock >= o.expiresAt) continue;
+            if (o.candidate == null || !o.candidate.player || !pid.equals(o.candidate.id)) continue;
+            var realm = s.realms.get(o.realm);
+            out.add(Choice.of(o.id.toString(), Component.literal(RealmText.words(o.role.name()) + " · " + (realm == null ? "" : realm.name)),
+                    Component.literal(o.kind.toLowerCase(Locale.ROOT))));
+        }
+        return out;
+    }
+
+    private static List<Choice> withdrawableCourtOffers(Context c) {
+        UUID pid = c.player.getUUID();
+        RealmState s = state(c);
+        var out = new ArrayList<Choice>();
+        for (var o : s.courtOffers.values()) {
+            if (!o.open() || s.clock >= o.expiresAt) continue;
+            if (!pid.equals(o.issuer) && !RealmService.can(c.server(), o.realm, pid, Polity.Power.APPOINT)) continue;
+            var realm = s.realms.get(o.realm);
+            out.add(Choice.of(o.id.toString(), Component.literal(RealmText.words(o.role.name()) + " · " + (realm == null ? "" : realm.name)),
+                    Component.literal("Candidate: " + (o.candidate == null ? "?" : o.candidate.name))));
+        }
+        return out;
+    }
+
+    private static List<Choice> availableFavorChoices(Context c) {
+        RealmState s = state(c);
+        var realm = RealmService.realmAt(c.player.serverLevel(), c.player.blockPosition()).orElse(null);
+        if (realm == null) return List.of();
+        return RealmPetitions.availableFavors(s, realm.id, c.player.getUUID()).stream()
+                .map(f -> Choice.of(f.id.toString(), Component.literal("Favour (" + f.origin + ")"),
+                        Component.literal("Expires day " + ((f.expires / RealmState.DAY) + 1))))
+                .toList();
+    }
+
+    private static List<Choice> hearablePetitions(Context c) {
+        RealmState s = state(c);
+        UUID pid = c.player.getUUID();
+        var out = new ArrayList<Choice>();
+        for (var p : s.petitions.values()) {
+            if (p.status != Conflict.PetitionStatus.OPEN) continue;
+            if (!RealmService.can(c.server(), p.realm, pid, Polity.Power.GOVERN)) continue;
+            var realm = s.realms.get(p.realm);
+            out.add(Choice.of(p.id.toString(), Component.literal(RealmText.words(p.kind.name()) + " · " + p.playerName),
+                    Component.literal((realm == null ? "" : realm.name + ": ") + p.text)));
+        }
+        return out;
+    }
+
+    private static List<Choice> myOpenPetitions(Context c) {
+        RealmState s = state(c);
+        UUID pid = c.player.getUUID();
+        var out = new ArrayList<Choice>();
+        for (var p : s.petitions.values()) {
+            if (p.status != Conflict.PetitionStatus.OPEN || !pid.equals(p.player)) continue;
+            var realm = s.realms.get(p.realm);
+            out.add(Choice.of(p.id.toString(), Component.literal(RealmText.words(p.kind.name()) + " · " + (realm == null ? "" : realm.name)),
+                    Component.literal(p.text)));
+        }
+        return out;
+    }
+
+    private static String armyHomeVersion(Context c) {
+        UUID rid = parseUuidOrNull(c.text("realm"));
+        long active = rid == null ? 0L : state(c).armies.values().stream()
+                .filter(a -> rid.equals(a.realm) && a.status != Conflict.ArmyStatus.DISBANDED).count();
+        return Review.of("state", rid + "|" + active);
+    }
+
+    private static String charterVersion(Context c) {
+        UUID id = parseUuidOrNull(c.text("charter"));
+        var ch = id == null ? null : state(c).charters.get(id);
+        return Review.of("state", ch == null ? "none" : ch.state + "|" + ch.termsHash);
+    }
+
+    private static String petitionVersion(Context c) {
+        var realm = RealmService.realmAt(c.player.serverLevel(), c.player.blockPosition()).orElse(null);
+        return Review.of("state", c.text("kind") + "|" + c.text("role") + "|" + c.text("favor") + "|" + (realm == null ? "none" : realm.id + "|" + realm.revision));
+    }
+
+    private static String courtSeatVersion(Context c) {
+        UUID rid = parseUuidOrNull(c.text("realm"));
+        var realm = rid == null ? null : state(c).realms.get(rid);
+        Polity.Role role = null;
+        try { if (!c.text("role").isBlank()) role = Polity.Role.valueOf(c.text("role").toUpperCase(Locale.ROOT)); } catch (IllegalArgumentException ignored) { }
+        long gen = realm == null || role == null ? 0L : RealmService.seatGeneration(realm.court, role);
+        var holder = realm == null || role == null ? null : realm.court.officials.get(role);
+        return Review.of("state", rid + "|" + role + "|" + gen + "|" + (holder == null ? "vacant" : holder.id));
+    }
+
+    private static String courtOfferVersion(Context c) {
+        UUID id = parseUuidOrNull(c.text("offer"));
+        var o = id == null ? null : state(c).courtOffers.get(id);
+        return Review.of("state", o == null ? "none" : o.status + "|" + o.revision + "|" + o.seatGeneration);
+    }
+
+    private static String singlePetitionVersion(Context c) {
+        UUID id = parseUuidOrNull(c.text("petition"));
+        var p = id == null ? null : state(c).petitions.get(id);
+        return Review.of("state", p == null ? "none" : p.status + "|" + p.decideAt);
     }
 }

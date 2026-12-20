@@ -692,18 +692,331 @@ public final class RealmService {
         } else if (!captive && court.regent != null) {
             court.regent = null;
         }
-        // Dead or departed officials leave their roles open; the ruler fills core roles from adult residents.
-        court.officials.entrySet().removeIf(e -> e.getValue() == null || (!e.getValue().player && deceased(server, s, e.getValue().id)));
+        // Expire overdue court offers, dismissal holds, and unanswered petitions cleanly.
+        for (Polity.CourtOffer offer : s.courtOffers.values()) {
+            if (offer.open() && realm.id.equals(offer.realm) && s.clock >= offer.expiresAt) {
+                offer.status = "EXPIRED";
+                offer.revision = s.revision;
+            }
+        }
+        court.dismissalHolds.entrySet().removeIf(e -> e.getValue() == null || s.clock >= e.getValue());
+        court.recentlyDismissedUntil.entrySet().removeIf(e -> e.getValue() == null || s.clock >= e.getValue());
+        for (Conflict.Petition p : s.petitions.values()) {
+            if (p.status == Conflict.PetitionStatus.OPEN && realm.id.equals(p.realm) && p.expiresAt > 0 && s.clock >= p.expiresAt) {
+                p.status = Conflict.PetitionStatus.WITHDRAWN;
+                p.reason = "realm.mcakingdoms.petition.expired";
+                p.decideAt = s.clock;
+            }
+        }
+        // Reset per-seat daily spend only when the simulation day advances (never on holder replacement).
+        long today = s.day();
+        if (court.seatSpentDay != today) {
+            court.seatDailySpent.clear();
+            court.seatSpentDay = today;
+        }
+        // Only confirmed dead NPC officials vacate their posts; never treat unloaded NPCs or disconnected players as dead.
+        List<Role> deceasedRoles = new ArrayList<>();
+        for (var entry : court.officials.entrySet()) {
+            if (entry.getValue() == null || (!entry.getValue().player && deceased(server, s, entry.getValue().id))) {
+                deceasedRoles.add(entry.getKey());
+            }
+        }
+        for (Role dr : deceasedRoles) {
+            court.officials.remove(dr);
+            bumpSeatGeneration(court, dr);
+            invalidateCourtOffers(s, realm.id, dr, null);
+        }
         Set<UUID> used = new HashSet<>();
         used.add(court.ruler.id);
         court.officials.values().forEach(p -> used.add(p.id));
+        // Exclude recently dismissed NPCs from immediate automatic re-hiring.
+        used.addAll(court.recentlyDismissedUntil.keySet());
         for (Role role : List.of(Role.STEWARD, Role.COLLECTOR, Role.MARSHAL, Role.QUARTERMASTER, Role.MAGISTRATE, Role.MASTER_BUILDER, Role.ENVOY, Role.SPYMASTER, Role.WARDEN)) {
             if (court.officials.containsKey(role)) continue;
+            // Respect pending offers and explicit post-dismissal hiring holds (0.6.0 §3.5, A07).
+            if (hasOpenOfferForRole(s, realm.id, role)) continue;
+            if (court.dismissalHolds.containsKey(role)) continue;
             PersonRef pick = senior(s, realm, used);
             if (pick == null) break;
             court.officials.put(role, pick);
+            bumpSeatGeneration(court, role);
             used.add(pick.id);
         }
+    }
+
+    public static final long COURT_OFFER_EXPIRY = 3 * RealmState.DAY;
+    public static final long DISMISSAL_HOLD_TICKS = 3 * RealmState.DAY;
+
+    public static long seatGeneration(Court court, Role role) {
+        return court == null || role == null ? 1L : court.seatGenerations.getOrDefault(role, 1L);
+    }
+
+    static long bumpSeatGeneration(Court court, Role role) {
+        long next = seatGeneration(court, role) + 1L;
+        court.seatGenerations.put(role, next);
+        return next;
+    }
+
+    public static boolean hasOpenOfferForRole(RealmState s, UUID realmId, Role role) {
+        return s.courtOffers.values().stream()
+                .anyMatch(o -> o.open() && s.clock < o.expiresAt && realmId.equals(o.realm) && role == o.role);
+    }
+
+    static void invalidateCourtOffers(RealmState s, UUID realmId, Role role, UUID keepId) {
+        for (Polity.CourtOffer o : s.courtOffers.values()) {
+            if (!o.open() || !realmId.equals(o.realm) || o.role != role) continue;
+            if (keepId != null && keepId.equals(o.id)) continue;
+            o.status = "INVALIDATED";
+            o.revision = s.revision;
+        }
+    }
+
+    public static boolean isRulerIncapacitated(RealmState s, Realm realm) {
+        if (realm == null || realm.court == null || realm.court.ruler == null) return false;
+        return s.custody.values().stream().anyMatch(c -> realm.court.ruler.id.equals(c.person) && active(c));
+    }
+
+    private static String courtTermsFingerprint(Realm realm, Role role) {
+        Authority.RoleTerms terms = Authority.table().get(role);
+        return dev.otectus.mcakingdoms.politics.GovernmentService.hash(
+                realm.id + "|" + role + "|" + (terms == null ? "" : terms.powers() + "|" + terms.dailyLimit()));
+    }
+
+    /**
+     * Atomically appoints or replaces an ordinary native court role (all 11 roles including {@code TREASURER} and
+     * {@code CLERK}), or issues a durable private offer for another player or third-party NPC nomination (0.6.0 §3.5, §4.2).
+     * Never writes a shadow court for {@code LEGACY_KINGDOM} realms and preserves per-seat daily spending across swaps.
+     */
+    public static String appointOrReplaceOfficial(ServerPlayer actor, UUID operationId, UUID realmId, Role role,
+                                                  PersonRef expectedIncumbent, PersonRef incoming, long expectedSeatGen,
+                                                  boolean inPersonConfirmed, String note) {
+        MinecraftServer server = actor.getServer();
+        String opKey = "court-staff:" + operationId;
+        return store(server).commit(server, "court-staffing", s -> {
+            if (s.wasApplied(opKey)) return "already_applied";
+            Realm realm = s.realms.get(realmId);
+            if (realm == null || realm.status != Status.ACTIVE)
+                throw new Stores.Refusal("realm.mcakingdoms.view.no_realm", "No active realm governs this place.");
+            if (realm.origin == Origin.LEGACY_KINGDOM)
+                throw new Stores.Refusal("realm.mcakingdoms.court.use_charter", "This realm is governed by a charter government; appoint through its charter council.");
+            if (realm.origin == Origin.LIVING_VILLAGES)
+                throw new Stores.Refusal("realm.mcakingdoms.court.external_owner", "This realm's court is owned by Living Villages.");
+            if (role == null || !role.isOrdinary())
+                throw new Stores.Refusal("realm.mcakingdoms.court.crown_protected", "Ruler and regent seats cannot be changed through an ordinary appointment.");
+            require(server, realm.id, actor, Power.APPOINT);
+            // If the ruler is incapacitated in custody, only an acting regent with APPOINT may staff the court.
+            if (isRulerIncapacitated(s, realm) && realm.court.ruler != null && realm.court.ruler.id.equals(actor.getUUID())) {
+                throw new Stores.Refusal("realm.mcakingdoms.court.ruler_incapacitated", "An incapacitated ruler cannot appoint officials while in custody.");
+            }
+            if (incoming == null || incoming.id == null)
+                throw new Stores.Refusal("realm.mcakingdoms.court.candidate_required", "Choose a candidate.");
+            PersonRef current = realm.court.officials.get(role);
+            if (expectedIncumbent == null && current != null)
+                throw new Stores.Refusal("realm.mcakingdoms.court.seat_occupied", "That court post is occupied; use replacement instead.");
+            if (expectedIncumbent != null && (current == null || !current.id.equals(expectedIncumbent.id)))
+                throw new Stores.Refusal("realm.mcakingdoms.court.incumbent_changed", "The holder of that court post changed since you reviewed it.");
+            if (current != null && current.id.equals(incoming.id))
+                throw new Stores.Refusal("realm.mcakingdoms.court.same_holder", "That person already holds this post.");
+            long curGen = seatGeneration(realm.court, role);
+            if (expectedSeatGen > 0 && expectedSeatGen != curGen)
+                throw new Stores.Refusal("realm.mcakingdoms.court.seat_changed", "That court post changed since you reviewed it.");
+            // Verify candidate eligibility, custody, and 1-ordinary-post native cap (excluding acting regency).
+            if (s.custody.values().stream().anyMatch(c -> incoming.id.equals(c.person) && active(c)))
+                throw new Stores.Refusal("realm.mcakingdoms.court.candidate_custody", "That candidate is currently in custody.");
+            if (!incoming.player) {
+                var p = s.people.get(incoming.id);
+                if (p == null || !p.adult || p.status == Society.PersonStatus.DECEASED || !realm.settlements.contains(p.settlement)) {
+                    throw new Stores.Refusal("realm.mcakingdoms.court.candidate_ineligible", "That villager must be an eligible adult resident of this realm.");
+                }
+            } else if (JusticeService.outlaw(s, incoming.id, realm.id)) {
+                throw new Stores.Refusal("realm.mcakingdoms.court.candidate_outlaw", "An outlaw cannot be appointed to the court.");
+            }
+            long heldOrdinary = realm.court.officials.entrySet().stream()
+                    .filter(e -> e.getKey() != role && e.getKey().isOrdinary() && e.getValue() != null && incoming.id.equals(e.getValue().id))
+                    .count();
+            if (heldOrdinary >= 1) {
+                throw new Stores.Refusal("realm.mcakingdoms.court.office_limit", "Native court officials may hold one ordinary post at a time.");
+            }
+
+            boolean directCommit = (incoming.player && incoming.id.equals(actor.getUUID()))
+                    || (!incoming.player && inPersonConfirmed);
+            if (directCommit) {
+                realm.court.officials.put(role, incoming.copy());
+                realm.court.dismissalHolds.remove(role);
+                realm.court.recentlyDismissedUntil.remove(incoming.id);
+                bumpSeatGeneration(realm.court, role);
+                invalidateCourtOffers(s, realm.id, role, null);
+                s.markApplied(opKey);
+                if (current != null) {
+                    s.news(realm.id, "realm.mcakingdoms.news.official_replaced", Conflict.Visibility.PUBLIC,
+                            "rep|" + realm.id + "|" + role + "|" + curGen, incoming.name, current.name, role.name().toLowerCase(Locale.ROOT), realm.name);
+                    return "replaced:" + role.name().toLowerCase(Locale.ROOT);
+                }
+                s.news(realm.id, "realm.mcakingdoms.news.official_appointed", Conflict.Visibility.PUBLIC,
+                        "app|" + realm.id + "|" + role + "|" + curGen, incoming.name, role.name().toLowerCase(Locale.ROOT), realm.name);
+                return "appointed:" + role.name().toLowerCase(Locale.ROOT);
+            }
+            if (!dev.otectus.mcakingdoms.config.McaKingdomsConfig.APPOINTMENT_OFFERS.get())
+                throw new Stores.Refusal("politics.mcakingdoms.refusal.offers_disabled", "Creating new appointment offers is disabled on this server.");
+            if (hasOpenOfferForRole(s, realm.id, role))
+                throw new Stores.Refusal("realm.mcakingdoms.court.offer_pending", "An offer for this court post is already pending; withdraw it first.");
+            if (s.courtOffers.size() >= 1_024)
+                throw new Stores.Refusal("realm.mcakingdoms.court.offers_full", "Too many court offers are recorded.");
+            Polity.CourtOffer offer = new Polity.CourtOffer();
+            offer.id = UUID.randomUUID();
+            offer.realm = realm.id;
+            offer.role = role;
+            offer.kind = !incoming.player ? "NOMINATION" : (current != null ? "REPLACEMENT" : "APPOINTMENT");
+            offer.expectedIncumbent = current == null ? null : current.copy();
+            offer.seatGeneration = curGen;
+            offer.issuer = actor.getUUID();
+            offer.candidate = incoming.copy();
+            offer.termsFingerprint = courtTermsFingerprint(realm, role);
+            offer.authorityFingerprint = dev.otectus.mcakingdoms.politics.GovernmentService.hash(actor.getUUID() + "|" + realm.id + "|" + role);
+            offer.createdAt = s.clock;
+            offer.expiresAt = s.clock + COURT_OFFER_EXPIRY;
+            offer.status = "PENDING";
+            offer.note = note == null ? "" : (note.length() > 256 ? note.substring(0, 256) : note);
+            offer.revision = s.revision;
+            s.courtOffers.put(offer.id, offer);
+            s.markApplied(opKey);
+            return "offer:" + offer.id;
+        });
+    }
+
+    public static void dismissOfficial(ServerPlayer actor, UUID operationId, UUID realmId, Role role) {
+        MinecraftServer server = actor.getServer();
+        String opKey = "court-dismiss:" + operationId;
+        store(server).commit(server, "court-dismiss", s -> {
+            if (s.wasApplied(opKey)) return null;
+            Realm realm = s.realms.get(realmId);
+            if (realm == null || realm.status != Status.ACTIVE || realm.origin == Origin.LEGACY_KINGDOM || realm.origin == Origin.LIVING_VILLAGES)
+                throw new Stores.Refusal("realm.mcakingdoms.court.use_charter", "Cannot dismiss through the native court here.");
+            if (role == null || !role.isOrdinary())
+                throw new Stores.Refusal("realm.mcakingdoms.court.crown_protected", "Ruler and regent seats cannot be dismissed here.");
+            require(server, realm.id, actor, Power.APPOINT);
+            PersonRef removed = realm.court.officials.remove(role);
+            if (removed == null)
+                throw new Stores.Refusal("realm.mcakingdoms.court.seat_vacant", "That court post is already vacant.");
+            bumpSeatGeneration(realm.court, role);
+            invalidateCourtOffers(s, realm.id, role, null);
+            realm.court.dismissalHolds.put(role, s.clock + DISMISSAL_HOLD_TICKS);
+            if (!removed.player) realm.court.recentlyDismissedUntil.put(removed.id, s.clock + DISMISSAL_HOLD_TICKS);
+            s.markApplied(opKey);
+            return null;
+        });
+    }
+
+    public static void resignOfficial(ServerPlayer actor, UUID operationId, UUID realmId, Role role) {
+        MinecraftServer server = actor.getServer();
+        String opKey = "court-resign:" + operationId;
+        store(server).commit(server, "court-resign", s -> {
+            if (s.wasApplied(opKey)) return null;
+            Realm realm = s.realms.get(realmId);
+            if (realm == null || realm.status != Status.ACTIVE || realm.origin == Origin.LEGACY_KINGDOM)
+                throw new Stores.Refusal("realm.mcakingdoms.court.use_charter", "Cannot resign through the native court here.");
+            if (role == null || !role.isOrdinary())
+                throw new Stores.Refusal("realm.mcakingdoms.court.crown_protected", "Use abdication for the ruler seat.");
+            PersonRef held = realm.court.officials.get(role);
+            if (held == null || !held.player || !held.id.equals(actor.getUUID()))
+                throw new Stores.Refusal("realm.mcakingdoms.court.not_holder", "You do not hold that court post.");
+            realm.court.officials.remove(role);
+            bumpSeatGeneration(realm.court, role);
+            invalidateCourtOffers(s, realm.id, role, null);
+            s.markApplied(opKey);
+            return null;
+        });
+    }
+
+    public static String answerCourtOffer(ServerPlayer responder, UUID operationId, UUID offerId, boolean accept) {
+        MinecraftServer server = responder.getServer();
+        String opKey = "court-offer-answer:" + operationId;
+        return store(server).commit(server, "court-offer-answer", s -> {
+            if (s.wasApplied(opKey)) return "already_applied";
+            Polity.CourtOffer offer = s.courtOffers.get(offerId);
+            if (offer == null || !offer.open())
+                throw new Stores.Refusal("realm.mcakingdoms.court.offer_closed", "That court offer is no longer open.");
+            if (s.clock >= offer.expiresAt) {
+                offer.status = "EXPIRED";
+                throw new Stores.Refusal("realm.mcakingdoms.court.offer_expired", "That court offer has expired.");
+            }
+            if (!offer.candidate.player || !offer.candidate.id.equals(responder.getUUID()))
+                throw new Stores.Refusal("realm.mcakingdoms.court.offer_not_yours", "Only the invited player can answer this offer.");
+            if (!accept) {
+                offer.status = "DECLINED";
+                offer.revision = s.revision;
+                s.markApplied(opKey);
+                return "declined";
+            }
+            Realm realm = s.realms.get(offer.realm);
+            if (realm == null || realm.status != Status.ACTIVE || realm.origin == Origin.LEGACY_KINGDOM) {
+                offer.status = "INVALIDATED";
+                throw new Stores.Refusal("realm.mcakingdoms.court.offer_changed", "The realm changed; a fresh offer is needed.");
+            }
+            long curGen = seatGeneration(realm.court, offer.role);
+            PersonRef current = realm.court.officials.get(offer.role);
+            boolean incumbentMatch = (offer.expectedIncumbent == null && current == null)
+                    || (offer.expectedIncumbent != null && current != null && offer.expectedIncumbent.id.equals(current.id));
+            if (curGen != offer.seatGeneration || !incumbentMatch || !courtTermsFingerprint(realm, offer.role).equals(offer.termsFingerprint)) {
+                offer.status = "INVALIDATED";
+                throw new Stores.Refusal("realm.mcakingdoms.court.offer_changed", "That court post changed while your offer was waiting; request a fresh offer.");
+            }
+            // Verify issuer authority from persisted court records (works with issuer offline!).
+            Set<Power> issuerPowers = Authority.powersOf(Authority.courtRoles(realm, offer.issuer));
+            if (!issuerPowers.contains(Power.APPOINT) || (isRulerIncapacitated(s, realm) && realm.court.ruler != null && realm.court.ruler.id.equals(offer.issuer))) {
+                offer.status = "INVALIDATED";
+                throw new Stores.Refusal("realm.mcakingdoms.court.issuer_lost_authority", "The issuer no longer has authority to appoint.");
+            }
+            if (JusticeService.outlaw(s, responder.getUUID(), realm.id))
+                throw new Stores.Refusal("realm.mcakingdoms.court.candidate_outlaw", "An outlaw cannot take a court seat.");
+            long heldOrdinary = realm.court.officials.entrySet().stream()
+                    .filter(e -> e.getKey() != offer.role && e.getKey().isOrdinary() && e.getValue() != null && responder.getUUID().equals(e.getValue().id))
+                    .count();
+            if (heldOrdinary >= 1)
+                throw new Stores.Refusal("realm.mcakingdoms.court.office_limit", "You already hold an ordinary post in this court.");
+            realm.court.officials.put(offer.role, new PersonRef(responder.getUUID(), true, responder.getGameProfile().getName()));
+            realm.court.dismissalHolds.remove(offer.role);
+            bumpSeatGeneration(realm.court, offer.role);
+            offer.status = "ACCEPTED";
+            offer.revision = s.revision;
+            invalidateCourtOffers(s, realm.id, offer.role, offer.id);
+            s.markApplied(opKey);
+            return "accepted:" + offer.role.name().toLowerCase(Locale.ROOT);
+        });
+    }
+
+    public static void withdrawCourtOffer(ServerPlayer actor, UUID operationId, UUID offerId) {
+        MinecraftServer server = actor.getServer();
+        String opKey = "court-offer-withdraw:" + operationId;
+        store(server).commit(server, "court-offer-withdraw", s -> {
+            if (s.wasApplied(opKey)) return null;
+            Polity.CourtOffer offer = s.courtOffers.get(offerId);
+            if (offer == null || !offer.open())
+                throw new Stores.Refusal("realm.mcakingdoms.court.offer_closed", "That court offer is no longer open.");
+            Realm realm = s.realms.get(offer.realm);
+            if (!offer.issuer.equals(actor.getUUID()) && (realm == null || !can(server, realm.id, actor.getUUID(), Power.APPOINT)))
+                throw new Stores.Refusal("realm.mcakingdoms.refusal.power", "You do not have authority to withdraw this offer.");
+            offer.status = "WITHDRAWN";
+            offer.revision = s.revision;
+            s.markApplied(opKey);
+            return null;
+        });
+    }
+
+    public static void releaseStaffingHold(ServerPlayer actor, UUID operationId, UUID realmId, Role role) {
+        MinecraftServer server = actor.getServer();
+        String opKey = "court-release-hold:" + operationId;
+        store(server).commit(server, "court-release-hold", s -> {
+            if (s.wasApplied(opKey)) return null;
+            Realm realm = s.realms.get(realmId);
+            if (realm == null || realm.status != Status.ACTIVE || realm.origin == Origin.LEGACY_KINGDOM)
+                throw new Stores.Refusal("realm.mcakingdoms.view.no_realm", "No native realm here.");
+            require(server, realm.id, actor, Power.APPOINT);
+            if (role == null) realm.court.dismissalHolds.clear();
+            else realm.court.dismissalHolds.remove(role);
+            s.markApplied(opKey);
+            return null;
+        });
     }
 
     public static boolean active(Justice.Custody c) {

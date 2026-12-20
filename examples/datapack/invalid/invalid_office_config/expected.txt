@@ -1,0 +1,3 @@
+politics
+example:mcakingdoms/governments/harbor_league_charter.json
+which is not a loaded office definition

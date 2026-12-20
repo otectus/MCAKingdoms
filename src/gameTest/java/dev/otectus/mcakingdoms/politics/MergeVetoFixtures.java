@@ -32,7 +32,11 @@ public final class MergeVetoFixtures {
         known.addAll(List.of(leader.getUUID(), steward.getUUID()));
         require(politics, leader, Action.BOOTSTRAP, "mcakingdoms:serenum_charter", capital, leader);
         require(politics, leader, Action.APPOINT, "mcakingdoms:local_steward", capital, leader);
-        require(politics, leader, Action.APPOINT, "mcakingdoms:local_steward", other, steward);
+        Result offer = politics.appointOrOffer(leader, UUID.randomUUID(), politics.revision(), "mcakingdoms:serenum",
+                "mcakingdoms:local_steward", other, new Person(steward.getUUID(), Kind.PLAYER), 0L, false, "");
+        if (!offer.success()) throw new IllegalStateException("OFFER failed: " + offer.message());
+        Result accepted = politics.answerOfficeOffer(steward, UUID.randomUUID(), politics.revision(), UUID.fromString(offer.recordId()), true, "");
+        if (!accepted.success()) throw new IllegalStateException("ACCEPT failed: " + accepted.message());
         return politics;
     }
 

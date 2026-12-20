@@ -1,0 +1,180 @@
+package dev.otectus.mcakingdoms.api.conversation;
+
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+
+import java.util.*;
+
+/**
+ * Versioned, reflection-friendly server-side conversational governance facade (0.6.0 §9.1).
+ *
+ * <p>All parameters and returned payloads use primitives, {@link String}, {@link UUID}, and deeply immutable
+ * {@link List}/{@link Map} structures with zero implementation class exposure so companion mods (such as
+ * MCA: Conversations) can bind by exact method descriptors without static linkage.
+ *
+ * <p>Providers attach and detach per {@link MinecraftServer} instance to remain safe across integrated-server restarts.
+ */
+public final class KingdomAudienceApi {
+    public static final int CONTRACT_VERSION = 1;
+
+    public interface Provider {
+        Map<String, Object> capabilities(MinecraftServer server);
+        Map<String, Object> open(ServerPlayer viewer, Entity speaker, UUID session);
+        Map<String, Object> choose(ServerPlayer viewer, Entity speaker, UUID session,
+                                   long pageRevision, UUID choice, String input);
+        Map<String, Object> check(ServerPlayer viewer, UUID operation);
+        void close(ServerPlayer viewer, UUID session);
+    }
+
+    private static final Map<MinecraftServer, Provider> PROVIDERS = new WeakHashMap<>();
+
+    private KingdomAudienceApi() { }
+
+    public static int contractVersion() {
+        return CONTRACT_VERSION;
+    }
+
+    public static synchronized void attach(MinecraftServer server, Provider provider) {
+        Objects.requireNonNull(server, "server");
+        Objects.requireNonNull(provider, "provider");
+        PROVIDERS.put(server, provider);
+    }
+
+    public static synchronized void detach(MinecraftServer server) {
+        if (server != null) PROVIDERS.remove(server);
+    }
+
+    private static synchronized Provider provider(MinecraftServer server) {
+        return server == null ? null : PROVIDERS.get(server);
+    }
+
+    public static Map<String, Object> capabilities(MinecraftServer server) {
+        if (server == null || !server.isSameThread()) return unavailableCapabilities("server_thread_required");
+        Provider p = provider(server);
+        if (p == null) return unavailableCapabilities("provider_unavailable");
+        try {
+            return freezeMap(p.capabilities(server));
+        } catch (RuntimeException failure) {
+            return unavailableCapabilities("capability_error");
+        }
+    }
+
+    public static Map<String, Object> open(ServerPlayer viewer, Entity speaker, UUID session) {
+        if (viewer == null || speaker == null || session == null || viewer.getServer() == null) {
+            return refusedPage("invalid_arguments", "Audience request is missing a valid speaker or session.");
+        }
+        MinecraftServer server = viewer.getServer();
+        if (!server.isSameThread()) return refusedPage("server_thread_required", "Audience requires the server thread.");
+        Provider p = provider(server);
+        if (p == null) return refusedPage("provider_unavailable", "Kingdom conversational governance is unavailable.");
+        try {
+            return freezeMap(p.open(viewer, speaker, session));
+        } catch (RuntimeException failure) {
+            return refusedPage("audience_error", "Could not open kingdom affairs right now.");
+        }
+    }
+
+    public static Map<String, Object> choose(ServerPlayer viewer, Entity speaker, UUID session,
+                                             long pageRevision, UUID choice, String input) {
+        if (viewer == null || speaker == null || session == null || choice == null || viewer.getServer() == null) {
+            return refusedPage("invalid_arguments", "Choice submission is missing required identifiers.");
+        }
+        MinecraftServer server = viewer.getServer();
+        if (!server.isSameThread()) return refusedPage("server_thread_required", "Audience requires the server thread.");
+        Provider p = provider(server);
+        if (p == null) return refusedPage("provider_unavailable", "Kingdom conversational governance is unavailable.");
+        String boundedInput = input == null ? "" : (input.length() > 256 ? input.substring(0, 256) : input);
+        try {
+            return freezeMap(p.choose(viewer, speaker, session, pageRevision, choice, boundedInput));
+        } catch (RuntimeException failure) {
+            return refusedPage("audience_error", "Could not process that selection right now.");
+        }
+    }
+
+    public static Map<String, Object> check(ServerPlayer viewer, UUID operation) {
+        if (viewer == null || operation == null || viewer.getServer() == null) {
+            return Map.of("outcome", "UNKNOWN", "reasonKey", "invalid_arguments", "message", "No operation to check.");
+        }
+        MinecraftServer server = viewer.getServer();
+        if (!server.isSameThread()) {
+            return Map.of("outcome", "UNKNOWN", "reasonKey", "server_thread_required", "message", "Check requires the server thread.");
+        }
+        Provider p = provider(server);
+        if (p == null) {
+            return Map.of("outcome", "UNKNOWN", "reasonKey", "provider_unavailable", "message", "Kingdom service is unavailable.");
+        }
+        try {
+            return freezeMap(p.check(viewer, operation));
+        } catch (RuntimeException failure) {
+            return Map.of("outcome", "UNKNOWN", "reasonKey", "check_error", "message", "Could not verify operation status.");
+        }
+    }
+
+    public static void close(ServerPlayer viewer, UUID session) {
+        if (viewer == null || session == null || viewer.getServer() == null) return;
+        MinecraftServer server = viewer.getServer();
+        if (!server.isSameThread()) return;
+        Provider p = provider(server);
+        if (p == null) return;
+        try {
+            p.close(viewer, session);
+        } catch (RuntimeException ignored) { }
+    }
+
+    private static Map<String, Object> unavailableCapabilities(String reason) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("contractVersion", CONTRACT_VERSION);
+        out.put("available", false);
+        out.put("access", "OFF");
+        out.put("reason", reason);
+        out.put("categories", List.of());
+        return Collections.unmodifiableMap(out);
+    }
+
+    private static Map<String, Object> refusedPage(String reasonKey, String message) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("contractVersion", CONTRACT_VERSION);
+        out.put("outcome", "REFUSED");
+        out.put("reasonKey", reasonKey);
+        out.put("speakerLine", message);
+        out.put("categories", List.of());
+        out.put("choices", List.of());
+        return Collections.unmodifiableMap(out);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> freezeMap(Map<String, Object> raw) {
+        if (raw == null || raw.isEmpty()) return Map.of();
+        Map<String, Object> copy = new LinkedHashMap<>();
+        for (var e : raw.entrySet()) {
+            if (e.getKey() == null || e.getValue() == null) continue;
+            copy.put(e.getKey(), freezeValue(e.getValue()));
+        }
+        return Collections.unmodifiableMap(copy);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object freezeValue(Object value) {
+        if (value instanceof String || value instanceof Boolean || value instanceof Number || value instanceof UUID) {
+            return value;
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> copy = new LinkedHashMap<>();
+            for (var e : map.entrySet()) {
+                if (e.getKey() != null && e.getValue() != null) {
+                    copy.put(String.valueOf(e.getKey()), freezeValue(e.getValue()));
+                }
+            }
+            return Collections.unmodifiableMap(copy);
+        }
+        if (value instanceof Collection<?> col) {
+            List<Object> list = new ArrayList<>(col.size());
+            for (Object item : col) {
+                if (item != null) list.add(freezeValue(item));
+            }
+            return Collections.unmodifiableList(list);
+        }
+        return String.valueOf(value);
+    }
+}

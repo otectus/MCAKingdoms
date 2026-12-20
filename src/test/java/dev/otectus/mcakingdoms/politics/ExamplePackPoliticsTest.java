@@ -12,11 +12,18 @@ class ExamplePackPoliticsTest {
     void exampleCharterLoads() {
         var shipped = PoliticalDefinitions.parse(MemoryResources.shipped());
         var example = PoliticalDefinitions.parse(MemoryResources.withExamplePack());
-        assertEquals(shipped.size() + 1, example.size());
+        assertEquals(shipped.size() + 2, example.size());
         var charter = example.get("example:harbor_league_charter");
         assertNotNull(charter);
         assertEquals("government", charter.kind());
         assertTrue(charter.offices().contains("mcakingdoms:leader"));
+        assertFalse(charter.offices().contains("mcakingdoms:registrar"));
+        var council = example.get("example:harbor_council_charter");
+        assertNotNull(council);
+        assertEquals("government", council.kind());
+        assertTrue(council.offices().contains("mcakingdoms:registrar"));
+        assertTrue(council.offices().contains("mcakingdoms:works_reeve"));
+        assertTrue(council.offices().contains("mcakingdoms:commons_speaker"));
     }
 
     @Test

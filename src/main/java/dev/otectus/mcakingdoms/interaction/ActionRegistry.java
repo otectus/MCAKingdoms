@@ -134,7 +134,10 @@ public final class ActionRegistry {
         public final ServerPlayer player;
         private final Map<String,String> values;
         private final Map<String,Choice> selected;
-        public Context(ServerPlayer player,Map<String,String> values,Map<String,Choice> selected){this.player=player;this.values=Map.copyOf(values);this.selected=Map.copyOf(selected);}
+        private final UUID operationId;
+        public Context(ServerPlayer player,Map<String,String> values,Map<String,Choice> selected){this(player,values,selected,UUID.randomUUID());}
+        public Context(ServerPlayer player,Map<String,String> values,Map<String,Choice> selected,UUID operationId){this.player=player;this.values=Map.copyOf(values);this.selected=Map.copyOf(selected);this.operationId=operationId==null?UUID.randomUUID():operationId;}
+        public UUID operationId(){return operationId;}
         public net.minecraft.server.MinecraftServer server(){return player.getServer();}
         public String text(String key){return values.getOrDefault(key,"");}
         // Typed reads explain a bad value in words; the JDK's own messages ("For input string: x") are not for players.

@@ -50,8 +50,11 @@ class TownsteadMappingsTest {
     void theBundledMappingsAreAllValid() throws IOException {
         var snapshot = TownsteadMappings.parse(files(BUNDLED));
         assertEquals(List.of(), snapshot.problems());
-        assertEquals(3, snapshot.institutions().size());
+        assertEquals(4, snapshot.institutions().size());
         assertTrue(snapshot.institutions().get("mcakingdoms:learning").families().contains("archives"));
+        assertTrue(snapshot.institutions().get("mcakingdoms:learning").families().contains("chartroom"));
+        assertTrue(snapshot.institutions().get("mcakingdoms:guild").families().contains("engineer_workshop"));
+        assertTrue(dev.otectus.mcakingdoms.api.authority.KingdomsAuthorityApi.find(null).isEmpty());
         assertEquals(6, snapshot.livery().size(), "one design for each built-in kingdom");
         assertEquals(TownsteadMappings.TRIGGERS, snapshot.triggers());
         assertEquals(3, snapshot.reactions().size());

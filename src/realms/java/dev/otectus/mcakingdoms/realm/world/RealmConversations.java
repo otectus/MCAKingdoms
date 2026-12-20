@@ -1,5 +1,7 @@
 package dev.otectus.mcakingdoms.realm.world;
 
+import dev.otectus.mcakingdoms.api.politics.KingdomsPoliticsApi;
+import dev.otectus.mcakingdoms.realm.model.Authority;
 import dev.otectus.mcakingdoms.realm.model.Conflict;
 import dev.otectus.mcakingdoms.realm.model.Polity;
 import dev.otectus.mcakingdoms.realm.model.RealmState;
@@ -19,20 +21,11 @@ import java.util.UUID;
 
 /**
  * Political conversation with a realm's people (docs/COMPATIBILITY.md, MCA Conversations): the
- * service behind {@code api/realms/RealmConversationApi}. Everything is decided from the records and the viewer's
- * verified standing, never from dialogue text, and goes through the same checks as Kingdom Tasks:
- * <ul>
- *   <li><b>Context</b> filtered by viewer: the realm the speaker serves, the speaker's role, the viewer's residence,
- *   outlaw status, favours and open petitions, and the actions open to this viewer with this speaker.</li>
- *   <li><b>Actions</b> keyed by operation id (a repeated operation answers with the first result and does nothing):
- *   {@code audience}, {@code petition:<kind>}, {@code redeem_favor:<kind>} (a petition that spends a favour the realm
- *   owes the viewer, once, when it is granted), {@code accept_job} (the speaker's settlement's oldest open job).</li>
- *   <li><b>Evidence</b>: what the viewer may hear from this speaker: news the viewer was told, and realm knowledge the
- *   speaker's realm holds that is not secret, only for the realm's own residents.</li>
- *   <li><b>Commitments</b>: an undecided petition is the court's promise to decide it; an accepted job is the viewer's
- *   promise to do it. {@link #commitment} reports {@code PENDING}, {@code KEPT}, {@code BROKEN}, {@code VOID} or
- *   {@code UNKNOWN}, from the records, safely repeatable.</li>
- * </ul>
+ * service behind {@code api/realms/RealmConversationApi} (v1 contract preserved).
+ *
+ * <p>0.6.0 fixes: separates speaker office/residence from physical standing location, recognizes regents and
+ * {@code LEGACY_KINGDOM} charter officeholders, resolves explicit favours before evaluation (eliminating double
+ * redemption), and writes operation receipts inside the same atomic {@code RealmStore.commit} transaction.
  */
 public final class RealmConversations {
     private RealmConversations() {
@@ -40,23 +33,61 @@ public final class RealmConversations {
 
     public static final int MAX_OPERATIONS = 2_000;
 
-    /** The realm the speaker serves: a court member's realm, else the realm governing the settlement they live or stand in. */
-    static Optional<Polity.Realm> realmOf(MinecraftServer server, RealmState s, Entity speaker) {
+    /**
+     * The realm the speaker represents (official seat or confirmed residence), falling back to physical location
+     * only when no office or residence links the speaker.
+     */
+    public static Optional<Polity.Realm> realmOf(MinecraftServer server, RealmState s, Entity speaker) {
+        UUID speakerId = speaker.getUUID();
+        // 1. Native/seeded/founded court holder (ruler, regent, or official).
         for (Polity.Realm r : s.realms.values()) {
-            if (r.court.ruler != null && speaker.getUUID().equals(r.court.ruler.id)) return Optional.of(r);
-            for (var o : r.court.officials.values()) if (o != null && speaker.getUUID().equals(o.id)) return Optional.of(r);
+            if (r.status != Polity.Status.ACTIVE) continue;
+            if (r.court.ruler != null && speakerId.equals(r.court.ruler.id)) return Optional.of(r);
+            if (r.court.regent != null && speakerId.equals(r.court.regent.id)) return Optional.of(r);
+            for (var o : r.court.officials.values()) if (o != null && speakerId.equals(o.id)) return Optional.of(r);
         }
-        var person = s.people.get(speaker.getUUID());
+        // 2. LEGACY_KINGDOM charter officeholder.
+        if (server != null) {
+            var politics = KingdomsPoliticsApi.get(server);
+            for (Polity.Realm r : s.realms.values()) {
+                if (r.status != Polity.Status.ACTIVE || r.origin != Polity.Origin.LEGACY_KINGDOM || r.legacyKingdom.isEmpty()) continue;
+                var gov = politics.government(r.legacyKingdom);
+                if (gov.isPresent() && gov.get().offices().values().stream().anyMatch(o -> o.holder().id().equals(speakerId))) {
+                    return Optional.of(r);
+                }
+            }
+        }
+        // 3. Confirmed residence in realm population.
+        var person = s.people.get(speakerId);
         if (person != null && person.settlement != null && s.sovereignty.containsKey(person.settlement))
             return Optional.ofNullable(s.realms.get(s.sovereignty.get(person.settlement)));
+        // 4. Location fallback (for public context/directions only; role stays "resident").
         if (speaker.level() instanceof net.minecraft.server.level.ServerLevel level) return RealmService.realmAt(level, speaker.blockPosition());
         return Optional.empty();
     }
 
     static String role(Polity.Realm r, UUID speaker) {
+        return role(null, r, speaker);
+    }
+
+    public static String role(MinecraftServer server, Polity.Realm r, UUID speaker) {
+        if (r.origin == Polity.Origin.LEGACY_KINGDOM && server != null && !r.legacyKingdom.isEmpty()) {
+            var gov = KingdomsPoliticsApi.get(server).government(r.legacyKingdom);
+            if (gov.isPresent()) {
+                for (var office : gov.get().offices().values()) {
+                    if (!office.holder().id().equals(speaker)) continue;
+                    Polity.Role mapped = Authority.legacyRole(office.definitionId());
+                    if (mapped == Polity.Role.RULER) return "ruler";
+                    if (mapped != null) return "official:" + mapped.name().toLowerCase(Locale.ROOT);
+                    return "official:" + office.definitionId();
+                }
+            }
+            return "resident";
+        }
         if (r.court.ruler != null && speaker.equals(r.court.ruler.id)) return "ruler";
         if (r.court.regent != null && speaker.equals(r.court.regent.id)) return "regent";
-        for (var e : r.court.officials.entrySet()) if (e.getValue() != null && speaker.equals(e.getValue().id)) return "official:" + e.getKey().name().toLowerCase(Locale.ROOT);
+        for (var e : r.court.officials.entrySet())
+            if (e.getValue() != null && speaker.equals(e.getValue().id)) return "official:" + e.getKey().name().toLowerCase(Locale.ROOT);
         return "resident";
     }
 
@@ -70,7 +101,7 @@ public final class RealmConversations {
         out.put("version", 1);
         out.put("realm", r.id.toString());
         out.put("realmName", r.name);
-        out.put("speakerRole", role(r, speaker.getUUID()));
+        out.put("speakerRole", role(server, r, speaker.getUUID()));
         boolean resident = RealmService.residenceRealms(viewer).contains(r.id);
         boolean outlaw = JusticeService.outlaw(s, viewer.getUUID(), r.id);
         long favours = s.favors.values().stream().filter(f -> r.id.equals(f.debtorRealm) && viewer.getUUID().equals(f.creditor) && !f.redeemed && s.clock < f.expires).count();
@@ -79,15 +110,19 @@ public final class RealmConversations {
         out.put("outlaw", outlaw);
         out.put("favours", (int) favours);
         out.put("openPetitions", (int) open);
-        out.put("actions", actions(s, r, viewer, speaker, outlaw, favours > 0));
+        out.put("actions", actions(server, s, r, viewer, speaker, outlaw, favours > 0));
         out.put("evidence", evidence(s, r, viewer, resident));
         return Optional.of(out);
     }
 
     static List<String> actions(RealmState s, Polity.Realm r, ServerPlayer viewer, Entity speaker, boolean outlaw, boolean favour) {
+        return actions(null, s, r, viewer, speaker, outlaw, favour);
+    }
+
+    static List<String> actions(MinecraftServer server, RealmState s, Polity.Realm r, ServerPlayer viewer, Entity speaker, boolean outlaw, boolean favour) {
         List<String> out = new ArrayList<>();
-        if (outlaw) return out; // an outlaw is heard by no court until their case is settled
-        boolean court = !role(r, speaker.getUUID()).equals("resident");
+        if (outlaw) return out;
+        boolean court = !role(server, r, speaker.getUUID()).equals("resident");
         if (court) out.add("audience");
         for (Conflict.PetitionKind k : Conflict.PetitionKind.values()) {
             if (k == Conflict.PetitionKind.AUDIENCE) continue;
@@ -126,9 +161,18 @@ public final class RealmConversations {
         return out;
     }
 
-    /** One action; repeating {@code operation} returns the first result. */
+    private static void recordOpInTx(RealmState s, UUID operation, Map<String, Object> result) {
+        String encoded = result.get("state") + "|" + result.get("reason") + "|" + result.get("commitment");
+        s.conversationOps.put(operation, encoded);
+        while (s.conversationOps.size() > MAX_OPERATIONS) {
+            s.conversationOps.remove(s.conversationOps.keySet().iterator().next());
+        }
+    }
+
+    /** One action; repeating {@code operation} returns the first result. Persists effect and receipt atomically in one commit. */
     public static Map<String, Object> act(ServerPlayer viewer, Entity speaker, String action, UUID operation) {
-        if (viewer == null || speaker == null || action == null || operation == null) return answer("REJECTED", "realm.mcakingdoms.conversation.invalid", "");
+        if (viewer == null || speaker == null || action == null || operation == null)
+            return answer("REJECTED", "realm.mcakingdoms.conversation.invalid", "");
         MinecraftServer server = viewer.getServer();
         RealmState read = RealmService.state(server);
         String recorded = read.conversationOps.get(operation);
@@ -138,43 +182,62 @@ public final class RealmConversations {
         if (speaker.distanceToSqr(viewer) > 8 * 8) return answer("REJECTED", "realm.mcakingdoms.conversation.too_far", "");
         Map<String, Object> ctx = context(viewer, speaker).orElse(Map.of());
         @SuppressWarnings("unchecked") List<String> allowed = (List<String>) ctx.getOrDefault("actions", List.of());
-        if (!allowed.contains(action)) return remember(server, operation, answer("REJECTED", Boolean.TRUE.equals(ctx.get("outlaw"))
-                ? "realm.mcakingdoms.petition.refused.outlaw" : "realm.mcakingdoms.conversation.not_allowed", ""));
-        Map<String, Object> result;
+        if (!allowed.contains(action)) {
+            Map<String, Object> denied = answer("REJECTED", Boolean.TRUE.equals(ctx.get("outlaw"))
+                    ? "realm.mcakingdoms.petition.refused.outlaw" : "realm.mcakingdoms.conversation.not_allowed", "");
+            return remember(server, operation, denied);
+        }
         try {
             if (action.equals("accept_job")) {
-                Society.Job job = openJob(read, realm, speaker).orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.job.closed", "This job is no longer open."));
-                JobService.accept(viewer, job.id);
-                result = answer("COMMITTED", "realm.mcakingdoms.conversation.job_accepted", "job:" + job.id);
-            } else {
-                boolean redeem = action.startsWith("redeem_favor:");
-                String kindName = action.substring(action.indexOf(':') + 1).toUpperCase(Locale.ROOT);
-                Conflict.PetitionKind kind = action.equals("audience") ? Conflict.PetitionKind.AUDIENCE : Conflict.PetitionKind.valueOf(kindName);
-                Conflict.Petition p = RealmService.store(server).commit(server, "conversation-petition", s -> {
-                    Conflict.Petition filed = RealmPetitions.file(server, s, realm.id, viewer, kind, "");
-                    if (redeem) {
-                        var favour = RealmPetitions.favor(s, realm.id, viewer.getUUID()).orElse(null);
-                        if (favour == null) throw new Stores.Refusal("realm.mcakingdoms.conversation.no_favor", "This realm owes you no favour.");
-                        filed.favor = favour.id;
-                        if (filed.status == Conflict.PetitionStatus.GRANTED && !favour.redeemed) { favour.redeemed = true; favour.redemption = kind.name(); }
-                    }
-                    return filed;
+                final UUID[] acceptedJob = new UUID[1];
+                Map<String, Object> res = RealmService.store(server).commit(server, "conversation-job", s -> {
+                    String again = s.conversationOps.get(operation);
+                    if (again != null) return decode(again);
+                    Polity.Realm liveRealm = s.realms.get(realm.id);
+                    Society.Job job = liveRealm == null ? null : openJob(s, liveRealm, speaker).orElse(null);
+                    if (job == null) throw new Stores.Refusal("realm.mcakingdoms.job.closed", "This job is no longer open.");
+                    if (JusticeService.outlaw(s, viewer.getUUID(), job.realm))
+                        throw new Stores.Refusal("realm.mcakingdoms.job.outlaw", "Outlaws may not take realm jobs.");
+                    job.status = Society.JobStatus.ACCEPTED;
+                    job.player = viewer.getUUID();
+                    acceptedJob[0] = job.id;
+                    Map<String, Object> out = answer("COMMITTED", "realm.mcakingdoms.conversation.job_accepted", "job:" + job.id);
+                    recordOpInTx(s, operation, out);
+                    return out;
                 });
+                if (acceptedJob[0] != null) QuestContracts.started(viewer, acceptedJob[0]);
+                return res;
+            }
+            boolean redeem = action.startsWith("redeem_favor:");
+            String kindName = action.substring(action.indexOf(':') + 1).toUpperCase(Locale.ROOT);
+            Conflict.PetitionKind kind = action.equals("audience") ? Conflict.PetitionKind.AUDIENCE : Conflict.PetitionKind.valueOf(kindName);
+            return RealmService.store(server).commit(server, "conversation-petition", s -> {
+                String again = s.conversationOps.get(operation);
+                if (again != null) return decode(again);
+                UUID favorId = null;
+                if (redeem) {
+                    var favour = RealmPetitions.favor(s, realm.id, viewer.getUUID()).orElse(null);
+                    if (favour == null) throw new Stores.Refusal("realm.mcakingdoms.conversation.no_favor", "This realm owes you no favour.");
+                    favorId = favour.id;
+                }
+                Conflict.Petition p = RealmPetitions.file(server, s, realm.id, viewer, kind, "", null, favorId);
                 String state = switch (p.status) {
                     case GRANTED -> "COMMITTED";
                     case REFUSED, WITHDRAWN -> "REJECTED";
                     case OPEN -> "PENDING_ACKNOWLEDGEMENT";
                 };
-                result = answer(state, p.reason.isEmpty() ? "realm.mcakingdoms.conversation.petition_heard" : p.reason, p.status == Conflict.PetitionStatus.OPEN ? "petition:" + p.id : "");
-            }
+                Map<String, Object> out = answer(state, p.reason.isEmpty() ? "realm.mcakingdoms.conversation.petition_heard" : p.reason,
+                        p.status == Conflict.PetitionStatus.OPEN ? "petition:" + p.id : "");
+                recordOpInTx(s, operation, out);
+                return out;
+            });
         } catch (Stores.Refusal refused) {
-            result = answer("REJECTED", refused.key, "");
+            return remember(server, operation, answer("REJECTED", refused.key, ""));
         } catch (IllegalArgumentException unknown) {
-            result = answer("REJECTED", "realm.mcakingdoms.api.unknown_kind", "");
+            return remember(server, operation, answer("REJECTED", "realm.mcakingdoms.api.unknown_kind", ""));
         } catch (IllegalStateException unwritable) {
             return answer("BLOCKED", "realm.mcakingdoms.store.read_only", "");
         }
-        return remember(server, operation, result);
     }
 
     static Map<String, Object> answer(String state, String reason, String commitment) {
@@ -186,16 +249,12 @@ public final class RealmConversations {
     }
 
     static Map<String, Object> remember(MinecraftServer server, UUID operation, Map<String, Object> result) {
-        String encoded = result.get("state") + "|" + result.get("reason") + "|" + result.get("commitment");
         try {
             RealmService.store(server).commit(server, "conversation-op", s -> {
-                s.conversationOps.put(operation, encoded);
-                while (s.conversationOps.size() > MAX_OPERATIONS) s.conversationOps.remove(s.conversationOps.keySet().iterator().next());
+                recordOpInTx(s, operation, result);
                 return null;
             });
-        } catch (RuntimeException failure) {
-            // The action itself is already durable; a lost memo only means a retried operation is answered afresh.
-        }
+        } catch (RuntimeException ignored) { }
         return result;
     }
 
@@ -216,7 +275,7 @@ public final class RealmConversations {
                 if (p == null) return "UNKNOWN";
                 return switch (p.status) {
                     case OPEN -> "PENDING";
-                    case GRANTED, REFUSED -> "KEPT"; // the court's promise was to decide it
+                    case GRANTED, REFUSED -> "KEPT";
                     case WITHDRAWN -> "VOID";
                 };
             }

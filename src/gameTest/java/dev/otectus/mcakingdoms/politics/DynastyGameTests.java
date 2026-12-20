@@ -152,7 +152,9 @@ public class DynastyGameTests {
         var seat = settlement(helper, identity, "dynasty-elect", 1);
         run(politics, one, req(politics, Action.BOOTSTRAP, SERENUM + "_charter", seat.id().toString(), new Person(one.getUUID(), Kind.PLAYER)));
         check(politics.adoptTransitionRule(one, UUID.randomUUID(), politics.revision(), SERENUM, new PoliticalTransition.Rule(true, false, 1200, 200, 1200, 4, Set.of())).success(), "Rule refused");
-        run(politics, one, req(politics, Action.APPOINT, "mcakingdoms:local_steward", seat.id().toString(), new Person(two.getUUID(), Kind.PLAYER)));
+        Result stewardOffer = politics.appointOrOffer(one, UUID.randomUUID(), politics.revision(), SERENUM, "mcakingdoms:local_steward", seat.id(), new Person(two.getUUID(), Kind.PLAYER), 0L, false, "");
+        check(stewardOffer.success(), stewardOffer.message());
+        check(politics.answerOfficeOffer(two, UUID.randomUUID(), politics.revision(), UUID.fromString(stewardOffer.recordId()), true, "").success(), "Steward accept refused");
         Result opened = politics.openElection(one, UUID.randomUUID(), politics.revision(), SERENUM, List.of(two.getUUID(), three.getUUID()));
         check(opened.success(), opened.message());
         UUID election = UUID.fromString(opened.recordId());

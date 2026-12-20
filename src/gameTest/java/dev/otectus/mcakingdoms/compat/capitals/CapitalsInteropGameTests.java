@@ -80,7 +80,9 @@ public class CapitalsInteropGameTests {
             check(!refused.success() && refused.message().equals("politics.mcakingdoms.refusal.capitals_managed"), "Succession stayed writable: " + refused.message());
             var leader = politics.execute(ruler, req(politics, Action.REMOVE_OFFICE, CROWN, "mcakingdoms:leader", "", null));
             check(!leader.success() && leader.message().equals("politics.mcakingdoms.refusal.capitals_managed"), "The leader's office stayed writable: " + leader.message());
-            var civic = politics.execute(ruler, req(politics, Action.APPOINT, CROWN, "mcakingdoms:chancellor", "", minister));
+            var civicOffer = politics.appointOrOffer(ruler, UUID.randomUUID(), politics.revision(), CROWN, "mcakingdoms:chancellor", null, new Person(minister.getUUID(), Kind.PLAYER), 0L, false, "");
+            check(civicOffer.success(), "A civic office offer must still be allowed: " + civicOffer.message());
+            var civic = politics.answerOfficeOffer(minister, UUID.randomUUID(), politics.revision(), UUID.fromString(civicOffer.recordId()), true, "");
             check(civic.success(), "A civic office must still be appointed: " + civic.message());
             check(politics.execute(ruler, req(politics, Action.BOOTSTRAP, OTHER, OTHER + "_charter", elsewhere.id().toString(), ruler)).success(), "Another kingdom must still be founded natively");
 

@@ -77,14 +77,170 @@ public final class PoliticalTasks {
                 definition("government"),pick("person","First leader","founding_leader").after("kingdom")));
         task("founding_status","Check whether you can found a government","Explains whether a government can be founded for the kingdom of your recorded residence, and what is missing if not. Read-only.",false,false,List.of(),PoliticalTasks::foundingStatus);
         action(Action.SEAT,"Move the capital",false,List.of(kingdom(),pick("target","New capital","settlement")));
-        var scope=pick("target","Office jurisdiction",c->{var list=new ArrayList<ActionRegistry.Choice>();list.add(ActionRegistry.Choice.of("",tr("politics.mcakingdoms.scope.kingdom_wide","Kingdom-wide office")));list.addAll(c.choices("settlement"));return list;});
-        action(Action.APPOINT,"Appoint an official",false,List.of(kingdom(),definition("office"),person(),scope));
+        var scope=pick("target","Office jurisdiction",c->{var list=new ArrayList<ActionRegistry.Choice>();if(!dev.otectus.mcakingdoms.politics.GovernmentActionPolicy.isLocalOnlyOffice(c.text("definition")))list.add(ActionRegistry.Choice.of("",tr("politics.mcakingdoms.scope.kingdom_wide","Kingdom-wide office")));list.addAll(c.choices("settlement"));return list;}).after("definition");
+        task("appoint","Appoint an official",false,true,List.of(kingdom(),definition("office"),person(),scope),c->{
+            if(service(c) instanceof dev.otectus.mcakingdoms.politics.GovernmentService government){
+                var entity=BasicTargets.entity(c,"person");
+                Person candidate=new Person(entity.getUUID(),entity instanceof Player?Politics.Kind.PLAYER:Politics.Kind.NPC);
+                UUID sc=c.text("target").isBlank()?null:UUID.fromString(c.text("target"));
+                String key=sc==null?c.text("definition"):c.text("definition")+"@"+sc;
+                boolean inPerson=candidate.kind()==Politics.Kind.NPC&&entity.distanceToSqr(c.player)<=64.0;
+                Result res=government.appointOrOffer(c.player,c.operationId(),government.revision(),c.text("kingdom"),c.text("definition"),sc,candidate,government.seatGeneration(c.text("kingdom"),key),inPerson,"");
+                if(!res.success())throw new IllegalArgumentException(res.message());
+                if(candidate.kind()==Politics.Kind.PLAYER&&!candidate.id().equals(c.player.getUUID())||!inPerson&&candidate.kind()==Politics.Kind.NPC){
+                    return Outcome.pending(PlayerWords.component(res.message()),res.recordId());
+                }
+                return Outcomes.political("appoint",res.recordId(),Outcomes.politicalState(c,res.recordId()));
+            }
+            return execute(c,Action.APPOINT,c.text("definition"));
+        });
         // The removal form lists the offices actually held, each with this player's decision from the same policy the
         // service enforces (H02): an elected leader's office stays listed with its reason but cannot be chosen.
         targets("occupied_office",PoliticalTasks::occupiedOffices);
         targetHint("occupied_office",tr("politics.mcakingdoms.office.none_occupied","No office of this kingdom is occupied."));
         task("remove_office","Remove an official",false,true,List.of(kingdom(),pick("office","Office to vacate","occupied_office").after("kingdom")),
-                c->result(c,"remove_office",service(c).execute(c.player,new Request(UUID.randomUUID(),service(c).revision(),Action.REMOVE_OFFICE,c.text("kingdom"),c.meta("office","definition"),c.meta("office","scope"),null,"","","",0,0,0))));
+                c->result(c,"remove_office",service(c).execute(c.player,new Request(c.operationId(),service(c).revision(),Action.REMOVE_OFFICE,c.text("kingdom"),c.meta("office","definition"),c.meta("office","scope"),null,"","","",0,0,0))));
+        targets("replaceable_office",PoliticalTasks::replaceableOffices);
+        targetHint("replaceable_office",tr("politics.mcakingdoms.office.none_replaceable","No ordinary office of this kingdom is occupied."));
+        task("replace_office","Replace an official","Replace the current holder of an ordinary office in one step, or send a replacement offer to another player while the current holder remains in place.",false,true,
+                List.of(kingdom(),pick("office","Office to hand over","replaceable_office").after("kingdom"),person()),c->{
+            var gov=gov(c);
+            var entity=BasicTargets.entity(c,"person");
+            Person incoming=new Person(entity.getUUID(),entity instanceof Player?Politics.Kind.PLAYER:Politics.Kind.NPC);
+            String def=c.meta("office","definition");
+            String scopeStr=c.meta("office","scope");
+            UUID sc=scopeStr.isBlank()?null:UUID.fromString(scopeStr);
+            Person expectedIncumbent=new Person(UUID.fromString(c.meta("office","holder")),Politics.Kind.valueOf(c.meta("office","holderKind")));
+            long expectedGen=Long.parseLong(c.meta("office","generation"));
+            boolean inPerson=incoming.kind()==Politics.Kind.NPC&&entity.distanceToSqr(c.player)<=64.0;
+            Result res=gov.replaceOffice(c.player,c.operationId(),gov.revision(),c.text("kingdom"),def,sc,expectedIncumbent,incoming,expectedGen,inPerson,"");
+            if(!res.success())throw new IllegalArgumentException(res.message());
+            boolean pending=(incoming.kind()==Politics.Kind.PLAYER&&!incoming.id().equals(c.player.getUUID()))||(incoming.kind()==Politics.Kind.NPC&&!inPerson);
+            return pending?Outcome.pending(PlayerWords.component(res.message()),res.recordId()):Outcome.applied(PlayerWords.component(res.message()),res.recordId());
+        });
+        task("transfer_office","Transfer an official to another post","Move a current holder between two ordinary offices of the same kingdom in one step, or keep both within the charter limit.",false,true,
+                List.of(kingdom(),pick("office","Current office","replaceable_office").after("kingdom"),definition("office"),scope,toggle("keep_both","Keep both offices if within limit?")),c->{
+            var gov=gov(c);
+            String fromKey=c.text("office");
+            Person holder=new Person(UUID.fromString(c.meta("office","holder")),Politics.Kind.valueOf(c.meta("office","holderKind")));
+            long fromGen=Long.parseLong(c.meta("office","generation"));
+            UUID toSc=c.text("target").isBlank()?null:UUID.fromString(c.text("target"));
+            String toKey=toSc==null?c.text("definition"):c.text("definition")+"@"+toSc;
+            long toGen=gov.seatGeneration(c.text("kingdom"),toKey);
+            Person destIncumbent=gov.government(c.text("kingdom")).map(g->g.offices().get(toKey)).map(Office::holder).orElse(null);
+            boolean inPerson=holder.kind()==Politics.Kind.NPC;
+            Result res=gov.transferOffice(c.player,c.operationId(),gov.revision(),c.text("kingdom"),fromKey,c.text("definition"),toSc,holder,destIncumbent,fromGen,toGen,c.bool("keep_both"),inPerson,"");
+            if(!res.success())throw new IllegalArgumentException(res.message());
+            return holder.kind()==Politics.Kind.PLAYER&&!holder.id().equals(c.player.getUUID())?Outcome.pending(PlayerWords.component(res.message()),res.recordId()):Outcome.applied(PlayerWords.component(res.message()),res.recordId());
+        });
+        targets("own_ordinary_office",PoliticalTasks::ownOrdinaryOffices);
+        targetHint("own_ordinary_office",tr("politics.mcakingdoms.office.none_held","You do not hold an ordinary office in this kingdom."));
+        task("resign_office","Step down from an office","Resign from one ordinary charter office you currently hold.",false,true,
+                List.of(kingdom(),pick("office","Your office","own_ordinary_office").after("kingdom")),c->{
+            var gov=gov(c);
+            Result res=gov.resignOffice(c.player,c.operationId(),gov.revision(),c.text("kingdom"),c.text("office"));
+            if(!res.success())throw new IllegalArgumentException(res.message());
+            return Outcome.applied(PlayerWords.component(res.message()),res.recordId());
+        });
+        targets("pending_office_offer",PoliticalTasks::pendingOffers);
+        targetHint("pending_office_offer",tr("politics.mcakingdoms.offer.none_pending","You have no pending office offers."));
+        task("answer_offer","Answer an office offer","Accept or decline a pending appointment, replacement, or transfer offer addressed to you.",false,true,
+                List.of(pick("offer","Pending offer","pending_office_offer"),toggle("accept","Accept this office?")),c->{
+            var gov=gov(c);
+            UUID offerId=c.uuid("offer");
+            var offer=gov.offer(offerId).orElseThrow(()->new IllegalArgumentException("politics.mcakingdoms.refusal.offer_closed"));
+            Result res;
+            if(offer.kind()==OfferKind.NOMINATION&&c.bool("accept")) res=gov.confirmNominationInPerson(c.player,c.operationId(),gov.revision(),offerId);
+            else res=gov.answerOfficeOffer(c.player,c.operationId(),gov.revision(),offerId,c.bool("accept"),"");
+            if(!res.success())throw new IllegalArgumentException(res.message());
+            return Outcome.applied(PlayerWords.component(res.message()),res.recordId());
+        });
+        task("withdraw_offer","Withdraw an office offer","Withdraw a pending appointment or replacement offer; any current holder remains in place.",false,true,
+                List.of(pick("offer","Pending offer","pending_office_offer")),c->{
+            var gov=gov(c);
+            Result res=gov.withdrawOfficeOffer(c.player,c.operationId(),gov.revision(),c.uuid("offer"));
+            if(!res.success())throw new IllegalArgumentException(res.message());
+            return Outcome.applied(PlayerWords.component(res.message()),res.recordId());
+        });
+        task("amend_offices","Adopt local offices","Amend an existing constitution to adopt the bundled local offices (Registrar, Reeve of Works, Speaker for the Commons) and optional civilian NPC agreement responses.",false,true,
+                List.of(kingdom(),optionalMulti("offices","Local offices to adopt",c->List.of(
+                        ActionRegistry.Choice.of(dev.otectus.mcakingdoms.politics.GovernmentActionPolicy.REGISTRAR,definitionTitle("politics.mcakingdoms.registrar")),
+                        ActionRegistry.Choice.of(dev.otectus.mcakingdoms.politics.GovernmentActionPolicy.WORKS_REEVE,definitionTitle("politics.mcakingdoms.works_reeve")),
+                        ActionRegistry.Choice.of(dev.otectus.mcakingdoms.politics.GovernmentActionPolicy.COMMONS_SPEAKER,definitionTitle("politics.mcakingdoms.commons_speaker")))),
+                        toggle("npc_responses","Allow NPC ratifiers to evaluate incoming civilian agreements?")),c->{
+            var gov=gov(c);
+            Set<String> offices=new LinkedHashSet<>();
+            for(String s:c.text("offices").split(","))if(!s.isBlank())offices.add(s.strip());
+            Result res=gov.amendLocalOffices(c.player,c.operationId(),gov.revision(),c.text("kingdom"),offices,c.bool("npc_responses"));
+            if(!res.success())throw new IllegalArgumentException(res.message());
+            return Outcome.applied(PlayerWords.component(res.message()),res.recordId());
+        });
+        targets("local_concern_issue",PoliticalTasks::discoverableConcerns);
+        targets("active_concern",PoliticalTasks::activeConcerns);
+        task("public_concerns","Raise or review a public concern","Bring a verified settlement shortage or unfunded public work before the council, or sponsor and update an existing concern.",false,true,
+                List.of(pick("target","Settlement","settlement"),pick("mode","Action",c->List.of(
+                        ActionRegistry.Choice.of("raise",tr("politics.mcakingdoms.concern.mode.raise","Raise a verified local issue")),
+                        ActionRegistry.Choice.of("sponsor",tr("politics.mcakingdoms.concern.mode.sponsor","Sponsor an open concern")),
+                        ActionRegistry.Choice.of("dismiss",tr("politics.mcakingdoms.concern.mode.dismiss","Dismiss an open concern")))),
+                        pick("issue","Issue or concern",c->c.text("mode").equals("raise")?c.choices("local_concern_issue"):c.choices("active_concern")).after("target","mode"),
+                        text("reason","Reason (required when dismissing)","",true)),c->{
+            var gov=gov(c);
+            UUID settlementId=c.uuid("target");
+            String mode=c.text("mode");
+            Result res;
+            if(mode.equals("raise")){
+                res=gov.raiseConcern(c.player,c.operationId(),gov.revision(),settlementId,c.meta("issue","sourceKind"),c.meta("issue","sourceRef"));
+            }else{
+                ConcernState nextState=mode.equals("sponsor")?ConcernState.SPONSORED:ConcernState.DISMISSED;
+                res=gov.updateConcern(c.player,c.operationId(),gov.revision(),c.uuid("issue"),nextState,c.text("reason"),"");
+            }
+            if(!res.success())throw new IllegalArgumentException(res.message());
+            return Outcome.applied(PlayerWords.component(res.message()),res.recordId());
+        });
+        targets("agreement_draft",PoliticalTasks::openDrafts);
+        task("agreement_draft","Prepare or review an agreement draft","Save, send, return, withdraw, or convert a nonbinding diplomatic draft into a formal agreement proposal.",false,true,
+                List.of(kingdom(),pick("mode","Action",c->List.of(
+                        ActionRegistry.Choice.of("save",tr("politics.mcakingdoms.draft.mode.save","Save private draft")),
+                        ActionRegistry.Choice.of("send_new",tr("politics.mcakingdoms.draft.mode.send_new","Save and send draft")),
+                        ActionRegistry.Choice.of("send",tr("politics.mcakingdoms.draft.mode.send","Send saved draft")),
+                        ActionRegistry.Choice.of("return",tr("politics.mcakingdoms.draft.mode.return","Return draft with note")),
+                        ActionRegistry.Choice.of("accept_as_proposal",tr("politics.mcakingdoms.draft.mode.propose","Submit draft as formal proposal")),
+                        ActionRegistry.Choice.of("withdraw",tr("politics.mcakingdoms.draft.mode.withdraw","Withdraw draft")))),
+                        pick("counterpart","Other kingdom","kingdom"),
+                        definition("agreement"),
+                        new Field("draft","Existing draft","interaction.mcakingdoms.help.pick",ActionRegistry.Kind.CHOICE,"",true,c->c.choices("agreement_draft"),"agreement_draft").after("kingdom","mode"),
+                        text("text","Terms explanation or note","",true)),c->{
+            var gov=gov(c);
+            String mode=c.text("mode");
+            Result res;
+            if(mode.equals("save")||mode.equals("send_new")){
+                res=gov.createOrUpdateDraft(c.player,c.operationId(),gov.revision(),c.text("kingdom"),c.text("counterpart"),c.text("definition"),null,c.text("text"),0L,mode.equals("send_new"));
+            }else{
+                res=gov.respondToDraft(c.player,c.operationId(),gov.revision(),c.uuid("draft"),mode,c.text("text"));
+            }
+            if(!res.success())throw new IllegalArgumentException(res.message());
+            return mode.equals("accept_as_proposal")?Outcome.pending(PlayerWords.component(res.message()),res.recordId()):Outcome.applied(PlayerWords.component(res.message()),res.recordId());
+        });
+        task("office_duty","Perform a bounded office duty","Carry out a specific clerical duty belonging to your charter office (Registrar, Reeve of Works, Speaker, Herald, or Keeper of Records).",false,true,
+                List.of(kingdom(),pick("duty","Duty",c->enums(dev.otectus.mcakingdoms.politics.OfficeDutyPolicy.DutyAction.values())),
+                        new Field("target","Settlement (for local offices)","interaction.mcakingdoms.help.pick",ActionRegistry.Kind.CHOICE,"",true,c->c.choices("settlement"),"settlement"),
+                        text("record","Record or project ID","",true),
+                        text("detail","Note","",true)),c->{
+            var gov=gov(c);
+            var duty=dev.otectus.mcakingdoms.politics.OfficeDutyPolicy.DutyAction.valueOf(c.text("duty").toUpperCase(Locale.ROOT));
+            UUID sc=c.text("target").isBlank()?null:UUID.fromString(c.text("target"));
+            Result res=gov.performOfficeDuty(c.player,c.operationId(),gov.revision(),c.text("kingdom"),sc,duty,c.text("record"),c.text("detail"));
+            if(!res.success())throw new IllegalArgumentException(res.message());
+            return Outcome.applied(PlayerWords.component(res.message()),res.recordId());
+        });
+        targets("active_assignment",PoliticalTasks::activeAssignments);
+        task("limited_assignment","Manage a limited assignment","Deliver or return a bounded small-settlement assignment entrusted to you.",false,true,
+                List.of(pick("assignment","Assignment","active_assignment"),toggle("deliver","Mark delivered (No to return)?")),c->{
+            var gov=gov(c);
+            Result res=gov.resolveLimitedAssignment(c.player,c.operationId(),gov.revision(),c.uuid("assignment"),c.bool("deliver"),"");
+            if(!res.success())throw new IllegalArgumentException(res.message());
+            return Outcome.applied(PlayerWords.component(res.message()),res.recordId());
+        });
         action(Action.DELEGATE,"Authorize a political responsibility",false,List.of(kingdom(),pick("person","Player","player"),pick("definition","Responsibility",c->enums(Arrays.stream(Permission.values()).filter(p->p!=Permission.DELEGATE).toArray(Permission[]::new)))));
         action(Action.REVOKE,"Revoke a player's mandates",false,List.of(kingdom(),pick("person","Player","player")));
         action(Action.PROPOSE,"Propose an agreement",false,List.of(kingdom(),pick("counterpart","Other kingdom","kingdom"),definition("agreement"),text("text","Agreement terms")));
@@ -107,18 +263,99 @@ public final class PoliticalTasks {
         action(Action.ABDICATE,"Abdicate leadership",false,List.of(kingdom()));action(Action.SUCCEED,"Confirm succession",false,List.of(kingdom()));
         action(Action.HOUSE,"Record a political house",false,List.of(kingdom(),text("definition","House name"),person(),text("text","House motto","",true)));
         task("transition_rule","Set election and regency rules",false,true,List.of(kingdom(),toggle("elections","Allow elections?"),pick("electorate","Who votes",c->List.of(ActionRegistry.Choice.of("council",tr("politics.mcakingdoms.electorate.council","Council only"),tr("politics.mcakingdoms.electorate.council.detail","Office holders and mandate holders")),
-                ActionRegistry.Choice.of("residents",tr("politics.mcakingdoms.electorate.residents","Council and residents"),tr("politics.mcakingdoms.electorate.residents.detail","Also every connected player whose civic residence is in the kingdom")))),toggle("regency","Allow regency?"),pick("time_unit","Duration units",c->List.of(ActionRegistry.Choice.of("minutes",tr("politics.mcakingdoms.unit.minutes","Game minutes")),ActionRegistry.Choice.of("seconds",tr("politics.mcakingdoms.unit.seconds","Game seconds")),ActionRegistry.Choice.of("ticks",tr("politics.mcakingdoms.unit.ticks","Game ticks (advanced)")))),number("election_duration","Election duration",60).within(PoliticalTasks::term).after("time_unit"),number("grace_duration","Tie grace duration",10).within(PoliticalTasks::grace).after("time_unit"),number("regency_duration","Regency duration",60).within(PoliticalTasks::term).after("time_unit"),optionalMulti("permissions","Regent responsibilities",c->enums(Arrays.stream(Permission.values()).filter(p->p!=Permission.DELEGATE).toArray(Permission[]::new)))),c->{Set<Permission> permissions=new HashSet<>();for(String v:c.text("permissions").split(","))if(!v.isBlank())permissions.add(Permission.valueOf(v.toUpperCase(Locale.ROOT)));return result(c,"transition_rule",service(c).adoptTransitionRule(c.player,UUID.randomUUID(),service(c).revision(),c.text("kingdom"),new PoliticalTransition.Rule(c.bool("elections"),c.bool("regency"),duration(c,"election_duration"),duration(c,"grace_duration"),duration(c,"regency_duration"),8,permissions,PoliticalTransition.Electorate.valueOf(c.text("electorate").toUpperCase(Locale.ROOT)))));});
-        task("election_open","Open a leadership election",false,true,List.of(kingdom(),multi("candidates","Nominate candidates",c->c.choices("player"))),c->result(c,"election_open",service(c).openElection(c.player,UUID.randomUUID(),service(c).revision(),c.text("kingdom"),Arrays.stream(c.text("candidates").split(",")).map(UUID::fromString).toList())));
-        task("election_vote","Vote in an election",false,true,List.of(pick("election","Election","election"),pick("candidate","Candidate",c->service(c).election(c.player,c.uuid("election")).orElseThrow().candidates().stream().map(id->new ActionRegistry.Choice(id.toString(),BasicTargets.player(c,id))).toList()).after("election")),c->result(c,"election_vote",service(c).castBallot(c.player,UUID.randomUUID(),service(c).revision(),c.uuid("election"),c.uuid("candidate"))));
-        task("election_close","Close and count an election",false,true,List.of(pick("election","Election","election")),c->result(c,"election_close",service(c).closeElection(c.player,UUID.randomUUID(),service(c).revision(),c.uuid("election"))));
+                ActionRegistry.Choice.of("residents",tr("politics.mcakingdoms.electorate.residents","Council and residents"),tr("politics.mcakingdoms.electorate.residents.detail","Also every connected player whose civic residence is in the kingdom")))),toggle("regency","Allow regency?"),pick("time_unit","Duration units",c->List.of(ActionRegistry.Choice.of("minutes",tr("politics.mcakingdoms.unit.minutes","Game minutes")),ActionRegistry.Choice.of("seconds",tr("politics.mcakingdoms.unit.seconds","Game seconds")),ActionRegistry.Choice.of("ticks",tr("politics.mcakingdoms.unit.ticks","Game ticks (advanced)")))),number("election_duration","Election duration",60).within(PoliticalTasks::term).after("time_unit"),number("grace_duration","Tie grace duration",10).within(PoliticalTasks::grace).after("time_unit"),number("regency_duration","Regency duration",60).within(PoliticalTasks::term).after("time_unit"),optionalMulti("permissions","Regent responsibilities",c->enums(Arrays.stream(Permission.values()).filter(p->p!=Permission.DELEGATE).toArray(Permission[]::new)))),c->{Set<Permission> permissions=new HashSet<>();for(String v:c.text("permissions").split(","))if(!v.isBlank())permissions.add(Permission.valueOf(v.toUpperCase(Locale.ROOT)));return result(c,"transition_rule",service(c).adoptTransitionRule(c.player,c.operationId(),service(c).revision(),c.text("kingdom"),new PoliticalTransition.Rule(c.bool("elections"),c.bool("regency"),duration(c,"election_duration"),duration(c,"grace_duration"),duration(c,"regency_duration"),8,permissions,PoliticalTransition.Electorate.valueOf(c.text("electorate").toUpperCase(Locale.ROOT)))));});
+        task("election_open","Open a leadership election",false,true,List.of(kingdom(),multi("candidates","Nominate candidates",c->c.choices("player"))),c->result(c,"election_open",service(c).openElection(c.player,c.operationId(),service(c).revision(),c.text("kingdom"),Arrays.stream(c.text("candidates").split(",")).map(UUID::fromString).toList())));
+        task("election_vote","Vote in an election",false,true,List.of(pick("election","Election","election"),pick("candidate","Candidate",c->service(c).election(c.player,c.uuid("election")).orElseThrow().candidates().stream().map(id->new ActionRegistry.Choice(id.toString(),BasicTargets.player(c,id))).toList()).after("election")),c->result(c,"election_vote",service(c).castBallot(c.player,c.operationId(),service(c).revision(),c.uuid("election"),c.uuid("candidate"))));
+        task("election_close","Close and count an election",false,true,List.of(pick("election","Election","election")),c->result(c,"election_close",service(c).closeElection(c.player,c.operationId(),service(c).revision(),c.uuid("election"))));
         task("election_inspect","Read an election",false,false,List.of(pick("election","Election","election")),c->{var e=service(c).election(c.player,c.uuid("election")).orElseThrow();return List.of(c.choice("election").shown(),tr("politics.mcakingdoms.election.status","Status: %s",enumLabel(e.state())),
                 tr("politics.mcakingdoms.election.candidates","Candidates: %s",String.join(", ",e.candidates().stream().map(id->BasicTargets.player(c,id)).toList())),tr("politics.mcakingdoms.election.ballots","Ballots: %s of %s",e.ballotsCast(),e.electorateSize()),
                 tr("politics.mcakingdoms.election.you","You may vote: %s; your vote is recorded: %s",Component.translatable(e.viewerEligible()?"gui.yes":"gui.no"),Component.translatable(e.viewerVoted()?"gui.yes":"gui.no")),
                 tr("politics.mcakingdoms.election.times","Voting closes in: %s; tie grace ends in: %s",Names.remainingText(c.server(),e.deadline()),Names.remainingText(c.server(),e.graceUntil())),
                 tr("politics.mcakingdoms.election.winner","Winner: %s",e.winner().<Object>map(id->BasicTargets.player(c,id)).orElse(tr("politics.mcakingdoms.election.no_winner","no winner recorded"))));});
-        task("appoint_regent","Appoint a temporary regent",false,true,List.of(kingdom(),pick("person","Regent","player")),c->result(c,"appoint_regent",service(c).appointRegent(c.player,UUID.randomUUID(),service(c).revision(),c.text("kingdom"),c.uuid("person"))));
-        task("end_regency","End a regency",false,true,List.of(kingdom()),c->result(c,"end_regency",service(c).endRegency(c.player,UUID.randomUUID(),service(c).revision(),c.text("kingdom"))));
+        task("appoint_regent","Appoint a temporary regent",false,true,List.of(kingdom(),pick("person","Regent","player")),c->result(c,"appoint_regent",service(c).appointRegent(c.player,c.operationId(),service(c).revision(),c.text("kingdom"),c.uuid("person"))));
+        task("end_regency","End a regency",false,true,List.of(kingdom()),c->result(c,"end_regency",service(c).endRegency(c.player,c.operationId(),service(c).revision(),c.text("kingdom"))));
         probes();
+    }
+    private static dev.otectus.mcakingdoms.politics.GovernmentService gov(Context c){
+        if(service(c) instanceof dev.otectus.mcakingdoms.politics.GovernmentService g)return g;
+        throw new IllegalStateException("politics.mcakingdoms.refusal.no_government");
+    }
+    private static List<ActionRegistry.Choice> replaceableOffices(Context c){
+        if(!(service(c) instanceof dev.otectus.mcakingdoms.politics.GovernmentService government)||c.text("kingdom").isBlank())return List.of();
+        String kingdom=c.text("kingdom");var knowledge=dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.get(c.server());var out=new ArrayList<ActionRegistry.Choice>();
+        for(var o:government.occupiedOffices(c.player,kingdom)){
+            if(dev.otectus.mcakingdoms.politics.GovernmentActionPolicy.isLeaderOffice(o.key()))continue;
+            Component scope=o.settlement()==null?tr("politics.mcakingdoms.scope.kingdom_wide","Kingdom-wide office")
+                    :knowledge.visible(c.player,o.settlement())?dev.otectus.mcakingdoms.api.McaKingdomsApi.get(c.server()).getSettlement(o.settlement()).<Component>map(v->Component.literal(v.displayName())).orElse(tr("politics.mcakingdoms.scope.unknown_settlement","A settlement you have not discovered"))
+                    :tr("politics.mcakingdoms.scope.unknown_settlement","A settlement you have not discovered");
+            Component holder=tr("politics.mcakingdoms.office.holder","Held by %s",o.holderName());
+            long gen=government.seatGeneration(kingdom,o.key());
+            var meta=new HashMap<String,String>(Map.of("definition",o.definitionId(),"scope",o.scope(),"kingdom",kingdom,"holder",o.holder().id().toString(),"holderKind",o.holder().kind().name(),"generation",Long.toString(gen),"revision",Long.toString(service(c).revision())));
+            var denial=government.actionDenial(c.player,kingdom,Action.REPLACE_OFFICE,dev.otectus.mcakingdoms.politics.GovernmentActionPolicy.Target.office(o.key()));
+            Component detail=denial.isPresent()?tr("politics.mcakingdoms.office.cannot_remove","%s. You cannot vacate it: %s",holder,PlayerWords.component(denial.get())):holder;
+            if(denial.isPresent())meta.put(ActionRegistry.UNAVAILABLE,"true");
+            out.add(ActionRegistry.Choice.of(o.key(),tr("politics.mcakingdoms.office.choice","%s · %s",definitionTitle(o.title()),scope),detail,meta));
+        }
+        return out;
+    }
+    private static List<ActionRegistry.Choice> ownOrdinaryOffices(Context c){
+        if(!(service(c) instanceof dev.otectus.mcakingdoms.politics.GovernmentService government)||c.text("kingdom").isBlank())return List.of();
+        String kingdom=c.text("kingdom");var out=new ArrayList<ActionRegistry.Choice>();
+        for(var o:government.occupiedOffices(c.player,kingdom)){
+            if(dev.otectus.mcakingdoms.politics.GovernmentActionPolicy.isLeaderOffice(o.key()))continue;
+            if(o.holder().kind()==Politics.Kind.PLAYER&&o.holder().id().equals(c.player.getUUID())){
+                out.add(ActionRegistry.Choice.of(o.key(),definitionTitle(o.title()),Component.literal(o.holderName()),Map.of("kingdom",kingdom,"revision",Long.toString(service(c).revision()))));
+            }
+        }
+        return out;
+    }
+    private static List<ActionRegistry.Choice> pendingOffers(Context c){
+        if(!(service(c) instanceof dev.otectus.mcakingdoms.politics.GovernmentService government))return List.of();
+        var out=new ArrayList<ActionRegistry.Choice>();
+        for(var offer:government.openOffersForViewer(c.player)){
+            Component label=tr("politics.mcakingdoms.offer.choice","%s · %s",definitionTitle("politics.mcakingdoms."+offer.definitionId().replace("mcakingdoms:","")),kingdomLabel(c,offer.kingdom()));
+            Component detail=Component.literal(offer.kind().name().toLowerCase(Locale.ROOT)+" · "+Names.remainingText(c.server(),offer.expiresAt()));
+            out.add(ActionRegistry.Choice.of(offer.id().toString(),label,detail,Map.of("kingdom",offer.kingdom(),"revision",Long.toString(offer.revision()))));
+        }
+        return out;
+    }
+    private static List<ActionRegistry.Choice> discoverableConcerns(Context c){
+        if(c.text("target").isBlank())return List.of();
+        UUID settlementId=c.uuid("target");
+        var api=dev.otectus.mcakingdoms.api.McaKingdomsApi.get(c.server());
+        var out=new ArrayList<ActionRegistry.Choice>();
+        for(var issue:dev.otectus.mcakingdoms.politics.PublicConcernService.discoverIssues(c.server(),api,settlementId)){
+            out.add(ActionRegistry.Choice.of(issue.sourceKind()+"|"+issue.sourceRef(),tr(issue.summaryKey(),issue.sourceKind(),issue.summaryArgs().toArray()),
+                    Component.literal(issue.sourceRef()),Map.of("sourceKind",issue.sourceKind(),"sourceRef",issue.sourceRef())));
+        }
+        return out;
+    }
+    private static List<ActionRegistry.Choice> activeConcerns(Context c){
+        if(!(service(c) instanceof dev.otectus.mcakingdoms.politics.GovernmentService government)||c.text("target").isBlank())return List.of();
+        var out=new ArrayList<ActionRegistry.Choice>();
+        for(var concern:government.concernsForSettlement(c.uuid("target"))){
+            if(!concern.active())continue;
+            out.add(ActionRegistry.Choice.of(concern.id().toString(),tr(concern.summaryKey(),concern.sourceKind(),concern.summaryArgs().toArray()),
+                    Component.literal(concern.state().name().toLowerCase(Locale.ROOT))));
+        }
+        return out;
+    }
+    private static List<ActionRegistry.Choice> openDrafts(Context c){
+        if(!(service(c) instanceof dev.otectus.mcakingdoms.politics.GovernmentService government))return List.of();
+        var out=new ArrayList<ActionRegistry.Choice>();
+        for(var d:government.draftsForViewer(c.player)){
+            out.add(ActionRegistry.Choice.of(d.id().toString(),tr("politics.mcakingdoms.draft.choice","%s · %s -> %s",definitionTitle("politics.mcakingdoms."+d.definitionId().replace("mcakingdoms:","")),kingdomLabel(c,d.proposer()),kingdomLabel(c,d.recipient())),
+                    Component.literal(d.state().name().toLowerCase(Locale.ROOT))));
+        }
+        return out;
+    }
+    private static List<ActionRegistry.Choice> activeAssignments(Context c){
+        if(!(service(c) instanceof dev.otectus.mcakingdoms.politics.GovernmentService government))return List.of();
+        var out=new ArrayList<ActionRegistry.Choice>();
+        for(var a:government.assignmentsForViewer(c.player)){
+            out.add(ActionRegistry.Choice.of(a.id().toString(),tr(a.summaryKey(),a.taskKind()),Names.remainingText(c.server(),a.expiresAt())));
+        }
+        return out;
     }
     private static List<ActionRegistry.Choice> occupiedOffices(Context c){
         if(!(service(c) instanceof dev.otectus.mcakingdoms.politics.GovernmentService government)||c.text("kingdom").isBlank())return List.of();
@@ -196,7 +433,7 @@ public final class PoliticalTasks {
         Person person=null;if(!c.text("person").isEmpty()){var entity=BasicTargets.entity(c,"person");person=new Person(entity.getUUID(),entity instanceof Player?Politics.Kind.PLAYER:Politics.Kind.NPC);}
         String hash=action==Action.SIGN?c.meta("target","hash"):"";int x=0,y=0,z=0;if(c.choice("building")!=null){x=Integer.parseInt(c.meta("building","x"));y=Integer.parseInt(c.meta("building","y"));z=Integer.parseInt(c.meta("building","z"));}
         if(action==Action.DELEGATE)definition=definition.toUpperCase(Locale.ROOT);
-        return result(c,action.name().toLowerCase(Locale.ROOT),service(c).execute(c.player,new Request(UUID.randomUUID(),service(c).revision(),action,c.text("kingdom"),definition,c.text("target"),person,c.text("counterpart"),c.text("text"),hash,x,y,z)));
+        return result(c,action.name().toLowerCase(Locale.ROOT),service(c).execute(c.player,new Request(c.operationId(),service(c).revision(),action,c.text("kingdom"),definition,c.text("target"),person,c.text("counterpart"),c.text("text"),hash,x,y,z)));
     }
     /**
      * A committed decision as it stands now (F07): a proposal awaiting a signature or a petition awaiting review is

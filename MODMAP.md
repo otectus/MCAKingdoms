@@ -24,7 +24,9 @@ Machine-generated map of this mod. Read this first when picking the project up.
 dev.otectus.mcakingdoms                              1 file
 dev.otectus.mcakingdoms.advancement                  2 files
 dev.otectus.mcakingdoms.api                          21 files
+dev.otectus.mcakingdoms.api.authority                3 files
 dev.otectus.mcakingdoms.api.civic                    4 files
+dev.otectus.mcakingdoms.api.conversation             1 file
 dev.otectus.mcakingdoms.api.event                    11 files
 dev.otectus.mcakingdoms.api.external                 4 files
 dev.otectus.mcakingdoms.api.factions                 11 files
@@ -70,6 +72,7 @@ dev.otectus.mcakingdoms.compat.townstead.network     3 files
 dev.otectus.mcakingdoms.compat.townstead.v1          2 files
 dev.otectus.mcakingdoms.compat.waystones             6 files
 dev.otectus.mcakingdoms.config                       2 files
+dev.otectus.mcakingdoms.conversation                 5 files
 dev.otectus.mcakingdoms.core                         18 files
 dev.otectus.mcakingdoms.data                         6 files
 dev.otectus.mcakingdoms.development                  15 files
@@ -85,7 +88,7 @@ dev.otectus.mcakingdoms.guide                        2 files
 dev.otectus.mcakingdoms.heraldry                     7 files
 dev.otectus.mcakingdoms.integration                  3 files
 dev.otectus.mcakingdoms.integration.gating           1 file
-dev.otectus.mcakingdoms.interaction                  38 files
+dev.otectus.mcakingdoms.interaction                  39 files
 dev.otectus.mcakingdoms.item                         5 files
 dev.otectus.mcakingdoms.kingdom                      3 files
 dev.otectus.mcakingdoms.knowledge                    1 file
@@ -95,7 +98,7 @@ dev.otectus.mcakingdoms.naming                       3 files
 dev.otectus.mcakingdoms.network                      14 files
 dev.otectus.mcakingdoms.perf                         2 files
 dev.otectus.mcakingdoms.persistence                  12 files
-dev.otectus.mcakingdoms.politics                     12 files
+dev.otectus.mcakingdoms.politics                     16 files
 dev.otectus.mcakingdoms.politics.dynasty             12 files
 dev.otectus.mcakingdoms.presentation                 5 files
 dev.otectus.mcakingdoms.settlement                   6 files
@@ -207,6 +210,7 @@ Also: `sounds.json` present.
 Run `check_mod.py` for a full consistency check (missing models, lang keys, textures).
 
 <!-- MODMAP:AUTO:END — everything below is hand-maintained and preserved -->
+
 
 
 

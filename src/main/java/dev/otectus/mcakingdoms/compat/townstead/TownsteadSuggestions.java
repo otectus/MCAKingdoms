@@ -27,8 +27,15 @@ import java.util.UUID;
  * whose Townstead system is switched off simply never applies. The owning task or commission decides everything else.
  */
 final class TownsteadSuggestions {
-    /** Families that make a learning site for the {@code learning} signal. */
+    /** Default families that make a learning site for the {@code learning} signal alongside datapack mappings. */
     static final Set<String> LEARNING = Set.of("library", "archives");
+
+    static boolean isLearningFamily(String family) {
+        if (family == null || family.isEmpty()) return false;
+        if (LEARNING.contains(family)) return true;
+        var mapped = TownsteadMappings.institution("mcakingdoms:learning");
+        return mapped.isPresent() && mapped.get().families().contains(family);
+    }
 
     private final Map<String, Track> tracks = new LinkedHashMap<>(16, 0.75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<String, Track> eldest) { return size() > 2_048; }
@@ -117,7 +124,7 @@ final class TownsteadSuggestions {
             }
             case LEARNING -> {
                 if (!context.careersUsable()) yield OptionalDouble.empty();
-                boolean site = context.buildings().stream().anyMatch(b -> LEARNING.contains(b.building().family()) && b.verifiedComplete());
+                boolean site = context.buildings().stream().anyMatch(b -> isLearningFamily(b.building().family()) && b.verifiedComplete());
                 yield OptionalDouble.of(site ? 1.0 : 0.0);
             }
             case SPIRIT_TIER -> context.spirit().map(s -> OptionalDouble.of(s.tier())).orElse(OptionalDouble.empty());

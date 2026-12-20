@@ -19,7 +19,7 @@ import java.util.UUID;
  * read-only and unchanged.
  */
 public final class RealmState {
-    public static final int SCHEMA = 1;
+    public static final int SCHEMA = 2;
     /** One simulation day. */
     public static final long DAY = 24_000L;
 
@@ -38,6 +38,7 @@ public final class RealmState {
     public LinkedHashMap<UUID, Polity.Occupation> occupations = new LinkedHashMap<>();
     public LinkedHashMap<UUID, Polity.Enrollment> enrollment = new LinkedHashMap<>();
     public LinkedHashMap<String, Polity.SeedReceipt> seeds = new LinkedHashMap<>();
+    public LinkedHashMap<UUID, Polity.CourtOffer> courtOffers = new LinkedHashMap<>();
 
     public LinkedHashMap<UUID, Economy.Store> stores = new LinkedHashMap<>();
     public List<Economy.LedgerEntry> ledger = new ArrayList<>();
@@ -213,6 +214,18 @@ public final class RealmState {
         if (custodyTransfers == null) custodyTransfers = new LinkedHashMap<>();
         if (governedClaims == null) governedClaims = new LinkedHashMap<>();
         if (conversationOps == null) conversationOps = new LinkedHashMap<>();
+        if (courtOffers == null) courtOffers = new LinkedHashMap<>();
+        for (var r : realms.values()) {
+            if (r.court == null) r.court = new Polity.Court();
+            if (r.court.officials == null) r.court.officials = new LinkedHashMap<>();
+            if (r.court.seatGenerations == null) r.court.seatGenerations = new LinkedHashMap<>();
+            if (r.court.dismissalHolds == null) r.court.dismissalHolds = new LinkedHashMap<>();
+            if (r.court.seatDailySpent == null) r.court.seatDailySpent = new LinkedHashMap<>();
+            if (r.court.recentlyDismissedUntil == null) r.court.recentlyDismissedUntil = new LinkedHashMap<>();
+        }
+        for (var p : petitions.values()) {
+            if (p.resultRef == null) p.resultRef = "";
+        }
         for (var a : armies.values()) if (a.units == null) a.units = new LinkedHashMap<>();
         for (var w : warrants.values()) { if (w.provider == null) w.provider = ""; if (w.providerPending == null) w.providerPending = ""; if (w.providerState == null) w.providerState = ""; if (w.providerDecrees == null) w.providerDecrees = new ArrayList<>(); }
         for (var k : custody.values()) if (k.provider == null) k.provider = "";
@@ -221,6 +234,22 @@ public final class RealmState {
         if (cursors == null) cursors = new LinkedHashMap<>();
         if (corrections == null) corrections = new ArrayList<>();
         if (currencyDefault == null) currencyDefault = "mcakingdoms:emerald";
+    }
+
+    /** Additive schema 1 -> 2 migration: seed occupied seat generations and give legacy open petitions a 7-day grace window. */
+    public void migrateFromV1() {
+        repairNulls();
+        for (var r : realms.values()) {
+            for (var role : r.court.officials.keySet()) {
+                r.court.seatGenerations.putIfAbsent(role, 1L);
+            }
+        }
+        for (var p : petitions.values()) {
+            if (p.status == Conflict.PetitionStatus.OPEN && p.expiresAt <= 0) {
+                p.expiresAt = clock + 7 * DAY;
+            }
+        }
+        schema = SCHEMA;
     }
 
     /**

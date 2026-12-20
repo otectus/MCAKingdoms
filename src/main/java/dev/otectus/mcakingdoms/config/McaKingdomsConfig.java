@@ -49,6 +49,13 @@ public final class McaKingdomsConfig {
     public static final ModConfigSpec.IntValue DYNASTY_ACCEPTANCE, DYNASTY_MOURNING, DYNASTY_CLAIM_COOLDOWN;
     /** How MCA Capitals and MCA: Kingdoms share kingdoms (C2). */
     public enum CapitalsInterop { PER_KINGDOM, ALL_READ_ONLY }
+    /** Server-authoritative conversational governance level (0.6.0 §12). */
+    public enum ConversationAccess { FULL, READ_ONLY, OFF }
+    public static final ModConfigSpec.EnumValue<ConversationAccess> CONVERSATION_ACCESS;
+    public static final ModConfigSpec.BooleanValue APPOINTMENT_OFFERS;
+    public static final ModConfigSpec.BooleanValue NPC_CLERICAL_DUTIES;
+    public static final ModConfigSpec.IntValue PUBLIC_CONCERN_INTERVAL;
+    public static final ModConfigSpec.BooleanValue CIVILIAN_NPC_RESPONSES;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -226,6 +233,27 @@ public final class McaKingdomsConfig {
         WAYSTONE_PENDING_TICKS = builder
                 .comment("How long a new waystone waits for its settlement to be recognized before it keeps Waystones' own name, in ticks.")
                 .defineInRange("pendingTicks", 6000, 200, 72000);
+        builder.pop();
+        builder.push("conversation");
+        CONVERSATION_ACCESS = builder
+                .comment("Server-authoritative conversational governance level (0.6.0).",
+                        "FULL: players can ask, review and commit lawful governance, staffing, diplomacy, treasury, justice and defence decisions through MCA: Conversations.",
+                        "READ_ONLY: villagers explain live world facts, roles and referrals without mutating state.",
+                        "OFF: disables the 0.6.0 conversational audience bridge; Kingdom Hub and commands remain usable.")
+                .defineEnum("access", ConversationAccess.FULL);
+        APPOINTMENT_OFFERS = builder
+                .comment("Allow creating new pending appointment offers and nominations (for players and third-party NPC nominations).",
+                        "Turning this off still allows answering or withdrawing already pending offers.")
+                .define("appointmentOffers", true);
+        NPC_CLERICAL_DUTIES = builder
+                .comment("Allow NPC officials (registrar, works reeve, commons speaker, herald) to perform bounded clerical maintenance.")
+                .define("npcClericalDuties", true);
+        PUBLIC_CONCERN_INTERVAL = builder
+                .comment("Ticks between bounded public-concern evaluation passes per settlement (2400 = 2 minutes).")
+                .defineInRange("publicConcernIntervalTicks", 2400, 200, 72_000);
+        CIVILIAN_NPC_RESPONSES = builder
+                .comment("Allow governments whose charter opted into the civilian NPC response policy to evaluate incoming recognition and eligible nonmilitary accords.")
+                .define("civilianNpcResponses", true);
         builder.pop();
         SPEC = builder.build();
     }
