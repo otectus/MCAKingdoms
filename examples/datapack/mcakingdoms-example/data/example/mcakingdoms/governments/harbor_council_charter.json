@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "kind": "government",
+  "title": "politics.example.harbor_council_charter",
+  "offices": [
+    "mcakingdoms:leader",
+    "mcakingdoms:envoy",
+    "mcakingdoms:local_steward",
+    "mcakingdoms:registrar",
+    "mcakingdoms:works_reeve",
+    "mcakingdoms:commons_speaker"
+  ],
+  "permissions": [],
+  "requires": [],
+  "buildingTypes": [],
+  "durationTicks": 720000,
+  "maxOffices": 2,
+  "independentApproval": true,
+  "commissionPool": ""
+}

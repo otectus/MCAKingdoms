@@ -124,6 +124,58 @@ public final class CivicService implements dev.otectus.mcakingdoms.api.civic.Ins
         var next=data.copy();next.contacts.remove(npc);next.seeds.remove(npc);next.dismissed.add(npc);next.revision++;
         return data.commit(server,next)?Result.ok("civic.contact_dismissed"):Result.deny("civic.save_failed");
     }
+    /**
+     * Atomically replaces {@code outgoingNpc} with {@code incomingNpc} in {@code chapterId} (0.6.0 §3.3, A08).
+     * Validates operational building, contact distance + LOS, adulthood, residence, prior-chapter authority on both
+     * sides, and capacity in one durable commit while preserving all other chapter contacts and quest receipts.
+     */
+    public Result replaceContact(ServerPlayer player, UUID chapterId, UUID outgoingNpc, Entity incomingNpc) {
+        actor(player);
+        if (!data.writable()) return Result.deny(data.diagnostic());
+        if (chapterId == null || outgoingNpc == null || incomingNpc == null) return Result.deny("civic.contact_unavailable");
+        if (incomingNpc instanceof net.minecraft.world.entity.player.Player) return Result.deny("civic.adult_resident_required");
+        if (outgoingNpc.equals(incomingNpc.getUUID())) return Result.deny("civic.same_contact");
+        var chapter = data.state().chapters.get(chapterId);
+        if (chapter == null) return Result.deny("civic.chapter_unavailable");
+        var outgoing = data.state().contacts.get(outgoingNpc);
+        if (outgoing == null || !chapterId.equals(outgoing.chapter())) return Result.deny("civic.contact_unavailable");
+        var place = place(chapter);
+        if (place.isEmpty() || !place.get().operational()) return Result.deny("civic.institution_unavailable");
+        if (!player.hasPermissions(2) && !politics().canRecognize(player, place.get().settlement()))
+            return Result.deny("civic.recognition_authority_required");
+        if (!near(player, incomingNpc) || !adult(incomingNpc) || !resident(incomingNpc, place.get().settlement()))
+            return Result.deny("civic.adult_resident_required");
+        var prior = data.state().contacts.get(incomingNpc.getUUID());
+        if (prior != null && !prior.chapter().equals(chapterId) && !player.hasPermissions(2)) {
+            var priorChapter = data.state().chapters.get(prior.chapter());
+            var priorPlace = priorChapter == null ? Optional.<InstitutionView>empty() : place(priorChapter);
+            if (priorPlace.isEmpty() || !politics().canRecognize(player, priorPlace.get().settlement()))
+                return Result.deny("civic.previous_authority_required");
+        }
+        if (!data.state().dismissed.contains(outgoingNpc) && data.state().dismissed.size() >= 16384)
+            return Result.deny("civic.capacity");
+        var next = data.copy();
+        next.contacts.remove(outgoingNpc);
+        next.seeds.remove(outgoingNpc);
+        next.dismissed.add(outgoingNpc);
+        next.dismissed.remove(incomingNpc.getUUID());
+        next.contacts.put(incomingNpc.getUUID(), new CivicSavedData.Contact(incomingNpc.getUUID(), chapterId, player.getUUID(), ++next.revision));
+        return data.commit(server, next) ? Result.ok("civic.contact_replaced") : Result.deny("civic.save_failed");
+    }
+    /** Explicit contact-bound check for conversation flows so speaker-targeted work never falls back to a nearby NPC. */
+    public Optional<UUID> chapterForContact(UUID npc) {
+        thread();
+        var c = data.state().contacts.get(npc);
+        return c == null ? Optional.empty() : Optional.of(c.chapter());
+    }
+    public List<UUID> contactsForChapter(UUID chapterId) {
+        thread();
+        return data.state().contacts.values().stream()
+                .filter(c -> c.chapter().equals(chapterId))
+                .map(CivicSavedData.Contact::npc)
+                .sorted(Comparator.comparing(UUID::toString))
+                .toList();
+    }
     /** Called only by the durable quest receipt consumer, never by a packet or player command. */
     public boolean recordAuthoredContact(UUID npc,ResourceLocation organization,UUID settlement,UUID receipt,ResourceLocation quest) {
         thread();var rules=CivicDefinitions.INSTANCE.get(organization);
@@ -319,10 +371,17 @@ public final class CivicService implements dev.otectus.mcakingdoms.api.civic.Ins
         if(!dev.otectus.mcakingdoms.compat.quests.receipts.QuestCompletionBridge.openCommissions(player,npc,rules.get().commissions()))return Result.deny("civic.commissions_menu_refused");
         return Result.ok("civic.commissions_opened");
     }
-    private String buildingFingerprint(InstitutionView place) {
+    private String buildingFingerprint(InstitutionView place, String organization) {
         var level=server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,place.dimension()));
         if(level==null||!level.hasChunkAt(place.position()))return "";
-        return KingdomsTownsteadApi.get(server).buildingAt(level,place.position()).filter(b->b.family().equals("workshop"))
+        ResourceLocation orgId = ResourceLocation.tryParse(organization);
+        Set<String> allowed = orgId == null ? Set.of("workshop")
+                : CivicDefinitions.INSTANCE.get(orgId)
+                        .map(CivicDefinitions.Rules::buildingFamilies)
+                        .filter(f -> !f.isEmpty())
+                        .orElse(Set.of("workshop"));
+        return KingdomsTownsteadApi.get(server).buildingAt(level,place.position())
+                .filter(b -> allowed.contains(b.family()) || "workshop".equals(b.family()))
                 .map(b->dev.otectus.mcakingdoms.politics.GovernmentService.hash(b.toString())).orElse("");
     }
     /** Fixed native emerald reward; no fee, debit, conversion or inventory mutation here. */
@@ -339,7 +398,7 @@ public final class CivicService implements dev.otectus.mcakingdoms.api.civic.Ins
         var contact=data.state().contacts.get(npc.getUUID());var chapter=data.state().chapters.get(contact.chapter());
         if(!chapter.organization().equals("mcakingdoms:lamplighters"))return Result.deny("civic.workshop_lamplighters_only");
         if(chapter.institution()==null)return Result.deny("civic.recognized_workshop_required");
-        var place=place(chapter).orElseThrow();String building=buildingFingerprint(place);
+        var place=place(chapter).orElseThrow();String building=buildingFingerprint(place,chapter.organization());
         if(building.isEmpty())return Result.deny("civic.recognized_workshop_required");
         var legal=dev.otectus.mcakingdoms.compat.crime.InstitutionalCrimeBridge.workshop(player,npc);
         if(!legal.allowed())return Result.deny(legal.reason());
@@ -372,7 +431,7 @@ public final class CivicService implements dev.otectus.mcakingdoms.api.civic.Ins
         if(!completing&&(contract.instance()!=null||server.overworld().getGameTime()>=contract.offerExpires()))return "civic.commission_offer_expired";
         var place=politics().institution(contract.institution());
         if(place.isEmpty()||!place.get().operational()||!resident(giver,place.get().settlement())||!adult(giver)
-                ||!place.get().kingdom().toString().equals(contract.kingdom())||!contract.buildingFingerprint().equals(buildingFingerprint(place.get())))return "civic.institution_unavailable";
+                ||!place.get().kingdom().toString().equals(contract.kingdom())||!contract.buildingFingerprint().equals(buildingFingerprint(place.get(),contract.organization())))return "civic.institution_unavailable";
         var contact=data.state().contacts.get(giver.getUUID());
         var chapter=contact==null?null:data.state().chapters.get(contact.chapter());
         if(chapter==null||!Objects.equals(chapter.institution(),contract.institution())||!chapter.organization().equals(contract.organization()))return "civic.contact_unavailable";

@@ -6,7 +6,10 @@
     "mcakingdoms:envoy",
     "mcakingdoms:herald",
     "mcakingdoms:keeper_of_records",
-    "mcakingdoms:local_steward"
+    "mcakingdoms:local_steward",
+    "mcakingdoms:registrar",
+    "mcakingdoms:works_reeve",
+    "mcakingdoms:commons_speaker"
   ],
   "permissions": [],
   "requires": [],

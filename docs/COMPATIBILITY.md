@@ -116,3 +116,4 @@ At server start, Kingdoms selects one Townstead backend for the session:
   - `mcakingdoms:interactions` — protocol `6`
   - `mcakingdoms:townstead_civic` — protocol `2`
   - `mcakingdoms:field_commands` — protocol `4` *(Forge `1.20.1`; shared registrar `"12"` on NeoForge `1.21.1`)*
+  - **MCA: Conversations `2.1.0+` (`network_protocol = 11`):** Binds reflectively to `dev.otectus.mcakingdoms.api.conversation.KingdomAudienceApi` (contract `v1`, included in `mcakingdoms-api.jar` and Standalone-safe). Both mods remain 100% independently usable; older Conversations builds continue using `RealmConversationApi` (`contractVersion == 1`) and `CivicNetworkApi` safely. See [Conversational Governance & Staffing](CONVERSATIONAL_GOVERNANCE.md).

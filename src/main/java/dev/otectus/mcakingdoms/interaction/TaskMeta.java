@@ -134,7 +134,7 @@ public final class TaskMeta {
     private static final Set<String> MILITARY_TASKS = Set.of("warfare.map_here", "warfare.bind_here", "warfare.declare", "warfare.retry_campaign",
             "warfare.withdraw", "warfare.accord", "warfare.accord_sign", "warfare.accord_apply", "warfare.accord_reject", "warfare.muster",
             "warfare.muster_nearby", "warfare.deployment_dismiss", "warfare.deployment_recover");
-    private static final Set<String> CHAPTER_TASKS = Set.of("civic.introduction", "civic.commissions", "civic.charter", "civic.appoint", "civic.dismiss");
+    private static final Set<String> CHAPTER_TASKS = Set.of("civic.introduction", "civic.commissions", "civic.charter", "civic.appoint", "civic.replace_contact", "civic.dismiss");
     private static final Set<String> EVOLUTION_TASKS = Set.of("evolution.contribute", "evolution.withdraw", "evolution.resolve", "evolution.retry",
             "evolution.release", "evolution.contract", "evolution.family");
     private static final Set<String> DRAMA_TASKS = Set.of("drama.propose", "drama.consent", "drama.negotiate", "drama.execute", "drama.exit", "drama.recover");
@@ -188,7 +188,13 @@ public final class TaskMeta {
             Map.entry("market.withdraw", Intent.RESTORE), Map.entry("realm.charter_end", Intent.CANCEL),
             Map.entry("dynasty.resign_title", Intent.CANCEL), Map.entry("dynasty.revoke_title", Intent.CANCEL),
             Map.entry("steward.briefing", Intent.INSPECT), Map.entry("steward.defer", Intent.RESTORE),
-            Map.entry("steward.preferences", Intent.RESTORE));
+            Map.entry("steward.preferences", Intent.RESTORE),
+            // 0.6.0: answering/withdrawing offers, stepping down, releasing holds and withdrawing petitions stay reachable even when creation switches are off.
+            Map.entry("politics.answer_offer", Intent.RESTORE), Map.entry("politics.withdraw_offer", Intent.CANCEL),
+            Map.entry("politics.resign_office", Intent.CANCEL), Map.entry("politics.limited_assignment", Intent.RESTORE),
+            Map.entry("realm.answer_offer", Intent.RESTORE), Map.entry("realm.withdraw_offer", Intent.CANCEL),
+            Map.entry("realm.resign_official", Intent.CANCEL), Map.entry("realm.withdraw_petition", Intent.CANCEL),
+            Map.entry("realm.release_staffing_hold", Intent.RESTORE));
 
     /** The task's intent; anything not listed starts or expands an operation. */
     public static Intent intent(ActionRegistry.Task task) {
@@ -549,6 +555,11 @@ public final class TaskMeta {
         }
         if (id.startsWith("politics.") || id.startsWith("dynasty.") || id.startsWith("documents.")
                 || id.startsWith("heraldry.") || id.startsWith("capitals.") || id.equals("realm.petition")
+                || id.equals("realm.decide_petition") || id.equals("realm.withdraw_petition")
+                || id.equals("realm.appoint_official") || id.equals("realm.replace_official")
+                || id.equals("realm.dismiss_official") || id.equals("realm.resign_official")
+                || id.equals("realm.answer_offer") || id.equals("realm.withdraw_offer")
+                || id.equals("realm.release_staffing_hold")
                 || id.equals("townstead.government") || id.equals("evolution.family")
                 || id.startsWith("kingdom.") || id.startsWith("settlement.")) {
             return Context.COUNCIL;
@@ -643,7 +654,8 @@ public final class TaskMeta {
         }
         if (id.equals("politics.sign") || id.equals("politics.election_vote") || id.equals("transfer.consent")
                 || id.equals("drama.consent") || id.equals("dynasty.answer") || id.equals("dynasty.answer_title")
-                || id.equals("realm.charter_sign") || id.equals("protection.sign") || id.equals("warfare.accord_sign")) {
+                || id.equals("realm.charter_sign") || id.equals("protection.sign") || id.equals("warfare.accord_sign")
+                || id.equals("politics.answer_offer") || id.equals("realm.answer_offer") || id.equals("realm.decide_petition")) {
             return Urgency.DECISION;
         }
         if (id.startsWith("taxes.") || id.equals("steward.briefing")) {
@@ -675,7 +687,7 @@ public final class TaskMeta {
         if (id.startsWith("development.")) return "settlement_development";
         if (id.equals("civic.commissions") || id.equals("civic.workshop")) return "workshop_commissions";
         if (id.equals("civic.hospitality")) return "hospitality_and_legal_access";
-        if (id.equals("civic.charter") || id.equals("civic.appoint") || id.equals("civic.dismiss")) return "establish_a_chapter";
+        if (id.equals("civic.charter") || id.equals("civic.appoint") || id.equals("civic.replace_contact") || id.equals("civic.dismiss")) return "establish_a_chapter";
         if (id.startsWith("civic.")) return "first_guild_steps";
         if (id.startsWith("organization.")) return id.contains("merge") || id.contains("dissolve") ? "organization_merge_and_dissolution" : "organization_founding";
         if (id.startsWith("politics.election_")) return "constitutional_elections";

@@ -664,6 +664,477 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
     }
 
     @Override
+    public List<PendingRealmsDecision> pendingRealmsDecisions(MinecraftServer server, ServerPlayer player) {
+        if (!RealmConfig.enabled() || server == null || player == null) return List.of();
+        RealmStore store = RealmStore.get(server);
+        if (!store.writable() && !RealmStore.existsOnDisk(server)) return List.of();
+        try {
+            RealmState s = store.read();
+            List<PendingRealmsDecision> out = new ArrayList<>();
+            UUID pid = player.getUUID();
+            for (Polity.CourtOffer offer : s.courtOffers.values()) {
+                if (!offer.open() || s.clock >= offer.expiresAt) continue;
+                Polity.Realm realm = s.realms.get(offer.realm);
+                if (realm == null || realm.status != Polity.Status.ACTIVE) continue;
+                boolean isCandidate = offer.candidate != null && offer.candidate.player && pid.equals(offer.candidate.id);
+                boolean isIssuer = pid.equals(offer.issuer);
+                if (!isCandidate && !isIssuer) continue;
+                String roleWord = RealmText.words(offer.role.name());
+                if (isCandidate) {
+                    out.add(new PendingRealmsDecision("court_offer", offer.id, realm.id, realm.name, offer.role.name(),
+                            "Answer court offer: " + roleWord + " of " + realm.name,
+                            "You were offered the post of " + roleWord + " in " + realm.name + ".",
+                            "realm.answer_offer", Map.of("offer", offer.id.toString()), offer.expiresAt, true));
+                } else {
+                    out.add(new PendingRealmsDecision("court_offer_sent", offer.id, realm.id, realm.name, offer.role.name(),
+                            "Pending court offer: " + roleWord + " of " + realm.name,
+                            "Waiting for " + (offer.candidate == null ? "candidate" : offer.candidate.name) + " to answer.",
+                            "realm.withdraw_offer", Map.of("offer", offer.id.toString()), offer.expiresAt, false));
+                }
+            }
+            for (Conflict.Petition p : s.petitions.values()) {
+                if (p.status != Conflict.PetitionStatus.OPEN) continue;
+                Polity.Realm realm = s.realms.get(p.realm);
+                if (realm == null || realm.status != Polity.Status.ACTIVE) continue;
+                if (RealmService.can(server, realm.id, pid, Polity.Power.GOVERN)) {
+                    out.add(new PendingRealmsDecision("realm_petition", p.id, realm.id, realm.name, p.kind.name(),
+                            "Hear petition from " + p.playerName + " (" + RealmText.words(p.kind.name()) + ")",
+                            p.text.isEmpty() ? "Awaiting your decision in " + realm.name + "." : p.text,
+                            "realm.decide_petition", Map.of("petition", p.id.toString()), p.expiresAt > 0 ? p.expiresAt : Long.MAX_VALUE, true));
+                }
+            }
+            return List.copyOf(out);
+        } catch (RuntimeException ignored) {
+            return List.of();
+        }
+    }
+
+    @Override
+    public RealmsAudienceSnapshot realmsAudienceSnapshot(MinecraftServer server, ServerPlayer viewer,
+                                                         net.minecraft.world.entity.Entity speaker, UUID settlementId) {
+        if (!RealmConfig.enabled() || server == null || viewer == null) return RealmsAudienceSnapshot.absent();
+        RealmStore store = RealmStore.get(server);
+        if (!store.writable() && !RealmStore.existsOnDisk(server)) return RealmsAudienceSnapshot.absent();
+        try {
+            RealmState s = store.read();
+            Polity.Realm realm = null;
+            if (speaker != null) {
+                realm = RealmConversations.realmOf(server, s, speaker).orElse(null);
+            }
+            if (realm == null && settlementId != null) {
+                UUID can = RealmService.canonicalId(server, settlementId);
+                UUID rid = s.sovereignty.get(can);
+                realm = rid == null ? null : s.realms.get(rid);
+            }
+            if (realm == null || realm.status != Polity.Status.ACTIVE) return RealmsAudienceSnapshot.absent();
+
+            UUID pid = viewer.getUUID();
+            UUID canonicalScope = settlementId == null ? null : RealmService.canonicalId(server, settlementId);
+            Set<Polity.Power> powers = RealmService.powers(server, realm, pid, canonicalScope, true);
+            var rulerOpt = RealmService.ruler(server, realm);
+            boolean npcRuled = RealmService.npcRuled(server, realm);
+            boolean rulerCap = RealmService.isRulerIncapacitated(s, realm);
+            boolean outlaw = JusticeService.outlaw(s, pid, realm.id);
+            String speakerRole = speaker == null ? "resident" : RealmConversations.role(server, realm, speaker.getUUID());
+            String speakerName = speaker == null ? "" : speaker.getName().getString();
+            int completedJobs = RealmPetitions.service(s, realm.id, pid);
+            List<Conflict.Favor> favors = RealmPetitions.availableFavors(s, realm.id, pid);
+            Currency currency = s.currencyOf(realm.id);
+            long treasury = RealmService.treasury(s, realm.id).map(t -> Stores.availableMoney(t, currency)).orElse(0L);
+
+            List<Map<String, Object>> seats = new ArrayList<>();
+            for (Polity.Role role : Polity.Role.ORDINARY) {
+                Polity.PersonRef holder = realm.court.officials.get(role);
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("role", role.name());
+                row.put("title", RealmText.words(role.name()));
+                row.put("occupied", holder != null);
+                row.put("holderId", holder == null ? "" : holder.id.toString());
+                row.put("holderName", holder == null ? "" : holder.name);
+                row.put("holderIsPlayer", holder != null && holder.player);
+                row.put("generation", RealmService.seatGeneration(realm.court, role));
+                row.put("hasPendingOffer", RealmService.hasOpenOfferForRole(s, realm.id, role));
+                row.put("dismissalHold", realm.court.dismissalHolds.containsKey(role));
+                var terms = Authority.table().get(role);
+                row.put("dailyLimit", terms == null ? 0L : terms.dailyLimit());
+                row.put("powers", terms == null ? List.of() : terms.powers().stream().map(Enum::name).sorted().toList());
+                seats.add(Map.copyOf(row));
+            }
+
+            List<Map<String, Object>> offers = new ArrayList<>();
+            for (Polity.CourtOffer o : s.courtOffers.values()) {
+                if (!o.open() || s.clock >= o.expiresAt) continue;
+                boolean canSee = (o.candidate != null && o.candidate.player && pid.equals(o.candidate.id))
+                        || pid.equals(o.issuer) || powers.contains(Polity.Power.APPOINT);
+                if (!canSee) continue;
+                Polity.Realm offerRealm = s.realms.get(o.realm);
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("id", o.id.toString());
+                row.put("realmId", o.realm.toString());
+                row.put("realmName", offerRealm == null ? "" : offerRealm.name);
+                row.put("role", o.role.name());
+                row.put("roleTitle", RealmText.words(o.role.name()));
+                row.put("kind", o.kind);
+                row.put("candidateId", o.candidate == null ? "" : o.candidate.id.toString());
+                row.put("candidateName", o.candidate == null ? "" : o.candidate.name);
+                row.put("candidateIsPlayer", o.candidate != null && o.candidate.player);
+                row.put("incumbentName", o.expectedIncumbent == null ? "" : o.expectedIncumbent.name);
+                row.put("issuerId", o.issuer.toString());
+                row.put("issuerName", RealmService.personName(server, o.issuer));
+                row.put("isForViewer", o.candidate != null && o.candidate.player && pid.equals(o.candidate.id));
+                row.put("expiresAtDay", (o.expiresAt / RealmState.DAY) + 1);
+                offers.add(Map.copyOf(row));
+            }
+
+            List<Map<String, Object>> petitions = new ArrayList<>();
+            for (Conflict.Petition p : s.petitions.values()) {
+                if (!realm.id.equals(p.realm)) continue;
+                boolean canSee = pid.equals(p.player) || powers.contains(Polity.Power.GOVERN);
+                if (!canSee) continue;
+                if (p.status != Conflict.PetitionStatus.OPEN && !pid.equals(p.player)) continue;
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("id", p.id.toString());
+                row.put("kind", p.kind.name());
+                row.put("status", p.status.name());
+                row.put("playerId", p.player.toString());
+                row.put("playerName", p.playerName);
+                row.put("text", p.text);
+                row.put("reason", p.reason);
+                row.put("resultRef", p.resultRef == null ? "" : p.resultRef);
+                row.put("isViewer", pid.equals(p.player));
+                petitions.add(Map.copyOf(row));
+                if (petitions.size() >= 16) break;
+            }
+
+            List<Map<String, Object>> jobs = new ArrayList<>();
+            for (Society.Job j : s.jobs.values()) {
+                if (!realm.id.equals(j.realm) || s.clock >= j.expires) continue;
+                boolean open = j.status == Society.JobStatus.OPEN;
+                boolean unpaid = j.reward > j.rewardPaid && j.kind != Society.JobKind.WORK_OFF_TAX;
+                boolean mine = pid.equals(j.player) && (j.status == Society.JobStatus.ACCEPTED || (j.status == Society.JobStatus.COMPLETED && unpaid));
+                if (!open && !mine) continue;
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("id", j.id.toString());
+                row.put("status", j.status.name());
+                row.put("titleKey", j.title);
+                row.put("remaining", RealmItems.describe(JobService.remaining(j)).getString());
+                row.put("destination", describeDestination(server, s, j));
+                row.put("reward", j.reward);
+                row.put("currencyUnit", currency.unit);
+                row.put("questOwned", "ACTIVE".equals(j.questState));
+                row.put("paid", !unpaid);
+                row.put("mine", mine);
+                jobs.add(Map.copyOf(row));
+                if (jobs.size() >= 16) break;
+            }
+
+            List<Map<String, Object>> favorRows = new ArrayList<>();
+            for (Conflict.Favor f : favors) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("id", f.id.toString());
+                row.put("origin", f.origin == null ? "" : f.origin);
+                row.put("expiresDay", (f.expires / RealmState.DAY) + 1);
+                favorRows.add(Map.copyOf(row));
+            }
+
+            List<Map<String, Object>> bills = new ArrayList<>();
+            for (FiscalModel.Taxpayer tp : s.taxpayers.values()) {
+                if (!pid.equals(tp.player)) continue;
+                Polity.Realm tpRealm = s.realms.get(tp.realm);
+                Currency tpCur = s.currencyOf(tp.realm);
+                for (FiscalModel.Assessment a : s.assessments.values()) {
+                    if (!tp.id.equals(a.taxpayer)) continue;
+                    long due = a.outstanding();
+                    if (due <= 0) continue;
+                    var quote = FiscalService.quotePayment(viewer, tp.id, due, a.id);
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("assessmentId", a.id.toString());
+                    row.put("taxpayerId", tp.id.toString());
+                    row.put("realmId", tp.realm.toString());
+                    row.put("realmName", tpRealm == null ? "" : tpRealm.name);
+                    row.put("amountDue", due);
+                    row.put("currencyUnit", tpCur.unit);
+                    row.put("dueDay", (a.dueAt / RealmState.DAY) + 1);
+                    row.put("closedAccount", tp.closedAt >= 0);
+                    row.put("blockedByHold", quote.blockKey() != null && !quote.blockKey().isEmpty());
+                    row.put("pendingPayment", quote.pendingPayment());
+                    row.put("carriedMoney", quote.carriedMoney());
+                    row.put("purseMoney", quote.purseMoney());
+                    row.put("canPayFull", quote.canPayExact());
+                    bills.add(Map.copyOf(row));
+                    if (bills.size() >= 12) break;
+                }
+            }
+
+            List<Map<String, Object>> warrants = new ArrayList<>();
+            for (Justice.Warrant w : s.warrants.values()) {
+                if (!pid.equals(w.subject) || w.status != Justice.WarrantStatus.ACTIVE) continue;
+                Polity.Realm wRealm = s.realms.get(w.realm);
+                Currency wCur = s.currencyOf(w.realm);
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("id", w.id.toString());
+                row.put("realmId", w.realm.toString());
+                row.put("realmName", wRealm == null ? "" : wRealm.name);
+                row.put("offense", w.reason == null ? "" : w.reason);
+                row.put("bail", Math.max(0L, w.ceiling - w.recovered));
+                row.put("currencyUnit", wCur.unit);
+                row.put("provider", w.provider == null ? "" : w.provider);
+                warrants.add(Map.copyOf(row));
+            }
+
+            List<Map<String, Object>> knownRealms = new ArrayList<>();
+            for (Polity.Realm other : s.realms.values()) {
+                if (other.status != Polity.Status.ACTIVE || other.id.equals(realm.id)) continue;
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("id", other.id.toString());
+                row.put("name", other.name);
+                row.put("origin", other.origin.name());
+                row.put("culture", other.culture);
+                knownRealms.add(Map.copyOf(row));
+                if (knownRealms.size() >= 16) break;
+            }
+
+            List<Map<String, Object>> charters = new ArrayList<>();
+            for (Diplomacy.Charter ch : s.charters.values()) {
+                if (!realm.id.equals(ch.overlord) && !realm.id.equals(ch.vassal)) continue;
+                if (ch.state != Diplomacy.CharterState.PROPOSED && ch.state != Diplomacy.CharterState.ACTIVE) continue;
+                Polity.Realm ov = s.realms.get(ch.overlord);
+                Polity.Realm vs = s.realms.get(ch.vassal);
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("id", ch.id.toString());
+                row.put("state", ch.state.name());
+                row.put("overlordId", ch.overlord.toString());
+                row.put("overlordName", ov == null ? "" : ov.name);
+                row.put("vassalId", ch.vassal.toString());
+                row.put("vassalName", vs == null ? "" : vs.name);
+                row.put("termsHash", ch.termsHash == null ? "" : ch.termsHash);
+                charters.add(Map.copyOf(row));
+            }
+
+            return new RealmsAudienceSnapshot(true, realm.id, realm.name, realm.origin.name(), npcRuled,
+                    rulerOpt.map(r -> r.id).orElse(null), rulerOpt.map(r -> r.name).orElse(""),
+                    rulerOpt.map(r -> r.player).orElse(false), rulerCap,
+                    powers.contains(Polity.Power.APPOINT), powers.contains(Polity.Power.GOVERN),
+                    powers.contains(Polity.Power.FISCAL_POLICY), powers.contains(Polity.Power.APPROPRIATE),
+                    powers.contains(Polity.Power.BUILD), powers.contains(Polity.Power.STORE_MANAGE),
+                    powers.contains(Polity.Power.VASSALAGE), powers.contains(Polity.Power.MILITARY), outlaw,
+                    !speakerRole.equals("resident"), speakerRole, speakerName,
+                    completedJobs, favors.size(), treasury, currency.unit,
+                    List.copyOf(seats), List.copyOf(offers), List.copyOf(petitions), List.copyOf(jobs),
+                    List.copyOf(favorRows), List.copyOf(bills), List.copyOf(warrants),
+                    List.copyOf(knownRealms), List.copyOf(charters));
+        } catch (RuntimeException ignored) {
+            return RealmsAudienceSnapshot.absent();
+        }
+    }
+
+    @Override
+    public Map<String, Object> executeRealmsAudienceAction(MinecraftServer server, ServerPlayer viewer,
+                                                           net.minecraft.world.entity.Entity speaker,
+                                                           UUID operationId, String action, Map<String, String> params) {
+        if (!RealmConfig.enabled() || server == null || viewer == null || action == null) {
+            return Map.of("outcome", "REFUSED", "reasonKey", "realm.mcakingdoms.disabled",
+                    "message", "Living Realms is not active on this server.");
+        }
+        try {
+            return switch (action) {
+                case "court_appoint", "court_replace" -> {
+                    UUID realmId = UUID.fromString(params.get("realmId"));
+                    Polity.Role role = Polity.Role.valueOf(params.get("role").toUpperCase(Locale.ROOT));
+                    UUID candidateId = UUID.fromString(params.get("candidateId"));
+                    boolean isPlayer = Boolean.parseBoolean(params.getOrDefault("candidateIsPlayer", "false"));
+                    String candidateName = params.getOrDefault("candidateName", RealmService.personName(server, candidateId));
+                    Polity.PersonRef incoming = new Polity.PersonRef(candidateId, isPlayer, candidateName);
+                    Polity.PersonRef expectedInc = null;
+                    if (params.containsKey("incumbentId") && !params.get("incumbentId").isBlank()) {
+                        UUID incId = UUID.fromString(params.get("incumbentId"));
+                        expectedInc = new Polity.PersonRef(incId, Boolean.parseBoolean(params.getOrDefault("incumbentIsPlayer", "false")),
+                                params.getOrDefault("incumbentName", RealmService.personName(server, incId)));
+                    }
+                    long gen = Long.parseLong(params.getOrDefault("generation", "0"));
+                    boolean inPerson = Boolean.parseBoolean(params.getOrDefault("inPerson", "false"));
+                    String res = RealmService.appointOrReplaceOfficial(viewer, operationId, realmId, role, expectedInc, incoming, gen, inPerson, params.getOrDefault("note", ""));
+                    boolean pending = res.startsWith("offer:");
+                    yield Map.of("outcome", pending ? "PENDING" : "APPLIED",
+                            "reasonKey", pending ? "realm.mcakingdoms.court.offer_sent" : "realm.mcakingdoms.court.committed",
+                            "reference", res,
+                            "message", pending ? "Offer sent; the current holder remains in office until accepted." : "Court appointment committed.");
+                }
+                case "court_dismiss" -> {
+                    UUID realmId = UUID.fromString(params.get("realmId"));
+                    Polity.Role role = Polity.Role.valueOf(params.get("role").toUpperCase(Locale.ROOT));
+                    RealmService.dismissOfficial(viewer, operationId, realmId, role);
+                    yield Map.of("outcome", "APPLIED", "reasonKey", "realm.mcakingdoms.court.dismissed",
+                            "reference", role.name(), "message", "Official relieved of duty; automatic staffing paused for three days.");
+                }
+                case "court_resign" -> {
+                    UUID realmId = UUID.fromString(params.get("realmId"));
+                    Polity.Role role = Polity.Role.valueOf(params.get("role").toUpperCase(Locale.ROOT));
+                    RealmService.resignOfficial(viewer, operationId, realmId, role);
+                    yield Map.of("outcome", "APPLIED", "reasonKey", "realm.mcakingdoms.court.resigned",
+                            "reference", role.name(), "message", "You stepped down from the court post.");
+                }
+                case "court_answer_offer" -> {
+                    UUID offerId = UUID.fromString(params.get("offerId"));
+                    boolean accept = Boolean.parseBoolean(params.getOrDefault("accept", "true"));
+                    String res = RealmService.answerCourtOffer(viewer, operationId, offerId, accept);
+                    yield Map.of("outcome", "APPLIED", "reasonKey", accept ? "realm.mcakingdoms.court.offer_accepted" : "realm.mcakingdoms.court.offer_declined",
+                            "reference", res, "message", accept ? "You accepted the court post." : "You declined the court offer.");
+                }
+                case "court_withdraw_offer" -> {
+                    UUID offerId = UUID.fromString(params.get("offerId"));
+                    RealmService.withdrawCourtOffer(viewer, operationId, offerId);
+                    yield Map.of("outcome", "APPLIED", "reasonKey", "realm.mcakingdoms.court.offer_withdrawn",
+                            "reference", offerId.toString(), "message", "Court offer withdrawn.");
+                }
+                case "court_release_hold" -> {
+                    UUID realmId = UUID.fromString(params.get("realmId"));
+                    Polity.Role role = params.getOrDefault("role", "").isBlank() ? null : Polity.Role.valueOf(params.get("role").toUpperCase(Locale.ROOT));
+                    RealmService.releaseStaffingHold(viewer, operationId, realmId, role);
+                    yield Map.of("outcome", "APPLIED", "reasonKey", "realm.mcakingdoms.court.hold_released",
+                            "reference", realmId.toString(), "message", "Automatic staffing hold released.");
+                }
+                case "petition_file" -> {
+                    UUID realmId = UUID.fromString(params.get("realmId"));
+                    Conflict.PetitionKind kind = Conflict.PetitionKind.valueOf(params.get("kind").toUpperCase(Locale.ROOT));
+                    Polity.Role role = params.getOrDefault("role", "").isBlank() ? null : Polity.Role.valueOf(params.get("role").toUpperCase(Locale.ROOT));
+                    UUID favorId = params.getOrDefault("favorId", "").isBlank() ? null : UUID.fromString(params.get("favorId"));
+                    String text = params.getOrDefault("text", "");
+                    Conflict.Petition p = RealmService.store(server).commit(server, "audience-petition",
+                            s -> RealmPetitions.file(server, s, realmId, viewer, kind, text, role, favorId));
+                    String outcome = p.status == Conflict.PetitionStatus.GRANTED ? "APPLIED"
+                            : p.status == Conflict.PetitionStatus.OPEN ? "PENDING" : "REFUSED";
+                    yield Map.of("outcome", outcome, "reasonKey", p.reason.isEmpty() ? "realm.mcakingdoms.done.petition" : p.reason,
+                            "reference", "petition:" + p.id, "message", p.reason.isEmpty() ? "Your petition is before the court." : p.reason);
+                }
+                case "petition_decide" -> {
+                    UUID petitionId = UUID.fromString(params.get("petitionId"));
+                    boolean grant = Boolean.parseBoolean(params.getOrDefault("grant", "false"));
+                    String reason = params.getOrDefault("reason", "");
+                    Conflict.Petition p = RealmPetitions.decideByPlayer(server, viewer, petitionId, grant, reason);
+                    yield Map.of("outcome", "APPLIED", "reasonKey", p.reason, "reference", "petition:" + p.id,
+                            "message", grant ? "Petition approved and recorded." : "Petition declined with reason.");
+                }
+                case "petition_withdraw" -> {
+                    UUID petitionId = UUID.fromString(params.get("petitionId"));
+                    Conflict.Petition p = RealmPetitions.withdrawByPetitioner(server, viewer, petitionId);
+                    yield Map.of("outcome", "APPLIED", "reasonKey", p.reason, "reference", "petition:" + p.id,
+                            "message", "Petition withdrawn.");
+                }
+                case "job_accept" -> {
+                    UUID jobId = UUID.fromString(params.get("jobId"));
+                    JobService.accept(viewer, jobId);
+                    yield Map.of("outcome", "APPLIED", "reasonKey", "realm.mcakingdoms.conversation.job_accepted",
+                            "reference", "job:" + jobId, "message", "Job accepted.");
+                }
+                case "job_deliver" -> {
+                    UUID jobId = UUID.fromString(params.get("jobId"));
+                    UUID op = JobService.deliver(viewer, jobId);
+                    yield Map.of("outcome", "PENDING", "reasonKey", "realm.mcakingdoms.done.delivered",
+                            "reference", op.toString(), "message", "Delivery taken; awaiting save confirmation.");
+                }
+                case "job_claim" -> {
+                    List<UUID> ops = JobService.claim(viewer);
+                    yield Map.of("outcome", !ops.isEmpty() ? "PENDING" : "REFUSED", "reasonKey", "realm.mcakingdoms.done.claimed",
+                            "reference", ops.isEmpty() ? "" : ops.get(0).toString(),
+                            "message", !ops.isEmpty() ? "Handed over " + ops.size() + " reward payout(s); awaiting save confirmation." : "No completed job rewards waiting.");
+                }
+                case "tax_pay" -> {
+                    UUID taxpayerId = UUID.fromString(params.get("taxpayerId"));
+                    long amount = Long.parseLong(params.get("amount"));
+                    UUID billId = params.getOrDefault("billId", "").isBlank() ? null : UUID.fromString(params.get("billId"));
+                    boolean allowPrepay = Boolean.parseBoolean(params.getOrDefault("allowPrepay", "false"));
+                    FiscalModel.Taxpayer tp = RealmService.state(server).taxpayers.get(taxpayerId);
+                    if (tp == null) throw new Stores.Refusal("realm.mcakingdoms.tax.no_account", "Tax account unavailable.");
+                    UUID op = FiscalService.payFromInventory(viewer, tp, amount, billId, allowPrepay);
+                    yield Map.of("outcome", "PENDING", "reasonKey", "realm.mcakingdoms.done.paid_pending",
+                            "reference", op.toString(), "message", "Payment taken; checking the ledger until the save clears.");
+                }
+                case "tax_installments" -> {
+                    UUID taxpayerId = UUID.fromString(params.get("taxpayerId"));
+                    int periods = Math.max(2, Math.min(12, Integer.parseInt(params.getOrDefault("periods", "4"))));
+                    var plan = RealmService.store(server).commit(server, "audience-installments", s -> {
+                        var t = s.taxpayers.get(taxpayerId);
+                        if (t == null || !viewer.getUUID().equals(t.player)) {
+                            throw new Stores.Refusal("realm.mcakingdoms.fiscal.not_yours", "That account is not yours.");
+                        }
+                        return Fiscal.installments(s, Fiscal.openCase(s, t), periods, RealmState.DAY);
+                    });
+                    yield Map.of("outcome", "APPLIED", "reasonKey", "realm.mcakingdoms.done.installments",
+                            "reference", taxpayerId.toString(),
+                            "message", "Agreed: " + plan.periods + " payments of " + plan.perPeriod + ", the first within a day.");
+                }
+                case "tax_appeal" -> {
+                    UUID billId = UUID.fromString(params.get("billId"));
+                    String grounds = params.getOrDefault("grounds", "hardship");
+                    String evidence = params.getOrDefault("evidence", "");
+                    RealmService.store(server).commit(server, "audience-appeal", s -> {
+                        var a = s.assessments.get(billId);
+                        var t = a == null ? null : s.taxpayers.get(a.taxpayer);
+                        if (t == null || !viewer.getUUID().equals(t.player)) {
+                            throw new Stores.Refusal("realm.mcakingdoms.fiscal.not_yours", "That account is not yours.");
+                        }
+                        try {
+                            return Fiscal.file(s, Fiscal.openCase(s, t), a, grounds, evidence);
+                        } catch (IllegalArgumentException invalid) {
+                            throw new Stores.Refusal("realm.mcakingdoms.fiscal.appeal_refused", invalid.getMessage());
+                        }
+                    });
+                    yield Map.of("outcome", "PENDING", "reasonKey", "realm.mcakingdoms.done.appealed",
+                            "reference", billId.toString(),
+                            "message", "Appeal filed; the bill pauses until the magistrate decides within a day.");
+                }
+                case "justice_surrender" -> {
+                    Justice.Custody k = JusticeService.surrender(viewer);
+                    yield Map.of("outcome", "APPLIED", "reasonKey", "realm.mcakingdoms.done.surrendered",
+                            "reference", k.id.toString(), "message", "Surrender recorded.");
+                }
+                case "justice_bail" -> {
+                    RealmState st = RealmService.state(server);
+                    Justice.Custody k = st.custody.values().stream()
+                            .filter(x -> x.person.equals(viewer.getUUID()) && RealmService.active(x)).findFirst()
+                            .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.custody.not_held", "You are not currently detained."));
+                    FiscalModel.Case bailCase = k.caseId == null ? null : st.cases.get(k.caseId);
+                    long owed = bailCase == null ? k.releaseAmount : Math.max(0L, Fiscal.outstanding(st, bailCase));
+                    if (owed <= 0L) {
+                        UUID custodyId = k.id;
+                        RealmService.store(server).commit(server, "audience-bail-clear", state -> {
+                            var kc = state.custody.get(custodyId);
+                            if (kc != null && RealmService.active(kc)) JusticeService.release(state, kc, "realm.mcakingdoms.custody.release.paid");
+                            return null;
+                        });
+                        yield Map.of("outcome", "APPLIED", "reasonKey", "realm.mcakingdoms.done.bail_cleared",
+                                "reference", k.id.toString(), "message", "Nothing remains owed; your release was recorded.");
+                    }
+                    var treasury = TreasuryResolver.resolveOrRepair(server, k.holderRealm);
+                    if (!treasury.usableForPayment()) throw new Stores.Refusal("realm.mcakingdoms.treasury.none", "That realm has no registered treasury to receive payment.");
+                    UUID op = CustodyService.depositExactOrPurse(viewer, treasury.store().id, st.currencyOf(k.holderRealm), owed, "BAIL:" + k.id, k.id);
+                    yield Map.of("outcome", "PENDING", "reasonKey", "realm.mcakingdoms.done.bail",
+                            "reference", op.toString(), "message", "Bail payment handed over; waiting for save confirmation.");
+                }
+                case "army_home" -> {
+                    UUID realmId = UUID.fromString(params.get("realmId"));
+                    RealmService.require(server, realmId, viewer, Polity.Power.MILITARY);
+                    int count = RealmService.store(server).commit(server, "audience-army-home", s -> {
+                        int n = 0;
+                        for (var a : s.armies.values()) if (realmId.equals(a.realm) && a.status != Conflict.ArmyStatus.DISBANDED) { WarService.orderHome(s, a); n++; }
+                        return n;
+                    });
+                    yield Map.of("outcome", "APPLIED", "reasonKey", "realm.mcakingdoms.done.home",
+                            "reference", realmId.toString(), "message", count + " armies ordered home.");
+                }
+                default -> Map.of("outcome", "REFUSED", "reasonKey", "realm.mcakingdoms.conversation.invalid",
+                        "message", "Unsupported realm audience action.");
+            };
+        } catch (Stores.Refusal refused) {
+            return Map.of("outcome", "REFUSED", "reasonKey", refused.key, "message", refused.getMessage());
+        } catch (IllegalArgumentException | IllegalStateException bad) {
+            return Map.of("outcome", "REFUSED", "reasonKey", "realm.mcakingdoms.conversation.invalid",
+                    "message", bad.getMessage() == null ? "Request refused." : bad.getMessage());
+        }
+    }
+
+    @Override
     public int onRealmsReattached(MinecraftServer server) {
         RealmService.reconcilePolitics(server, null);
         return RealmsWarfareBridge.reconcileOnReattach(server);

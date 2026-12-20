@@ -102,7 +102,7 @@ final class DocumentTasks {
                 false, true, List.of(pick("kingdom", "Kingdom", "kingdom"), pick("kind", "Kind of document", "document_kind"),
                         pick("record", "Record it proves", "document_record").after("kingdom", "kind"), text("text", "Words of the proclamation", "", true)),
                 DocumentTasks::sealVersion,
-                c -> outcome(DocumentService.seal(c.player, UUID.randomUUID(), DocumentLedger.Kind.valueOf(c.text("kind").toUpperCase(Locale.ROOT)), c.text("kingdom"), c.text("record"), c.text("text")))));
+                c -> outcome(DocumentService.seal(c.player, c.operationId(), DocumentLedger.Kind.valueOf(c.text("kind").toUpperCase(Locale.ROOT)), c.text("kingdom"), c.text("record"), c.text("text")))));
         probe("documents.seal", DocumentTasks::documentStatus);
         effects("documents.seal", c -> List.of(d("effect.seal", "The ledger records the document first; then the blank charter in your hand carries it. The charter is proof of the record and grants nothing by itself.")));
         requirements("documents.seal", c -> List.of(
@@ -120,7 +120,7 @@ final class DocumentTasks {
         add(new Task("documents.recover", "Government", "Recover a charter",
                 "Puts a sealed record onto the blank charter in your hand: the same record, never a new one. If its charter never reached your saved inventory (the server stopped first), this completes it; if a charter already carries it, this makes a copy at a seal press. Every copy reads the same and is revoked together; none grants anything by itself. Works even while new sealing is turned off.",
                 false, true, List.of(pick("document", "Document", "recoverable_document")), DocumentTasks::documentVersion,
-                c -> outcome(DocumentService.recover(c.player, UUID.randomUUID(), c.uuid("document")))));
+                c -> outcome(DocumentService.recover(c.player, c.operationId(), c.uuid("document")))));
         requirements("documents.recover", c -> List.of(
                 Requirement.of(DocumentService.blank(c.player.getMainHandItem()), d("req.blank", "A blank charter in your main hand"), Component.empty())));
         probe("documents.recover", DocumentTasks::documentStatus);

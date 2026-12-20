@@ -14,7 +14,21 @@ import java.util.function.Predicate;
  */
 public final class GovernmentActionPolicy {
     public static final String LEADER = "mcakingdoms:leader";
+    public static final String REGISTRAR = "mcakingdoms:registrar";
+    public static final String WORKS_REEVE = "mcakingdoms:works_reeve";
+    public static final String COMMONS_SPEAKER = "mcakingdoms:commons_speaker";
+    /** Bundled local-only charter offices added in 0.6.0; every appointment path requires a canonical settlement scope. */
+    public static final Set<String> LOCAL_ONLY_OFFICES = Set.of(REGISTRAR, WORKS_REEVE, COMMONS_SPEAKER);
     private static final String KEY = "politics.mcakingdoms.refusal.";
+
+    public static boolean isLocalOnlyOffice(String definitionId) {
+        return definitionId != null && LOCAL_ONLY_OFFICES.contains(definitionId);
+    }
+
+    public static boolean isLeaderOffice(String officeKeyOrDefinition) {
+        return LEADER.equals(officeKeyOrDefinition)
+                || (officeKeyOrDefinition != null && officeKeyOrDefinition.startsWith(LEADER + "@"));
+    }
 
     /** What an action names: an office key ({@code definition} or {@code definition@settlement}), an optional petition definition, or nothing in particular. */
     public record Target(String office, String petition) {
@@ -93,6 +107,44 @@ public final class GovernmentActionPolicy {
                 Office leader = g.offices().get(LEADER);
                 if (f.holds().test(Permission.DELEGATE) && (leader == null || !leader.holder().equals(self))) return key("delegate_leader");
             }
+            case REPLACE_OFFICE -> {
+                if (!target.any()) {
+                    if (isLeaderOffice(target.office())) return key("leader_no_swap");
+                    if (!g.offices().containsKey(target.office())) return key("office_vacant");
+                    if (protectedOffice(f, g, target.office())) return key("elected_leader");
+                } else {
+                    if (g.offices().entrySet().stream().noneMatch(e -> !isLeaderOffice(e.getKey()) && !protectedOffice(f, g, e.getKey())))
+                        return key("no_replaceable_office");
+                }
+            }
+            case TRANSFER_OFFICE -> {
+                if (!target.any() && isLeaderOffice(target.office())) return key("leader_no_swap");
+            }
+            case RESIGN_OFFICE -> {
+                if (!target.any()) {
+                    if (isLeaderOffice(target.office())) return key("resign_use_abdicate");
+                    Office held = g.offices().get(target.office());
+                    if (held == null || !held.holder().equals(self)) return key("resign_holder");
+                    return Optional.empty();
+                }
+                boolean holdsOrdinary = g.offices().entrySet().stream()
+                        .anyMatch(e -> !isLeaderOffice(e.getKey()) && e.getValue().holder().equals(self));
+                return holdsOrdinary ? Optional.empty() : key("resign_holder");
+            }
+            case OFFER_OFFICE -> {
+                if (!target.any() && isLeaderOffice(target.office())) return key("leader_no_swap");
+            }
+            case ANSWER_OFFICE_OFFER -> {
+                return Optional.empty();
+            }
+            case WITHDRAW_OFFICE_OFFER -> {
+                return Optional.empty();
+            }
+            case AMEND_OFFICES, ADOPT_NPC_RESPONSE_POLICY -> {
+                if (g.state() != State.ACTIVE) return key("government_inactive");
+                Office leader = g.offices().get(LEADER);
+                if (leader == null || !leader.holder().equals(self)) return key("amend_leader_only");
+            }
             default -> { }
         }
         Permission permission = permission(action);
@@ -121,7 +173,9 @@ public final class GovernmentActionPolicy {
     public static Permission permission(Action action) {
         return switch (action) {
             case SEAT -> Permission.SEAT;
-            case APPOINT, REMOVE_OFFICE, NAME_SUCCESSOR, HOUSE, ADOPT_TRANSITION_RULE, OPEN_ELECTION, CLOSE_ELECTION, CAST_BALLOT,
+            case APPOINT, REMOVE_OFFICE, REPLACE_OFFICE, TRANSFER_OFFICE, OFFER_OFFICE,
+                 AMEND_OFFICES, ADOPT_NPC_RESPONSE_POLICY,
+                 NAME_SUCCESSOR, HOUSE, ADOPT_TRANSITION_RULE, OPEN_ELECTION, CLOSE_ELECTION, CAST_BALLOT,
                  APPOINT_REGENT, END_REGENCY -> Permission.APPOINT;
             case DELEGATE, REVOKE -> Permission.DELEGATE;
             case PROPOSE -> Permission.PROPOSE;

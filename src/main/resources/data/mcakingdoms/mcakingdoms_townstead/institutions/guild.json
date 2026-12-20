@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "charter": "mcakingdoms:guild",
+  "families": [
+    "workshop",
+    "engineer_workshop",
+    "carpentry_mill",
+    "assay_office",
+    "weaving_mill",
+    "wool_shed",
+    "florist_shop",
+    "hunters_lodge"
+  ],
+  "minimum_tier": 1
+}

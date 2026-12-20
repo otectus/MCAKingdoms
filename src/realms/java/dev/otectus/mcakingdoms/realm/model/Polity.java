@@ -29,7 +29,14 @@ public final class Polity {
     public enum Status { ACTIVE, DISSOLVED, ANNEXED }
 
     public enum Role {
-        RULER, REGENT, STEWARD, TREASURER, CLERK, COLLECTOR, QUARTERMASTER, MARSHAL, ENVOY, SPYMASTER, MAGISTRATE, MASTER_BUILDER, WARDEN
+        RULER, REGENT, STEWARD, TREASURER, CLERK, COLLECTOR, QUARTERMASTER, MARSHAL, ENVOY, SPYMASTER, MAGISTRATE, MASTER_BUILDER, WARDEN;
+
+        public static final java.util.List<Role> ORDINARY = java.util.List.of(
+                STEWARD, TREASURER, CLERK, COLLECTOR, QUARTERMASTER, MARSHAL, ENVOY, SPYMASTER, MAGISTRATE, MASTER_BUILDER, WARDEN);
+
+        public boolean isOrdinary() {
+            return this != RULER && this != REGENT;
+        }
     }
 
     public enum Power {
@@ -80,11 +87,43 @@ public final class Polity {
         public PersonRef regent;
         /** Officials by role; a role may have one holder (the ruler holds every unfilled role's power). */
         public LinkedHashMap<Role, PersonRef> officials = new LinkedHashMap<>();
+        /** Monotonic per-seat generation preventing ABA stale confirmations (0.6.0 §3.5). */
+        public LinkedHashMap<Role, Long> seatGenerations = new LinkedHashMap<>();
+        /** Bounded automation hiring hold expiry tick per role after explicit dismissal (0.6.0 §3.5). */
+        public LinkedHashMap<Role, Long> dismissalHolds = new LinkedHashMap<>();
+        /** Per-seat daily spending total preserved across holder replacement (0.6.0 §3.5). */
+        public LinkedHashMap<Role, Long> seatDailySpent = new LinkedHashMap<>();
+        public long seatSpentDay = -1;
+        /** Recently dismissed NPCs excluded from immediate automatic re-hiring until tick. */
+        public LinkedHashMap<UUID, Long> recentlyDismissedUntil = new LinkedHashMap<>();
         /** {@code family}: an adult child, then the spouse, then senior official; {@code council}: senior official, then selection. */
         public String succession = "family";
         public long vacantSince = -1;
         public long rulerSince;
         public int successions;
+    }
+
+    /** Durable pending offer or third-party nomination for a native court seat (0.6.0 §3.5). */
+    public static final class CourtOffer {
+        public UUID id;
+        public UUID realm;
+        public Role role;
+        public String kind = "APPOINTMENT";
+        public PersonRef expectedIncumbent;
+        public long seatGeneration = 1L;
+        public UUID issuer;
+        public PersonRef candidate;
+        public String termsFingerprint = "";
+        public String authorityFingerprint = "";
+        public long createdAt;
+        public long expiresAt;
+        public String status = "PENDING";
+        public String note = "";
+        public long revision;
+
+        public boolean open() {
+            return "PENDING".equals(status);
+        }
     }
 
     public static final class Realm {

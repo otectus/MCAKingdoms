@@ -126,12 +126,16 @@ public class PoliticalGameTests {
             var dispatcher=server.getCommands().getDispatcher();String command="kingdoms politics inspect mcakingdoms:serenum";
             check(!dispatcher.parse(command,one.createCommandSourceStack()).getReader().canRead(),"Namespaced political command did not parse");
             check(politics.execute(one,req(politics,Action.APPOINT,SERENUM,"mcakingdoms:local_steward",a.id().toString(),one,"","","")).success(),"Source steward rejected");
-            check(politics.execute(one,req(politics,Action.APPOINT,SERENUM,"mcakingdoms:local_steward",replacement.id().toString(),two,"","","")).success(),"Target steward rejected");
+            Result directOther=politics.execute(one,req(politics,Action.APPOINT,SERENUM,"mcakingdoms:local_steward",replacement.id().toString(),two,"","",""));
+            check(!directOther.success()&&directOther.message().contains("offer_required"),"Direct synchronous appointment of another player must require consent offer: "+directOther.message());
+            Result offerSteward=politics.appointOrOffer(one,UUID.randomUUID(),politics.revision(),SERENUM,"mcakingdoms:local_steward",replacement.id(),new Person(two.getUUID(),Kind.PLAYER),0L,false,"");
+            check(offerSteward.success(),"Target steward offer rejected: "+offerSteward.message());
+            check(politics.answerOfficeOffer(two,UUID.randomUUID(),politics.revision(),UUID.fromString(offerSteward.recordId()),true,"").success(),"Target steward acceptance rejected");
             try { identity.merge(a.id(),replacement.id()); throw new GameTestAssertException("Conflicting local offices merged"); }
             catch (IllegalArgumentException expected) { check(expected.getMessage().contains("local office"),"Wrong scope conflict reason"); }
             check(politics.execute(one,req(politics,Action.REMOVE_OFFICE,SERENUM,"mcakingdoms:local_steward",replacement.id().toString(),null,"","","")).success(),"Target steward removal failed");
             identity.merge(a.id(),replacement.id());
-            check(!politics.execute(one,req(politics,Action.APPOINT,SERENUM,"mcakingdoms:local_steward",replacement.id().toString(),stranger,"","","")).success(),"Merged office scope permitted duplicate appointment");
+            check(!politics.appointOrOffer(one,UUID.randomUUID(),politics.revision(),SERENUM,"mcakingdoms:local_steward",replacement.id(),new Person(stranger.getUUID(),Kind.PLAYER),0L,false,"").success(),"Merged office scope permitted duplicate appointment");
             check(data.records().governments.get(SERENUM).capital().equals(replacement.id()),"Capital did not follow merge redirect");
             check(politics.execute(one,req(politics,Action.NAME_SUCCESSOR,SERENUM,"","",two,"","","")).success(),"Named successor rejected");
             check(politics.execute(one,req(politics,Action.ABDICATE,SERENUM,"","",null,"","","")).success(),"Abdication rejected");
@@ -198,7 +202,8 @@ public class PoliticalGameTests {
             var legacyRule=new dev.otectus.mcakingdoms.api.politics.PoliticalTransition.Rule(true,false,1200,200,1200,4,Set.of());
             check(legacyRule.electorate()==dev.otectus.mcakingdoms.api.politics.PoliticalTransition.Electorate.COUNCIL,"Legacy rule constructor did not default to a council electorate");
             Result adopted=politics.adoptTransitionRule(one,UUID.randomUUID(),politics.revision(),SERENUM,legacyRule);check(adopted.success(),adopted.message());
-            Result steward=politics.execute(one,req(politics,Action.APPOINT,SERENUM,"mcakingdoms:local_steward",a.id().toString(),two,"","",""));check(steward.success(),steward.message());
+            Result stewardOffer=politics.appointOrOffer(one,UUID.randomUUID(),politics.revision(),SERENUM,"mcakingdoms:local_steward",a.id(),new Person(two.getUUID(),Kind.PLAYER),0L,false,"");check(stewardOffer.success(),stewardOffer.message());
+            Result steward=politics.answerOfficeOffer(two,UUID.randomUUID(),politics.revision(),UUID.fromString(stewardOffer.recordId()),true,"");check(steward.success(),steward.message());
             Result opened=politics.openElection(one,UUID.randomUUID(),politics.revision(),SERENUM,List.of(two.getUUID(),three.getUUID()));check(opened.success(),opened.message());
             UUID election=UUID.fromString(opened.recordId());
             check(data.records().elections.get(election).electorate().equals(Set.of(one.getUUID(),two.getUUID())),"Council electorate was not frozen from offices");
@@ -235,7 +240,8 @@ public class PoliticalGameTests {
         var a=settlement(helper,identity,"policy-a",152,SERENUM);
         check(politics.execute(one,req(politics,Action.BOOTSTRAP,SERENUM,SERENUM+"_charter",a.id().toString(),one,"","","")).success(),"Founding failed");
         check(politics.adoptTransitionRule(one,UUID.randomUUID(),politics.revision(),SERENUM,new dev.otectus.mcakingdoms.api.politics.PoliticalTransition.Rule(true,false,1200,200,1200,4,Set.of())).success(),"Rule rejected");
-        check(politics.execute(one,req(politics,Action.APPOINT,SERENUM,"mcakingdoms:local_steward",a.id().toString(),two,"","","")).success(),"Steward rejected");
+        Result sOff=politics.appointOrOffer(one,UUID.randomUUID(),politics.revision(),SERENUM,"mcakingdoms:local_steward",a.id(),new Person(two.getUUID(),Kind.PLAYER),0L,false,"");check(sOff.success(),"Steward offer rejected");
+        check(politics.answerOfficeOffer(two,UUID.randomUUID(),politics.revision(),UUID.fromString(sOff.recordId()),true,"").success(),"Steward accept rejected");
         Result opened=politics.openElection(one,UUID.randomUUID(),politics.revision(),SERENUM,List.of(two.getUUID(),three.getUUID()));check(opened.success(),opened.message());
         UUID election=UUID.fromString(opened.recordId());
         check(politics.castBallot(one,UUID.randomUUID(),politics.revision(),election,two.getUUID()).success(),"Ballot one rejected");
@@ -243,8 +249,10 @@ public class PoliticalGameTests {
         check(politics.closeElection(one,UUID.randomUUID(),politics.revision(),election).success(),"Close rejected");
         check(politics.execute(one,req(politics,Action.ABDICATE,SERENUM,"","",null,"","","")).success(),"Abdication rejected");
         check(politics.execute(two,req(politics,Action.SUCCEED,SERENUM,"","",null,"","","")).success(),"Elected successor could not take office");
-        Result chancellor=politics.execute(two,req(politics,Action.APPOINT,SERENUM,"mcakingdoms:chancellor","",three,"","",""));check(chancellor.success(),chancellor.message());
-        Result envoy=politics.execute(two,req(politics,Action.APPOINT,SERENUM,"mcakingdoms:envoy","",one,"","",""));check(envoy.success(),envoy.message());
+        Result chOff=politics.appointOrOffer(two,UUID.randomUUID(),politics.revision(),SERENUM,"mcakingdoms:chancellor",null,new Person(three.getUUID(),Kind.PLAYER),0L,false,"");check(chOff.success(),chOff.message());
+        Result chancellor=politics.answerOfficeOffer(three,UUID.randomUUID(),politics.revision(),UUID.fromString(chOff.recordId()),true,"");check(chancellor.success(),chancellor.message());
+        Result evOff=politics.appointOrOffer(two,UUID.randomUUID(),politics.revision(),SERENUM,"mcakingdoms:envoy",null,new Person(one.getUUID(),Kind.PLAYER),0L,false,"");check(evOff.success(),evOff.message());
+        Result envoy=politics.answerOfficeOffer(one,UUID.randomUUID(),politics.revision(),UUID.fromString(evOff.recordId()),true,"");check(envoy.success(),envoy.message());
         check(data.records().governments.get(SERENUM).offices().size()==4,"Expected four occupied offices");
         var page=politics.page(two,UUID.randomUUID(),SERENUM,"council",0);
         check(page.actionDenials().get(Action.REMOVE_OFFICE).isEmpty(),"Removal should stay generically available with other offices: "+page.actionDenials().get(Action.REMOVE_OFFICE));

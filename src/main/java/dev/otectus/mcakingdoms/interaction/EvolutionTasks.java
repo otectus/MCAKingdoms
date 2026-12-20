@@ -142,7 +142,7 @@ public final class EvolutionTasks {
         task("drama.propose","World events","Propose a world event","Create a bounded proposal from an installed world event template and real authority evidence.",false,true,
                 List.of(pick("template","World event template",c->drama(c).templates().stream().map(t->Choice.of(t.id(),Component.literal(t.title()),e("template.detail","%s · %s",enumLabel(t.kind()),t.objective()))).toList()),
                         pick("settlement","Involved settlement","settlement"),pick("subject","Source organization",EvolutionTasks::dramaSubjectChoices)),c->Long.toString(drama(c).revision()),
-                c->{UUID request=UUID.randomUUID();return Outcomes.dramaAction(c,"propose",request,()->drama(c).propose(c.player,request,drama(c).revision(),c.text("template"),c.uuid("settlement"),c.text("subject")));});
+                c->{UUID request=c.operationId();return Outcomes.dramaAction(c,"propose",request,()->drama(c).propose(c.player,request,drama(c).revision(),c.text("template"),c.uuid("settlement"),c.text("subject")));});
         probe("drama.propose",(c,operation)->Outcomes.drama(c,"propose",UUID.fromString(operation)));
         dramaAction("consent","Consent to a world event","Accept as the eligible opposing commander or independent active source member.",(s,c)->s.consent(c.player,c.uuid("drama"),c.revision("drama")));
         dramaAction("execute","Carry out a world event's outcome","The proposer begins the one authority-checked native or organization operation.",(s,c)->s.execute(c.player,c.uuid("drama"),c.revision("drama")));

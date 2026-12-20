@@ -92,35 +92,35 @@ final class DynastyTasks {
         add(new Task("dynasty.law", "Government", "Adopt a law of succession",
                 "The leader or an operator chooses how the next vacancy of the leadership is decided. Manual only, the default, leaves it to the officials as before. Refused while a succession is under way.",
                 false, true, List.of(pick("kingdom", "Kingdom", "kingdom"), pick("law", "Law of succession", "succession_law")), DynastyTasks::version,
-                c -> service(c).adoptLaw(c.player, UUID.randomUUID(), c.text("kingdom"), new ResourceLocation(c.text("law")))));
+                c -> service(c).adoptLaw(c.player, c.operationId(), c.text("kingdom"), new ResourceLocation(c.text("law")))));
         add(new Task("dynasty.answer", "Government", "Answer an offered crown",
                 "When the law names you heir, accept the crown to be seated as leader, or decline it. Declining renounces your place, and the next heir is considered.",
                 false, true, List.of(pick("kingdom", "Kingdom", "offered_crown"), toggle("accept", "Accept the crown")), DynastyTasks::version,
-                c -> service(c).answerCrown(c.player, UUID.randomUUID(), c.text("kingdom"), Boolean.parseBoolean(c.text("accept")))));
+                c -> service(c).answerCrown(c.player, c.operationId(), c.text("kingdom"), Boolean.parseBoolean(c.text("accept")))));
         add(new Task("dynasty.confirm", "Government", "Confirm or object to an heir",
                 "For the council (player officials and mandate holders) or an operator, when the law asks the council to confirm its heir. A majority of the council decides either way.",
                 false, true, List.of(pick("kingdom", "Kingdom", "confirmation_case"), toggle("approve", "Confirm the heir")), DynastyTasks::version,
-                c -> service(c).confirm(c.player, UUID.randomUUID(), c.text("kingdom"), Boolean.parseBoolean(c.text("approve")))));
+                c -> service(c).confirm(c.player, c.operationId(), c.text("kingdom"), Boolean.parseBoolean(c.text("approve")))));
         add(new Task("dynasty.review", "Government", "Review a succession",
                 "For an official with the Appoint officials responsibility, or an operator: ask the law again once missing evidence is available, or leave the succession to the officials.",
                 false, true, List.of(pick("kingdom", "Kingdom", "succession_case"), pick("choice", "Decision", "review_choice")), DynastyTasks::version,
-                c -> service(c).review(c.player, UUID.randomUUID(), c.text("kingdom"), c.text("choice").equals("retry"))));
+                c -> service(c).review(c.player, c.operationId(), c.text("kingdom"), c.text("choice").equals("retry"))));
         add(new Task("dynasty.renounce", "Government", "Renounce your place in a succession",
                 "Leaves a kingdom's line of succession, if you are in it. Only the crown can restore your place, when you ask with a claim.",
                 false, true, List.of(pick("kingdom", "Kingdom", "kingdom")), DynastyTasks::version,
-                c -> service(c).renounce(c.player, UUID.randomUUID(), c.text("kingdom"))));
+                c -> service(c).renounce(c.player, c.operationId(), c.text("kingdom"))));
         add(new Task("dynasty.claim", "Government", "File a claim with the crown",
                 "Contest the order of succession, ask to be recognized as a member of the ruling house, or ask for a renounced place back. The crown decides; every decision is kept, and a dismissed claim may be filed again after a wait.",
                 false, true, List.of(pick("kingdom", "Kingdom", "kingdom"), pick("kind", "Kind of claim", "claim_kind"), text("text", "Statement", "", true)), DynastyTasks::version,
-                c -> service(c).fileClaim(c.player, UUID.randomUUID(), c.text("kingdom"), DynastySavedData.ClaimKind.valueOf(c.text("kind").toUpperCase(Locale.ROOT)), c.text("text"))));
+                c -> service(c).fileClaim(c.player, c.operationId(), c.text("kingdom"), DynastySavedData.ClaimKind.valueOf(c.text("kind").toUpperCase(Locale.ROOT)), c.text("text"))));
         add(new Task("dynasty.withdraw", "Government", "Withdraw your claim",
                 "Withdraws one of your open claims. Its record is kept.",
                 false, true, List.of(pick("claim", "Claim", "own_claim")), DynastyTasks::version,
-                c -> service(c).withdrawClaim(c.player, UUID.randomUUID(), c.uuid("claim"))));
+                c -> service(c).withdrawClaim(c.player, c.operationId(), c.uuid("claim"))));
         add(new Task("dynasty.decide", "Government", "Decide a claim",
                 "For an official with the Appoint officials responsibility, or an operator; never the claimant. An upheld claim changes the succession only from this decision on.",
                 false, true, List.of(pick("claim", "Claim", "open_claim"), toggle("uphold", "Uphold the claim")), DynastyTasks::version,
-                c -> service(c).decideClaim(c.player, UUID.randomUUID(), c.uuid("claim"), Boolean.parseBoolean(c.text("uphold")))));
+                c -> service(c).decideClaim(c.player, c.operationId(), c.uuid("claim"), Boolean.parseBoolean(c.text("uphold")))));
         add(new Task("dynasty.grant_title", "Government", "Grant a court title",
                 "For an official with the Award honors responsibility, or an operator. A court rank is ceremonial: it grants no authority, office or command. A player recipient accepts it first; landed ranks name one settlement of the kingdom.",
                 false, true, List.of(pick("kingdom", "Kingdom", "kingdom"), pick("rank", "Rank", "noble_rank"), pick("person", "Person", "person"),
@@ -129,21 +129,21 @@ final class DynastyTasks {
                     var entity = BasicTargets.entity(c, "person");
                     var recipient = new Politics.Person(entity.getUUID(), entity instanceof Player ? Politics.Kind.PLAYER : Politics.Kind.NPC);
                     UUID seat = c.text("settlement").isBlank() ? null : c.uuid("settlement");
-                    return service(c).grantTitle(c.player, UUID.randomUUID(), c.text("kingdom"), new ResourceLocation(c.text("rank")), recipient, seat,
+                    return service(c).grantTitle(c.player, c.operationId(), c.text("kingdom"), new ResourceLocation(c.text("rank")), recipient, seat,
                             c.integer("days", Constraint.range(0, 365, "days", 30)));
                 }));
         add(new Task("dynasty.answer_title", "Government", "Answer an offered title",
                 "Accept a court rank you were offered, or decline it.",
                 false, true, List.of(pick("title", "Title", "offered_title"), toggle("accept", "Accept the title")), DynastyTasks::version,
-                c -> service(c).answerTitle(c.player, UUID.randomUUID(), c.uuid("title"), Boolean.parseBoolean(c.text("accept")))));
+                c -> service(c).answerTitle(c.player, c.operationId(), c.uuid("title"), Boolean.parseBoolean(c.text("accept")))));
         add(new Task("dynasty.resign_title", "Government", "Resign a court title",
                 "Resign one of your court ranks with honor. Its record is kept.",
                 false, true, List.of(pick("title", "Title", "own_title")), DynastyTasks::version,
-                c -> service(c).resignTitle(c.player, UUID.randomUUID(), c.uuid("title"))));
+                c -> service(c).resignTitle(c.player, c.operationId(), c.uuid("title"))));
         add(new Task("dynasty.revoke_title", "Government", "Revoke a court title",
                 "For the title's grantor, an official with the Award honors responsibility, or an operator. Its record is kept, and any charter of it reads as historical.",
                 false, true, List.of(pick("kingdom", "Kingdom", "kingdom"), pick("title", "Title", "court_title").after("kingdom")), DynastyTasks::version,
-                c -> service(c).revokeTitle(c.player, UUID.randomUUID(), c.uuid("title"))));
+                c -> service(c).revokeTitle(c.player, c.operationId(), c.uuid("title"))));
     }
 
     private static List<Choice> cases(Context c, java.util.function.Predicate<DynastySavedData.Case> filter) {

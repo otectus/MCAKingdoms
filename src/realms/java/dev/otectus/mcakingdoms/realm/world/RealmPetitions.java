@@ -8,25 +8,38 @@ import net.minecraft.server.level.ServerPlayer;
 import java.util.*;
 
 /**
- * Influence through petitions and favours (handoff 11, 16.2). A petition is decided by the ruler from the realm's records
- * and the petitioner's verified standing (residence, completed service, favours owed, outlaw status) — never from the
- * wording, and never because of a donation. A favour can buy consideration or a bounded concession, once; it never
- * bypasses money, office, custody or treaty limits. Player rulers' realms keep petitions open for their ruler.
+ * Influence through petitions and favours (handoff 11, 16.2; 0.6.0 §4.2, §6.3, §7.F).
+ *
+ * <p>A petition is decided from verified realm records and standing. Plain petitions never quietly consume a favour:
+ * a favour is spent once only when explicitly offered before evaluation and the request is granted. Eligibility and
+ * willingness are checked before any project or effect is committed. Player rulers decide open petitions through the
+ * same substantive checks as NPC rulers without imposing an NPC personality threshold.
  */
 public final class RealmPetitions {
+    public static final long PETITION_EXPIRY_TICKS = 7 * RealmState.DAY;
+
     private RealmPetitions() {
     }
 
     /** Verified service: completed jobs for the realm. Donations are deliberately not counted. */
-    static int service(RealmState s, UUID realm, UUID player) {
+    public static int service(RealmState s, UUID realm, UUID player) {
         int n = 0;
         for (var j : s.jobs.values()) if (realm.equals(j.realm) && player.equals(j.player) && j.status == Society.JobStatus.COMPLETED) n++;
         return n;
     }
 
     public static Optional<Favor> favor(RealmState s, UUID realm, UUID player) {
-        for (Favor f : s.favors.values()) if (realm.equals(f.debtorRealm) && player.equals(f.creditor) && !f.redeemed && s.clock < f.expires) return Optional.of(f);
+        for (Favor f : s.favors.values())
+            if (realm.equals(f.debtorRealm) && player.equals(f.creditor) && !f.redeemed && s.clock < f.expires) return Optional.of(f);
         return Optional.empty();
+    }
+
+    public static List<Favor> availableFavors(RealmState s, UUID realm, UUID player) {
+        List<Favor> out = new ArrayList<>();
+        for (Favor f : s.favors.values())
+            if (realm.equals(f.debtorRealm) && player.equals(f.creditor) && !f.redeemed && s.clock < f.expires) out.add(f);
+        out.sort(Comparator.comparingLong(f -> f.expires));
+        return out;
     }
 
     /** A favour owed to a player for verified service (one per completed job, bounded in time). */
@@ -43,12 +56,25 @@ public final class RealmPetitions {
     }
 
     public static Petition file(MinecraftServer server, RealmState s, UUID realmId, ServerPlayer player, PetitionKind kind, String text) {
+        return file(server, s, realmId, player, kind, text, null, null);
+    }
+
+    public static Petition file(MinecraftServer server, RealmState s, UUID realmId, ServerPlayer player, PetitionKind kind,
+                                String text, Polity.Role requestedRole, UUID explicitFavorId) {
         var realm = s.realms.get(realmId);
         if (realm == null) throw new Stores.Refusal("realm.mcakingdoms.view.no_realm", "No realm governs this place.");
         if (text != null && text.length() > 256) throw new Stores.Refusal("realm.mcakingdoms.petition.too_long", "Keep a petition under 256 characters.");
         for (Petition p : s.petitions.values())
             if (player.getUUID().equals(p.player) && realmId.equals(p.realm) && p.kind == kind && s.clock - p.filedAt < RealmState.DAY)
                 throw new Stores.Refusal("realm.mcakingdoms.petition.recent", "You asked this of the court today already.");
+        Favor chosenFavor = null;
+        if (explicitFavorId != null) {
+            chosenFavor = s.favors.get(explicitFavorId);
+            if (chosenFavor == null || !realmId.equals(chosenFavor.debtorRealm) || !player.getUUID().equals(chosenFavor.creditor)
+                    || chosenFavor.redeemed || s.clock >= chosenFavor.expires) {
+                throw new Stores.Refusal("realm.mcakingdoms.conversation.no_favor", "That favour is no longer available to spend.");
+            }
+        }
         Petition p = new Petition();
         p.id = UUID.randomUUID();
         p.realm = realmId;
@@ -56,7 +82,10 @@ public final class RealmPetitions {
         p.playerName = player.getGameProfile().getName();
         p.kind = kind;
         p.text = text == null ? "" : text;
+        p.requestedRole = requestedRole;
+        p.favor = chosenFavor == null ? null : chosenFavor.id;
         p.filedAt = s.clock;
+        p.expiresAt = s.clock + PETITION_EXPIRY_TICKS;
         enforcePetitionCapacity(s, p.id);
         s.petitions.put(p.id, p);
         if (!RealmService.npcRuled(server, realm)) return p;
@@ -76,102 +105,244 @@ public final class RealmPetitions {
         s.petitions.remove(oldestClosed);
     }
 
+    private static Favor resolveExplicitFavor(RealmState s, Polity.Realm realm, Petition p) {
+        if (p.favor == null) return null;
+        Favor f = s.favors.get(p.favor);
+        if (f == null || !realm.id.equals(f.debtorRealm) || !p.player.equals(f.creditor) || f.redeemed || s.clock >= f.expires) {
+            return null;
+        }
+        return f;
+    }
+
+    private static boolean isResidentOfRealm(MinecraftServer server, RealmState s, UUID playerId, UUID realmId, ServerPlayer onlinePlayer) {
+        if (onlinePlayer != null) return RealmService.residenceRealms(onlinePlayer).contains(realmId);
+        // Offline petitioner fallback using persisted taxpayer/settlement records.
+        return s.taxpayers.values().stream()
+                .anyMatch(t -> playerId.equals(t.player) && realmId.equals(t.realm) && t.closedAt < 0);
+    }
+
     static void decide(MinecraftServer server, RealmState s, Polity.Realm realm, Petition p, ServerPlayer player) {
         boolean outlaw = JusticeService.outlaw(s, p.player, realm.id);
-        boolean resident = RealmService.residenceRealms(player).contains(realm.id);
+        boolean resident = isResidentOfRealm(server, s, p.player, realm.id, player);
         int service = service(s, realm.id, p.player);
-        Optional<Favor> favor = favor(s, realm.id, p.player);
-        int standing = (resident ? 20 : 0) + service * 15 + (favor.isPresent() ? 25 : 0) - (outlaw ? 100 : 0);
+        // Only count an explicitly offered favour (never quietly consume an unoffered favour!).
+        Favor offeredFavor = resolveExplicitFavor(s, realm, p);
+        int standing = (resident ? 20 : 0) + service * 15 + (offeredFavor != null ? 25 : 0) - (outlaw ? 100 : 0);
         var t = realm.traits;
         var capital = realm.capital == null ? null : s.life.get(realm.capital);
         int grievance = capital == null ? 0 : capital.grievance;
-        String reason;
-        boolean granted = false;
+
+        Outcome eval = evaluateAndApply(server, s, realm, p, true, outlaw, resident, service, standing, grievance, t, RulerPlanner.ruler(realm));
+        if (eval.granted && offeredFavor != null && !offeredFavor.redeemed) {
+            offeredFavor.redeemed = true;
+            offeredFavor.redemption = p.kind.name() + ":" + p.id;
+        }
+        p.status = eval.granted ? PetitionStatus.GRANTED : PetitionStatus.REFUSED;
+        p.reason = eval.reason;
+        p.resultRef = eval.resultRef;
+        p.decideAt = s.clock;
+        if (!eval.granted && p.kind != PetitionKind.AUDIENCE) {
+            if (capital != null && resident) PopulationService.grievance(s, capital, Society.GrievanceKind.IGNORED_PETITION, 4, p.kind.name());
+        }
+    }
+
+    /**
+     * Player-ruler "Hear requests" decision path (0.6.0 §7.F): validates ruler/regent authority, runs the exact same
+     * substantive affordability/capacity/evidence/scope checks without imposing an NPC personality threshold, applies
+     * real effects, stores {@code resultRef}, and consumes an explicitly offered favour once only on grant.
+     */
+    public static Petition decideByPlayer(MinecraftServer server, ServerPlayer actor, UUID petitionId, boolean grant, String reasonNote) {
+        return RealmService.store(server).commit(server, "petition-decide", s -> {
+            Petition p = s.petitions.get(petitionId);
+            if (p == null) throw new Stores.Refusal("realm.mcakingdoms.petition.missing", "That petition was not found.");
+            if (p.status != PetitionStatus.OPEN) throw new Stores.Refusal("realm.mcakingdoms.petition.closed", "That petition has already been decided.");
+            Polity.Realm realm = s.realms.get(p.realm);
+            if (realm == null || realm.status != Polity.Status.ACTIVE)
+                throw new Stores.Refusal("realm.mcakingdoms.view.no_realm", "No active realm governs this petition.");
+            RealmService.require(server, realm.id, actor, Polity.Power.GOVERN);
+            if (RealmService.isRulerIncapacitated(s, realm) && realm.court.ruler != null && realm.court.ruler.id.equals(actor.getUUID()))
+                throw new Stores.Refusal("realm.mcakingdoms.court.ruler_incapacitated", "An incapacitated ruler cannot decide petitions while in custody.");
+            if (p.player.equals(actor.getUUID()) && p.kind == PetitionKind.EXEMPTION)
+                throw new Stores.Refusal("realm.mcakingdoms.petition.refused.self_interest", "You cannot grant yourself a tax exemption through a petition.");
+            if (!grant) {
+                p.status = PetitionStatus.REFUSED;
+                p.reason = reasonNote != null && !reasonNote.isBlank() ? reasonNote : "realm.mcakingdoms.petition.refused.ruler_declined";
+                p.decidedBy = actor.getUUID();
+                p.decideAt = s.clock;
+                return p;
+            }
+            ServerPlayer onlinePetitioner = server.getPlayerList().getPlayer(p.player);
+            boolean outlaw = JusticeService.outlaw(s, p.player, realm.id);
+            boolean resident = isResidentOfRealm(server, s, p.player, realm.id, onlinePetitioner);
+            int service = service(s, realm.id, p.player);
+            Favor offeredFavor = resolveExplicitFavor(s, realm, p);
+            int standing = (resident ? 20 : 0) + service * 15 + (offeredFavor != null ? 25 : 0) - (outlaw ? 100 : 0);
+            var capital = realm.capital == null ? null : s.life.get(realm.capital);
+            int grievance = capital == null ? 0 : capital.grievance;
+            Outcome eval = evaluateAndApply(server, s, realm, p, false, outlaw, resident, service, standing, grievance, realm.traits, actor.getGameProfile().getName());
+            if (!eval.granted) {
+                throw new Stores.Refusal(eval.reason, "That petition cannot be granted under current realm conditions.");
+            }
+            if (offeredFavor != null && !offeredFavor.redeemed) {
+                offeredFavor.redeemed = true;
+                offeredFavor.redemption = p.kind.name() + ":" + p.id;
+            }
+            p.status = PetitionStatus.GRANTED;
+            p.reason = eval.reason;
+            p.resultRef = eval.resultRef;
+            p.decidedBy = actor.getUUID();
+            p.decideAt = s.clock;
+            return p;
+        });
+    }
+
+    public static Petition withdrawByPetitioner(MinecraftServer server, ServerPlayer petitioner, UUID petitionId) {
+        return RealmService.store(server).commit(server, "petition-withdraw", s -> {
+            Petition p = s.petitions.get(petitionId);
+            if (p == null) throw new Stores.Refusal("realm.mcakingdoms.petition.missing", "That petition was not found.");
+            if (p.status != PetitionStatus.OPEN) throw new Stores.Refusal("realm.mcakingdoms.petition.closed", "That petition is already closed.");
+            if (!p.player.equals(petitioner.getUUID()))
+                throw new Stores.Refusal("realm.mcakingdoms.petition.not_yours", "Only the petitioner can withdraw this request.");
+            p.status = PetitionStatus.WITHDRAWN;
+            p.reason = "realm.mcakingdoms.petition.withdrawn";
+            p.decideAt = s.clock;
+            return p;
+        });
+    }
+
+    private record Outcome(boolean granted, String reason, String resultRef) { }
+
+    /**
+     * Shared substantive evaluation and effect application used by both NPC rulers ({@code npcPolicy = true}) and human
+     * rulers ({@code npcPolicy = false}). Always checks eligibility and willingness BEFORE invoking any construction,
+     * reservation, appointment or expenditure (0.6.0 §7.F, R02).
+     */
+    private static Outcome evaluateAndApply(MinecraftServer server, RealmState s, Polity.Realm realm, Petition p,
+                                            boolean npcPolicy, boolean outlaw, boolean resident, int service,
+                                            int standing, int grievance, Polity.Traits t, String grantorName) {
+        var capital = realm.capital == null ? null : s.life.get(realm.capital);
         switch (p.kind) {
             case LOWER_TAX -> {
-                if (grievance >= 45 && t.generosity + standing >= 60) {
+                if (!npcPolicy || (grievance >= 45 && t.generosity + standing >= 60)) {
                     RulerPlanner.preset(s, realm, "mcakingdoms:relief", "petition");
-                    granted = true;
-                    reason = "realm.mcakingdoms.petition.granted.lower_tax";
-                } else reason = grievance < 45 ? "realm.mcakingdoms.petition.refused.no_hardship" : "realm.mcakingdoms.petition.refused.revenue";
+                    return new Outcome(true, "realm.mcakingdoms.petition.granted.lower_tax", "preset:mcakingdoms:relief");
+                }
+                return new Outcome(false, grievance < 45 ? "realm.mcakingdoms.petition.refused.no_hardship" : "realm.mcakingdoms.petition.refused.revenue", "");
             }
             case EXEMPTION -> {
-                var taxpayer = s.taxpayers.values().stream().filter(x -> p.player.equals(x.player) && realm.id.equals(x.realm) && x.closedAt < 0).findFirst();
-                if (taxpayer.isPresent() && standing >= 35 && t.generosity >= 35) {
-                    var e = new FiscalModel.Exemption();
-                    e.id = UUID.randomUUID();
-                    e.realm = realm.id;
-                    e.taxpayer = taxpayer.get().id;
-                    e.scope = "next period";
-                    e.reason = "petition";
-                    e.grantedBy = RulerPlanner.ruler(realm);
-                    e.from = s.clock;
-                    e.until = s.clock + Fiscal.inForce(s, realm.id, s.clock).map(o -> o.personalPeriod).orElse(24 * RealmState.DAY);
-                    e.cost = Fiscal.inForce(s, realm.id, s.clock).map(o -> o.residenceDue).orElse(1L);
-                    s.exemptions.put(e.id, e);
-                    granted = true;
-                    reason = "realm.mcakingdoms.petition.granted.exemption";
-                } else reason = taxpayer.isEmpty() ? "realm.mcakingdoms.petition.refused.not_taxpayer" : "realm.mcakingdoms.petition.refused.standing";
+                var taxpayer = s.taxpayers.values().stream()
+                        .filter(x -> p.player.equals(x.player) && realm.id.equals(x.realm) && x.closedAt < 0).findFirst();
+                if (taxpayer.isEmpty()) return new Outcome(false, "realm.mcakingdoms.petition.refused.not_taxpayer", "");
+                if (npcPolicy && (standing < 35 || t.generosity < 35)) return new Outcome(false, "realm.mcakingdoms.petition.refused.standing", "");
+                var e = new FiscalModel.Exemption();
+                e.id = UUID.randomUUID();
+                e.realm = realm.id;
+                e.taxpayer = taxpayer.get().id;
+                e.scope = "next period";
+                e.reason = "petition";
+                e.grantedBy = grantorName;
+                e.from = s.clock;
+                e.until = s.clock + Fiscal.inForce(s, realm.id, s.clock).map(o -> o.personalPeriod).orElse(24 * RealmState.DAY);
+                e.cost = Fiscal.inForce(s, realm.id, s.clock).map(o -> o.residenceDue).orElse(1L);
+                s.exemptions.put(e.id, e);
+                p.result = e.id;
+                return new Outcome(true, "realm.mcakingdoms.petition.granted.exemption", "exemption:" + e.id);
             }
             case RELIEF, IMPORT_FOOD -> {
                 UUID shortest = null;
                 double days = 99;
-                for (UUID settlement : realm.settlements) { double d = PopulationService.foodDays(s, settlement); if (d < days) { days = d; shortest = settlement; } }
-                if (shortest != null && days < 3 && RulerPlanner.importFood(server, s, realm, shortest)) { granted = true; reason = "realm.mcakingdoms.petition.granted.import"; }
-                else reason = days >= 3 ? "realm.mcakingdoms.petition.refused.no_shortage" : "realm.mcakingdoms.petition.refused.cannot_afford";
+                for (UUID settlement : realm.settlements) {
+                    double d = PopulationService.foodDays(s, settlement);
+                    if (d < days) { days = d; shortest = settlement; }
+                }
+                if (shortest == null || (npcPolicy && days >= 3)) return new Outcome(false, "realm.mcakingdoms.petition.refused.no_shortage", "");
+                if (RulerPlanner.importFood(server, s, realm, shortest)) {
+                    return new Outcome(true, "realm.mcakingdoms.petition.granted.import", "import:" + shortest);
+                }
+                return new Outcome(false, "realm.mcakingdoms.petition.refused.cannot_afford", "");
             }
             case PROJECT -> {
                 UUID settlement = realm.capital;
                 var life = settlement == null ? null : s.life.get(settlement);
-                boolean built = false;
-                if (life != null && !PopulationService.hasWater(s, settlement)) built = RulerPlanner.build(s, realm, settlement, Society.FacilityFunction.WELL, "petition");
-                else if (life != null && life.residents >= life.beds) built = RulerPlanner.build(s, realm, settlement, Society.FacilityFunction.HOUSING, "petition");
-                if (built && standing + t.generosity >= 40) { granted = true; reason = "realm.mcakingdoms.petition.granted.project"; }
-                else reason = "realm.mcakingdoms.petition.refused.no_need";
+                if (life == null) return new Outcome(false, "realm.mcakingdoms.petition.refused.no_need", "");
+                Society.FacilityFunction needed = null;
+                if (!PopulationService.hasWater(s, settlement)) needed = Society.FacilityFunction.WELL;
+                else if (life.residents >= life.beds) needed = Society.FacilityFunction.HOUSING;
+                if (needed == null) return new Outcome(false, "realm.mcakingdoms.petition.refused.no_need", "");
+                // Check willingness BEFORE proposing any project so refused petitions never leave projects or reservations!
+                if (npcPolicy && standing + t.generosity < 40) {
+                    return new Outcome(false, "realm.mcakingdoms.petition.refused.standing", "");
+                }
+                boolean built = RulerPlanner.build(s, realm, settlement, needed, "petition");
+                if (built) {
+                    return new Outcome(true, "realm.mcakingdoms.petition.granted.project", "project:" + needed.name().toLowerCase(Locale.ROOT) + ":" + settlement);
+                }
+                return new Outcome(false, "realm.mcakingdoms.petition.refused.cannot_afford", "");
             }
             case AGAINST_WAR -> {
                 boolean armies = s.armies.values().stream().anyMatch(a -> realm.id.equals(a.realm) && a.status != ArmyStatus.DISBANDED);
-                if (armies && (realm.warWeariness >= 30 || standing >= 50) && t.caution + standing >= 70) {
-                    for (var a : s.armies.values()) if (realm.id.equals(a.realm) && a.status != ArmyStatus.DISBANDED) WarService.orderHome(s, a);
-                    granted = true;
-                    reason = "realm.mcakingdoms.petition.granted.peace";
-                } else reason = armies ? "realm.mcakingdoms.petition.refused.cause" : "realm.mcakingdoms.petition.refused.no_war";
+                if (!armies) return new Outcome(false, "realm.mcakingdoms.petition.refused.no_war", "");
+                if (npcPolicy && !((realm.warWeariness >= 30 || standing >= 50) && t.caution + standing >= 70)) {
+                    return new Outcome(false, "realm.mcakingdoms.petition.refused.cause", "");
+                }
+                for (var a : s.armies.values()) if (realm.id.equals(a.realm) && a.status != ArmyStatus.DISBANDED) WarService.orderHome(s, a);
+                return new Outcome(true, "realm.mcakingdoms.petition.granted.peace", "recall:" + realm.id);
             }
             case APPOINT_OFFICIAL -> {
-                if (outlaw || !resident || service < 2 || realm.origin == Polity.Origin.LEGACY_KINGDOM) {
-                    reason = realm.origin == Polity.Origin.LEGACY_KINGDOM ? "realm.mcakingdoms.petition.refused.government_appoints" : "realm.mcakingdoms.petition.refused.unproven";
+                if (realm.origin == Polity.Origin.LEGACY_KINGDOM)
+                    return new Outcome(false, "realm.mcakingdoms.petition.refused.government_appoints", "");
+                if (outlaw || !resident || service < 2)
+                    return new Outcome(false, "realm.mcakingdoms.petition.refused.unproven", "");
+                long alreadyHeld = realm.court.officials.entrySet().stream()
+                        .filter(e -> e.getKey().isOrdinary() && e.getValue() != null && p.player.equals(e.getValue().id))
+                        .count();
+                if (alreadyHeld >= 1)
+                    return new Outcome(false, "realm.mcakingdoms.court.office_limit", "");
+                // Never evict an NPC incumbent! Only genuinely vacant ordinary posts not held by an open offer qualify.
+                List<Polity.Role> openVacancies = Polity.Role.ORDINARY.stream()
+                        .filter(r -> realm.court.officials.get(r) == null && !RealmService.hasOpenOfferForRole(s, realm.id, r))
+                        .toList();
+                Polity.Role chosen;
+                if (p.requestedRole != null) {
+                    if (!p.requestedRole.isOrdinary()) return new Outcome(false, "realm.mcakingdoms.court.crown_protected", "");
+                    if (realm.court.officials.get(p.requestedRole) != null)
+                        return new Outcome(false, "realm.mcakingdoms.petition.refused.seat_occupied_succession", "");
+                    if (RealmService.hasOpenOfferForRole(s, realm.id, p.requestedRole))
+                        return new Outcome(false, "realm.mcakingdoms.court.offer_pending", "");
+                    chosen = p.requestedRole;
                 } else {
-                    Polity.Role open = null;
-                    for (var role : List.of(Polity.Role.COLLECTOR, Polity.Role.QUARTERMASTER, Polity.Role.ENVOY, Polity.Role.SPYMASTER, Polity.Role.MASTER_BUILDER, Polity.Role.MAGISTRATE)) {
-                        var holder = realm.court.officials.get(role);
-                        if (holder == null || !holder.player) { open = role; break; }
-                    }
-                    if (open == null) reason = "realm.mcakingdoms.petition.refused.no_post";
-                    else {
-                        realm.court.officials.put(open, new Polity.PersonRef(p.player, true, p.playerName));
-                        granted = true;
-                        reason = "realm.mcakingdoms.petition.granted.appointed." + open.name().toLowerCase(Locale.ROOT);
-                    }
+                    if (openVacancies.isEmpty()) return new Outcome(false, "realm.mcakingdoms.petition.refused.no_post", "");
+                    if (openVacancies.size() > 1) return new Outcome(false, "realm.mcakingdoms.petition.refused.choose_post", "");
+                    chosen = openVacancies.get(0);
                 }
+                realm.court.officials.put(chosen, new Polity.PersonRef(p.player, true, p.playerName));
+                realm.court.dismissalHolds.remove(chosen);
+                RealmService.bumpSeatGeneration(realm.court, chosen);
+                return new Outcome(true, "realm.mcakingdoms.petition.granted.appointed." + chosen.name().toLowerCase(Locale.ROOT),
+                        "role:" + chosen.name().toLowerCase(Locale.ROOT));
             }
-            case PROTECTION -> reason = realm.liege == null ? "realm.mcakingdoms.petition.refused.protection" : "realm.mcakingdoms.petition.granted.protection_noted";
-            default -> {
+            case PROTECTION -> {
+                if (realm.liege == null && npcPolicy) {
+                    return new Outcome(false, "realm.mcakingdoms.petition.refused.protection", "");
+                }
+                // Explicit acknowledgement outcome without falsely claiming an army was dispatched.
+                return new Outcome(true, "realm.mcakingdoms.petition.granted.protection_noted", "protection_noted:" + realm.id);
+            }
+            case AUDIENCE -> {
+                if (outlaw) return new Outcome(false, "realm.mcakingdoms.petition.refused.outlaw", "");
+                return new Outcome(true, "realm.mcakingdoms.petition.granted.audience", "audience:" + p.id);
+            }
+            case GRIEVANCE -> {
                 if (capital != null && !capital.grievances.isEmpty()) {
-                    granted = standing >= 20;
-                    reason = granted ? "realm.mcakingdoms.petition.granted.heard" : "realm.mcakingdoms.petition.refused.standing";
-                } else reason = "realm.mcakingdoms.petition.refused.no_grievance";
+                    if (npcPolicy && standing < 20) return new Outcome(false, "realm.mcakingdoms.petition.refused.standing", "");
+                    return new Outcome(true, "realm.mcakingdoms.petition.granted.heard", "grievance_heard:" + p.id);
+                }
+                if (!npcPolicy) {
+                    return new Outcome(true, "realm.mcakingdoms.petition.granted.heard", "grievance_heard:" + p.id);
+                }
+                return new Outcome(false, "realm.mcakingdoms.petition.refused.no_grievance", "");
             }
         }
-        if (granted && favor.isPresent() && standing < 60) {
-            favor.get().redeemed = true;
-            favor.get().redemption = p.kind.name();
-        }
-        p.status = granted ? PetitionStatus.GRANTED : PetitionStatus.REFUSED;
-        p.reason = reason;
-        p.decideAt = s.clock;
-        if (!granted && p.kind != PetitionKind.AUDIENCE) {
-            var life = capital;
-            if (life != null && resident) PopulationService.grievance(s, life, Society.GrievanceKind.IGNORED_PETITION, 4, p.kind.name());
-        }
+        return new Outcome(false, "realm.mcakingdoms.petition.refused.no_grievance", "");
     }
 }

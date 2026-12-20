@@ -85,7 +85,7 @@ public final class InteractionNetwork {
     private static SimpleChannel channel;
     private static Consumer<Reply> receiver=r->{};
     private static final class Session {
-        UUID id=UUID.randomUUID(),state=UUID.randomUUID(),startedRequest;Reply lastReply;Task task;int field;long expires;boolean executed;String version="";Component result=Component.empty(),baseResult=Component.empty();String search="";int page;
+        UUID id=UUID.randomUUID(),state=UUID.randomUUID(),startedRequest,operationId=UUID.randomUUID();Reply lastReply;Task task;int field;long expires;boolean executed;String version="";Component result=Component.empty(),baseResult=Component.empty();String search="";int page;
         /** The outcome reported with the result: done, waiting, refused (by the owning service) or unknown (a fault). */
         String status="";
         /** The record the executed operation acted on, read again by Check through the task's probe (F07). */
@@ -99,7 +99,7 @@ public final class InteractionNetwork {
         final Map<String,String> current=new LinkedHashMap<>();
         List<Choice> candidates=List.of();final Set<String> multi=new LinkedHashSet<>();
         Component problem;Component notice;Optional<NextStep> next=Optional.empty();
-        Context context(ServerPlayer p){return new Context(p,values,selected);}
+        Context context(ServerPlayer p){return new Context(p,values,selected,operationId);}
     }
     @SubscribeEvent public static void setup(FMLCommonSetupEvent event){event.enqueueWork(InteractionNetwork::init);}
     public static synchronized void init(){if(channel!=null)return;InteractionTasks.init();
@@ -268,7 +268,7 @@ public final class InteractionNetwork {
             if(old==null)continue;
             if(f.kind()==Kind.CHOICE)s.autoSelect.put(f.key(),old);else s.drafts.put(f.key(),old);
         }
-        s.field=index;s.multi.clear();s.page=0;s.search="";s.version="";
+        s.field=index;s.multi.clear();s.page=0;s.search="";s.version="";s.operationId=UUID.randomUUID();
     }
     /**
      * The player-facing reason for a refusal. Services refuse with IllegalArgumentException or

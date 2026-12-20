@@ -1,6 +1,6 @@
 # MCA: Kingdoms documentation
 
-MCA: Kingdoms gives every village in Minecraft `1.20.1` (Forge `0.5.4`) and `1.21.1` (NeoForge `0.5.4`) a persistent identity, cultural kingdom, civic home system, craftable books, interactive task menus, optional governance and heraldry, guilds, evolving-world diplomacy, **Living Realms**, and **Standalone Native Warfare**.
+MCA: Kingdoms gives every village in Minecraft `1.20.1` (Forge `0.6.0`) and `1.21.1` (NeoForge `0.6.0`) a persistent identity, cultural kingdom, civic home system, craftable books, interactive task menus, conversational governance, optional governance and heraldry, guilds, evolving-world diplomacy, **Living Realms**, and **Standalone Native Warfare**.
 
 ## For players
 
@@ -12,6 +12,8 @@ Read **Getting Started** first; each remaining guide covers one system in depth 
 | [Settlements and Kingdoms](SETTLEMENTS_AND_KINGDOMS.md) | Connected Homelands regional geography, how villages are recognized and merged, MCA village name sync, the 6 cultural kingdoms, personal discovery, and registering your civic residence |
 | [Kingdom Tasks, Books, and Blocks](KINGDOM_TASKS_AND_BOOKS.md) | Using Kingdom Hub and the Homelands map (`K`), the Book of Kingdoms, the Village Ledger, War Room V2, and all `18` items / `13` blocks |
 | [Governance and Heraldry](GOVERNANCE_AND_HERALDRY.md) | Founding governments, offices, petitions, agreements, dynasty succession laws, court ranks, banners, seal presses, charters, and settlement development |
+| [Conversational Governance & Staffing](CONVERSATIONAL_GOVERNANCE.md) | `0.6.0`: appointing, replacing, transferring, and following up through villager dialogue, 3 new local offices, all 11 court roles, ruler/applicant/work guides, and 0.5.4 → 0.6.0 upgrade notes |
+| [Conversational Task Matrix](CONVERSATIONAL_GOVERNANCE_TASK_MATRIX.md) | Complete machine-checked coverage classification of all `254` non-operator `ActionRegistry` tasks (`Speak` / `Explain` / `Handoff` / `Excluded`) |
 | [Guilds, Warfare, and World Events](GUILDS_AND_EVOLVING_WORLD.md) | The Lamplighters guild, ranks and paid workshop jobs, warfare & campaigns, world routes, opportunities, protection pacts, and drama |
 | [Standalone Native Warfare](NATIVE_WARFARE.md) | `0.5.4` (`1.20.1` Forge & `1.21.1` NeoForge): leased MCA adults, `9` layered uniforms, `mcakingdoms:soldier` roles, `5` military site blocks, `V` Field Command wheel, War Room V2, `6`-stage sieges, and presets |
 | [Living Realms](LIVING_REALMS.md) | Autonomous rulers, settlement-scoped treasuries, mediated storehouses and strongboxes, market stalls, production chains, taxation, law enforcement, vassalage, armies, and covert operations |

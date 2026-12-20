@@ -93,7 +93,7 @@ final class Requirements {
         Map<String, Permission> needs = new LinkedHashMap<>();
         for (String task : List.of("propose")) needs.put("politics." + task, Permission.PROPOSE);
         for (String task : List.of("sign", "decline", "terminate")) needs.put("politics." + task, Permission.RATIFY);
-        for (String task : List.of("appoint", "name_successor", "house", "transition_rule", "election_open", "election_close", "appoint_regent", "end_regency"))
+        for (String task : List.of("appoint", "replace_office", "transfer_office", "withdraw_offer", "amend_offices", "name_successor", "house", "transition_rule", "election_open", "election_close", "appoint_regent", "end_regency"))
             needs.put("politics." + task, Permission.APPOINT);
         for (String task : List.of("delegate", "revoke")) needs.put("politics." + task, Permission.DELEGATE);
         needs.put("politics.seat", Permission.SEAT);
@@ -132,6 +132,26 @@ final class Requirements {
         applyLabel("politics.propose", c -> r("propose.button", "Send agreement proposal"));
         effects("politics.sign", c -> List.of(r("sign.effect", "Adds your government's signature to these terms. When both governments have signed, the agreement is in force.")));
         applyLabel("politics.sign", c -> r("sign.button", "Sign the agreement"));
+
+        // ---- 0.6.0 staffing, replacement, transfer, resignation and offers.
+        effects("politics.replace_office", c -> List.of(
+                r("replace_office.effect", "Replaces the named incumbent in this office in one handover. For another player, sends a conditional replacement offer that takes effect only if they accept.")));
+        applyLabel("politics.replace_office", c -> r("replace_office.button", "Replace official"));
+        effects("politics.transfer_office", c -> List.of(
+                r("transfer_office.effect", "Moves the official cleanly from their current office to the chosen vacant seat without breaking service continuity.")));
+        applyLabel("politics.transfer_office", c -> r("transfer_office.button", "Transfer official"));
+        effects("politics.resign_office", c -> List.of(
+                r("resign_office.effect", "Vacates your non-leader office cleanly and records your resignation.")));
+        applyLabel("politics.resign_office", c -> r("resign_office.button", "Resign from office"));
+        effects("politics.answer_offer", c -> List.of(
+                r("answer_offer.effect", "Accepts or declines the pending office offer addressed to you. Accepting verifies the seat has not changed since the offer was made.")));
+        applyLabel("politics.answer_offer", c -> r("answer_offer.button", "Submit answer"));
+        effects("politics.withdraw_offer", c -> List.of(
+                r("withdraw_offer.effect", "Withdraws this pending appointment or replacement offer before it is answered.")));
+        applyLabel("politics.withdraw_offer", c -> r("withdraw_offer.button", "Withdraw offer"));
+        effects("civic.replace_contact", c -> List.of(
+                r("civic_replace.effect", "Transfers this settlement chapter contact to the new villager in one transaction.")));
+        applyLabel("civic.replace_contact", c -> r("civic_replace.button", "Replace chapter contact"));
 
         // ---- recruit transfers: the recipient shares a destination first; proposing, consenting and applying are separate stages.
         requirements("transfer.propose", c -> {

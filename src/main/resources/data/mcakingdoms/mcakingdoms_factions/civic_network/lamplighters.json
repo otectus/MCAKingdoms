@@ -12,7 +12,14 @@
     "ultima:civic/lamplighters/weather_eye"
   ],
   "building_families": [
-    "workshop"
+    "workshop",
+    "engineer_workshop",
+    "carpentry_mill",
+    "assay_office",
+    "weaving_mill",
+    "wool_shed",
+    "florist_shop",
+    "hunters_lodge"
   ],
   "commissions": [
     "ultima:civic/lamplighters/charters_night",

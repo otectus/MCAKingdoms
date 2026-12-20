@@ -3,7 +3,10 @@
   "charter": "mcakingdoms:learning",
   "families": [
     "library",
-    "archives"
+    "archives",
+    "chartroom",
+    "netherologist_study",
+    "enderologist_sanctum"
   ],
   "minimum_tier": 1
 }

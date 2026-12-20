@@ -177,11 +177,15 @@ public final class Conflict {
         public String text = "";
         public UUID evidence;
         public UUID favor;
+        public Polity.Role requestedRole;
         public PetitionStatus status = PetitionStatus.OPEN;
         public String reason = "";
         public long filedAt;
+        public long expiresAt = -1;
         public long decideAt;
+        public UUID decidedBy;
         public UUID result;
+        public String resultRef = "";
     }
 
     public static final class Decision {

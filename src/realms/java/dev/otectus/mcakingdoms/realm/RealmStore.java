@@ -87,6 +87,7 @@ public final class RealmStore extends dev.otectus.mcakingdoms.persistence.Durabl
                 new Capacity(NAME, "knowledge", s.knowledge.size(), RealmState.KNOWLEDGE, Capacity.Relief.RETENTION),
                 new Capacity(NAME, "breaches", s.breaches.size(), RealmState.BREACHES, Capacity.Relief.RETENTION),
                 new Capacity(NAME, "petitions", s.petitions.size(), 2_000, Capacity.Relief.RETENTION),
+                new Capacity(NAME, "court_offers", s.courtOffers.size(), 1_024, Capacity.Relief.RETENTION),
                 new Capacity(NAME, "conversation_operations", s.conversationOps.size(), dev.otectus.mcakingdoms.realm.world.RealmConversations.MAX_OPERATIONS, Capacity.Relief.RETENTION));
     }
 
@@ -101,6 +102,10 @@ public final class RealmStore extends dev.otectus.mcakingdoms.persistence.Durabl
             List<String> parts = new ArrayList<>();
             for (Tag part : tag.getList("Parts", Tag.TAG_STRING)) parts.add(part.getAsString());
             RealmState state = parts.isEmpty() ? new RealmState() : RealmState.fromJson(RealmState.join(parts));
+            if (state.schema >= 1 && state.schema < RealmState.SCHEMA) {
+                // Schema 1 -> 2 additive migration (courtOffers, seatGenerations, dismissalHolds, petition expiry grace).
+                state.migrateFromV1();
+            }
             state.validate();
             store.state = state;
             store.lastJson = state.toJson();

@@ -382,6 +382,44 @@ public final class HubOverview {
                             s("sign.reason", "This agreement waits for the signature of %s, which you may give.", Names.kingdomName(server, a.kingdom())),
                             "sign:" + a.agreement(), true));
                 }
+                for (var offer : government.openOffersForViewer(player)) {
+                    boolean forMe = offer.candidate().kind() == dev.otectus.mcakingdoms.api.politics.Politics.Kind.PLAYER
+                            && offer.candidate().id().equals(player.getUUID());
+                    if (forMe) {
+                        out.add(new Entry(TaskMeta.Urgency.DECISION, offer.expiresAt(), "task", "politics.answer_offer",
+                                Map.of("offer", offer.id().toString()),
+                                s("office_offer", "Answer office offer: %s", Names.kingdomName(server, offer.kingdom())),
+                                s("office_offer.reason", "You were offered a council post in %s; accept or decline before it expires.", Names.kingdomName(server, offer.kingdom())),
+                                "offer:" + offer.id(), true));
+                    } else if (offer.kind() == dev.otectus.mcakingdoms.api.politics.Politics.OfferKind.NOMINATION
+                            && offer.issuer().equals(player.getUUID())) {
+                        out.add(new Entry(TaskMeta.Urgency.OPTIONAL, offer.expiresAt(), "task", "politics.answer_offer",
+                                Map.of("offer", offer.id().toString()),
+                                s("nomination", "Complete nomination in %s", Names.kingdomName(server, offer.kingdom())),
+                                s("nomination.reason", "Speak with your nominated resident in person to finalize the appointment."),
+                                "nomination:" + offer.id(), false));
+                    }
+                }
+                for (var assign : government.assignmentsForViewer(player)) {
+                    if (assign.assignee().kind() == dev.otectus.mcakingdoms.api.politics.Politics.Kind.PLAYER
+                            && assign.assignee().id().equals(player.getUUID())) {
+                        out.add(new Entry(TaskMeta.Urgency.COMMITMENT, assign.expiresAt(), "task", "politics.limited_assignment",
+                                Map.of("assignment", assign.id().toString()),
+                                s("assignment", "Complete local assignment"),
+                                s("assignment.reason", "Deliver or return the bounded task entrusted to you."),
+                                "assign:" + assign.id(), true));
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) { }
+
+        try {
+            for (var d : OptionalRealmsHook.get().pendingRealmsDecisions(server, player)) {
+                out.add(new Entry(d.actionRequired() ? TaskMeta.Urgency.DECISION : TaskMeta.Urgency.OPTIONAL,
+                        d.expiresAt(), "task", d.taskId(), d.prefill(),
+                        Component.literal(d.titleFallback()),
+                        Component.literal(d.detailFallback()),
+                        "realms:" + d.kind() + ":" + d.id(), d.actionRequired()));
             }
         } catch (RuntimeException ignored) { }
 

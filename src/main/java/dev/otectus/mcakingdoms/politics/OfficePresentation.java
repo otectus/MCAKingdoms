@@ -131,6 +131,7 @@ public final class OfficePresentation {
             Politics.Office was = before.get(key), now = after.get(key);
             boolean appointed = now != null && (was == null || !was.holder().equals(now.holder()));
             boolean vacated = was != null && (now == null || !was.holder().equals(now.holder()));
+            if (!appointed && !vacated) continue;
             Component text = words(fact.get().type(), kingdom, key, appointed ? now : null, vacated ? was : null, government);
             if (text != null) announce(fact.get().id().toString() + "|" + key, text, kingdom, appointed ? now : was, fact.get().type() == PoliticalFact.Type.NPC_OFFICE_VACATED);
         }
@@ -191,6 +192,18 @@ public final class OfficePresentation {
                     GovernmentService government) {
         Component realm = kingdomName(kingdom);
         boolean leader = isLeader(officeKey);
+        if (type == PoliticalFact.Type.OFFICE_REPLACED && appointed != null && vacated != null) {
+            return n("replaced", "%s succeeded %s as %s of %s.", name(appointed.holder()), name(vacated.holder()), title(appointed), realm);
+        }
+        if (type == PoliticalFact.Type.OFFICE_TRANSFERRED) {
+            if (appointed != null && vacated != null) {
+                return n("replaced", "%s succeeded %s as %s of %s.", name(appointed.holder()), name(vacated.holder()), title(appointed), realm);
+            }
+            if (appointed != null) {
+                return n("transferred", "%s now serves as %s of %s.", name(appointed.holder()), title(appointed), realm);
+            }
+            return null;
+        }
         if (appointed != null) {
             Component who = name(appointed.holder());
             return switch (type) {
@@ -209,6 +222,7 @@ public final class OfficePresentation {
                 case LEADER_ABDICATED -> leader ? n("abdicated", "%s stepped down from the leadership of %s; it is vacant.", who, realm) : null;
                 case NPC_OFFICE_VACATED -> n("memorial", "In memory of %s, %s of %s, whose death leaves the office vacant.", who, title(vacated), realm);
                 case OFFICE_REMOVED -> n("removed", "%s is no longer %s of %s; the office is vacant.", who, title(vacated), realm);
+                case OFFICE_RESIGNED -> n("resigned", "%s stepped down as %s of %s; the office is vacant.", who, title(vacated), realm);
                 default -> null;
             };
         }
