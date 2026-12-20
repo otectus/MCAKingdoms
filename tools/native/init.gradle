@@ -1,0 +1,18 @@
+// Out-of-tree CurseForge capture mod; never part of the mod build.
+allprojects { p ->
+  p.afterEvaluate {
+    if (!p.plugins.hasPlugin('net.neoforged.moddev')) return
+    def root = p.file('tools/native')
+    p.sourceSets.create('showcase') {
+        java.srcDir new File(root, 'source')
+        resources.srcDir new File(root, 'resources')
+        compileClasspath += p.sourceSets.main.compileClasspath + p.sourceSets.main.output
+    }
+    p.tasks.register('showcaseJar', Jar) {
+        dependsOn p.tasks.named('showcaseClasses')
+        archiveFileName = 'mcakingdoms-showcase.jar'
+        destinationDirectory = p.file("build/native-review/jars")
+        from p.sourceSets.showcase.output
+    }
+  }
+}

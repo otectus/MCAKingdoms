@@ -98,6 +98,10 @@ public final class Polity {
         /** For {@link Origin#SEEDED}: the seed id; for {@link Origin#LIVING_VILLAGES}: the provider faction id. */
         public String external = "";
         public UUID capital;
+        /** Settlement currently hosting this realm's hall treasury (may differ from political capital when capital is separately governed). */
+        public UUID treasuryHostSettlement;
+        /** Canonical treasury store id when resolved cleanly. */
+        public UUID primaryTreasuryId;
         public LinkedHashSet<UUID> settlements = new LinkedHashSet<>();
         /** Direct liege (mirrors the active vassal charter; never set otherwise). */
         public UUID liege;

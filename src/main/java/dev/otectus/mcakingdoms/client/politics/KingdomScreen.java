@@ -61,7 +61,9 @@ public final class KingdomScreen extends Screen {
     }
     private void accept(PoliticalNetwork.Reply reply) {
         if (pending == null || !reply.page().requestId().equals(pending.id()) || !reply.page().kingdom().equals(kingdom)) return;
+        String previous = selected == null ? null : selected.id();
         page = reply.page(); pending = null; timeout = 0;
+        selected = previous == null ? null : page.rows().stream().filter(row -> row.id().equals(previous)).findFirst().orElse(null);
         if (reply.kingdomName() != null && !reply.kingdomName().isBlank()) kingdomName = InteractionNetwork.component(reply.kingdomName());
         header = reply.header() == null ? List.of() : reply.header().stream().map(InteractionNetwork::component).toList();
         heraldry = reply.heraldry() == null || reply.heraldry().isBlank() ? null : ResourceLocation.tryParse(reply.heraldry());
@@ -100,16 +102,20 @@ public final class KingdomScreen extends Screen {
         if (sectionPicker()) {
             // Native cycling: click or wheel moves on, Shift goes back, and narration reads the section.
             var picker = addRenderableWidget(new BookCycleButton<>(CycleButton.builder(KingdomScreen::label).withValues(TABS).withInitialValue(tab)
-                    .create(contentLeft(), folio.y() + 42, contentWidth(), 20, t("tab_picker", "Section"), (b, value) -> { tab = value; offset = rowScroll = 0; selected = null; page = null; request(); })));
+                    .create(contentLeft(), tabsTop(), contentWidth(), 20, t("tab_picker", "Section"), (b, value) -> { tab = value; offset = rowScroll = 0; selected = null; page = null; request(); })));
             picker.active = pending == null;
         } else {
             int perRow = tabsPerRow();
-            int tabWidth = (contentWidth() - 3 * (perRow - 1)) / perRow;
             for (int i = 0; i < TABS.size(); i++) {
                 String value = TABS.get(i);
-                var button = addRenderableWidget(BookButton.builder(label(value), b -> { tab = value; offset = rowScroll = 0; selected = null; page = null; request(); })
-                        .bounds(contentLeft() + (i % perRow) * (tabWidth + 3), folio.y() + 42 + (i / perRow) * 22, tabWidth, 20).build().selected(tab.equals(value)));
-                button.active = pending == null && !tab.equals(value);
+                int rowCount = Math.min(perRow, TABS.size() - i / perRow * perRow);
+                int tabWidth = (contentWidth() - 3 * (rowCount - 1)) / rowCount;
+                var button = addRenderableWidget(BookButton.builder(label(value), b -> {
+                    if (tab.equals(value)) return;
+                    tab = value; offset = rowScroll = 0; selected = null; page = null; request();
+                }).bounds(contentLeft() + (i % perRow) * (tabWidth + 3), tabsTop() + (i / perRow) * 22, tabWidth, 20)
+                        .tooltip(Tooltip.create(label(value))).build().selected(tab.equals(value)));
+                button.active = pending == null || tab.equals(value);
             }
         }
         int count = visibleRows();
@@ -117,10 +123,11 @@ public final class KingdomScreen extends Screen {
         int detailX = spread() ? folio.leafX(true) : contentLeft();
         int detailY = spread() ? bodyTop() : listTop() + count * 21 + 4;
         int detailW = spread() ? folio.leafWidth() : contentWidth();
-        int detailH = Math.max(36, bodyBottom() - detailY);
+        boolean paged = offset > 0 || page != null && (page.hasMore() || page.rows().size() > count);
+        int detailH = Math.max(18, (spread() || !paged ? footerY() : pagerY()) - 6 - detailY);
         if (detailPanel == null) detailPanel = new RichPanel(detailX, detailY, detailW, detailH, Component.translatable("menu.mcakingdoms.record_details")).manuscript();
         else detailPanel.place(detailX, detailY, detailW, detailH);
-        detailPanel.setPieces(detailPieces(), detailPanel.anchor());
+        if (pending == null || detailPanel.pieces().isEmpty()) detailPanel.setPieces(detailPieces(), detailPanel.anchor());
         addRenderableWidget(detailPanel);
         if (page != null) for (int i = 0; i < count && i + rowScroll < page.rows().size(); i++) {
             Row row = page.rows().get(i + rowScroll);
@@ -128,7 +135,7 @@ public final class KingdomScreen extends Screen {
             boolean current = row.equals(currentRow());
             var button = addRenderableWidget(BookButton.builder(title, b -> { selected = row; rebuildWidgets(); setFocused(detailPanel); })
                     .bounds(listLeft(), listTop() + i * 21, listWidth(), 20).tooltip(Tooltip.create(title)).build().kind(BookButton.Kind.INDEX).selected(current));
-            button.active = pending == null && !row.equals(selected);
+            button.active = pending == null;
         }
         if (filtersShown()) {
             int third = (listWidth() - 6) / 3;
@@ -151,11 +158,13 @@ public final class KingdomScreen extends Screen {
                     .bounds(listLeft() + 2 * (third + 3), bodyTop(), listWidth() - 2 * (third + 3), 20)
                     .tooltip(Tooltip.create(t("history.filter.visibility.help", "Public events only, or everything you are allowed to see; press to change."))).build()).active = pending == null;
         }
-        int pagerWidth = Math.max(48, Math.min(90, listWidth() / 3));
-        addRenderableWidget(BookButton.builder(label("previous"), b -> { if (rowScroll > 0) { rowScroll = Math.max(0, rowScroll - count); rebuildWidgets(); } else { offset = Math.max(0, offset - 20); rowScroll = 0; request(); } })
-                .bounds(listLeft(), pagerY(), pagerWidth, 20).build()).active = pending == null && (rowScroll > 0 || offset > 0);
-        addRenderableWidget(BookButton.builder(label("next"), b -> { if (page != null && rowScroll + count < page.rows().size()) { rowScroll += count; rebuildWidgets(); } else { offset = page == null || page.rows().isEmpty() ? offset + 20 : page.offset() + page.rows().size(); rowScroll = 0; request(); } })
-                .bounds(listLeft() + listWidth() - pagerWidth, pagerY(), pagerWidth, 20).build()).active = pending == null && page != null && (rowScroll + count < page.rows().size() || page.hasMore());
+        if (paged) {
+            int pagerWidth = Math.max(48, Math.min(90, listWidth() / 3));
+            addRenderableWidget(BookButton.builder(label("previous"), b -> { if (rowScroll > 0) { rowScroll = Math.max(0, rowScroll - count); rebuildWidgets(); } else { offset = Math.max(0, offset - 20); rowScroll = 0; request(); } })
+                    .bounds(listLeft(), pagerY(), pagerWidth, 20).build()).active = pending == null && (rowScroll > 0 || offset > 0);
+            addRenderableWidget(BookButton.builder(label("next"), b -> { if (page != null && rowScroll + count < page.rows().size()) { rowScroll += count; rebuildWidgets(); } else { offset = page == null || page.rows().isEmpty() ? offset + 20 : page.offset() + page.rows().size(); rowScroll = 0; request(); } })
+                    .bounds(listLeft() + listWidth() - pagerWidth, pagerY(), pagerWidth, 20).build()).active = pending == null && page != null && (rowScroll + count < page.rows().size() || page.hasMore());
+        }
         int footerWidth = (contentWidth() - 12) / 4;
         var actions = addRenderableWidget(BookButton.builder(label("actions"), b -> {
             refreshOnReturn = true;
@@ -210,9 +219,19 @@ public final class KingdomScreen extends Screen {
     }
     private int tabRows() { int perRow = tabsPerRow(); return (TABS.size() + perRow - 1) / perRow; }
     /** On a short page, three rows of tabs would leave the record a few lines; one section picker takes a single row. */
-    private boolean sectionPicker() { return tabRows() > 2 && bodyBottom() - (folio.y() + 44 + tabRows() * 22) < 100; }
+    private boolean sectionPicker() { return tabRows() > 2 && bodyBottom() - (tabsTop() + 2 + tabRows() * 22) < 100; }
     /** Below the tab rows, or the section picker. */
-    private int bodyTop() { return folio.y() + 44 + (sectionPicker() ? 1 : tabRows()) * 22; }
+    private Component heading() {
+        Component name = kingdomName != null ? kingdomName : Component.literal(kingdom.substring(kingdom.indexOf(':') + 1));
+        return t("title", "%s — %s", title, name);
+    }
+
+    private List<net.minecraft.util.FormattedCharSequence> headingLines() {
+        return font.split(heading(), Math.max(32, contentWidth() - 64));
+    }
+
+    private int tabsTop() { return folio.y() + 32 + headingLines().size() * (font.lineHeight + 2); }
+    private int bodyTop() { return tabsTop() + 2 + (sectionPicker() ? 1 : tabRows()) * 22; }
     private int pagerY() { return folio.bottom() - 62; }
     private int footerY() { return folio.bottom() - 34; }
     private int bodyBottom() { return pagerY() - 6; }
@@ -231,8 +250,6 @@ public final class KingdomScreen extends Screen {
         // The full status (a refusal, a diagnostic) is the first thing read, in this focusable and narrated panel.
         if (!status.getString().isEmpty()) pieces.add(Pieces.callout("status", Pieces.Tone.NOTE, null, Component.translatable("politics.mcakingdoms.status", status)));
         if (tab.equals("overview")) {
-            pieces.add(Pieces.heading("government", t("section.government", "Government")));
-            for (int i = 0; i < header.size(); i++) pieces.add(Pieces.text("header_" + i, header.get(i)));
             if (page != null && !governed) pieces.add(Pieces.actions("founding", List.of(
                     Pieces.button("founding_status", t("founding.status", "Check whether you can found a government"), t("founding.status.help", "Explains your case: residence, the server's setting and this kingdom's state."),
                             () -> openTask("politics.founding_status", Map.of()), true),
@@ -246,6 +263,12 @@ public final class KingdomScreen extends Screen {
         pieces.add(Pieces.heading("record", title));
         if (shown != null && !shown.fields().isEmpty()) pieces.add(Pieces.fields("fields", shown.fields()));
         else pieces.add(Pieces.text("detail", shown != null ? shown.detail() : Component.literal(row.detail())));
+        if (tab.equals("overview") && (row.id().equals(kingdom) || !governed)) {
+            for (int i = 0; i < header.size(); i++) {
+                Component line = header.get(i);
+                pieces.add(line.getStyle().isBold() ? Pieces.heading("header_" + i, line) : Pieces.text("header_" + i, line));
+            }
+        }
         contextualAction(row).ifPresent(action -> pieces.add(Pieces.actions("record_actions", List.of(action))));
         return pieces;
     }
@@ -306,20 +329,21 @@ public final class KingdomScreen extends Screen {
     @Override public void render(GuiGraphics graphics, int mx, int my, float partial) {
         renderTransparentBackground(graphics);
         BookSkin.cover(graphics, folio.x(), folio.y(), folio.width(), folio.height(), folio.spread(), BookSkin.Binding.CHRONICLE);
-        if (spread()) BookSkin.nineSlice(graphics, BookSkin.MATERIALS, contentLeft() - 3, folio.y() + 12,
-                contentWidth() + 6, bodyTop() - folio.y() - 13, 6, 128, 128, 0, 0);
-        Component name = kingdomName != null ? kingdomName : Component.literal(kingdom.substring(kingdom.indexOf(':') + 1));
-        Component heading = title.copy().append(" — ").append(name);
-        int crestSpace = heraldry == null ? 0 : 30;
-        BookSkin.title(graphics, font, heading, contentLeft() + crestSpace, folio.y() + 18, contentWidth() - crestSpace);
-        if (heraldry != null) HeraldryRenderer.renderInBook(graphics, heraldry, contentLeft() + 8, folio.y() + 15, 16);
-        BookSkin.divider(graphics, contentLeft() + 4, folio.y() + 34, contentWidth() - 8);
+        if (spread()) BookSkin.headerBand(graphics, contentLeft() - 3, folio.y() + 12, contentWidth() + 6, bodyTop() - folio.y() - 13);
+        var lines = headingLines();
+        int y = folio.y() + 18;
+        for (var line : lines) {
+            graphics.drawString(font, line, contentLeft() + (contentWidth() - font.width(line)) / 2, y, BookSkin.RED, false);
+            y += font.lineHeight + 2;
+        }
+        if (heraldry != null) HeraldryRenderer.renderInBook(graphics, heraldry, contentLeft() + 7, folio.y() + 15, 16);
+        BookSkin.divider(graphics, contentLeft() + 4, tabsTop() - 7, contentWidth() - 8);
         if (spread()) {
             graphics.fill(folio.leafX(true) - 5, bodyTop() - 2, folio.leafX(true) - 4, bodyBottom(), 0x55000000 | BookSkin.LINE);
         }
-        BookSkin.divider(graphics, contentLeft() + 4, pagerY() - 4, contentWidth() - 8);
+        BookSkin.divider(graphics, contentLeft() + 4, footerY() - 5, contentWidth() - 8);
         // An empty tab is explained once, in the detail panel, rather than repeated in the list.
-        if (pending != null) BookSkin.title(graphics, font, Component.translatable("civic.mcakingdoms.loading"), contentLeft(), pagerY() + 4, contentWidth());
+        if (pending != null && spread()) BookSkin.title(graphics, font, Component.translatable("civic.mcakingdoms.loading"), listLeft(), bodyBottom() - 11, listWidth());
         super.render(graphics, mx, my, partial);
     }
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
@@ -329,7 +353,7 @@ public final class KingdomScreen extends Screen {
         }
         if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP || key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN) {
             int dir = key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN ? 1 : -1;
-            if (detailPanel != null && detailPanel.isFocused() && detailPanel.turnPage(dir)) return true;
+            if (detailPanel != null && detailPanel.isFocused()) { detailPanel.turnPage(dir); return true; }
             if (pending == null && page != null) {
                 int count = visibleRows();
                 if (dir < 0) {

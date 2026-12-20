@@ -177,9 +177,21 @@ public final class CampaignMapWidget {
             if (!visibleMarker(px, py, x, y, width, height)) continue;
 
             int color = s.ownOrAllied() ? 0xFF9DAB94 : (s.atWarWithViewer() ? 0xFFD69D96 : 0xFFC7B58E);
-            String stanceTag = s.ownOrAllied() ? "[A] " : (s.atWarWithViewer() ? "[W] " : "[N] ");
             int size = s.exactCoordinates() ? 4 : 3;
-            gfx.fill(px - size, py - size, px + size, py + size, color);
+            String stanceTag;
+            if (s.ownOrAllied()) {
+                stanceTag = "[A] ";
+                gfx.fill(px - size, py - size, px + size, py + size, color);
+            } else if (s.atWarWithViewer()) {
+                stanceTag = "[W] ";
+                // Cross/diamond silhouette so war targets stay distinct from allies without relying on hue
+                gfx.fill(px - size, py - 1, px + size, py + 1, color);
+                gfx.fill(px - 1, py - size, px + 1, py + size, color);
+                gfx.fill(px - 2, py - 2, px + 2, py + 2, color);
+            } else {
+                stanceTag = "[N] ";
+                gfx.renderOutline(px - size, py - size, size * 2, size * 2, color);
+            }
             if (s.settlementId().equals(selectedSettlementId)) {
                 gfx.fill(px - size - 2, py - size - 2, px + size + 2, py - size - 1, 0xFFE3DFD4);
                 gfx.fill(px - size - 2, py + size + 1, px + size + 2, py + size + 2, 0xFFE3DFD4);

@@ -916,6 +916,10 @@ public final class KingdomsServiceImpl implements KingdomsService {
                 Optional.of(settlement.id()), Optional.of(settlement.kingdomId()), source,
                 gameTime);
         civicStore.write(entity, updated);
+        if (entity instanceof net.minecraft.server.level.ServerPlayer sp) {
+            OptionalRealmsHook.get().onResidenceChanged(server, sp, settlement.id(), updated.lastResidenceChange());
+            dev.otectus.mcakingdoms.compat.mca.McaBlueprintRankService.invalidatePlayer(sp);
+        }
         old.residenceSettlement().flatMap(this::snapshot).ifPresent(previous ->
                 NeoForge.EVENT_BUS.post(new ResidentLeftEvent(entity.getUUID(), previous, updated)));
         NeoForge.EVENT_BUS.post(new ResidentJoinedEvent(entity.getUUID(), settlement, updated));

@@ -76,6 +76,13 @@ public final class Review {
             case "page" -> "the review page";
             case "resolvers" -> "registered kingdom resolvers";
             case "territoryMode" -> "the server's territory mode";
+            case "taxpayer" -> "your tax account";
+            case "bill" -> "the selected bill";
+            case "treasury" -> "the realm treasury";
+            case "policy" -> "the tax ordinance";
+            case "hold" -> "the payment hold";
+            case "autopay" -> "your autopay setting";
+            case "custody" -> "your strongbox";
             default -> ActionRegistry.words(part);
         });
     }

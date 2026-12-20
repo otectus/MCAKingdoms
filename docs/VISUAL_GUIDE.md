@@ -1,6 +1,6 @@
 # Kingdoms visual guide
 
-[Play-size comparison](visual/family.jpg) · [Source textures at 2×](visual/controls.png) · [Inventory art](visual/items.png) · [Block gallery](visual/world.jpg)
+[Showcase gallery (`0.5.2`)](SHOWCASE.md) · [Play-size comparison](visual/family.jpg) · [Source textures at 2×](visual/controls.png) · [Inventory art](visual/items.png) · [Block gallery](visual/world.jpg)
 
 ## Measurements
 
@@ -30,7 +30,7 @@ Use `src/main/java/dev/otectus/mcakingdoms/client/book/BookSkin.java` and `BookB
 | Village Ledger, entry and records | Revised crest rows and shared controls. Keep known, missing and unknown record messages distinct. Only display standing supplied by the settlement provider. [Records](visual/comparison-1.jpg) · [Entry](visual/comparison-2.jpg) |
 | Guild, services and requirements | Revised membership callout, rank, progress and workbench. Join opens the server's review. Check eligibility there before committing. |
 | Market, economy and task forms | Revised Full task `market.buy` in `src/realms/java/dev/otectus/mcakingdoms/interaction/RealmTasks.java`. `BookButton.offer(Component, Component)` pairs the item and remaining stock with the unit price and stall. Review uses the selected quantity. Rivergate bread cost 3 emeralds each, 6 for two. The stall name identifies the seller location. [Cross-loader examples](visual/loaders-1.jpg) |
-| Kingdom Actions, Guide, settings and confirmation | Revised shared rows, buttons, search and clipping. Retained bookmarks, history, recipes, task outcomes and guide illustrations. [Reading](visual/comparison-3.jpg) · [Dialogs](visual/comparison-4.jpg) · [Language samples](visual/languages.jpg) |
+| Kingdom Hub, Guide, settings and confirmation | Revised shared rows, buttons, search and clipping. Retained bookmarks, history, recipes, task outcomes and guide illustrations. [Reading](visual/comparison-3.jpg) · [Dialogs](visual/comparison-4.jpg) · [Language samples](visual/languages.jpg) |
 | KingdomScreen, government, council, diplomacy, projects and fiscal decisions | Shared folio and form changes. Retained server-provided permissions and review text. Only representative management pages captured. [Management and return](visual/loaders-3.jpg) |
 | War Room and V2, campaign map, Homelands, Field Command wheel and HUD | Revised plates, positions, label bounds and map input. NeoForge reads one optional settlement flag and avoids a second blur pass. [Field views](visual/loaders-2.jpg) · [Corrections](visual/fixes.jpg) |
 | Notices, badges, NPCs, blueprint header, waypoints and soldier renderer | Retained host conventions and entity art. Blueprint header captured. Optional host interactions, office badges and battle effects still need live coverage. |

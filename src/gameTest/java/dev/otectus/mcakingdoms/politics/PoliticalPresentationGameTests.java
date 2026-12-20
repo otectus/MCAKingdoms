@@ -80,6 +80,7 @@ public class PoliticalPresentationGameTests {
         var knower = player(helper, "NoticeKnower", false);
         SettlementKnowledge.get(server).discover(knower.getUUID(), capital.id());
         api.setResidence(leader, capital.id()); // a local office is held by a resident of its settlement
+        var villager = EntityType.VILLAGER.create(level);
         online(helper, true, leader, listener, knower);
         try {
             int before = presentation.recent().size();
@@ -95,7 +96,6 @@ public class PoliticalPresentationGameTests {
             check(presentation.pending(listener.getUUID()) == 1, "an online player was not told of the founding");
             check(presentation.roles(leader.getUUID()).stream().anyMatch(r -> r.leader()), "the founder has no leader badge");
 
-            var villager = EntityType.VILLAGER.create(level);
             // Spawned where this test's chunk is loaded: residence is a record, and appointment needs a loaded, living NPC.
             var spawn = helper.absolutePos(new BlockPos(1, 2, 1));
             villager.moveTo(spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5);
@@ -122,20 +122,18 @@ public class PoliticalPresentationGameTests {
             int listenerQueue = presentation.pending(listener.getUUID()), knowerQueue = presentation.pending(knower.getUUID());
             check(knowerQueue >= listenerQueue + 1, "a local office notice must reach only players who know the settlement ("
                     + knowerQueue + " vs " + listenerQueue + ")");
-
-            // A confirmed death: the memorial names the official and the badge goes away.
-            int beforeDeath = presentation.recent().size();
-            villager.kill();
-            helper.succeedWhen(() -> {
-                if (presentation.recent().size() <= beforeDeath) throw new GameTestAssertException("memorial not yet announced");
-                var memorial = presentation.recent().get(presentation.recent().size() - 1);
-                check(memorial.memorial() && text(memorial).contains("In memory of"), "unexpected memorial: " + text(memorial));
-                check(presentation.roles(villager.getUUID()).isEmpty(), "a dead official kept a badge");
-                online(helper, false, leader, listener, knower);
-            });
-        } catch (RuntimeException failure) {
+        } finally {
             online(helper, false, leader, listener, knower);
-            throw failure;
         }
+
+        // A confirmed death: the memorial names the official and the badge goes away.
+        int beforeDeath = presentation.recent().size();
+        villager.kill();
+        helper.succeedWhen(() -> {
+            if (presentation.recent().size() <= beforeDeath) throw new GameTestAssertException("memorial not yet announced");
+            var memorial = presentation.recent().get(presentation.recent().size() - 1);
+            check(memorial.memorial() && text(memorial).contains("In memory of"), "unexpected memorial: " + text(memorial));
+            check(presentation.roles(villager.getUUID()).isEmpty(), "a dead official kept a badge");
+        });
     }
 }

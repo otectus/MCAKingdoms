@@ -56,6 +56,8 @@ public final class RemoteEngagementResolver {
                     || now < eng.nextStepTick()) {
                 continue;
             }
+            // Packing may have completed for the battle before an unloaded person returns.
+            if (unresolved(state, eng.attackers()) || unresolved(state, eng.defenders())) continue;
             DiplomacyModel.War war = state.wars.get(eng.warId());
             if (war == null || war.phase() != DiplomacyModel.WarPhase.ACTIVE) {
                 continue;
@@ -140,6 +142,15 @@ public final class RemoteEngagementResolver {
             }
         }
         return updatedList;
+    }
+
+    private static boolean unresolved(WarfareState state, EngagementModel.EngagementSide side) {
+        for (var id : side.rosterSoldierIds()) {
+            var person = state.servicePeople.get(id);
+            var record = state.soldiers.get(id);
+            if (person != null && person.snapshot().isEmpty() && record != null && record.fitForDuty()) return true;
+        }
+        return false;
     }
 
     /** Returns true if soldier was wounded/killed, false if soldier withdrew orderly. */

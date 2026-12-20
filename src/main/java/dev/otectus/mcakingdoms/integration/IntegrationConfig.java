@@ -195,7 +195,46 @@ public final class IntegrationConfig {
         Compat.MINECOLONIES_DECLARED = builder.comment("Let a colony's owner (or an operator) pledge it to a kingdom with the Kingdom Task.").define("allowDeclaredAffiliation", true);
         builder.pop();
         builder.pop();
+        builder.push("mcaBlueprint");
+        McaBlueprint.ENABLED = builder.comment("Synchronize verified MCA: Kingdoms offices with MCA Blueprint village ranks and rules.")
+                .define("enabled", true);
+        McaBlueprint.STRICT_LOCAL_OWNERSHIP = builder.comment("Require verified MCA: Kingdoms office authority in this settlement to edit MCA Blueprint village rules.")
+                .define("strictLocalOwnership", false);
+        McaBlueprint.ALLOW_NATIVE_MAYOR = builder.comment("Preserve higher native earned MCA ranks and existing MCA overrides above office floors.")
+                .define("allowNativeMayor", true);
+        McaBlueprint.OFFICE_RANKS = builder.comment("Office definition to minimum MCA rank mappings (e.g. mcakingdoms:leader=MONARCH).")
+                .defineListAllowEmpty("officeRanks", java.util.List.of(
+                        "mcakingdoms:leader=MONARCH",
+                        "mcakingdoms:chancellor=NOBLE",
+                        "mcakingdoms:local_steward=NOBLE"), () -> "", entry -> entry instanceof String s && s.contains("="));
+        builder.pop();
         SPEC = builder.build();
+    }
+
+    /** MCA Blueprint rank & rule synchronization settings (R1-R3). */
+    public static final class McaBlueprint {
+        public static ModConfigSpec.BooleanValue ENABLED, STRICT_LOCAL_OWNERSHIP, ALLOW_NATIVE_MAYOR;
+        public static ModConfigSpec.ConfigValue<java.util.List<? extends String>> OFFICE_RANKS;
+        private McaBlueprint() { }
+
+        public static boolean enabled() {
+            return SPEC.isLoaded() && ENABLED != null ? ENABLED.get() : true;
+        }
+
+        public static boolean strictLocalOwnership() {
+            return SPEC.isLoaded() && STRICT_LOCAL_OWNERSHIP != null && STRICT_LOCAL_OWNERSHIP.get();
+        }
+
+        public static boolean allowNativeMayor() {
+            return SPEC.isLoaded() && ALLOW_NATIVE_MAYOR != null ? ALLOW_NATIVE_MAYOR.get() : true;
+        }
+
+        public static java.util.List<String> officeRanks() {
+            if (!SPEC.isLoaded() || OFFICE_RANKS == null) {
+                return java.util.List.of("mcakingdoms:leader=MONARCH", "mcakingdoms:chancellor=NOBLE", "mcakingdoms:local_steward=NOBLE");
+            }
+            return OFFICE_RANKS.get().stream().map(Object::toString).toList();
+        }
     }
 
     /** The configured answer for predicates without {@code when_unknown}; DENY before the config has loaded (unit tests, early start). */

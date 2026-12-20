@@ -9,7 +9,8 @@ import net.minecraft.network.chat.Component;
 /** Native editable search, with recessed leather and a visible gilt focus border. */
 public final class BookSearchBox extends EditBox {
     private final Font hintFont;
-    private Component fullHint;
+    private Component fullHint, displayedHint;
+    private static final int HINT_COLOR = 0xB5A894;
 
     public BookSearchBox(Font font, int x, int y, int w, int h, Component label) {
         super(font, x, y, w, h, label);
@@ -34,8 +35,9 @@ public final class BookSearchBox extends EditBox {
 
     private void updateHint() {
         if (fullHint == null || hintFont == null) { super.setHint(fullHint); return; }
-        super.setHint(Component.literal(hintFont.ellipsize(fullHint, Math.max(1, getInnerWidth())).getString())
-                .withStyle(style -> style.withColor(BookSkin.CONTROL_TEXT)));
+        displayedHint = Component.literal(hintFont.ellipsize(fullHint, Math.max(1, getInnerWidth() - 7)).getString())
+                .withStyle(style -> style.withColor(HINT_COLOR));
+        super.setHint(null);
         setTooltip(hintFont.width(fullHint) > getInnerWidth() ? Tooltip.create(fullHint) : null);
     }
 
@@ -43,7 +45,9 @@ public final class BookSearchBox extends EditBox {
         BookSkin.field(g, getX(), getY(), width, height, isFocused(), isHovered());
         g.enableScissor(getX() + 3, getY() + 2, getX() + width - 3, getY() + height - 2);
         g.pose().pushPose();
-        g.pose().translate(4, (height - 8) / 2.0F, 0);
+        g.pose().translate(4, (height - hintFont.lineHeight) / 2.0F, 0);
+        if (getValue().isEmpty() && displayedHint != null)
+            g.drawString(hintFont, displayedHint, getX() + (isFocused() ? 7 : 0), getY(), HINT_COLOR, false);
         super.renderWidget(g, mx - 4, my - (height - 8) / 2, partial);
         g.pose().popPose();
         g.disableScissor();

@@ -240,6 +240,28 @@ public class ResidenceRegistrationGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", timeoutTicks = 400, batch = BATCH)
+    public static void movingResidenceSwitchesActiveHomeCleanly(GameTestHelper helper) {
+        var api = McaKingdomsApi.get(helper.getLevel().getServer());
+        var homeA = settlement(helper, api, spot(helper, 12), "Move Source");
+        var homeB = settlement(helper, api, spot(helper, 14), "Move Dest");
+        var mover = player(helper, "MoveCleanly", true);
+        BlockPos bedA = bed(helper, homeA.anchor().east(2));
+        BlockPos bedB = bed(helper, homeB.anchor().east(2));
+
+        sleptIn(mover, bedA);
+        stand(mover, homeA.anchor());
+        check(ResidenceRegistration.apply(mover, Intent.REGISTER, false).decision() == Check.READY, "Initial residence register failed");
+        check(api.getResidence(mover).orElseThrow().id().equals(homeA.id()), "Expected initial home A");
+
+        sleptIn(mover, bedB);
+        stand(mover, homeB.anchor());
+        check(ResidenceRegistration.apply(mover, Intent.MOVE, true).decision() == Check.READY, "Move A -> B with override should succeed");
+        check(api.getResidence(mover).orElseThrow().id().equals(homeB.id()), "Active residence must move to B");
+        check(ResidenceRegistration.review(mover, Intent.MOVE, true).decision() == Check.SAME, "Review at B must report SAME");
+        helper.succeed();
+    }
+
     private static InteractionNetwork.Reply review(FakePlayer player, String kingdom) {
         var reply = InteractionNetwork.handle(player, new InteractionNetwork.Request(UUID.randomUUID(), NONE, NONE, "TASK", "politics.bootstrap", "", 0));
         for (int step = 0; step < 6 && reply.mode().equals("choice"); step++) {

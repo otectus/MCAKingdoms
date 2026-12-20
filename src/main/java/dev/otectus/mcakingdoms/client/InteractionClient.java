@@ -8,6 +8,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 @EventBusSubscriber(modid="mcakingdoms",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
@@ -23,6 +24,11 @@ public final class InteractionClient {
     /** Opens a task with context from the calling screen; {@code prefill} is a JSON object of field key to value (for example the shown settlement). */
     public static void open(Screen parent,String task,String search,String prefill){Minecraft.getInstance().setScreen(new KingdomActionsScreen(parent,task,search,prefill));}
     public static String prefill(String key,Object value){if(value==null)return "";var json=new com.google.gson.JsonObject();json.addProperty(key,String.valueOf(value));return json.toString();}
+    static Component hubKeyHint() {
+        return OPEN.isUnbound()
+                ? Component.translatable("overlay.mcakingdoms.hub_unbound")
+                : Component.translatable("overlay.mcakingdoms.hub_cue", OPEN.getTranslatedKeyMessage());
+    }
     static void tickKeys(){while(OPEN.consumeClick())if(Minecraft.getInstance().player!=null&&Minecraft.getInstance().screen==null)open(null,"","");}
     private InteractionClient(){}
 }

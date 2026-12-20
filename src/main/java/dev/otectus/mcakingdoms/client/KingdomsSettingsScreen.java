@@ -42,6 +42,7 @@ public final class KingdomsSettingsScreen extends Screen {
     private PresentationConfig.Notices notices;
     private boolean badges;
     private int badgeDistance;
+    private PresentationConfig.StewardGuidance stewardGuidance;
     private boolean fieldHudQuiet, realmsAmbientNotices;
     private int scrollRow, totalRows, visibleRows;
 
@@ -59,6 +60,7 @@ public final class KingdomsSettingsScreen extends Screen {
         notices = PresentationConfig.POLITICAL_NOTICES.get();
         badges = PresentationConfig.OFFICE_BADGES.get();
         badgeDistance = PresentationConfig.OFFICE_BADGE_DISTANCE.get();
+        stewardGuidance = PresentationConfig.STEWARD_GUIDANCE.get();
         fieldHudQuiet = PresentationConfig.FIELD_HUD_QUIET.get();
         realmsAmbientNotices = PresentationConfig.REALMS_AMBIENT_NOTICES.get();
     }
@@ -144,12 +146,21 @@ public final class KingdomsSettingsScreen extends Screen {
                 distance.active = badges;
                 return distance;
             });
-            factories.add((rx, ry, rw) -> addCycle(CycleButton.booleanBuilder(s("hud_quiet.on", "Quiet"), s("hud_quiet.off", "Normal")).withInitialValue(fieldHudQuiet)
-                    .withTooltip(v -> Tooltip.create(s("hud_quiet.help", "Hide the compact Field Command HUD plaque while keeping War Room and chat alerts.")))
-                    .create(rx, ry, rw, 20, s("hud_quiet", "Field Command HUD"), (button, value) -> fieldHudQuiet = value)));
-            factories.add((rx, ry, rw) -> addCycle(CycleButton.booleanBuilder(s("realms_notices.on", "Shown"), s("realms_notices.off", "Muted")).withInitialValue(realmsAmbientNotices)
-                    .withTooltip(v -> Tooltip.create(s("realms_notices.help", "Show Living Realms local settlement notices (shortages, jobs, alerts) in chat.")))
-                    .create(rx, ry, rw, 20, s("realms_notices", "Living Realms notices"), (button, value) -> realmsAmbientNotices = value)));
+            factories.add((rx, ry, rw) -> addCycle(CycleButton.<PresentationConfig.StewardGuidance>builder(value -> switch (value) {
+                        case IN_PERSON -> s("steward.in_person", "Approach in person");
+                        case LETTERS_ONLY -> s("steward.letters_only", "Letters only");
+                        case QUIET -> s("steward.quiet", "Quiet");
+                    }).withValues(PresentationConfig.StewardGuidance.values()).withInitialValue(stewardGuidance)
+                    .withTooltip(v -> Tooltip.create(s("steward.help", "Local preference note for how Stewards brief new rulers or regents. Use Steward guidance on this server below to update an active world.")))
+                    .create(rx, ry, rw, 20, s("steward", "Steward guidance"), (button, value) -> stewardGuidance = value)));
+            factories.add((rx, ry, rw) -> {
+                var stewardServer = addRenderableWidget(BookButton.builder(s("steward_server", "Steward guidance on this server…"),
+                                b -> InteractionClient.open(this, "steward.preferences", ""))
+                        .bounds(rx, ry, rw, 20)
+                        .tooltip(Tooltip.create(s("steward_server.help", "Sets your live Steward delivery mode on the connected server without changing local client files."))).build());
+                stewardServer.active = minecraft.player != null;
+                return stewardServer;
+            });
         } else {
             factories.add((rx, ry, rw) -> addCycle(CycleButton.<TasksStart>builder(value -> value == TasksStart.START ? s("open.start", "Start view") : s("open.all", "All tasks"))
                     .withValues(TasksStart.values()).withInitialValue(openTo)
@@ -161,6 +172,12 @@ public final class KingdomsSettingsScreen extends Screen {
             factories.add((rx, ry, rw) -> addCycle(CycleButton.booleanBuilder(s("motion.reduced", "Show the first item only"), s("motion.cycle", "Cycle every 2 seconds")).withInitialValue(reducedMotion)
                     .withTooltip(v -> Tooltip.create(s("motion.help", "Recipe ingredients that accept several items. Their tooltip and text list every option either way.")))
                     .create(rx, ry, rw, 20, s("motion", "Recipe alternatives"), (button, value) -> reducedMotion = value)));
+            factories.add((rx, ry, rw) -> addCycle(CycleButton.booleanBuilder(s("field_hud.quiet", "Quiet"), s("field_hud.normal", "Full")).withInitialValue(fieldHudQuiet)
+                    .withTooltip(v -> Tooltip.create(s("field_hud.help", "Quiet hides the Field Command HUD except when holding orders or inside a war room context.")))
+                    .create(rx, ry, rw, 20, s("field_hud", "Field HUD"), (button, value) -> fieldHudQuiet = value)));
+            factories.add((rx, ry, rw) -> addCycle(CycleButton.booleanBuilder(s("realms_notices.on", "Shown"), s("realms_notices.off", "Hidden")).withInitialValue(realmsAmbientNotices)
+                    .withTooltip(v -> Tooltip.create(s("realms_notices.help", "Short ambient Living Realms notices in chat (such as nearby due taxes).")))
+                    .create(rx, ry, rw, 20, s("realms_notices", "Realms chat notices"), (button, value) -> realmsAmbientNotices = value)));
             factories.add((rx, ry, rw) -> addRenderableWidget(BookButton.builder(s("history", "Clear bookmarks and history…"), b -> minecraft.setScreen(new BookConfirmScreen(confirmed -> {
                 if (confirmed) ClientState.get().clearHistory();
                 minecraft.setScreen(this);
@@ -216,6 +233,7 @@ public final class KingdomsSettingsScreen extends Screen {
         notices = PresentationConfig.POLITICAL_NOTICES.getDefault();
         badges = PresentationConfig.OFFICE_BADGES.getDefault();
         badgeDistance = PresentationConfig.OFFICE_BADGE_DISTANCE.getDefault();
+        stewardGuidance = PresentationConfig.STEWARD_GUIDANCE.getDefault();
         fieldHudQuiet = PresentationConfig.FIELD_HUD_QUIET.getDefault();
         realmsAmbientNotices = PresentationConfig.REALMS_AMBIENT_NOTICES.getDefault();
     }
@@ -232,6 +250,7 @@ public final class KingdomsSettingsScreen extends Screen {
         PresentationConfig.POLITICAL_NOTICES.set(notices);
         PresentationConfig.OFFICE_BADGES.set(badges);
         PresentationConfig.OFFICE_BADGE_DISTANCE.set(Mth.clamp(badgeDistance, 4, 48));
+        PresentationConfig.STEWARD_GUIDANCE.set(stewardGuidance);
         PresentationConfig.FIELD_HUD_QUIET.set(fieldHudQuiet);
         PresentationConfig.REALMS_AMBIENT_NOTICES.set(realmsAmbientNotices);
         PresentationConfig.SPEC.save();

@@ -153,16 +153,27 @@ public final class JusticeService {
         Currency currency = s.currencyOf(store.realm);
         long paid = currency.value(u.goods);
         s.record(store.realm, Economy.LedgerKind.RANSOM, "player:" + u.player, "treasury", u.goods, paid, currency.id, custody, u.purpose);
-        if (k == null || !RealmService.active(k)) return;
-        if (u.purpose.startsWith("BAIL:") && k.caseId != null) {
+        if (u.purpose.startsWith("BAIL:") && k != null && k.caseId != null) {
             var c = s.cases.get(k.caseId);
             var t = c == null ? null : s.taxpayers.get(c.taxpayer);
-            if (t != null) {
+            if (t != null && paid > 0) {
                 Fiscal.pay(s, t, paid, FiscalModel.PaymentSource.INVENTORY, u.operation, null);
                 FiscalService.afterPayment(s, t);
             }
-            if (RealmService.active(k)) release(s, k, "realm.mcakingdoms.custody.release.bail");
-        } else if (paid >= k.ransom) {
+            if (!RealmService.active(k)) {
+                s.corrections.add(s.clock + " bail-after-release custody=" + custody + " paid=" + paid);
+                while (s.corrections.size() > RealmState.CORRECTIONS) s.corrections.remove(0);
+                return;
+            }
+            release(s, k, "realm.mcakingdoms.custody.release.bail");
+            return;
+        }
+        if (k == null || !RealmService.active(k)) {
+            s.corrections.add(s.clock + " ransom-after-release custody=" + custody + " paid=" + paid);
+            while (s.corrections.size() > RealmState.CORRECTIONS) s.corrections.remove(0);
+            return;
+        }
+        if (paid >= k.ransom) {
             k.status = CustodyStatus.RANSOMED;
             k.history.add(s.clock + " ransomed for " + paid);
             if (k.cell != null) { Cell cell = s.cells.get(k.cell); if (cell != null && k.person.equals(cell.occupant)) cell.occupant = null; queueExit(k.id); }
@@ -264,8 +275,12 @@ public final class JusticeService {
 
     /** Active arrest warrants against {@code player} in the realm whose jurisdiction they stand in. */
     static Optional<Warrant> arrestWarrant(RealmState s, UUID player, UUID realm) {
-        for (Warrant w : s.warrants.values())
-            if (w.kind == WarrantKind.ARREST && w.status == WarrantStatus.ACTIVE && w.provider.isEmpty() && player.equals(w.subject) && realm.equals(w.realm) && s.clock < w.expiresAt) return Optional.of(w);
+        for (Warrant w : s.warrants.values()) {
+            if (w.kind == WarrantKind.ARREST && w.status == WarrantStatus.ACTIVE && w.provider.isEmpty() && player.equals(w.subject) && realm.equals(w.realm) && s.clock < w.expiresAt) {
+                if (w.caseId != null && FiscalHoldService.isCaseHeld(s, s.cases.get(w.caseId))) continue;
+                return Optional.of(w);
+            }
+        }
         return Optional.empty();
     }
 

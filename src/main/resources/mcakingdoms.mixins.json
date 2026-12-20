@@ -25,6 +25,9 @@
     "LvLivestockMixin",
     "LvFoundingMixin",
     "WaystonesEditMixin",
+    "DutyDataMixin",
+    "DutyAiMixin",
+    "DutyDeathMixin",
     "FlushSaveMixin"
   ],
   "injectors": {

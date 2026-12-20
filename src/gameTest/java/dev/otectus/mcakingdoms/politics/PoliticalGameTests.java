@@ -163,7 +163,17 @@ public class PoliticalGameTests {
             @Override public boolean hasPermissions(int level){return level<=2;}
         };
         var seat=settlement(helper,identity,"death-seat",0,SERENUM);
-        Villager npc=EntityType.VILLAGER.create(helper.getLevel());npc.moveTo(seat.anchor().getX(),seat.anchor().getY(),seat.anchor().getZ());helper.getLevel().addFreshEntity(npc);identity.setResidence(npc,seat.id());
+        EntityType<?> npcType = net.neoforged.fml.ModList.get().isLoaded("mca")
+                ? net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE
+                    .getOptional(ResourceLocation.fromNamespaceAndPath("mca", "male_villager")).orElse(EntityType.VILLAGER)
+                : EntityType.VILLAGER;
+        Villager npc = (Villager) npcType.create(helper.getLevel());
+        npc.moveTo(seat.anchor().getX(),seat.anchor().getY(),seat.anchor().getZ());
+        npc.setAge(0);
+        npc.finalizeSpawn(helper.getLevel(), helper.getLevel().getCurrentDifficultyAt(seat.anchor()),
+                net.minecraft.world.entity.MobSpawnType.COMMAND,
+                new net.minecraft.world.entity.AgeableMob.AgeableMobGroupData(false));
+        helper.getLevel().addFreshEntity(npc);identity.setResidence(npc,seat.id());
         Request bootstrap=new Request(UUID.randomUUID(),0,Action.BOOTSTRAP,SERENUM,SERENUM+"_charter",seat.id().toString(),new Person(npc.getUUID(),Kind.NPC),"","","",0,0,0);
         Result result=politics.execute(operator,bootstrap);check(result.success(),result.message());
         NeoForge.EVENT_BUS.register(politics);

@@ -68,7 +68,8 @@ public record Capacity(String store, String collection, long used, long limit, R
                 dev.otectus.mcakingdoms.warfare.contracts.CivilianContractService::capacity,
                 dev.otectus.mcakingdoms.warfare.mobilization.MobilizationSavedData::capacity,
                 dev.otectus.mcakingdoms.worldcontext.WorldContextSavedData::capacity,
-                dev.otectus.mcakingdoms.compat.capitals.CapitalsSavedData::capacity);
+                dev.otectus.mcakingdoms.compat.capitals.CapitalsSavedData::capacity,
+                dev.otectus.mcakingdoms.steward.StewardSavedData::capacity);
         List<Capacity> out = new ArrayList<>();
         for (var store : stores) {
             try {

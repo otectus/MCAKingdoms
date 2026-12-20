@@ -80,6 +80,14 @@ public final class GovernmentService implements PoliticalService {
     @Override public Optional<Government> government(String kingdom) {
         thread(); Objects.requireNonNull(kingdom); return Optional.ofNullable(data.records().governments.get(kingdom));
     }
+    @Override public boolean isProfileAvailable(String definitionId) {
+        thread();
+        return definitionId != null && definitions.available(definitionId);
+    }
+    @Override public boolean isRegencyActive(String kingdom) {
+        thread();
+        return kingdom != null && activeRegency(kingdom);
+    }
     @Override public Optional<Result> receipt(ServerPlayer actor, UUID requestId) {
         thread(); check(actor.getServer() == server && !actor.hasDisconnected(), Keyed.text("politics.mcakingdoms.refusal.disconnected","You must be connected to this server."));
         Receipt value = data.records().receipts.get(Objects.requireNonNull(requestId));
@@ -1219,10 +1227,10 @@ public final class GovernmentService implements PoliticalService {
                         fields.add(f("founding", "Who can found it", openFounding.getAsBoolean() ? p("founding.open", "An operator, or a resident of this kingdom naming themselves leader")
                                 : p("founding.closed", "Only an operator")));
                     } else if (g != null && row.id().equals(g.kingdom())) {
-                        title = definitions.available(g.profileId()) ? enumWords(g.state()) : p("dormant", "Dormant");
+                        title = p("overview.status", "Government status");
                         net.minecraft.network.chat.Component constitution = definitions.available(g.profileId()) ? definitionTitle(g.constitution().title()) : net.minecraft.network.chat.Component.literal(g.profileId());
                         detail = p("constitution", "Constitution: %s", constitution);
-                        fields.add(f("state", "State", title));
+                        fields.add(f("state", "State", definitions.available(g.profileId()) ? enumWords(g.state()) : p("dormant", "Dormant")));
                         fields.add(f("constitution", "Constitution", constitution));
                     } else if (row.title().equals("Capital seat")) {
                         title = p("capital", "Capital seat");
@@ -1401,9 +1409,10 @@ public final class GovernmentService implements PoliticalService {
                     : p("header.none.closed", "Only an operator can found its first government on this server."));
             return lines;
         }
-        lines.add(p("header.state", "Government: %s", definitions.available(g.profileId()) ? enumWords(g.state()) : p("dormant", "Dormant")));
         Office leader = g.offices().get(LEADER);
-        lines.add(p("header.leader", "Leader: %s", leader == null ? p("header.leader.vacant", "vacant") : net.minecraft.network.chat.Component.literal(personLabel(leader.holder()))));
+        lines.add(p("header.leader.holder", "Leader: %s", leader == null ? p("header.leader.vacant", "vacant")
+                : net.minecraft.network.chat.Component.literal(personLabel(leader.holder()))));
+        if (leader != null) lines.add(p("header.leader.office", "Office: %s", definitionTitle(leader.terms().title())));
         lines.add(p("header.capital", "Capital: %s", kingdoms.getSettlement(g.capital()).map(v -> (net.minecraft.network.chat.Component) net.minecraft.network.chat.Component.literal(v.displayName()))
                 .orElse(p("header.capital.unavailable", "unavailable"))));
         Regency regency = s.regencies.get(kingdom);
@@ -1417,10 +1426,19 @@ public final class GovernmentService implements PoliticalService {
                             : p("header.election.not_eligible", "you are not in its electorate")));
         }
         if (crown.native_()) lines.addAll(dev.otectus.mcakingdoms.politics.dynasty.DynastyPages.header(dev.otectus.mcakingdoms.politics.dynasty.DynastyService.of(server, this), viewer, kingdom));
-        var held = net.minecraft.network.chat.Component.empty(); boolean first = true;
-        for (Permission permission : Permission.values()) if (permitted(viewer, g, permission)) { if (!first) held.append(", "); first = false; held.append(enumWords(permission)); }
-        lines.add(first ? p("header.yours.none", "Your responsibilities here: none. You can read its public records and send petitions.")
-                : p("header.yours", "Your responsibilities here: %s", held));
+        var held = Arrays.stream(Permission.values()).filter(permission -> permitted(viewer, g, permission)).toList();
+        if (held.isEmpty()) lines.add(p("header.yours.none", "Your responsibilities here: none. You can read its public records and send petitions."));
+        else {
+            lines.add(p("header.yours.heading", "Your responsibilities").copy().withStyle(net.minecraft.ChatFormatting.BOLD));
+            for (int i = 0; i < held.size(); i += 3) {
+                var line = net.minecraft.network.chat.Component.empty();
+                for (int j = i; j < Math.min(held.size(), i + 3); j++) {
+                    if (j > i) line.append(" · ");
+                    line.append(enumWords(held.get(j)));
+                }
+                lines.add(line);
+            }
+        }
         return lines;
     }
     private net.minecraft.network.chat.Component providerStatusComponent() {

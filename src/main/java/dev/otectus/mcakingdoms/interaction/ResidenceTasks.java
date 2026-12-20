@@ -101,8 +101,13 @@ public final class ResidenceTasks {
                 review.current().flatMap(v -> v.originSettlement()).flatMap(id -> McaKingdomsApi.get(c.server()).getSettlement(id)).map(ResidenceTasks::name).orElse(r("none", "none"))));
         review.evidence().settlement().ifPresent(target -> {
             lines.add(r("effect.residence", "Your civic residence becomes %s, in %s.", name(target), kingdom(c, target)));
-            lines.add(review.setsOrigin() ? r("effect.origin_set", "You have no origin yet, so %s becomes your origin too; it does not change when you move later.", name(target))
-                    : r("effect.origin_kept", "Your origin stays as it is."));
+            lines.add(intent == Intent.REGISTER
+                    ? (review.evidence().isBedEvidence()
+                            ? r("effect.origin_set", "You have no origin yet, so %s becomes your origin too; it does not change when you move later.", name(target))
+                            : r("effect.origin_set_provider", "You have no origin yet, so %s becomes your origin too (from your installed home record); it does not change when you move later.", name(target)))
+                    : (review.setsOrigin()
+                            ? r("effect.origin_set", "You have no origin yet, so %s becomes your origin too; it does not change when you move later.", name(target))
+                            : r("effect.origin_kept", "Your origin stays as it is.")));
             var politics = KingdomsPoliticsApi.get(c.server());
             if (McaKingdomsConfig.OPEN_FOUNDING.get() && politics.government(target.kingdomId().toString()).isEmpty())
                 lines.add(r("effect.founding", "%s has no government yet: as a resident you could found it in Kingdom Tasks, if its charter allows.", kingdom(c, target)));

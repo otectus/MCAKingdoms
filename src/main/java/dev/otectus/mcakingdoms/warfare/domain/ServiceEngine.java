@@ -99,7 +99,9 @@ public final class ServiceEngine {
         int trained = 0;
         for (UUID sid : company.soldierIds()) {
             ForceModel.SoldierRecord sr = state.soldiers.get(sid);
-            if (sr == null || sr.status() == ForceModel.SoldierStatus.DEAD) continue;
+            if (sr == null || sr.status() == ForceModel.SoldierStatus.DEAD
+                    || sr.status() == ForceModel.SoldierStatus.DISCHARGED
+                    || sr.status() == ForceModel.SoldierStatus.CAPTURED) continue;
             ForceModel.SoldierRecord updated = new ForceModel.SoldierRecord(
                     sr.soldierId(), sr.callSign(), sr.source(), sr.linkedResidentUuid(),
                     sr.homeSettlementId(), sr.companyId(), sr.currentEngagementId(),

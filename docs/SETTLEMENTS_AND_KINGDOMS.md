@@ -7,7 +7,7 @@ At the heart of MCA: Kingdoms is **durable civic identity**. Once a settlement i
 MCA: Kingdoms inspects loaded chunks without ever force-loading unloaded terrain (`settlementDiscovery.chunkScansPerTick`, default `2` chunks per tick). Settlements are recognized in three ways:
 
 1. **Generated Village Structures (Primary)**
-   - Structures matching `#minecraft:village` (plus `#mcakingdoms:settlement_structures` when enabled, covering modded village packs like Towns and Towers, ChoiceTheorem's Overhauled Village, Moog's, and Improved Village Placement).
+   - Structures matching `#minecraft:village` (plus `#mcakingdoms:settlement_structures` when added to `settlementDiscovery.villageStructureTags`, covering modded village packs like Towns and Towers, ChoiceTheorem's Overhauled Village, Moog's, and Improved Village Placement).
    - One generated village equals **one settlement**. Its identity is anchored to the village's structure start, extending `structureMergeMargin` (`48` blocks by default) beyond the structure bounding box.
    - If multiple fragments or POI clusters inside one village footprint were created earlier, automatic reconciliation merges them into the structure-start record, preserving all old names as searchable aliases.
 2. **Player-Built & Point-of-Interest (POI) Clusters**
@@ -15,9 +15,15 @@ MCA: Kingdoms inspects loaded chunks without ever force-loading unloaded terrain
    - By default, a cluster requires at least **5** POIs (`poiMinimumCount`), **at least one bed or bell** (`poiRequireHomeOrMeeting = true`), and a mean elevation no more than 24 blocks below the surface (`poiSurfaceOnly = true`).
    - Placing or breaking a bed, bell, or workstation queues a local rescan automatically. You can also press `K` and run **Look for a settlement around me** (30-second cooldown per player) to check how many POIs are detected nearby.
 3. **Manual Registration (Operators)**
-   - Operators can register a settlement anywhere with **Register a settlement here** in Kingdom Tasks or `/kingdoms village create [radius] [name]` (radius `16`–`512` blocks, default `64`). If run inside an existing recognized village, it joins that village instead of creating a duplicate.
+   - Operators can register a settlement anywhere with **Register a settlement here** in Kingdom Hub (`K`) or `/kingdoms village create [radius] [name]` (radius `16`–`512` blocks, default `64`). If run inside an existing recognized village, it joins that village instead of creating a duplicate.
 
 Observation and merges never grow a single settlement beyond `8 × defaultSettlementRadius` (`512` blocks by default) or `16,384` blocks on any axis (`SettlementBounds.MAX_SPAN`).
+
+### Bidirectional MCA Village Name Synchronization (`0.5.2`)
+
+When **MCA Reborn** is installed (`McaVillageNameSync`), settlement display names synchronize both ways with MCA Reborn's underlying village/blueprint record (`Village#getName` / `setName`, clamped to MCA's 32-character limit):
+- Each settlement tracks a per-village `LastSyncedMcaNames` watermark in saved settlement data (migrated transparently from legacy `LastSyncedMcaName` and compatible with existing worlds).
+- Naming or renaming a settlement through Kingdoms updates the linked MCA village name cleanly; renaming the village on the MCA side (when the Kingdoms name is unlocked) pulls through to Kingdoms' `displayName` across reloads, server restarts, dimension changes, and multiplayer sync while preserving intentional player or operator renames.
 
 ## The 6 Cultural Kingdoms
 
@@ -28,8 +34,8 @@ When a settlement is first discovered, it is assigned to one of six built-in cul
 | **Serenum** *(Fallback)* | `mcakingdoms:serenum` | `#E6C65C` (Gold) | Open-bell heartland · `open_bell` | Plains, Sunflower Plains, Meadow (`minecraft:plains`) | Bellmeadow, Fairmere, Dawnfield, Sunvale, Whitebridge, Crownmead |
 | **Lunari** | `mcakingdoms:lunari` | `#9DB7D6` (Pale Blue) | Moon & winter scholarship · `winter_record` | Snowy Plains, Ice Spikes, Snowy Slopes, Frozen/Jagged Peaks, Grove (`minecraft:snowy`) | Moonwatch, Silvermere, Frosthollow, Starrest, Palehaven, Rimeford |
 | **Madera** | `mcakingdoms:madera` | `#C9793E` (Copper/Amber) | Living craft · `living_craft` | Savanna, Savanna Plateau (`minecraft:savanna`) | Sunwood, Amberbough, Redleaf, Coppergrove, Warmshade, Goldenbark |
-| **Anemosia** | `mcakingdoms:anemosia` | `#D9AE65` (Warm Sand) | Roads without walls · `open_road` | Desert, Badlands, Wooded Badlands, Eroded Badlands, Windswept Savanna (`minecraft:desert`) | Windgate, Sandwatch, Sunreach, Duneford, Copperwall, Oasis Rest |
-| **Yew** | `mcakingdoms:yew` | `#315D3A` (Forest Green) | Greenwood compact · `greenwood` | Taiga, Old Growth Pine/Spruce Taiga, Dark Forest, Forest, Flower Forest, Birch Forest (`minecraft:taiga`) | Yewholt, Elderbough, Mossford, Greenwarden, Thornwatch, Ravenholt |
+| **Anemosia** | `mcakingdoms:anemosia` | `#D9AE65` (Warm Sand) | Roads without walls · `open_road` | Desert, Badlands, Wooded Badlands, Eroded Badlands, Windswept Savanna (`minecraft:desert`) | Zephyrgate, Dustwell, Dunewatch, Windrest, Skyreach, Sandwatch |
+| **Yew** | `mcakingdoms:yew` | `#315D3A` (Forest Green) | Greenwood compact · `greenwood` | Taiga, Old Growth Pine/Spruce Taiga, Dark Forest, Forest, Flower Forest, Birch Forest, Old Growth Birch Forest (`minecraft:taiga`) | Yewholt, Elderbough, Mossford, Greenwarden, Thornwatch, Ravenholt |
 | **Shimaguni** | `mcakingdoms:shimaguni` | `#C85A54` (Crimson) | Island Covenant & Tide Archive · `tide_archive` | Jungle, Sparse Jungle, Bamboo Jungle (`minecraft:jungle`); also ocean/beach/mushroom modded styles | Tidehaven, Reedharbour, Moonquay, Lantern Bay, Saltgrove *(Akatsura reserved)* |
 
 > [!NOTE]
@@ -47,6 +53,8 @@ When evaluating a brand-new settlement, rules are checked in this order:
 ### Connected Homelands (`0.5.2`)
 
 With **Connected Homelands** (`territory.mode = "HOMELANDS"`), each kingdom in the frozen roster owns **one continuous, smoothly warped homeland region per dimension**. Walking from forest through a sandstone patch inside Yew keeps new villages Yewish until you cross the frontier border into another kingdom's homeland. Open **Kingdom Hub (`K`) › Homelands** (or run `/kingdoms territory here`) to view regional borders and authorized towns without revealing undiscovered settlements or loading chunks.
+
+![Homelands world map visualizing claimed kingdom provinces, roads, and neighboring realms](/screenshots/docs/mca-kingdoms/homelands-strategic-map.webp "Survey territory borders, road networks, and neighboring factions on the Homelands Map.")
 
 Keep these **four layers** distinct in code and play:
 
@@ -68,7 +76,7 @@ Discovery is stored **per player** (`world/data/mcakingdoms_knowledge.dat`). You
 - **Walking into a settlement** (or opening your Village Ledger while inside one) records it as discovered and shows an entry title banner with its name, kingdom, and heraldic sigil.
 - **Using a Waystone** inside a settlement can also record discovery (`compat.waystones.discoverSettlementOnUse`, on by default).
 - **Guild introductions** privately reveal the coordinates of one neighboring chapter without revealing the whole map.
-- By default, entry titles appear once per settlement (`firstVisitOnly = true`). You can switch this in **Kingdom Tasks → Settings** to show on every visit, only when crossing into a different kingdom, or never.
+- By default, entry titles appear once per settlement (`firstVisitOnly = true`). You can switch this in **Kingdom Hub → Settings** to show on every entry, only when the kingdom changes, or never.
 
 ## Civic Residence and Origins
 

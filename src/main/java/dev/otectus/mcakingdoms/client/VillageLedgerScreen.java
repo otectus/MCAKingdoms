@@ -34,7 +34,7 @@ public final class VillageLedgerScreen extends Screen {
     private static final int ROW_HEIGHT = 22;
     private static final int REQUEST_TIMEOUT_TICKS = 30;
     private static final int MAX_REQUEST_ATTEMPTS = 3;
-    private enum View { LIST, DETAILS, KINGDOMS }
+    private enum View { LIST, DETAILS, KINGDOMS, NOTES }
 
     private LedgerPagePacket page;
     private List<KingdomSummary> kingdoms = List.of();
@@ -95,6 +95,8 @@ public final class VillageLedgerScreen extends Screen {
         return Component.translatableWithFallback("screen.mcakingdoms.ledger." + key, fallback, args);
     }
 
+    private Component exitLabel() { return Component.translatable(parent == null ? "interaction.mcakingdoms.close" : "gui.back"); }
+
     private int panelTop() { return book.y() + 6; }
     private int panelBottom() { return book.bottom() - 10; }
     private int panelLeft() { return book.leafX(false) - 10; }
@@ -104,6 +106,7 @@ public final class VillageLedgerScreen extends Screen {
 
     @Override protected void init() {
         book = BookLayout.fit(width, height);
+        if (view == View.NOTES && book.spread()) view = View.LIST;
         rowButtons.clear();
         pickerRows.clear();
         int left = panelLeft(), right = panelRight(), top = panelTop(), bottom = panelBottom(), w = right - left - 20;
@@ -111,23 +114,31 @@ public final class VillageLedgerScreen extends Screen {
         switch (view) {
             case LIST -> initList(left, right, top, bottom, w);
             case KINGDOMS -> initKingdoms(left, top, bottom, w);
+            case NOTES -> {
+                initNotes();
+                addRenderableWidget(BookButton.builder(l("record.list", "Back to settlements"), b -> showList())
+                        .bounds(left + 10, bottom - 30, w, 20).build());
+            }
             case DETAILS -> {
                 if (book.spread()) initList(left, right, top, bottom, w);
                 initDetails(book.spread() ? book.leafX(true) - 10 : left, top, bottom, w);
             }
         }
-        if (view != View.KINGDOMS && (view != View.DETAILS || book.spread())) {
+        if (listing()) {
             int y = bottom - 30;
             addRenderableWidget(BookButton.builder(Component.translatable("menu.mcakingdoms.tasks"), b -> InteractionClient.open(this, "", "", ""))
                     .bounds(left + 10, y, quarter, 20).tooltip(Tooltip.create(l("tasks.help", "Kingdom Tasks: read records and act."))).build());
             addRenderableWidget(BookButton.builder(Component.translatable("civic.mcakingdoms.title"), b -> minecraft.setScreen(new GuildScreen(this)))
                     .bounds(left + 14 + quarter, y, quarter, 20).tooltip(Tooltip.create(l("guilds.help", "Your guild memberships, progress and services."))).build());
-            addRenderableWidget(BookButton.builder(l("help", "Help"), b -> minecraft.setScreen(new KingdomGuideScreen(this, "ledger_and_discovery")))
+            addRenderableWidget(BookButton.builder(book.spread() ? l("help", "Help") : l("notes.title", "Field notes"), b -> {
+                if (book.spread()) minecraft.setScreen(new KingdomGuideScreen(this, "ledger_and_discovery"));
+                else { view = View.NOTES; rebuildWidgets(); setFocused(notes); }
+            })
                     .bounds(left + 18 + 2 * quarter, y, quarter, 20).tooltip(Tooltip.create(l("help.tip", "How discovery works, in the Book."))).build());
-            addRenderableWidget(BookButton.builder(CommonComponents.GUI_DONE, b -> onClose()).bounds(left + 22 + 3 * quarter, y, w - 12 - 3 * quarter, 20)
+            addRenderableWidget(BookButton.builder(exitLabel(), b -> onClose()).bounds(left + 22 + 3 * quarter, y, w - 12 - 3 * quarter, 20)
                     .tooltip(Tooltip.create(l("done.help", "Close the Ledger."))).build());
         }
-        if (book.spread() && view != View.DETAILS) initNotes();
+        if (book.spread() && view == View.LIST) initNotes();
         if (!initialRequestSent) {
             initialRequestSent = true;
             request(0); // rebuilds the widgets with the loading state
@@ -188,13 +199,15 @@ public final class VillageLedgerScreen extends Screen {
             else addRenderableWidget(BookButton.builder(l("discover", "How discovery works"), b -> minecraft.setScreen(new KingdomGuideScreen(this, "ledger_and_discovery")))
                         .bounds(pageCenter() - 80, Math.min(top + 140, bottom - 78), 160, 20).build());
         }
-        int sideWidth = sideWidth(w);
-        var previous = addRenderableWidget(BookButton.builder(Component.translatable("gui.mcakingdoms.previous"), b -> request(Math.max(0, offset - PAGE_SIZE)))
-                .bounds(left + 10, footerY, sideWidth, 20).tooltip(Tooltip.create(l("page.previous", "The previous page of results"))).build());
-        previous.active = !loading && offset > 0;
-        var next = addRenderableWidget(BookButton.builder(Component.translatable("gui.mcakingdoms.next"), b -> request(offset + PAGE_SIZE))
-                .bounds(right - 10 - sideWidth, footerY, sideWidth, 20).tooltip(Tooltip.create(l("page.next", "The next page of results"))).build());
-        next.active = !loading && page != null && page.settlements().size() > PAGE_SIZE;
+        if (offset > 0 || page != null && page.settlements().size() > PAGE_SIZE) {
+            int sideWidth = sideWidth(w);
+            var previous = addRenderableWidget(BookButton.builder(Component.translatable("gui.mcakingdoms.previous"), b -> request(Math.max(0, offset - PAGE_SIZE)))
+                    .bounds(left + 10, footerY, sideWidth, 20).tooltip(Tooltip.create(l("page.previous", "The previous page of results"))).build());
+            previous.active = !loading && offset > 0;
+            var next = addRenderableWidget(BookButton.builder(Component.translatable("gui.mcakingdoms.next"), b -> request(offset + PAGE_SIZE))
+                    .bounds(right - 10 - sideWidth, footerY, sideWidth, 20).tooltip(Tooltip.create(l("page.next", "The next page of results"))).build());
+            next.active = !loading && page != null && page.settlements().size() > PAGE_SIZE;
+        }
     }
 
     private int firstKingdomRowTop() {
@@ -242,7 +255,7 @@ public final class VillageLedgerScreen extends Screen {
     }
 
     private void initDetails(int left, int top, int bottom, int w) {
-        int detailTop = Math.min(top + 62, bottom - 72);
+        int detailTop = detailTop(top, w);
         int detailH = Math.max(36, bottom - detailTop - 36);
         if (details == null) details = new RichPanel(left + 10, detailTop, w, detailH, Component.translatable("menu.mcakingdoms.record_details")).manuscript();
         else details.place(left + 10, detailTop, w, detailH);
@@ -251,7 +264,7 @@ public final class VillageLedgerScreen extends Screen {
         addRenderableWidget(details);
         int half = (w - 4) / 2;
         addRenderableWidget(BookButton.builder(Component.translatable("gui.mcakingdoms.back"), b -> showList()).bounds(left + 10, bottom - 30, half, 20).build());
-        addRenderableWidget(BookButton.builder(CommonComponents.GUI_DONE, b -> onClose()).bounds(left + 14 + half, bottom - 30, w - half - 4, 20).build());
+        addRenderableWidget(BookButton.builder(exitLabel(), b -> onClose()).bounds(left + 14 + half, bottom - 30, w - half - 4, 20).build());
         setInitialFocus(details);
     }
 
@@ -264,16 +277,13 @@ public final class VillageLedgerScreen extends Screen {
         Component kingdomName = kingdom == null ? l("kingdom.unknown", "A kingdom this server no longer defines (%s)", s.kingdomId().toString())
                 : Component.translatable(kingdom.translationKey());
         var fields = new ArrayList<Pieces.Field>();
-        fields.add(new Pieces.Field(l("field.kingdom", "Kingdom"), kingdomName));
+        fields.add(new Pieces.Field(l("field.affiliation", "Cultural kingdom"), kingdomName));
         fields.add(new Pieces.Field(l("field.dimension", "Dimension"), dimensionName(s.dimension())));
         fields.add(new Pieces.Field(l("field.location", "Location"), l("location", "%s, %s, %s", s.anchor().getX(), s.anchor().getY(), s.anchor().getZ())));
         fields.add(new Pieces.Field(l("field.distance", "Distance"), distance(s)));
         direction(s).ifPresent(direction -> fields.add(new Pieces.Field(l("field.direction", "Direction"), direction)));
         pieces.add(Pieces.fields("summary", fields));
-        sketch(s).ifPresent(pieces::add);
-        waystones(s).ifPresent(pieces::add);
-        mapWaypoint(s, kingdom == null ? dev.otectus.mcakingdoms.compat.maps.MapPoints.NEUTRAL : kingdom.uiColor()).ifPresent(pieces::add);
-        pieces.add(Pieces.actions("links", List.of(
+        pieces.add(Pieces.actionGrid("links", List.of(
                 Pieces.button("government", l("link.government", "Government of %s", kingdomName), l("link.government.help", "Leaders, agreements, petitions and history of this settlement's kingdom."),
                         () -> minecraft.setScreen(new dev.otectus.mcakingdoms.client.politics.KingdomScreen(this, s.kingdomId().toString(), s.id().toString())), kingdom != null),
                 Pieces.button("guilds", l("link.guilds", "Guild services"), l("link.guilds.help", "Your guild progress and the services you can use; contacts are found near their branch."),
@@ -303,6 +313,9 @@ public final class VillageLedgerScreen extends Screen {
                         l("link.living_villages.help", "Who holds this village, its recognized government, people, war and peace (when it is a Living Villages village)."),
                         () -> InteractionClient.open(this, "villages.settlement", "", InteractionClient.prefill("settlement", s.id())),
                         net.neoforged.fml.ModList.get().isLoaded("recruitsvillages")))));
+        sketch(s).ifPresent(pieces::add);
+        waystones(s).ifPresent(pieces::add);
+        mapWaypoint(s, kingdom == null ? dev.otectus.mcakingdoms.compat.maps.MapPoints.NEUTRAL : kingdom.uiColor()).ifPresent(pieces::add);
         pieces.add(Pieces.actions("more_toggle", List.of(Pieces.button("more", moreDetails ? l("more.hide", "Hide technical details") : l("more.show", "More details"),
                 l("more.help", "When and how this settlement was recognized, for troubleshooting."), () -> { moreDetails = !moreDetails; details.setPieces(detailPieces(), details.anchor()); details.focusTarget("more"); }, true))));
         if (moreDetails) pieces.add(Pieces.fields("more", List.of(
@@ -331,7 +344,7 @@ public final class VillageLedgerScreen extends Screen {
         var fields = new ArrayList<Pieces.Field>();
         fields.add(new Pieces.Field(l("field.kept_by", "Kept by"), providerName(info.provider())));
         if (!info.kindLabel().isEmpty()) fields.add(new Pieces.Field(l("field.kind", "People"), Component.literal(info.kindLabel())));
-        fields.add(new Pieces.Field(l("field.affiliation", "Kingdom"), kingdom == null ? l("external.no_kingdom", "No kingdom")
+        fields.add(new Pieces.Field(l("field.affiliation", "Cultural kingdom"), kingdom == null ? l("external.no_kingdom", "No kingdom")
                 : l("external.affiliated", "%s (%s)", Component.translatable(kingdom.translationKey()),
                 Component.translatableWithFallback("screen.mcakingdoms.ledger.affiliation." + info.affiliation(), info.affiliation()))));
         if (!info.leaders().isEmpty()) fields.add(new Pieces.Field(l("field.leaders", "Leaders"), Component.literal(String.join(", ", info.leaders()))));
@@ -398,7 +411,7 @@ public final class VillageLedgerScreen extends Screen {
         if (player == null) return l("distance.unknown", "Unknown");
         if (!player.level().dimension().location().equals(settlement.dimension())) return l("distance.elsewhere", "In another dimension (%s)", dimensionName(settlement.dimension()));
         long blocks = Math.round(Math.sqrt(player.blockPosition().distSqr(settlement.anchor())));
-        return blocks <= 8 ? l("distance.here", "Here") : l("distance.blocks", "About %s blocks away", blocks);
+        return blocks <= 8 ? l("distance.here", "Here") : l("distance.approx", "≈%s blocks", blocks);
     }
 
     private static final String[] DIRECTIONS = {"east", "south_east", "south", "south_west", "west", "north_west", "north", "north_east"};
@@ -407,7 +420,7 @@ public final class VillageLedgerScreen extends Screen {
     private Optional<Component> direction(SettlementSummary settlement) {
         var player = minecraft == null ? null : minecraft.player;
         if (player == null || !player.level().dimension().location().equals(settlement.dimension())) return Optional.empty();
-        int dx = settlement.anchor().getX() - player.blockPosition().getX(), dz = settlement.anchor().getZ() - player.blockPosition().getZ();
+        long dx = (long) settlement.anchor().getX() - player.blockPosition().getX(), dz = (long) settlement.anchor().getZ() - player.blockPosition().getZ();
         if (dx * dx + dz * dz <= 64) return Optional.empty();
         int octant = (int) Math.floorMod(Math.round(Math.atan2(dz, dx) / (Math.PI / 4)), 8);
         String key = DIRECTIONS[octant];
@@ -488,8 +501,9 @@ public final class VillageLedgerScreen extends Screen {
     }
 
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
+        if (key == GLFW.GLFW_KEY_ESCAPE && view != View.LIST) { showList(); return true; }
         if (key == GLFW.GLFW_KEY_LEFT && (Screen.hasAltDown() || (modifiers & GLFW.GLFW_MOD_ALT) != 0)) {
-            if (view == View.DETAILS || view == View.KINGDOMS) { showList(); return true; }
+            if (view != View.LIST) { showList(); return true; }
             if (parent != null) { onClose(); return true; }
         }
         if (key == GLFW.GLFW_KEY_F && (Screen.hasControlDown() || (modifiers & GLFW.GLFW_MOD_CONTROL) != 0) && listing() && search != null) {
@@ -502,13 +516,14 @@ public final class VillageLedgerScreen extends Screen {
             if (key == GLFW.GLFW_KEY_PAGE_DOWN || key == GLFW.GLFW_KEY_RIGHT) { changeKingdomPage(1); return true; }
             if (key == GLFW.GLFW_KEY_HOME) { setKingdomPage(0); return true; }
             if (key == GLFW.GLFW_KEY_END) { setKingdomPage(Integer.MAX_VALUE); return true; }
-        } else if (view == View.LIST && !loading && (key == GLFW.GLFW_KEY_PAGE_UP || key == GLFW.GLFW_KEY_PAGE_DOWN)) {
+        } else if (listing() && getFocused() != details && getFocused() != notes && getFocused() != search && !loading && (key == GLFW.GLFW_KEY_PAGE_UP || key == GLFW.GLFW_KEY_PAGE_DOWN)) {
             int dir = key == GLFW.GLFW_KEY_PAGE_DOWN ? 1 : -1;
             if (hasLocalScrollbar()) { scroll(dir * Math.max(1, visibleRows)); return true; }
             if (dir < 0 && offset > 0) { request(Math.max(0, offset - PAGE_SIZE)); return true; }
             if (dir > 0 && page != null && page.settlements().size() > PAGE_SIZE) { request(offset + PAGE_SIZE); return true; }
-        } else if (view == View.DETAILS && details != null && (key == GLFW.GLFW_KEY_PAGE_UP || key == GLFW.GLFW_KEY_PAGE_DOWN)) {
-            return details.turnPage(key == GLFW.GLFW_KEY_PAGE_DOWN ? 1 : -1);
+        } else if (getFocused() instanceof RichPanel panel && (key == GLFW.GLFW_KEY_PAGE_UP || key == GLFW.GLFW_KEY_PAGE_DOWN)) {
+            panel.turnPage(key == GLFW.GLFW_KEY_PAGE_DOWN ? 1 : -1);
+            return true;
         }
         if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) && search != null && search.isFocused() && listing()) {
             debounce = 0;
@@ -519,13 +534,13 @@ public final class VillageLedgerScreen extends Screen {
     }
 
     private void initNotes() {
-        int x = book.leafX(true), y = book.contentTop() + 24, w = book.leafWidth();
+        int x = book.leafX(true), y = book.contentTop() + (book.spread() ? 24 : 16), w = book.leafWidth();
         if (notes == null) notes = new RichPanel(x, y, w, book.height() - 76, l("notes.title", "Field notes")).manuscript();
         else notes.place(x, y, w, book.height() - 76);
         notes.setPieces(List.of(
                 BookIllustrations.LEDGER.piece("landscape", w - 16),
                 BookPieces.opening("notes", l("notes.opening", "Every journey leaves a record. These pages hold the settlements you have discovered, and the kingdoms to which they belong.")),
-                Pieces.callout("reading", Pieces.Tone.TIP, null, l("notes.reading", "Choose a settlement on the facing page to read its record. Search, kingdom filters and distance sorting apply only to places you know.")),
+                Pieces.callout("reading", Pieces.Tone.TIP, null, l("notes.reading_local", "Choose a known settlement to read its record. Search by name, filter by kingdom or sort by distance.")),
                 Pieces.actions("help", List.of(Pieces.button("guide:ledger_and_discovery", l("discover", "How discovery works"), l("help.tip", "How discovery works, in the Book."),
                         () -> minecraft.setScreen(new KingdomGuideScreen(this, "ledger_and_discovery")), true)))
         ), notes.anchor());
@@ -542,7 +557,7 @@ public final class VillageLedgerScreen extends Screen {
         renderTransparentBackground(graphics);
         int left = panelLeft(), right = panelRight(), top = panelTop(), bottom = panelBottom();
         BookSkin.cover(graphics, book.x(), book.y(), book.width(), book.height(), book.spread(), BookSkin.Binding.LEDGER);
-        paperTitle(graphics, font, title, pageCenter(), top + 12, right - left - 24);
+        paperTitle(graphics, font, view == View.NOTES ? l("notes.title", "Field notes") : title, pageCenter(), top + 12, right - left - 24);
         if (view == View.DETAILS && selected != null) {
             int detailLeft = book.spread() ? book.leafX(true) - 10 : left;
             if (book.spread()) BookSkin.title(graphics, font, Component.translatable("menu.mcakingdoms.record_details"), book.leafX(true), top + 12, book.leafWidth());
@@ -587,7 +602,10 @@ public final class VillageLedgerScreen extends Screen {
         }
         if (page != null && !loading && requestError == null && page.total() > 0) {
             int pages = Math.max(1, (page.total() + PAGE_SIZE - 1) / PAGE_SIZE);
-            paperTitle(graphics, font, l("page", "Page %s of %s · %s settlements", offset / PAGE_SIZE + 1, pages, page.total()), pageCenter(), bottom - 48, right - left - 32 - 2 * sideWidth(right - left - 20));
+            var total = pages > 1 ? l("page", "Page %s of %s · %s settlements", offset / PAGE_SIZE + 1, pages, page.total())
+                    : l("total", "Settlements: %s", page.total());
+            paperTitle(graphics, font, total, pageCenter(), bottom - 48,
+                    right - left - 32 - (pages > 1 ? 2 * sideWidth(right - left - 20) : 0));
         }
     }
 
@@ -600,16 +618,23 @@ public final class VillageLedgerScreen extends Screen {
                 scrollIndex * ROW_HEIGHT, maxScroll * ROW_HEIGHT);
     }
 
+    private List<net.minecraft.util.FormattedCharSequence> detailNameLines(int width) {
+        return font.split(Component.literal(selected.displayName()).withStyle(net.minecraft.ChatFormatting.BOLD), Math.max(16, width - 34));
+    }
+
+    private int detailTop(int top, int width) {
+        return top + 28 + Math.max(24, detailNameLines(width).size() * (font.lineHeight + 2)) + 4;
+    }
+
     private void renderDetailHeader(GuiGraphics graphics, SettlementSummary settlement, int left) {
         KingdomSummary kingdom = kingdom(settlement.kingdomId());
-        int y = panelTop() + 32;
+        int y = panelTop() + 28;
         if (kingdom != null) HeraldryRenderer.render(graphics, kingdom, left + 13, y, 22);
         else if (settlement.isExternal()) HeraldryRenderer.renderInBook(graphics, ResourceLocation.fromNamespaceAndPath("mcakingdoms", "external"), left + 13, y, 22);
-        var name = Language.getInstance().getVisualOrder(font.ellipsize(Component.literal(settlement.displayName()), book.leafWidth() - 38));
-        graphics.drawString(font, name, left + 43, y + 2, BookSkin.INK, false);
-        Component sub = settlement.isExternal() && kingdom == null ? providerName(settlement.external().orElseThrow().provider())
-                : kingdom == null ? l("kingdom.unknown.short", "Unknown kingdom") : Component.translatable(kingdom.translationKey());
-        graphics.drawString(font, Language.getInstance().getVisualOrder(font.ellipsize(sub, book.leafWidth() - 38)), left + 43, y + 13, BookSkin.MUTED, false);
+        for (var line : detailNameLines(book.leafWidth())) {
+            graphics.drawString(font, line, left + 40, y + 3, BookSkin.INK, false);
+            y += font.lineHeight + 2;
+        }
     }
 
     @Override public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {

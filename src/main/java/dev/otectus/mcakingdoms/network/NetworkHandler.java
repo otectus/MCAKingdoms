@@ -33,8 +33,9 @@ public final class NetworkHandler {
      * discovered settlements for client-side maps (MapPointsPacket).
      * 9 (0.5.1): ambient notices (AmbientNoticePacket), direct task opens (InteractionNetwork), WarRoomV2 server sync.
      * 10 (0.5.2): Connected Homelands map request/response payloads (HomelandMapRequestPacket/HomelandMapPacket).
+     * 12 (0.5.4): MCA Blueprint office rank synchronization payload (BlueprintRankPacket).
      */
-    private static final String PROTOCOL = "11";
+    private static final String PROTOCOL = "12";
     /** The Ledger filter that lists other mods' settlements (Millénaire, MineColonies) the reader has discovered. */
     public static final ResourceLocation EXTERNAL_FILTER = ResourceLocation.fromNamespaceAndPath("mcakingdoms", "external");
     private static final int PAGE_SIZE_WITH_SENTINEL = 21;
@@ -56,6 +57,7 @@ public final class NetworkHandler {
     private static volatile Consumer<MapPointsPacket> mapPointsReceiver = ignored -> { };
     private static volatile Consumer<AmbientNoticePacket> ambientNoticeReceiver = ignored -> { };
     private static volatile Consumer<HomelandMapPacket> homelandMapReceiver = ignored -> { };
+    private static volatile Consumer<BlueprintRankPacket> blueprintRankReceiver = ignored -> { };
 
     private NetworkHandler() {
     }
@@ -103,6 +105,8 @@ public final class NetworkHandler {
                 }));
         registrar.playToClient(HomelandMapPacket.TYPE, HomelandMapPacket.STREAM_CODEC, (packet, context) ->
                 context.enqueueWork(() -> homelandMapReceiver.accept(packet)));
+        registrar.playToClient(BlueprintRankPacket.TYPE, BlueprintRankPacket.STREAM_CODEC, (packet, context) ->
+                context.enqueueWork(() -> blueprintRankReceiver.accept(packet)));
         dev.otectus.mcakingdoms.civic.CivicNetwork.register(registrar);
         dev.otectus.mcakingdoms.interaction.InteractionNetwork.register(registrar);
         dev.otectus.mcakingdoms.politics.PoliticalNetwork.register(registrar);
@@ -134,6 +138,16 @@ public final class NetworkHandler {
 
     public static void setHomelandMapReceiver(Consumer<HomelandMapPacket> receiver) {
         homelandMapReceiver = receiver == null ? ignored -> { } : receiver;
+    }
+
+    public static void setBlueprintRankReceiver(Consumer<BlueprintRankPacket> receiver) {
+        blueprintRankReceiver = receiver == null ? ignored -> { } : receiver;
+    }
+
+    public static void sendBlueprintRank(ServerPlayer player, BlueprintRankPacket packet) {
+        if (player != null && packet != null) {
+            PacketDistributor.sendToPlayer(player, packet);
+        }
     }
 
     public static long requestHomelandMap(int zoomIndex, long clientKnownRevision) {
@@ -232,12 +246,14 @@ public final class NetworkHandler {
         LAST_LEDGER_REQUEST.remove(playerId);
         LAST_RETRY_RESPONSE.remove(playerId);
         LAST_GALLERY_REQUEST.remove(playerId);
+        dev.otectus.mcakingdoms.compat.mca.McaBlueprintRankService.forgetPlayer(playerId);
     }
 
     public static void clear() {
         LAST_LEDGER_REQUEST.clear();
         LAST_RETRY_RESPONSE.clear();
         LAST_GALLERY_REQUEST.clear();
+        dev.otectus.mcakingdoms.compat.mca.McaBlueprintRankService.clearAll();
     }
 
     /** Public kingdom definitions plus this viewer's own count of known settlements per kingdom. Read-only. */

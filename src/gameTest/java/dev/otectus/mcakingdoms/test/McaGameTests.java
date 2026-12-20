@@ -59,6 +59,11 @@ public class McaGameTests {
         Class<?> residency=Class.forName(root()+".entity.ai.Residency");Field f=residency.getDeclaredField("VILLAGE");f.setAccessible(true);
         Method setter=Arrays.stream(e.getClass().getMethods()).filter(m->m.getName().equals("setTrackedValue")&&m.getParameterCount()==2).findFirst().orElseThrow();
         setter.invoke(e,f.get(null),id);
+        try {
+            Field dim = residency.getDeclaredField("VILLAGE_DIMENSION");
+            dim.setAccessible(true);
+            setter.invoke(e, dim.get(null), e.level().dimension().location().toString());
+        } catch (NoSuchFieldException ignored) { }
     }
     @GameTest(template="empty",timeoutTicks=650)
     public static void exactMcaHomeLifecycle(GameTestHelper h)throws Exception {

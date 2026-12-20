@@ -15,6 +15,7 @@ public final class PresentationConfig {
     public static final ModConfigSpec.EnumValue<Notices> POLITICAL_NOTICES;
     public static final ModConfigSpec.BooleanValue OFFICE_BADGES;
     public static final ModConfigSpec.IntValue OFFICE_BADGE_DISTANCE;
+    public static final ModConfigSpec.EnumValue<StewardGuidance> STEWARD_GUIDANCE;
     public static final ModConfigSpec.BooleanValue FIELD_HUD_QUIET;
     public static final ModConfigSpec.BooleanValue REALMS_AMBIENT_NOTICES;
 
@@ -23,6 +24,9 @@ public final class PresentationConfig {
 
     /** What the Kingdom Tasks key opens first. */
     public enum TasksStart { START, ALL_TASKS }
+
+    /** Default Steward guidance preference shown in Settings (S1). */
+    public enum StewardGuidance { IN_PERSON, LETTERS_ONLY, QUIET }
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -71,6 +75,9 @@ public final class PresentationConfig {
         OFFICE_BADGE_DISTANCE = builder
                 .comment("How far away, in blocks, office badges are shown.")
                 .defineInRange("officeBadgeDistance", 16, 4, 48);
+        STEWARD_GUIDANCE = builder
+                .comment("How newly committed rulers and regents receive their Steward's briefing: IN_PERSON (default), LETTERS_ONLY, or QUIET.")
+                .defineEnum("stewardGuidance", StewardGuidance.IN_PERSON);
         builder.pop();
         builder.push("fieldHud");
         FIELD_HUD_QUIET = builder

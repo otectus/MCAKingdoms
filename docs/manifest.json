@@ -19,7 +19,7 @@
       "nav_title": "Getting Started",
       "section": "players",
       "order": 1,
-      "summary": "Install MCA: Kingdoms 0.5.2 on Forge 1.20.1 or NeoForge 1.21.1, press K for Kingdom Hub or V for Field Command, craft books, and register your residence."
+      "summary": "Install MCA: Kingdoms 0.5.4 on Forge 1.20.1 or NeoForge 1.21.1, press K for Kingdom Hub or V for Field Command, craft books, and register your residence."
     },
     {
       "file": "SETTLEMENTS_AND_KINGDOMS.md",
@@ -64,7 +64,7 @@
       "nav_title": "Native Warfare",
       "section": "players",
       "order": 6,
-      "summary": "Forge 1.20.1 & NeoForge 1.21.1 (0.5.1) standalone native warfare: SoldierEntity roles, 5 military site blocks, War Room V2, Field Command (V), 6-stage sieges, and presets."
+      "summary": "Forge 1.20.1 & NeoForge 1.21.1 (0.5.4) standalone native warfare: leased MCA soldiers, 9 layered uniforms, SoldierEntity roles, 5 military site blocks, War Room V2, Field Command (V), 6-stage sieges, and presets."
     },
     {
       "file": "LIVING_REALMS.md",
@@ -91,7 +91,7 @@
       "nav_title": "Configuration",
       "section": "pack-makers",
       "order": 9,
-      "summary": "All 9 full (8 standalone) TOML files, [warfare_presets], [native_warfare], [warfare_policy], [warfare_limits], reload timing, and client settings."
+      "summary": "All 9 full (8 standalone) TOML files, [territory] (Connected Homelands), [warfare_presets], [native_warfare], [warfare_policy], [warfare_limits], reload timing, and client settings."
     },
     {
       "file": "COMPATIBILITY.md",
@@ -100,7 +100,7 @@
       "nav_title": "Compatibility",
       "section": "pack-makers",
       "order": 10,
-      "summary": "Forge 1.20.1 & NeoForge 1.21.1 (0.5.2) companion versions, all 7 network protocols, capability checks, and safe native fallbacks."
+      "summary": "Forge 1.20.1 & NeoForge 1.21.1 (0.5.4) companion versions, MCA Blueprint rank sync, all 7 network protocols, capability checks, and safe native fallbacks."
     },
     {
       "file": "PACK_AUTHORS.md",
@@ -109,7 +109,7 @@
       "nav_title": "Pack Authors",
       "section": "pack-makers",
       "order": 11,
-      "summary": "1.20.1 & 1.21.1 datapack/resource schemas, mcakingdoms_warfare/ definitions, 0.5.1 presets, NativeWarfareApi v1, save durability, and upgrades."
+      "summary": "1.20.1 & 1.21.1 datapack/resource schemas, mcakingdoms_warfare/ definitions, 0.5.4 presets, NativeWarfareApi v1, save durability, and upgrades."
     },
     {
       "file": "FAQ.md",
@@ -118,7 +118,7 @@
       "nav_title": "FAQ & Troubleshooting",
       "section": "players",
       "order": 12,
-      "summary": "Troubleshooting 0.5.1 native warfare, 1.21.1 support, settlements, civic residence, guilds, Living Realms custody/taxes, and crash recovery."
+      "summary": "Troubleshooting 0.5.4 native warfare, 1.21.1 support, settlements, civic residence, guilds, Living Realms custody/taxes, and crash recovery."
     }
   ]
 }

@@ -55,7 +55,8 @@ public final class CompanionContracts {
                 ? "descriptor contract 1 (change events on); " + dev.otectus.mcakingdoms.realm.world.CurrencyResolver.resolve().reason()
                 : "no descriptor contract (needs 0.8.1+); " + dev.otectus.mcakingdoms.realm.world.CurrencyResolver.resolve().reason()));
         register(new Entry(dev.otectus.mcakingdoms.realm.world.CurrencyResolver.NUMISMATIC_OVERHAUL_MOD, "Numismatic Overhaul",
-                server -> "coins and player purse (gold 10000, silver 100, bronze 1); " + dev.otectus.mcakingdoms.realm.world.CurrencyResolver.resolve().reason()));
+                server -> dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.diagnosticSummary() + "; "
+                        + dev.otectus.mcakingdoms.realm.world.CurrencyResolver.resolve().reason()));
     }
 
     public static synchronized void register(Entry entry) {

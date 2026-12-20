@@ -74,6 +74,13 @@ public final class MarketService {
             change = plan.change();
             purseBronzeDelta = 0L;
         } else {
+            if (dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.bronzePerMinorUnit(currency).isPresent()) {
+                var read = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.readBalance(buyer);
+                if (read.status() == dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.ReadStatus.BRIDGE_UNAVAILABLE
+                        || read.status() == dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.ReadStatus.FAILED) {
+                    throw CustodyService.purseReadRefusal(read.status());
+                }
+            }
             var hybrid = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planHybrid(buyer, currency, carried, total)
                     .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.market.cannot_pay", "You cannot pay %s exactly, and the till cannot give change.", total));
             invPaid = hybrid.inventoryCoins();
@@ -90,50 +97,85 @@ public final class MarketService {
         if (!PlayerEvidence.room(buyer, 2)) throw new Stores.Refusal("realm.mcakingdoms.custody.too_many_pending", "You have too many transfers waiting for your next save; wait a moment.");
         if (!invPaid.isEmpty() && !Stack.contains(RealmItems.inventory(buyer.getInventory()), invPaid))
             throw new Stores.Refusal("realm.mcakingdoms.custody.not_carried", "You are not carrying those items.");
-        if (purseBronzeDelta > 0 && dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.balance(buyer).orElse(0L) < purseBronzeDelta)
-            throw new Stores.Refusal("realm.mcakingdoms.purse.insufficient", "Your Numismatic purse does not hold enough coins.");
+        if (purseBronzeDelta > 0) {
+            var preRead = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.readBalance(buyer);
+            if (!preRead.isOk()) throw CustodyService.purseReadRefusal(preRead.status());
+            if (preRead.bronze() < purseBronzeDelta) {
+                throw new Stores.Refusal("realm.mcakingdoms.purse.insufficient_generic", "Your Numismatic purse does not hold enough coins.");
+            }
+        }
         UUID sale = UUID.randomUUID(), out = RealmState.stableId("sale-goods", sale.toString());
         RealmService.store(server).commit(server, "sale", s -> {
             Economy.Store st = s.stores.get(storeId);
             Stores.withdrawPending(st, out, buyer.getUUID(), toBuyer, s.clock, "SALE_GOODS:" + sale, sale);
             // The till receives the coins on confirmation; the change left it with the goods above.
             Stores.depositPending(st, sale, buyer.getUUID(), allPaid, s.clock, "SALE:" + total, sale);
+            var u = st.unconfirmed.get(sale);
+            if (u != null) {
+                u.expectedStoreGeneration = st.generation;
+                u.expectedAmount = total;
+            }
+            Economy.CustodyOutcome co = new Economy.CustodyOutcome();
+            co.operation = sale;
+            co.player = buyer.getUUID();
+            co.store = storeId;
+            co.storeGeneration = st.generation;
+            co.direction = "DEPOSIT";
+            co.purpose = "SALE:" + total;
+            co.ref = sale;
+            co.expectedAmount = total;
+            co.currencyId = currency.id;
+            co.state = "PENDING";
+            co.detail = "awaiting player save confirmation";
+            co.updatedAt = s.clock;
+            s.recordOutcome(co);
             return null;
         });
         if (!invPaid.isEmpty() && !RealmItems.remove(buyer.getInventory(), invPaid)) {
-            RealmService.store(server).commit(server, "sale-undo", s -> {
-                Economy.Store st = s.stores.get(storeId);
-                if (st != null) { Stores.settle(st, out, false); st.unconfirmed.remove(sale); }
-                return null;
-            });
+            undoSaleCommit(server, storeId, sale, out);
             throw new Stores.Refusal("realm.mcakingdoms.custody.not_carried", "You are not carrying those items.");
         }
-        if (purseBronzeDelta > 0 && !dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.modify(buyer, -purseBronzeDelta)) {
-            if (!invPaid.isEmpty()) RealmItems.add(buyer.getInventory(), invPaid);
-            RealmService.store(server).commit(server, "sale-undo", s -> {
-                Economy.Store st = s.stores.get(storeId);
-                if (st != null) { Stores.settle(st, out, false); st.unconfirmed.remove(sale); }
-                return null;
-            });
-            throw new Stores.Refusal("realm.mcakingdoms.purse.insufficient", "Your Numismatic purse does not hold enough coins.");
+        dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.ModifyResult debit = null;
+        if (purseBronzeDelta > 0) {
+            debit = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.modifyBalance(buyer, -purseBronzeDelta);
+            if (!debit.isOk()) {
+                if (!invPaid.isEmpty()) RealmItems.add(buyer.getInventory(), invPaid);
+                undoSaleCommit(server, storeId, sale, out);
+                throw CustodyService.purseDebitRefusal(debit);
+            }
         }
         try {
             RealmItems.add(buyer.getInventory(), toBuyer);
+            CompoundTag detail = new CompoundTag();
+            detail.putString("Kind", "realm_sale");
+            PlayerEvidence.mark(buyer, sale, detail);
+            PlayerEvidence.mark(buyer, out, detail);
+            return sale;
         } catch (RuntimeException failure) {
-            if (purseBronzeDelta > 0) dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.modify(buyer, purseBronzeDelta);
+            var restore = (purseBronzeDelta > 0 && debit != null)
+                    ? dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.restoreBalance(buyer, debit.beforeBronze(), purseBronzeDelta)
+                    : dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.ModifyResult.ok(0L, 0L);
             if (!invPaid.isEmpty()) RealmItems.add(buyer.getInventory(), invPaid);
-            RealmService.store(server).commit(server, "sale-undo", s -> {
-                Economy.Store st = s.stores.get(storeId);
-                if (st != null) { Stores.settle(st, out, false); st.unconfirmed.remove(sale); }
-                return null;
-            });
+            undoSaleCommit(server, storeId, sale, out);
+            if (!restore.isOk()) {
+                throw CustodyService.purseRecoveryRefusal(sale, purseBronzeDelta, restore, failure);
+            }
             throw failure;
         }
-        CompoundTag detail = new CompoundTag();
-        detail.putString("Kind", "realm_sale");
-        PlayerEvidence.mark(buyer, sale, detail);
-        PlayerEvidence.mark(buyer, out, detail);
-        return sale;
+    }
+
+    private static void undoSaleCommit(MinecraftServer server, UUID storeId, UUID sale, UUID out) {
+        RealmService.store(server).commit(server, "sale-undo", s -> {
+            Economy.Store st = s.stores.get(storeId);
+            if (st != null) { Stores.settle(st, out, false); st.unconfirmed.remove(sale); }
+            var co = s.custodyOutcomes.get(sale);
+            if (co != null) {
+                co.state = "REVERSED";
+                co.detail = "rolled back before save";
+                co.updatedAt = s.clock;
+            }
+            return null;
+        });
     }
 
     /** A confirmed sale: the business's taxable receipt (once, by sale id) and its ledger line. Inside the settling commit. */

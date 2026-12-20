@@ -6,9 +6,10 @@ import net.neoforged.fml.ModList;
 public final class InteractionTasks {
     private static boolean initialized;
     public static synchronized void init(){if(initialized)return;initialized=true;
-        hints();BasicTargets.init();HelpTasks.init();CoreTasks.init();TerritoryTasks.init();ResidenceTasks.init();PoliticalTasks.init();CivicTasks.init();StandingTasks.init();WarfareTasks.init();EvolutionTasks.init();CapitalsTasks.init();DocumentTasks.init();DynastyTasks.init();DevelopmentTasks.init();LivingVillagesTasks.init();TownsteadTasks.init();WaystonesTasks.init();ExternalTasks.init();dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().initInteractionTasks();ActionRegistry.targets("scope",c->{var values=new java.util.ArrayList<>(c.choices("scenario"));values.addAll(c.choices("obligation"));return values;});
+        hints();BasicTargets.init();HelpTasks.init();CoreTasks.init();TerritoryTasks.init();ResidenceTasks.init();PoliticalTasks.init();CivicTasks.init();StandingTasks.init();WarfareTasks.init();EvolutionTasks.init();CapitalsTasks.init();DocumentTasks.init();DynastyTasks.init();DevelopmentTasks.init();LivingVillagesTasks.init();TownsteadTasks.init();WaystonesTasks.init();ExternalTasks.init();dev.otectus.mcakingdoms.steward.StewardTasks.init();dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().initInteractionTasks();ActionRegistry.targets("scope",c->{var values=new java.util.ArrayList<>(c.choices("scenario"));values.addAll(c.choices("obligation"));return values;});
         NextSteps.init();Requirements.init();}
     private InteractionTasks(){}
+    public static net.minecraft.network.chat.MutableComponent lines(java.util.List<Component> parts){var out=Component.empty();for(int i=0;i<parts.size();i++){if(i>0)out.append("\n");out.append(parts.get(i));}return out;}
     private static Component hint(String kind,String fallback,Object... args){return ActionRegistry.tr("interaction.mcakingdoms.hint."+kind,fallback,args);}
     /** Recruits' state, which several selectors depend on: missing, unsupported, switched off, or usable. */
     private static java.util.Optional<Component> recruitsUnavailable(){

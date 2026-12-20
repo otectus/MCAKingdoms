@@ -145,7 +145,7 @@ public final class RealmTasks {
         for (var a : s.assessments.values()) {
             if (!selectedTaxpayer.isEmpty() && !selectedTaxpayer.equals(String.valueOf(a.taxpayer))) continue;
             var t = a.taxpayer == null ? null : s.taxpayers.get(a.taxpayer);
-            if (t == null || !c.player.getUUID().equals(t.player) || a.outstanding() == 0) continue;
+            if (t == null || !c.player.getUUID().equals(t.player) || a.status == FiscalModel.AssessmentStatus.WAIVED || a.outstanding() == 0) continue;
             out.add(choice(a.id.toString(), r("bill.label", "%s, period %s: %s owed", RealmText.label(a.basis), a.period + 1, a.outstanding()), r("bill.detail", "due %s", RealmText.day(a.dueAt))));
         }
         return out;
@@ -171,9 +171,16 @@ public final class RealmTasks {
     static List<Choice> myTaxpayers(Context c) {
         var out = new ArrayList<Choice>();
         RealmState s = state(c);
-        for (var t : s.taxpayers.values()) if (c.player.getUUID().equals(t.player) && (t.closedAt < 0 || Fiscal.outstanding(s, t) > 0))
-            out.add(choice(t.id.toString(), r("taxpayer.label", "%s in %s", RealmText.label(t.kind), Optional.ofNullable(s.realms.get(t.realm)).map(x -> x.name).orElse("?")),
-                    r("taxpayer.detail", "%s owed", Fiscal.outstanding(s, t))));
+        for (var t : s.taxpayers.values()) {
+            long owed = Fiscal.outstanding(s, t);
+            if (!c.player.getUUID().equals(t.player) || (t.closedAt >= 0 && owed <= 0)) continue;
+            String realmName = Optional.ofNullable(s.realms.get(t.realm)).map(x -> x.name).orElse("?");
+            String settName = t.settlement == null ? "?" : Names.settlement(c.server(), t.settlement);
+            Component label = (t.closedAt >= 0 && t.kind == FiscalModel.TaxpayerKind.RESIDENT)
+                    ? r("taxpayer.former", "Former residence in %s (%s)", realmName, settName)
+                    : r("taxpayer.label", "%s in %s", RealmText.label(t.kind), realmName);
+            out.add(choice(t.id.toString(), label, r("taxpayer.detail", "%s owed", owed)));
+        }
         return out;
     }
 
@@ -195,22 +202,54 @@ public final class RealmTasks {
         return out;
     }
 
+    static Component jobDestination(Context c, RealmState s, Society.Job j) {
+        UUID storeId = JobService.destination(s, j).orElse(null);
+        if (storeId == null) return r("job.no_destination_short", "Destination store unavailable");
+        Economy.Store st = s.stores.get(storeId);
+        UUID destSett = st != null && st.settlement != null ? st.settlement : j.settlement;
+        String place = destSett == null ? "?" : Names.settlement(c.server(), destSett);
+        if (st == null) return Component.literal(place);
+        return r("job.destination_place", "%s in %s", RealmText.label(st.kind), place);
+    }
+
     static List<Choice> acceptableJobs(Context c) {
         var out = new ArrayList<Choice>();
-        for (var j : state(c).jobs.values()) {
-            if (j.status != Society.JobStatus.OPEN) continue;
+        RealmState s = state(c);
+        UUID localSett = RealmService.settlementAt(c.player.serverLevel(), c.player.blockPosition())
+                .map(v -> RealmService.canonicalId(c.server(), v.id())).orElse(null);
+        var knowledge = dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.get(c.server());
+        List<Society.Job> sorted = new ArrayList<>();
+        for (var j : s.jobs.values()) {
+            if (j.status != Society.JobStatus.OPEN || s.clock >= j.expires || JobService.destination(s, j).isEmpty()) continue;
+            if (j.realm != null && JusticeService.outlaw(s, c.player.getUUID(), j.realm)) continue;
+            UUID settId = j.settlement == null ? null : RealmService.canonicalId(c.server(), j.settlement);
+            boolean isLocal = localSett != null && localSett.equals(settId);
+            if (!isLocal && (settId == null || !knowledge.visible(c.player, settId))) continue;
+            sorted.add(j);
+        }
+        sorted.sort(Comparator.comparing((Society.Job j) -> {
+            UUID settId = j.settlement == null ? null : RealmService.canonicalId(c.server(), j.settlement);
+            return localSett != null && localSett.equals(settId) ? 0 : 1;
+        }).thenComparingLong(j -> j.expires).thenComparing(j -> j.id));
+        for (var j : sorted) {
             Component title = j.title.isEmpty() ? RealmText.label(j.kind) : Component.translatableWithFallback(j.title, RealmText.words(j.kind.name()));
-            out.add(choice(j.id.toString(), title, r("job.detail", "%s — reward %s — %s", RealmText.label(j.status), j.reward, RealmItems.describe(JobService.remaining(j)))));
+            out.add(choice(j.id.toString(), title, r("job.detail_dest", "%s · reward %s %s · deliver to %s (%s left) · %s",
+                    RealmText.label(j.status), j.reward, s.currencyOf(j.realm).unit, jobDestination(c, s, j),
+                    RealmText.day(j.expires), RealmItems.describe(JobService.remaining(j)))));
         }
         return out;
     }
 
     static List<Choice> deliverableJobs(Context c) {
         var out = new ArrayList<Choice>();
-        for (var j : state(c).jobs.values()) {
+        RealmState s = state(c);
+        for (var j : s.jobs.values()) {
             if (j.status != Society.JobStatus.ACCEPTED || !c.player.getUUID().equals(j.player)) continue;
+            if (s.clock >= j.expires || "ACTIVE".equals(j.questState) || JobService.destination(s, j).isEmpty()) continue;
             Component title = j.title.isEmpty() ? RealmText.label(j.kind) : Component.translatableWithFallback(j.title, RealmText.words(j.kind.name()));
-            out.add(choice(j.id.toString(), title, r("job.detail", "%s — reward %s — %s", RealmText.label(j.status), j.reward, RealmItems.describe(JobService.remaining(j)))));
+            out.add(choice(j.id.toString(), title, r("job.detail_dest", "%s · reward %s %s · deliver to %s (%s left) · %s",
+                    RealmText.label(j.status), j.reward, s.currencyOf(j.realm).unit, jobDestination(c, s, j),
+                    RealmText.day(j.expires), RealmItems.describe(JobService.remaining(j)))));
         }
         return out;
     }
@@ -218,11 +257,50 @@ public final class RealmTasks {
     static List<Choice> openJobs(Context c) {
         var out = new ArrayList<Choice>();
         RealmState s = state(c);
+        UUID localSett = RealmService.settlementAt(c.player.serverLevel(), c.player.blockPosition())
+                .map(v -> RealmService.canonicalId(c.server(), v.id())).orElse(null);
+        var knowledge = dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.get(c.server());
+        List<Society.Job> accepted = new ArrayList<>();
+        List<Society.Job> localOpen = new ArrayList<>();
+        List<Society.Job> remoteOpen = new ArrayList<>();
         for (var j : s.jobs.values()) {
             boolean mine = c.player.getUUID().equals(j.player);
-            if (j.status != Society.JobStatus.OPEN && !(mine && (j.status == Society.JobStatus.ACCEPTED || (j.status == Society.JobStatus.COMPLETED && j.rewardPaid < j.reward)))) continue;
+            if (mine && ((j.status == Society.JobStatus.ACCEPTED && s.clock < j.expires)
+                    || (j.status == Society.JobStatus.COMPLETED && j.rewardPaid < j.reward && j.kind != Society.JobKind.WORK_OFF_TAX))) {
+                accepted.add(j);
+                continue;
+            }
+            if (j.status != Society.JobStatus.OPEN || s.clock >= j.expires || JobService.destination(s, j).isEmpty()) continue;
+            if (j.realm != null && JusticeService.outlaw(s, c.player.getUUID(), j.realm)) continue;
+            UUID settId = j.settlement == null ? null : RealmService.canonicalId(c.server(), j.settlement);
+            if (localSett != null && localSett.equals(settId)) localOpen.add(j);
+            else if (settId != null && knowledge.visible(c.player, settId)) remoteOpen.add(j);
+        }
+        Comparator<Society.Job> order = Comparator.comparingLong((Society.Job j) -> j.expires).thenComparing(j -> j.id);
+        accepted.sort(order);
+        localOpen.sort(order);
+        remoteOpen.sort(order);
+        for (var j : accepted) {
             Component title = j.title.isEmpty() ? RealmText.label(j.kind) : Component.translatableWithFallback(j.title, RealmText.words(j.kind.name()));
-            out.add(choice(j.id.toString(), title, r("job.detail", "%s — reward %s — %s", RealmText.label(j.status), j.reward, RealmItems.describe(JobService.remaining(j)))));
+            out.add(choice(j.id.toString(), r("job.scope.accepted", "[Accepted] %s", title),
+                    r("job.detail_dest", "%s · reward %s %s · deliver to %s (%s left) · %s",
+                            RealmText.label(j.status), j.reward, s.currencyOf(j.realm).unit, jobDestination(c, s, j),
+                            RealmText.day(j.expires), RealmItems.describe(JobService.remaining(j)))));
+        }
+        for (var j : localOpen) {
+            Component title = j.title.isEmpty() ? RealmText.label(j.kind) : Component.translatableWithFallback(j.title, RealmText.words(j.kind.name()));
+            out.add(choice(j.id.toString(), r("job.scope.local", "[Local] %s", title),
+                    r("job.detail_dest", "%s · reward %s %s · deliver to %s (%s left) · %s",
+                            RealmText.label(j.status), j.reward, s.currencyOf(j.realm).unit, jobDestination(c, s, j),
+                            RealmText.day(j.expires), RealmItems.describe(JobService.remaining(j)))));
+        }
+        for (var j : remoteOpen) {
+            Component title = j.title.isEmpty() ? RealmText.label(j.kind) : Component.translatableWithFallback(j.title, RealmText.words(j.kind.name()));
+            String place = j.settlement == null ? "?" : Names.settlement(c.server(), j.settlement);
+            out.add(choice(j.id.toString(), r("job.scope.known", "[%s] %s", place, title),
+                    r("job.detail_dest", "%s · reward %s %s · deliver to %s (%s left) · %s",
+                            RealmText.label(j.status), j.reward, s.currencyOf(j.realm).unit, jobDestination(c, s, j),
+                            RealmText.day(j.expires), RealmItems.describe(JobService.remaining(j)))));
         }
         return out;
     }
@@ -338,33 +416,24 @@ public final class RealmTasks {
             var s = state(c);
             var store = s.stores.get(c.uuid("store"));
             if (store == null) throw new Stores.Refusal("realm.mcakingdoms.store.closed", "This store is closed.");
-            RealmService.require(c.server(), store.realm, c.player, Polity.Power.STORE_MANAGE);
+            RealmService.requireAt(c.server(), store.realm, store.settlement, c.player, Polity.Power.STORE_MANAGE);
             Stack kind = Stores.available(store).stream().filter(x -> x.kindKey().equals(c.text("item"))).findFirst().orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.store.short", "The store does not hold enough unreserved stock."));
             var op = CustodyService.withdraw(c.player, store.id, List.of(kind.withCount(c.number("count"))), "STOCK", null);
-            return Outcome.applied(r("done.withdrawn", "Taken out; it counts once your progress is saved."), op.toString());
+            return Outcome.pending(r("done.withdrawn", "Taken out; it counts once your progress is saved."), op.toString());
         })));
+        ActionRegistry.probe("economy.withdraw", custodyProbe("check.withdrawn", "Settled. The items remain in your inventory."));
 
+        final Constraint purseAmountBounds = Constraint.range(1, 100_000_000L, "", 10);
+        ActionRegistry.requirements("economy.fund_purse", RealmTasks::fundPurseRequirements);
+        ActionRegistry.effects("economy.fund_purse", RealmTasks::fundPurseEffects);
+        ActionRegistry.applyLabel("economy.fund_purse", RealmTasks::fundPurseApplyLabel);
         add(new Task("economy.fund_purse", "Settlements", "Deposit from Numismatic purse",
                 "Move money from your carried Numismatic Overhaul purse into your registered strongbox, market stall, or this settlement's treasury. Confirmed when your progress is saved.",
-                false, true, List.of(pick("store", "Store", RealmTasks::purseDepositTargets), number("amount", "Amount", 1, Constraint.range(1, 1_000_000, "", 10))),
-                c -> c.text("store") + "|" + c.text("amount") + "|" + state(c).revision, c -> guard(() -> {
-            var s = state(c);
-            var store = s.stores.get(c.uuid("store"));
-            if (store == null || store.closed) throw new Stores.Refusal("realm.mcakingdoms.store.closed", "This store is closed.");
-            if (!c.player.getUUID().equals(store.owner) && store.kind != Economy.StoreKind.TREASURY)
-                throw new Stores.Refusal("realm.mcakingdoms.block.not_owner", "Only its owner can put items in here.");
-            dev.otectus.mcakingdoms.realm.model.Currency currency = s.currencyOf(store.realm);
-            long scale = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.bronzePerMinorUnit(currency)
-                    .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.purse.unsupported", "This realm's currency does not use Numismatic Overhaul coins."));
-            long amount = c.number("amount");
-            long availMinor = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.minorBalance(c.player, currency);
-            if (amount > availMinor)
-                throw new Stores.Refusal("realm.mcakingdoms.purse.insufficient", "Your Numismatic purse only holds %s in this realm's currency.", availMinor);
-            List<Stack> coins = currency.breakdown(amount);
-            if (currency.value(coins) != amount)
-                throw new Stores.Refusal("realm.mcakingdoms.purse.unsupported", "This realm's currency does not use Numismatic Overhaul coins.");
-            String purpose = store.kind == Economy.StoreKind.TREASURY && !c.player.getUUID().equals(store.owner) ? "DONATION" : "DEPOSIT";
-            var op = CustodyService.depositFromCarriedAndPurse(c.player, store.id, List.of(), coins, Math.multiplyExact(amount, scale), purpose, null);
+                false, true, List.of(pick("store", "Store", RealmTasks::purseDepositTargets), number("amount", "Amount", 1, purseAmountBounds)),
+                c -> c.text("store") + "|" + c.text("amount") + "|" + state(c).revision + "|" + dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.balanceToken(c.player),
+                c -> guard(() -> {
+            long amount = c.number("amount", purseAmountBounds);
+            var op = CustodyService.depositFromPurse(c.player, c.uuid("store"), amount);
             return Outcome.pending(r("done.funded_purse", "Transferred from purse; it counts once your progress is saved."), op.toString());
         })));
         ActionRegistry.probe("economy.fund_purse", custodyProbe("check.funded_purse", "Settled into the store."));
@@ -381,7 +450,7 @@ public final class RealmTasks {
             var store = CustodyService.storeAt(c.server(), level, at).orElseGet(() -> null);
             Economy.StoreKind kind = Economy.StoreKind.valueOf(c.text("kind").toUpperCase(Locale.ROOT));
             if (store == null) store = CustodyService.designateRealmStore(c.player, level, at, kind);
-            RealmService.require(c.server(), store.realm, c.player, Polity.Power.STORE_MANAGE);
+            RealmService.requireAt(c.server(), store.realm, store.settlement, c.player, Polity.Power.STORE_MANAGE);
             UUID id = store.id;
             RealmService.store(c.server()).commit(c.server(), "designate-kind", s -> { s.stores.get(id).kind = kind; return null; });
             return Outcome.applied(r("done.designated", "The storehouse now keeps %s.", RealmText.label(kind)), id.toString());
@@ -400,8 +469,9 @@ public final class RealmTasks {
                 RealmTasks::marketBuyVersion, c -> guard(() -> {
             String[] parts = c.text("offer").split("\\|", 2);
             var op = MarketService.buy(c.player, UUID.fromString(parts[0]), parts[1], c.number("count"));
-            return Outcome.applied(r("done.bought", "Bought; the sale counts once your progress is saved."), op.toString());
+            return Outcome.pending(r("done.bought", "Bought; the sale counts once your progress is saved."), op.toString());
         })));
+        ActionRegistry.probe("market.buy", custodyProbe("check.bought", "Settled. The purchase and coins cleared on save."));
         add(new Task("market.price", "Settlements", "Set a stall price",
                 "Set the price of one kind of goods in your market stall, in the realm's money per item (0 withdraws it from sale).",
                 false, true, List.of(pick("store", "Stall", c -> ownStores(c, Economy.StoreKind.BUSINESS)),
@@ -418,8 +488,9 @@ public final class RealmTasks {
             if (store == null || !c.player.getUUID().equals(store.owner)) throw new Stores.Refusal("realm.mcakingdoms.block.not_owner", "Only its owner can put items in here.");
             Stack kind = Stores.available(store).stream().filter(x -> x.kindKey().equals(c.text("item"))).findFirst().orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.store.short", "The store does not hold enough unreserved stock."));
             var op = CustodyService.withdraw(c.player, store.id, List.of(kind.withCount(c.number("count"))), "OWNER", null);
-            return Outcome.applied(r("done.withdrawn", "Taken out; it counts once your progress is saved."), op.toString());
+            return Outcome.pending(r("done.withdrawn", "Taken out; it counts once your progress is saved."), op.toString());
         })));
+        ActionRegistry.probe("market.withdraw", custodyProbe("check.withdrawn", "Settled. The items remain in your inventory."));
 
         // Taxes and justice.
         read("taxes.status", "Settlements", "My taxes and obligations",
@@ -441,32 +512,71 @@ public final class RealmTasks {
             }, () -> lines.add(r("effect.no_residence", "You have no recorded residence in an enrolled realm yet.")));
             return lines;
         });
+        ActionRegistry.requirements("taxes.pay", RealmTasks::taxesPayRequirements);
+        ActionRegistry.effects("taxes.pay", RealmTasks::taxesPayEffects);
+        ActionRegistry.applyLabel("taxes.pay", RealmTasks::taxesPayApplyLabel);
         add(new Task("taxes.pay", "Settlements", "Pay taxes",
                 "Pay from money you carry: oldest bill first, or the bill you choose; anything extra becomes prepaid credit. Confirmed when your progress is saved.",
                 false, true, List.of(pick("taxpayer", "Account", RealmTasks::myTaxpayers), number("amount", "Amount", 1, Constraint.range(1, 1_000_000, "", 1)),
                 new Field("bill", "Bill (optional)", "interaction.mcakingdoms.help.pick", Kind.CHOICE, "", true, RealmTasks::myBills, "").after("taxpayer")),
-                c -> c.text("taxpayer") + "|" + c.text("amount") + "|" + c.text("bill") + "|" + state(c).revision, c -> guard(() -> {
+                RealmTasks::taxesPayFingerprint, c -> guard(() -> {
+            var quote = quoteForContext(c);
+            if (quote.treasuryMissingRepairable()) {
+                var repaired = TreasuryResolver.resolveOrRepair(c.server(), quote.realmId());
+                return Outcome.refused(TreasuryResolver.reasonComponent(repaired), "")
+                        .then("taxes.pay", prefillTaxPay(c));
+            }
             var t = state(c).taxpayers.get(c.uuid("taxpayer"));
             if (t == null || !c.player.getUUID().equals(t.player)) throw new Stores.Refusal("realm.mcakingdoms.fiscal.not_yours", "That account is not yours.");
             UUID bill = c.text("bill").isEmpty() ? null : c.uuid("bill");
-            var op = FiscalService.payFromInventory(c.player, t, c.number("amount"), bill);
-            return Outcome.pending(r("done.paid", "Payment handed over; it is credited once your progress is saved."), op.toString()).then("taxes.status", Map.of());
+            long amount = c.number("amount");
+            long totalOwed = Fiscal.outstanding(state(c), t);
+            var op = FiscalService.payFromInventory(c.player, t, amount, bill, amount > totalOwed);
+            return Outcome.pending(r("done.paid", "Your payment is awaiting a save. We'll update this receipt when it clears."), op.toString()).then("taxes.status", Map.of());
         })));
         ActionRegistry.probe("taxes.pay", custodyProbe("check.done", "Settled. See My taxes for the result."));
+        ActionRegistry.effects("taxes.autopay", c -> {
+            var lines = new ArrayList<Object>();
+            var t = parseUuidOrNull(c.text("taxpayer")) == null ? null : state(c).taxpayers.get(parseUuidOrNull(c.text("taxpayer")));
+            if (t != null && t.closedAt >= 0) {
+                lines.add(r("autopay.former", "This is a former residence account; keep autopay enabled only while you intend it to settle remaining arrears."));
+            }
+            long cap = parseLongOrDefault(c.text("cap"), 4L);
+            if (cap <= 0) lines.add(r("autopay.effect_off", "Turning cap to 0 disables autopay without requiring a replacement strongbox."));
+            return lines;
+        });
         add(new Task("taxes.autopay", "Settlements", "Set up tax autopay",
                 "Let your realm draw your dues from your registered strongbox, up to a limit per period, even while you are offline. Nothing else of yours is ever touched.",
-                false, true, List.of(pick("taxpayer", "Account", RealmTasks::myTaxpayers), pick("purse", "Strongbox", c -> ownStores(c, Economy.StoreKind.PURSE)),
-                number("cap", "Most per period (0 turns it off)", 4, Constraint.range(0, 100_000, "", 4))), c -> c.text("taxpayer") + "|" + c.text("purse") + "|" + c.text("cap") + "|" + state(c).revision, c -> guard(() -> {
-            UUID taxpayer = c.uuid("taxpayer"), purse = c.uuid("purse");
+                false, true, List.of(pick("taxpayer", "Account", RealmTasks::myTaxpayers),
+                new Field("purse", "Strongbox", "interaction.mcakingdoms.help.pick", Kind.CHOICE, "", true, c -> ownStores(c, Economy.StoreKind.PURSE), ""),
+                number("cap", "Most per period (0 turns it off)", 4, Constraint.range(0, 100_000, "", 4))),
+                RealmTasks::autopayFingerprint, c -> guard(() -> {
+            UUID taxpayer = c.uuid("taxpayer");
             long cap = c.number("cap");
+            if (cap > 0) {
+                if (!dev.otectus.mcakingdoms.realm.RealmConfig.enabled() || !dev.otectus.mcakingdoms.realm.RealmConfig.get(dev.otectus.mcakingdoms.realm.RealmConfig.FISCAL, true)) {
+                    throw new Stores.Refusal("unavailable.mcakingdoms.disabled", "Taxation is turned off for new autopay setup; enter 0 to disable.");
+                }
+                if (c.text("purse").isBlank()) {
+                    throw new Stores.Refusal("realm.mcakingdoms.fiscal.purse_required", "Select a registered strongbox to enable autopay, or enter 0 to turn it off.");
+                }
+            }
+            UUID purse = c.text("purse").isBlank() ? null : c.uuid("purse");
             RealmService.store(c.server()).commit(c.server(), "autopay", s -> {
                 var t = s.taxpayers.get(taxpayer);
-                var st = s.stores.get(purse);
-                if (t == null || st == null || !c.player.getUUID().equals(t.player) || !c.player.getUUID().equals(st.owner) || st.kind != Economy.StoreKind.PURSE)
+                if (t == null || !c.player.getUUID().equals(t.player))
                     throw new Stores.Refusal("realm.mcakingdoms.fiscal.not_yours", "That account is not yours.");
-                t.purse = cap > 0 ? purse : null;
+                if (cap == 0) {
+                    t.purse = null;
+                    t.autopayCap = 0;
+                    return null;
+                }
+                var st = s.stores.get(purse);
+                if (st == null || st.closed || !c.player.getUUID().equals(st.owner) || st.kind != Economy.StoreKind.PURSE)
+                    throw new Stores.Refusal("realm.mcakingdoms.fiscal.not_yours", "That account is not yours.");
+                t.purse = purse;
                 t.autopayCap = cap;
-                if (cap > 0) t.assets.add(purse);
+                t.assets.add(purse);
                 return null;
             });
             return Outcome.applied(cap > 0 ? r("done.autopay", "Autopay set: up to %s per period from your strongbox.", cap) : r("done.autopay_off", "Autopay turned off."), taxpayer.toString());
@@ -474,7 +584,7 @@ public final class RealmTasks {
         add(new Task("taxes.installments", "Settlements", "Ask for installments",
                 "Spread what you owe over 2 to 12 payments, one per day; enforcement pauses while you keep up. Principal is never forgiven by this.",
                 false, true, List.of(pick("taxpayer", "Account", RealmTasks::myTaxpayers), number("periods", "Payments", 4, Constraint.range(2, 12, "", 4))),
-                c -> c.text("taxpayer") + "|" + c.text("periods") + "|" + state(c).revision, c -> guard(() -> {
+                RealmTasks::installmentsFingerprint, c -> guard(() -> {
             UUID taxpayer = c.uuid("taxpayer");
             int periods = c.integer("periods");
             var i = RealmService.store(c.server()).commit(c.server(), "installments", s -> {
@@ -489,7 +599,7 @@ public final class RealmTasks {
                 false, true, List.of(pick("bill", "Bill", RealmTasks::myOpenBills), pick("grounds", "Grounds", c -> List.of(
                         Choice.of("closed", r("grounds.closed", "Closed before the period began")), Choice.of("duplicate", r("grounds.duplicate", "A sale was counted twice")),
                         Choice.of("hardship", r("grounds.hardship", "Hardship")), Choice.of("other", r("grounds.other", "Other")))),
-                text("evidence", "What the records should show", "", true)), c -> c.text("bill") + "|" + c.text("grounds") + "|" + state(c).revision, c -> guard(() -> {
+                text("evidence", "What the records should show", "", true)), RealmTasks::appealFingerprint, c -> guard(() -> {
             UUID bill = c.uuid("bill");
             String grounds = c.text("grounds"), evidence = c.text("evidence");
             RealmService.store(c.server()).commit(c.server(), "appeal", s -> {
@@ -520,12 +630,12 @@ public final class RealmTasks {
         });
         add(new Task("taxes.close", "Settlements", "Close a tax registration",
                 "Stop future dues of a residence or business from now on. Bills already issued stay owed; closing never removes debt.",
-                false, true, List.of(pick("taxpayer", "Account", RealmTasks::myTaxpayers)), c -> c.text("taxpayer") + "|" + state(c).revision, c -> guard(() -> {
+                false, true, List.of(pick("taxpayer", "Account", RealmTasks::myTaxpayers)), RealmTasks::closeTaxpayerFingerprint, c -> guard(() -> {
             UUID taxpayer = c.uuid("taxpayer");
             RealmService.store(c.server()).commit(c.server(), "close", s -> {
                 var t = s.taxpayers.get(taxpayer);
                 if (t == null || !c.player.getUUID().equals(t.player)) throw new Stores.Refusal("realm.mcakingdoms.fiscal.not_yours", "That account is not yours.");
-                Fiscal.close(s, t);
+                Fiscal.close(s, t, "MANUAL");
                 return null;
             });
             return Outcome.applied(r("done.closed", "Closed from today; earlier bills remain."), taxpayer.toString());
@@ -538,27 +648,27 @@ public final class RealmTasks {
         })));
         add(new Task("justice.bail", "Settlements", "Pay to be released",
                 "While detained for debt, pay what you owe from money you carry to be released.",
-                false, true, List.of(), c -> "bail|" + state(c).revision, c -> guard(() -> {
+                false, true, List.of(), RealmTasks::bailFingerprint, c -> guard(() -> {
             var s = state(c);
             var k = s.custody.values().stream().filter(x -> x.person.equals(c.player.getUUID()) && RealmService.active(x)).findFirst()
                     .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.custody.not_held", "You are not held."));
-            var treasury = RealmService.treasury(s, k.holderRealm)
-                    .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.treasury.none", "That realm has no registered treasury to receive payment."));
-            var currency = s.currencyOf(k.holderRealm);
-            List<Stack> carried = RealmItems.inventory(c.player.getInventory()).stream().filter(currency::isMoney).toList();
             FiscalModel.Case bailCase = k.caseId == null ? null : s.cases.get(k.caseId);
-            long owed = Math.max(1, bailCase == null ? k.releaseAmount : Fiscal.outstanding(s, bailCase));
-            var exactPlan = currency.plan(carried, List.of(), owed).filter(p -> p.change().isEmpty());
-            UUID op;
-            if (exactPlan.isPresent()) {
-                op = CustodyService.deposit(c.player, treasury.id, exactPlan.get().paid(), "BAIL:" + k.id, k.id);
-            } else {
-                var hybrid = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planHybrid(c.player, currency, carried, owed)
-                        .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.fiscal.exact_coins", "Carry coins (or Numismatic purse balance) totaling %s (%s carried).",
-                                owed, currency.value(carried)));
-                op = CustodyService.depositFromCarriedAndPurse(c.player, treasury.id, hybrid.inventoryCoins(), hybrid.purseCoins(),
-                        hybrid.purseBronzeDelta(), "BAIL:" + k.id, k.id);
+            long owed = bailCase == null ? k.releaseAmount : Math.max(0L, Fiscal.outstanding(s, bailCase));
+            if (owed <= 0L) {
+                UUID custodyId = k.id;
+                RealmService.store(c.server()).commit(c.server(), "bail-zero-debt", st -> {
+                    var kc = st.custody.get(custodyId);
+                    if (kc != null && RealmService.active(kc)) JusticeService.release(st, kc, "realm.mcakingdoms.custody.release.paid");
+                    return null;
+                });
+                return Outcome.applied(r("done.bail_cleared", "Nothing remains owed; your release was recorded."), k.id.toString());
             }
+            var treasury = TreasuryResolver.resolveOrRepair(c.server(), k.holderRealm);
+            if (!treasury.usableForPayment()) {
+                throw new Stores.Refusal("realm.mcakingdoms.treasury.none", "That realm has no registered treasury to receive payment.");
+            }
+            var currency = s.currencyOf(k.holderRealm);
+            UUID op = CustodyService.depositExactOrPurse(c.player, treasury.store().id, currency, owed, "BAIL:" + k.id, k.id);
             return Outcome.pending(r("done.bail", "Payment handed over; you are released once your progress is saved."), op.toString());
         })));
         ActionRegistry.probe("justice.bail", custodyProbe("check.bail_paid", "Settled. Your custody release was recorded."));
@@ -579,9 +689,12 @@ public final class RealmTasks {
         ActionRegistry.probe("jobs.deliver", custodyProbe("check.delivered", "Settled. The delivery was credited to your job."));
         add(new Task("jobs.claim", "Guilds and jobs", "Collect job rewards", "Collect rewards of jobs you completed (they were reserved in advance; nothing is minted).",
                 false, true, List.of(), c -> "claim|" + state(c).revision, c -> guard(() -> {
-            int n = JobService.claim(c.player);
-            return n > 0 ? Outcome.applied(r("done.claimed", "Collected %s reward(s).", n), "") : Outcome.refused(r("done.nothing_to_claim", "No reward is waiting, or your inventory is full."), "");
+            var ops = JobService.claim(c.player);
+            if (ops.isEmpty()) return Outcome.refused(r("done.nothing_to_claim", "No reward is waiting, or your inventory is full."), "");
+            String joined = String.join(",", ops.stream().map(UUID::toString).toList());
+            return Outcome.pending(r("done.claimed_pending", "Collected %s reward(s); they count once your progress is saved.", ops.size()), joined);
         })));
+        ActionRegistry.probe("jobs.claim", multiCustodyProbe("check.claimed", "Settled. Your job rewards remain in your inventory."));
 
         // Government (players holding realm offices).
         add(new Task("realm.preset", "Government", "Change fiscal policy",
@@ -607,8 +720,8 @@ public final class RealmTasks {
                 "Start a functional building project in the settlement you stand in. Materials are reserved from real stores and a resident builds it stage by stage.",
                 false, true, List.of(pick("plan", "Building", c -> fromIds(RealmDefinitions.active().plans().keySet()))), c -> c.text("plan") + "|" + state(c).revision, c -> guard(() -> {
             var realm = hereOrRefuse(c);
-            RealmService.require(c.server(), realm.id, c.player, Polity.Power.BUILD);
             UUID settlement = settlementHere(c);
+            RealmService.requireAt(c.server(), realm.id, settlement, c.player, Polity.Power.BUILD);
             var p = RealmService.store(c.server()).commit(c.server(), "build", s -> ConstructionService.propose(s, realm.id, settlement, c.id("plan"), "commissioned", null));
             return Outcome.pending(r("done.build", "Commissioned; surveying a plot and reserving materials."), p.id.toString());
         })));
@@ -629,8 +742,8 @@ public final class RealmTasks {
                 false, true, List.of(pick("chain", "Work", c -> fromIds(RealmDefinitions.active().chains().keySet())), number("cycles", "Cycles", 4, Constraint.range(1, 64, "", 4))),
                 c -> c.text("chain") + "|" + c.text("cycles") + "|" + state(c).revision, c -> guard(() -> {
             var realm = hereOrRefuse(c);
-            RealmService.require(c.server(), realm.id, c.player, Polity.Power.STORE_MANAGE);
             UUID settlement = settlementHere(c);
+            RealmService.requireAt(c.server(), realm.id, settlement, c.player, Polity.Power.STORE_MANAGE);
             String chain = c.text("chain");
             int cycles = c.integer("cycles");
             var o = RealmService.store(c.server()).commit(c.server(), "order", s -> {
@@ -692,7 +805,7 @@ public final class RealmTasks {
                 if (targetRealm != null && targetRealm.equals(realm.id)) throw new Stores.Refusal("realm.mcakingdoms.army.self", "An army cannot march on its own realm.");
                 var mind = s.minds.get(realm.id);
                 if (mind != null) mind.plan = goal.equals("vassalize") ? "vassalize:mcakingdoms:tributary" : goal.equals("raid") ? "raid:" + targetRealm : "occupy";
-                return WarService.muster(s, realm.id, home, size, target, "mcakingdoms:restrained");
+                return WarService.muster(c.server(), s, realm.id, home, size, target, "mcakingdoms:restrained");
             });
             return Outcome.pending(r("done.muster", "%s soldiers mustering. A battle starts only when a player of either side is near.", army.roster.size()), army.id.toString());
         })));
@@ -834,17 +947,310 @@ public final class RealmTasks {
         add(new Task("realm.diagnostics", "Administration", "Living Realms status",
                 "Store health, simulation clock, queues, waiting events, unconfirmed transfers and paused subsystems. Operators only; read-only.",
                 true, false, List.of(), c -> "status", c -> new ArrayList<Object>(RealmViews.status(c.server()))));
+        add(new Task("realm.resolve_treasury", "Administration", "Resolve a quarantined treasury",
+                "Choose the surviving hall treasury store for a realm held for review, closing empty duplicates without moving money or deleting history. Operators only.",
+                true, true, List.of(
+                        pick("realm", "Realm", RealmTasks::quarantinedRealms),
+                        pick("store", "Surviving treasury store", RealmTasks::quarantineCandidateStores).after("realm"),
+                        text("note", "Audit note", "", true)),
+                c -> c.text("realm") + "|" + c.text("store") + "|" + state(c).revision,
+                c -> guard(() -> {
+                    var res = TreasuryResolver.resolveQuarantine(c.server(), c.uuid("realm"), c.uuid("store"), c.text("note"));
+                    return Outcome.applied(r("done.treasury_resolved", "Treasury resolved and recorded for review."),
+                            res.store() == null ? c.text("store") : res.store().id.toString());
+                })));
+    }
+
+    private static List<Choice> quarantinedRealms(Context c) {
+        var out = new ArrayList<Choice>();
+        RealmState s = state(c);
+        for (var realm : s.realms.values()) {
+            var res = TreasuryResolver.inspect(s, realm.id);
+            if (res.status() == TreasuryResolver.Status.QUARANTINED) {
+                out.add(choice(realm.id.toString(), Component.literal(realm.name), Component.literal(res.reasonKey())));
+            }
+        }
+        return out;
+    }
+
+    private static List<Choice> quarantineCandidateStores(Context c) {
+        var out = new ArrayList<Choice>();
+        String realmText = c.text("realm");
+        if (realmText.isBlank()) return out;
+        try {
+            UUID realmId = UUID.fromString(realmText);
+            RealmState s = state(c);
+            var currency = s.currencyOf(realmId);
+            for (var st : s.stores.values()) {
+                if (st.kind != Economy.StoreKind.TREASURY || st.closed) continue;
+                if (!realmId.equals(st.realm) && !realmId.equals(st.owner)) continue;
+                out.add(choice(st.id.toString(),
+                        Component.literal(st.name + " (" + st.id.toString().substring(0, 8) + ")"),
+                        r("treasury.candidate_detail", "%s %s · settlement %s",
+                                currency.value(st.contents), currency.unit, st.settlement)));
+            }
+        } catch (IllegalArgumentException ignored) { }
+        return out;
+    }
+
+    private static List<Requirement> fundPurseRequirements(Context c) {
+        var out = new ArrayList<Requirement>();
+        var rawRead = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.readBalance(c.player);
+        String storeText = c.text("store");
+        if (storeText.isBlank()) {
+            Component detail;
+            if (rawRead.isOk()) {
+                detail = r("fund_purse.req.raw_bronze", "%s bronze", rawRead.bronze());
+            } else {
+                var refused = CustodyService.purseReadRefusal(rawRead.status());
+                detail = Component.translatableWithFallback(refused.key, refused.getMessage(), refused.args);
+            }
+            out.add(Requirement.of(rawRead.isOk(), r("fund_purse.req.purse", "Purse balance"), detail));
+            return out;
+        }
+        try {
+            var s = state(c);
+            var store = s.stores.get(UUID.fromString(storeText));
+            if (store == null || store.closed) return out;
+            var currency = s.currencyOf(store.realm);
+            var scale = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.bronzePerMinorUnit(currency);
+            if (scale.isEmpty()) {
+                out.add(new Requirement(r("fund_purse.req.currency", "Realm currency"), Requirement.Check.UNMET,
+                        Component.translatableWithFallback("realm.mcakingdoms.purse.unsupported", "This realm's currency does not use Numismatic Overhaul coins.")));
+                return out;
+            }
+            out.add(new Requirement(r("fund_purse.req.currency", "Realm currency"), Requirement.Check.MET,
+                    r("fund_purse.req.currency_ok", "%s (%s bronze per unit)", currency.id, scale.getAsLong())));
+            var mb = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.readMinorBalance(c.player, currency);
+            if (!mb.isOk()) {
+                var refused = CustodyService.purseReadRefusal(mb.status());
+                out.add(new Requirement(r("fund_purse.req.purse", "Purse balance"), Requirement.Check.UNMET,
+                        Component.translatableWithFallback(refused.key, refused.getMessage(), refused.args)));
+                return out;
+            }
+            long needed = 1L;
+            if (!c.text("amount").isBlank()) {
+                try { needed = Math.max(1L, Long.parseLong(c.text("amount").strip())); } catch (NumberFormatException ignored) { }
+            }
+            Component detail = mb.bronzeRemainder() > 0
+                    ? r("fund_purse.req.balance_remainder", "%s %s (+ %s bronze below 1 unit)", mb.minorUnits(), currency.unit, mb.bronzeRemainder())
+                    : r("fund_purse.req.balance", "%s %s (%s bronze)", mb.minorUnits(), currency.unit, mb.bronzeBalance());
+            out.add(Requirement.of(mb.minorUnits() >= needed, r("fund_purse.req.purse", "Purse balance"), detail));
+        } catch (IllegalArgumentException ignored) { }
+        return out;
+    }
+
+    private static List<Object> fundPurseEffects(Context c) {
+        var out = new ArrayList<Object>();
+        try {
+            var s = state(c);
+            var store = s.stores.get(c.uuid("store"));
+            if (store == null || store.closed) return out;
+            var currency = s.currencyOf(store.realm);
+            long amount = c.number("amount");
+            if (amount <= 0) return out;
+            var cost = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.exactBronzeCost(amount, currency);
+            if (cost.isEmpty()) return out;
+            out.add(r("fund_purse.effect", "Debits %s bronze (%s %s) from your Numismatic purse into %s; any bronze remainder stays in your purse. Counts after your next save.",
+                    cost.getAsLong(), amount, currency.unit, store.name));
+        } catch (RuntimeException ignored) { }
+        return out;
+    }
+
+    private static Component fundPurseApplyLabel(Context c) {
+        long amount = c.number("amount");
+        return r("fund_purse.apply", "Deposit %s from purse", amount);
     }
 
     private static ActionRegistry.Probe custodyProbe(String doneKey, String doneFallback) {
         return (c, operation) -> {
             try {
-                var pending = CustodyService.pending(c.server(), UUID.fromString(operation));
-                return Optional.of(pending.isPresent()
-                        ? Outcome.pending(r("check.pending", "Still waiting for your progress to be saved."), operation)
-                        : Outcome.applied(r(doneKey, doneFallback), operation));
+                UUID op = UUID.fromString(operation);
+                var pending = CustodyService.pending(c.server(), op);
+                if (pending.isPresent()) {
+                    return Optional.of(Outcome.pending(r("check.pending", "Still waiting for your progress to be saved."), operation));
+                }
+                var outcome = state(c).custodyOutcomes.get(op);
+                if (outcome != null && c.player.getUUID().equals(outcome.player)) {
+                    return Optional.of(switch (outcome.state) {
+                        case "CREDITED" -> Outcome.applied(r(doneKey, doneFallback), operation);
+                        case "REVERSED" -> Outcome.refused(r("check.reversed",
+                                "This transfer could not be confirmed and was returned to its source."), operation);
+                        case "PENDING" -> Outcome.pending(r("check.pending", "Still waiting for your progress to be saved."), operation);
+                        default -> Outcome.of(Outcome.State.UNKNOWN, r("check.unknown",
+                                "The receipt for this operation could not be confirmed cleanly. Check your records before retrying."), operation);
+                    });
+                }
+                return Optional.of(Outcome.of(Outcome.State.UNKNOWN, r("check.unknown",
+                        "No confirmed receipt matches this operation yet. Check your records before retrying."), operation));
             } catch (IllegalArgumentException bad) { return Optional.empty(); }
         };
+    }
+
+    private static ActionRegistry.Probe multiCustodyProbe(String doneKey, String doneFallback) {
+        return (c, operation) -> {
+            if (operation == null || operation.isBlank()) return Optional.empty();
+            String[] parts = operation.split(",");
+            boolean anyPending = false, anyReversed = false, anyUnknown = false, anyCredited = false;
+            RealmState s = state(c);
+            for (String raw : parts) {
+                try {
+                    UUID op = UUID.fromString(raw.strip());
+                    if (CustodyService.pending(c.server(), op).isPresent()) { anyPending = true; continue; }
+                    var co = s.custodyOutcomes.get(op);
+                    if (co == null || !c.player.getUUID().equals(co.player)) { anyUnknown = true; continue; }
+                    switch (co.state) {
+                        case "CREDITED" -> anyCredited = true;
+                        case "REVERSED" -> anyReversed = true;
+                        case "PENDING" -> anyPending = true;
+                        default -> anyUnknown = true;
+                    }
+                } catch (IllegalArgumentException bad) { return Optional.empty(); }
+            }
+            if (anyPending) return Optional.of(Outcome.pending(r("check.pending", "Still waiting for your progress to be saved."), operation));
+            if (anyReversed && !anyCredited) return Optional.of(Outcome.refused(r("check.reversed",
+                    "This transfer could not be confirmed and was returned to its source."), operation));
+            if (anyCredited && !anyReversed && !anyUnknown) return Optional.of(Outcome.applied(r(doneKey, doneFallback), operation));
+            return Optional.of(Outcome.of(Outcome.State.UNKNOWN, r("check.unknown",
+                    "One or more receipts could not be confirmed cleanly. Check your records before retrying."), operation));
+        };
+    }
+
+    private static UUID parseUuidOrNull(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try { return UUID.fromString(raw.strip()); } catch (IllegalArgumentException ignored) { return null; }
+    }
+
+    private static long parseLongOrDefault(String raw, long fallback) {
+        if (raw == null || raw.isBlank()) return fallback;
+        try { return Long.parseLong(raw.strip()); } catch (NumberFormatException ignored) { return fallback; }
+    }
+
+    private static FiscalService.PaymentQuote quoteForContext(Context c) {
+        UUID tp = parseUuidOrNull(c.text("taxpayer"));
+        UUID bill = parseUuidOrNull(c.text("bill"));
+        long amount = parseLongOrDefault(c.text("amount"), 0L);
+        return FiscalService.quotePayment(c.player, tp, amount, bill);
+    }
+
+    private static Map<String, String> prefillTaxPay(Context c) {
+        var m = new LinkedHashMap<String, String>();
+        if (!c.text("taxpayer").isBlank()) m.put("taxpayer", c.text("taxpayer"));
+        if (!c.text("bill").isBlank()) m.put("bill", c.text("bill"));
+        if (!c.text("amount").isBlank()) m.put("amount", c.text("amount"));
+        return m;
+    }
+
+    private static List<Requirement> taxesPayRequirements(Context c) {
+        var out = new ArrayList<Requirement>();
+        var q = quoteForContext(c);
+        if (q.taxpayerId() == null) return out;
+        if (q.blockKey().equals("realm.mcakingdoms.fiscal.not_yours") || q.blockKey().equals("realm.mcakingdoms.fiscal.invalid_bill")) {
+            out.add(Requirement.of(false, r("taxes_pay.req.account", "Valid tax account and bill"), q.statusMessage()));
+            return out;
+        }
+        boolean recipientOk = q.treasuryId() != null && !q.treasuryMissingRepairable();
+        out.add(Requirement.of(recipientOk, r("taxes_pay.req.recipient", "Realm treasury for %s", q.realmName()),
+                recipientOk ? Component.literal(q.realmName()) : q.statusMessage()));
+        if (q.treasuryId() != null) {
+            Component fundsDetail = q.hasPurseSupport()
+                    ? r("taxes_pay.req.funds_with_purse", "%s %s carried + %s in purse", q.carriedMoney(), q.currencyUnit(), q.purseMoney())
+                    : r("taxes_pay.req.funds_carried", "%s %s carried", q.carriedMoney(), q.currencyUnit());
+            out.add(Requirement.of(q.canPayExact(), r("taxes_pay.req.funds", "Coins in inventory or purse"), fundsDetail));
+        }
+        return out;
+    }
+
+    private static List<Object> taxesPayEffects(Context c) {
+        var lines = new ArrayList<Object>();
+        var q = quoteForContext(c);
+        if (q.taxpayerId() == null) return lines;
+        lines.add(r("taxes_pay.effect.balance", "%s: owed %s %s (pending %s, credit %s).",
+                q.realmName(), q.outstanding(), q.currencyUnit(), q.pendingPayment(), q.currentCredit()));
+        if (q.requestedAmount() > 0) {
+            lines.add(r("taxes_pay.effect.allocation", "Paying %s %s: %s applied to open bills.",
+                    q.requestedAmount(), q.currencyUnit(), q.allocatedToBills()));
+            if (q.excessCredit() > 0) {
+                lines.add(r("taxes_pay.effect.credit", "%s %s held as prepaid credit.", q.excessCredit(), q.currencyUnit()));
+            }
+        }
+        if (q.treasuryMissingRepairable()) {
+            lines.add(r("taxes_pay.effect.missing_treasury", "%s cannot receive taxes yet. Confirming will attempt to prepare its treasury before debiting coins.", q.realmName()));
+        }
+        return lines;
+    }
+
+    private static Component taxesPayApplyLabel(Context c) {
+        var q = quoteForContext(c);
+        if (q.treasuryMissingRepairable()) return r("taxes_pay.apply_repair", "Prepare treasury of %s", q.realmName());
+        long amt = q.requestedAmount() > 0 ? q.requestedAmount() : q.netPayable();
+        if (amt <= 0) return r("taxes_pay.apply_plain", "Review bill");
+        return r("taxes_pay.apply", "Pay %s %s to %s", amt, q.currencyUnit(), q.realmName());
+    }
+
+    private static String taxesPayFingerprint(Context c) {
+        var q = quoteForContext(c);
+        return Review.of(
+                "taxpayer", String.valueOf(q.taxpayerId()),
+                "bill", String.valueOf(q.chosenBill()),
+                "owed", q.outstanding() + "|" + q.netPayable() + "|" + q.requestedAmount(),
+                "waiting", Long.toString(q.pendingPayment()),
+                "treasury", q.treasuryId() + "|" + q.treasuryGeneration() + "|" + q.treasuryMissingRepairable(),
+                "hold", q.blockKey(),
+                "inventory", q.carriedMoney() + "|" + q.purseMoney() + "|" + q.canPayExact());
+    }
+
+    private static String autopayFingerprint(Context c) {
+        UUID tpId = parseUuidOrNull(c.text("taxpayer"));
+        RealmState s = state(c);
+        var t = tpId == null ? null : s.taxpayers.get(tpId);
+        var st = parseUuidOrNull(c.text("purse")) == null ? null : s.stores.get(parseUuidOrNull(c.text("purse")));
+        return Review.of(
+                "taxpayer", tpId + "|" + (t == null ? -1L : t.closedAt),
+                "autopay", (t == null ? "none" : t.purse + "|" + t.autopayCap) + "|" + c.text("cap"),
+                "custody", st == null ? "none" : st.id + "|" + st.closed + "|" + st.generation);
+    }
+
+    private static String installmentsFingerprint(Context c) {
+        UUID tpId = parseUuidOrNull(c.text("taxpayer"));
+        RealmState s = state(c);
+        var t = tpId == null ? null : s.taxpayers.get(tpId);
+        var fc = t == null ? null : s.cases.values().stream().filter(x -> t.id.equals(x.taxpayer) && x.stage != FiscalModel.Stage.RESOLVED).findFirst().orElse(null);
+        return Review.of(
+                "taxpayer", String.valueOf(tpId),
+                "owed", Long.toString(t == null ? 0L : Fiscal.outstanding(s, t)),
+                "state", (fc == null ? "none" : fc.stage + "|" + (fc.installment != null)) + "|" + c.text("periods"));
+    }
+
+    private static String appealFingerprint(Context c) {
+        UUID billId = parseUuidOrNull(c.text("bill"));
+        RealmState s = state(c);
+        var a = billId == null ? null : s.assessments.get(billId);
+        return Review.of(
+                "bill", String.valueOf(billId),
+                "state", a == null ? "none" : a.status + "|" + a.outstanding() + "|" + c.text("grounds"));
+    }
+
+    private static String closeTaxpayerFingerprint(Context c) {
+        UUID tpId = parseUuidOrNull(c.text("taxpayer"));
+        RealmState s = state(c);
+        var t = tpId == null ? null : s.taxpayers.get(tpId);
+        return Review.of(
+                "taxpayer", String.valueOf(tpId),
+                "state", t == null ? "none" : t.closedAt + "|" + Fiscal.outstanding(s, t));
+    }
+
+    private static String bailFingerprint(Context c) {
+        RealmState s = state(c);
+        var k = s.custody.values().stream().filter(x -> x.person.equals(c.player.getUUID()) && RealmService.active(x)).findFirst().orElse(null);
+        if (k == null) return Review.of("state", "none");
+        FiscalModel.Case bailCase = k.caseId == null ? null : s.cases.get(k.caseId);
+        long owed = bailCase == null ? k.releaseAmount : Math.max(0L, Fiscal.outstanding(s, bailCase));
+        var tr = TreasuryResolver.inspect(s, k.holderRealm);
+        return Review.of(
+                "state", k.id + "|" + k.status,
+                "owed", Long.toString(owed),
+                "treasury", tr.store() == null ? tr.status().name() : tr.store().id + "|" + tr.store().generation);
     }
 
     private static ActionRegistry.Probe charterProbe() {

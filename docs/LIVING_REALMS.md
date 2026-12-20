@@ -1,9 +1,9 @@
 # Living Realms
 
-Added in **0.4.0** (available in `mcakingdoms-0.5.1.jar` on both Forge `1.20.1` and NeoForge `1.21.1`), **Living Realms** turns every recognized settlement into a living polity with autonomous NPC rulers, court officials, mediated storehouses, physical production chains, market stalls, trade caravans, published taxes, law enforcement, vassalage, armies, and covert operations.
+Added in **0.4.0** (available in `mcakingdoms-0.5.4.jar` on both Forge `1.20.1` and NeoForge `1.21.1`), **Living Realms** turns every recognized settlement into a living polity with autonomous NPC rulers, court officials, mediated storehouses, physical production chains, market stalls, trade caravans, published taxes, law enforcement, vassalage, armies, and covert operations.
 
 > [!NOTE]
-> **Optional Module (Decoupled in `0.5.x`):** On both Forge `1.20.1` and NeoForge `1.21.1`, you can switch off Living Realms in `config/mcakingdoms-realms-common.toml` (`[startup].enabled = false`) or run `mcakingdoms-0.5.1-standalone.jar` without affecting [Standalone Native Warfare](NATIVE_WARFARE.md) or losing placed `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`). Reattaching Living Realms later reconciles cleanly through `RealmsWarfareBridge`.
+> **Optional Module (Decoupled in `0.5.x`):** On both Forge `1.20.1` and NeoForge `1.21.1`, you can switch off Living Realms in `config/mcakingdoms-realms-common.toml` (`[startup].enabled = false`) or run `mcakingdoms-0.5.4-standalone.jar` without affecting [Standalone Native Warfare](NATIVE_WARFARE.md) or losing placed `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`). Reattaching Living Realms later reconciles cleanly through `RealmsWarfareBridge`.
 
 Everything in Living Realms runs on a dedicated simulation clock (`1` simulation day = `24,000` server ticks, unaffected by sleeping or `/time set`, and paused whenever the server stops) stored atomically in `world/data/mcakingdoms_realms.dat`.
 
@@ -15,25 +15,30 @@ Everything in Living Realms runs on a dedicated simulation clock (`1` simulation
   - All other settlements become independent `NATIVE` realms (`startup.politicalStart = INDEPENDENT`), so two towns of the same culture can be separate polities with distinct rulers, taxes, and treaties. (Set `politicalStart = LEGACY_KINGDOMS` before first start to group settlements by culture instead.)
 - **Succession & Courts:** A native realm's ruler is an adult resident chosen via MCA family records (adult child in realm → spouse → senior official → longest-known adult). Captured rulers retain the crown while an heir acts as regent. The ruler appoints free adult residents to 9 core court roles (`steward`, `collector`, `marshal`, `quartermaster`, `magistrate`, `master_builder`, `envoy`, `spymaster`, `warden`), each with defined powers and daily limits.
 - **Autonomous NPC Rulers (`rulers.planner = true`):** Each NPC ruler thinks once every `6,000` ticks using persistent traits and cooldowns—answering vassal protection duties, importing or commissioning food during shortages, making concessions to brewing uprisings, constructing wells/housing/granaries/repairs, adjusting tax presets, ransoming captives, bringing weary armies home, negotiating vassal charters, declaring wars only when ambitious/martial/fed/unwearied, sending founding expeditions, and holding festivals. Every decision is published in **Realm news** with its reason.
-- **Petitions & Favors:** Ask a realm for aid, office, or relief via Kingdom Tasks (or MCA Conversations `1.8.4+`). Completing realm jobs earns **favors** (redeemable once) and builds credibility—2 completed jobs qualify a resident for appointment to an open office.
+- **Petitions & Favors:** Ask a realm for aid, office, or relief via Kingdom Hub (`K`) or MCA Conversations `1.8.4+`. Completing realm jobs earns **favors** (redeemable once) and builds credibility—2 completed jobs qualify a resident for appointment to an open office.
 
 ## Mediated Custody, Economy, and Currency
 
 Living Realms stores items and money in **mediated custody**, backed by atomic saves and save-confirmed player inventory transfers:
-- **Storehouse (`mcakingdoms:storehouse`):** Public realm stock designated by officials as *General*, *Granary*, *Armoury*, *Materials*, or *Relief*. Anyone can right-click while holding an item to donate/stock; officials withdraw through Kingdom Tasks.
-- **Strongbox (`mcakingdoms:strongbox`):** Your personal realm purse. Right-click holding money to deposit; enable **Set up tax autopay** in Kingdom Tasks to pay taxes automatically (even offline).
+- **Storehouse (`mcakingdoms:storehouse`):** Public realm stock designated by officials as *General*, *Granary*, *Armoury*, *Materials*, or *Relief*. Anyone can right-click while holding an item to donate/stock; officials withdraw through Kingdom Hub.
+- **Strongbox (`mcakingdoms:strongbox`):** Your personal realm purse. Right-click holding money to deposit; enable **Set up tax autopay** in Kingdom Hub to pay taxes automatically (even offline).
 - **Market Stall (`mcakingdoms:market_stall`):** Your personal shop. Stock goods by right-clicking, set prices via **Set a stall price**, and let any player buy via **Buy from a market stall** while standing nearby. Inside a realm, stall proceeds are taxed as business receipts; visitors pay no tolls.
 - **Safe Block Breaking:** Breaking a Storehouse, Strongbox, or Market Stall **never drops or duplicates** its stock—contents remain safely in custody (moving to the settlement's general store when they fit).
+
+![Kingdom Market Stall screen buying and selling realm commodities and charters](/screenshots/docs/mca-kingdoms/market-stall-trade-screen.webp "Trade realm supplies and luxury goods directly with staffed settlement Market Stalls.")
 
 ### Currency Priority (`economy.currencyProvider = AUTO`)
 
 A realm locks in its currency descriptor when founded and never re-values old treasuries:
 1. **Custom Trade Currency (`0.8.1+`)** — Uses CTC's active `CurrencyDescriptors` ladder.
-2. **Numismatic Overhaul Reforged / Reforged Again (`2.0.1+`)** — Uses Gold (`10000`), Silver (`100`), and Bronze (`1`) coins **plus** your per-player Numismatic purse with automatic bronze/silver/gold scaling (money bag items remain excluded).
+2. **Numismatic Overhaul (`numismaticoverhaul`: Forge `2.0.2`, NeoForge `2.0.0`/`2.0.1` & `4.0.0`)** — Uses Gold (`10000`), Silver (`100`), and Bronze (`1`) coins **plus** your per-player Numismatic purse with automatic bronze/silver/gold scaling (money bag items remain excluded).
 3. **`CONFIGURED`** — Custom `item_id=value` list in `mcakingdoms-realms-common.toml`.
 4. **Emeralds (Default fallback)** — Emerald (`1`) and Emerald Block (`9`).
 
-Payments make exact change—if neither party can produce exact change, the transaction is refused rather than rounded. New realms in brand-new worlds receive a one-time `newWorldTreasurySeed` (`16` units); upgraded worlds start at zero.
+- **Purse vs. physical coin deposits:** Use **Deposit from Numismatic purse** in Kingdom Hub (`K`) to move money directly from your personal Numismatic purse (works with an empty carried inventory) into your strongbox, market stall, or the settlement treasury you are standing in. Right-clicking a store block while holding coins deposits physical inventory coins directly. Taxes, bail, market purchases, and seizures spend carried physical coins first and draw any remaining shortfall from your purse.
+- **Remainders & saved currency:** Silver-standard realms (`silver_coin = 1, gold_coin = 100`) deduct `100` raw bronze per minor silver unit and leave any bronze remainder below `1` whole unit untouched in your purse. Existing realms keep their saved currency permanently when `economy.currencyProvider` is changed.
+
+Payments make exact change—if neither party can produce exact change, the transaction is refused rather than rounded. New realms in brand-new worlds receive a one-time `newWorldTreasurySeed` (`16` units); upgraded worlds start at zero. Treasuries are scoped per host settlement (`treasuryHostSettlement` via `TreasuryResolver`); ambiguous or split-town upgrades quarantine with diagnostics rather than sharing or merging balances silently, and operators inspect/resolve them via Kingdom Hub tasks `realm.diagnostics` / `realm.resolve_treasury` and `/kingdoms realm status` (always back up the full stopped world before migrating, and restore the complete matching backup if rolling back).
 
 ### Production Chains, Caravans, and Realm Jobs
 
@@ -52,7 +57,7 @@ Payments make exact change—if neither party can produce exact change, the tran
 
 - **Ordinances:** Rulers choose among presets (`relief`, `balanced`, `civic_works`, `mobilization`) or custom terms (`residenceDue`, `businessLicense`, `productionLevyBp`, `tradeTaxBp`, `businessTaxBp`). Changes take effect the next day and never retroactively reprice issued bills.
 - **Taxpayers & Billing Cycle:** Registering a civic residence (or placing a Market Stall) in an enrolled realm registers you on the tax roll. Pre-0.4.0 residents receive a login notice and `24` simulation days of `migrationGraceDays`. Each period (`personalPeriodDays = 24` days) issues dues at the start, falls due at the end, gives `graceIntervals` (`2` periods) of grace, and then adds non-compounding fines (`5%` per interval, capped at `25%`). Taxes advance on the simulation clock whether you are online or offline.
-- **Payment Options:** Pay from carried coins (`Pay taxes`), pay early/partially, enable Strongbox **Autopay**, request **Installments** (2–12 parts, pausing enforcement), **Appeal** to the magistrate, or complete **Work off tax** jobs.
+- **Payment Options & Holds:** Pay from carried coins (**Pay taxes**), pay early/partially, enable Strongbox **Autopay**, request installments (**Ask for installments**, 2–12 parts, pausing enforcement), appeal to the magistrate (**Appeal a tax bill**), or take **Work in lieu of tax** jobs via **Realm jobs** / **Accept a realm job**. Settlements without a valid active treasury pause billing and enforcement cleanly under a **payment hold** (`FiscalHoldService`) with zero hidden fines or catch-up escalation, and unpaid bills from a closed former home remain payable while traveling (`FiscalEvidence` + save-confirmed receipts).
 - **Law Enforcement Escalation:** At most one stage per missed interval (waiting if no collector/magistrate/steward/ruler is free):
   1. **Delinquent** → 2. **Collection authorized** → 3. **Seizure warrant** (takes money first, then goods from your registered stores at 80% frozen valuation) → 4. **Arrest warrant** → 5. **Local Outlaw**.
 - **Arrest & Detention:** Nobody is ever teleported on login or jailed in absentia. When a guard (MCA/vanilla guard, village iron golem, realm soldier, or **MCA: Crime `0.8.2+`** guard) encounters a wanted player within `16` blocks, they demand surrender. Surrendering (**Surrender to a warrant** or `/kingdoms realm surrender`) places you in a registered **Detention Cell Marker** (`detentionMaxDays = 3`). Forceful attack happens only if you ignore the demand for a minute and `law.forcefulArrest = true` (off by default). Paying, winning an appeal, or finishing detention clears all warrants and outlawry.

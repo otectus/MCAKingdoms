@@ -1,26 +1,55 @@
 # Changelog
 
-## Unreleased
+## 0.5.4 — 2026-12-18 (Forge 1.20.1 & NeoForge 1.21.1)
 
-- Combined War Room V2 and village name sync with Connected Homelands, the guild deed fix and new block art. Update both client and server to protocol 11. Each village now has its own saved sync marker. Existing MCA names are preserved on first sync and rejected renames remain pending.
-- Settlement rows now show the kingdom crest. Guild membership and progress come before the description.
-- The market picker shows item icons, stock, unit prices and stalls. The confirmation names the stall and total payment.
-- Updated paper, brass edges, controls, selection and keyboard feedback. Redrew the field journal and horn. Moved the Field Command panel clear of normal chat and kept morale visible beside long orders.
-- Campaign map labels turn inward near the edge. Clicks outside visible map rows and markers no longer select hidden entries. Homelands headings sit inside the page.
-- Fixed the settlement War Room request decoder and a second background pass that blurred the War Room text.
+- **Settlement-scoped treasuries, fiscal isolation, custody & idempotent migration (`TreasuryResolver`, `FiscalHoldService`, `FiscalService`, `CustodyService`, `RealmMigration`):**
+  - Scopes public treasuries per realm host settlement (`treasuryHostSettlement`), preventing government-first or split-settlement worlds from sharing or debiting another town's treasury (`realm.resolve_treasury` / `/kingdoms realm status`).
+  - Pauses billing, fines, warrants, and enforcement cleanly under `FiscalHoldService` whenever a treasury is missing or quarantined—accruing zero hidden penalties or surprise catch-up on recovery—and keeps arrears from closed former homes payable while traveling (`taxes.status`).
+  - Hardens tax/bail/market/job custody transfers (`FiscalEvidence` + save-confirmed `Operation` receipts) against wrong-bill fixtures, double submissions, concurrent autopay/manual payments, offline players, and partial write failures.
+  - **Upgrade & Rollback Notes:** Before upgrading an existing world, stop the server and back up the full world directory (`world/data/mcakingdoms_*.dat` plus player/MCA region data). Inspect migration readiness dry-run via Kingdom Hub tasks `realm.diagnostics` / `realm.resolve_treasury` and `/kingdoms realm status` (a second pass is idempotent; ambiguous cases quarantine funds and history with diagnostics instead of merging silently). To roll back, stop the server and restore the complete matching world backup.
+- **Unified Server Authority Resolution (`AuthorityResolver`, `GovernmentActionPolicy`):**
+  - Consolidates canonical settlement lookup, active/interregnum/dormant legacy governments, optional Living Realms court/regency snapshots, and external local ownership (`TownsteadAuthority`) behind one read-only server authority snapshot (`ResolutionState`, `ActingRole`) across Forge `1.20.1` and NeoForge `1.21.1`.
+- **Scoped MCA Blueprint Rank Sync (`McaBlueprintRankService`, `McaRankPolicy`, `BlueprintRankPacket`, `McaMixinPlugin`):**
+  - Synchronizes Kingdoms office and regency recognition onto linked MCA Blueprint screens and server rule checks (`GetVillageRequest`, `SaveVillageMessage`, `BlueprintScreen`) for both **MCA Universal `7.7.5`** (`forge.net.conczin.mca`) and **MCA NeoForge `7.8.4`** (`net.conczin.mca`) without modifying MCA global rank requirements, fabricating completed MCA tasks, or granting permanent earned ranks.
+  - Exposes separate capability diagnostics (`VILLAGE_LINKING`, `RANK_READ`, `RANK_DISPLAY`, `RULE_AUTHORIZATION` via `McaBlueprintDiagnostics` / `help.available`) and invalidates/refreshes active viewers on promotion, removal, regency expiry, merge, login, reload, and dimension travel.
+- **Book, Hub & Realm Jobs Redesign (`HubOverview`, `Suggestions`, `KingdomActionsScreen`, `RealmTasks`, `TaskMeta`, `InteractionNetwork`):**
+  - Redesigns the `K` opening spread around the local settlement story and strictly `<= 3` opening actions (**Primary**, **Journal**, and **Index**) backed by a direct `START` server response (`mcakingdoms:interactions` protocol `6` on Forge; shared registrar on NeoForge), keeping keyboard search (`/` / `Ctrl+F`), **All tasks** legacy preference, **Index**, **Book of Kingdoms**, and **Settings** immediately reachable.
+  - Separates `openJobs` in `RealmTasks` cleanly into `[Accepted]`, `[Local]`, and `[<settlement>]` work with readable destinations matching expiry, visibility, and outlaw checks, and re-enforces `TaskMeta.availability` + `ActionRegistry.requirements` server-side at `APPLY` time.
+- **Steward Briefings (`StewardSavedData`, `StewardService`, `StewardApproachManager`, `StewardTasks`, `DutyAiMixin`):**
+  - Triggers once per committed leadership or regency accession (or one catch-up letter upon upgrading) persisted in `mcakingdoms_steward.dat`.
+  - Lets eligible adult NPC stewards/clerks approach safely during loaded daytime (or falls back to council letters without impersonating player stewards), reads live read-only decisions/treasuries/petitions/funded jobs, supports non-binding deferral (`steward.defer`), immediately revokes private briefings on loss of scope, and offers **Approach in person**, **Letters only**, or **Quiet (manual Journal only)** via `steward.preferences` and **Settings → Politics**.
 
-## 0.5.2 — 2026-12-14 (Connected Homelands — Forge 1.20.1 & NeoForge 1.21.1 Parity)
+## 0.5.3 — Native Warfare
 
-- **Connected Homelands (`territory` package, default `territory.mode = "HOMELANDS"`):**
+- Companies now deploy leased MCA adults and retain generated professionals by UUID. Operators can lease and dismiss residents through the warfare command.
+- Added nine layered uniforms, three equipment tiers, kingdom colours and shoulder crests. Standalone professional soldiers have individual faces.
+- Added companies, uniforms, showcase and tests above, and updated `NumismaticPurseBridge` / Living Realms purse transactions for NeoForge `1.21.1` & Forge `1.20.1` parity:
+  - Fixed `NeoForge 1.21.1` Numismatic purse integration (`NumismaticPurseBridge`, `ReflectiveBackend`), adding live-verified adapters for Numismatic Overhaul Reforged Again `2.0.0`/`2.0.1` (static `tallestred.numismaticoverhaul.cap.CurrencyHolder`) alongside Forge `1.20.1` Reforged Again `2.0.2`, plus a bytecode-matched, unit-tested adapter for NeoForge `1.21.1` Numismatic Overhaul: Neoforged `4.0.0` (`notsosig.numismaticoverhaul.cap.CurrencyHolderAttacher`, whose live server test is blocked upstream with `Villager-API 1.26.11.3` by `VillagerPackCodecsMixin` and an undeclared `owo-lib` dependency).
+  - Stopped collapsing an unavailable or failing purse read to `0`: added typed `ReadStatus`/`ModifyStatus`/`MinorBalance`/`Diagnostic` reporting (`TaskMeta` `PROVIDER_MISSING`/`PROVIDER_UNSUPPORTED`, `CompanionContracts` adapter diagnostics, rate-limited operator logs naming loader, dependency version, and cause) and distinct localized refusals (`en_us`, `es_es`, `zh_cn`) for unavailable bridge, failed read/debit, sub-unit bronze remainders, wrong settlement treasury, incompatible saved realm currency, and unrecovered post-debit rollback failure.
+  - Hardened `CustodyService.depositFromPurse`, `depositFromCarriedAndPurse`, shared `depositExactOrPurse`, `MarketService`, `FiscalService`, `CrimeEnforcement` (`planSeizureBalance` overflow saturation), and `economy.fund_purse` (live purse review tokens, requirement/effect remainder preview, destination authorization rechecks, and idempotent save-confirmed settlement).
+
+## 0.5.2 — 2026-12-15 (Forge 1.20.1 & NeoForge 1.21.1)
+
+- **War Room V2 crash & live synchronization hardening (`WarRoomV2Screen`, `WarRoomScreen`, `FieldCommandNetwork`, `WarRoomRequestTest`):**
+  - Fixed a client crash and empty/stuck state when opening War Room V2 by adding explicit request/response correlation (`RequestWarRoomV2Packet(requestId, settlementId)` and `WarRoomV2SnapshotPacket` with `requestId` + `settlementVisible`), requesting snapshots defensively when uninitialized or missing, and guarding null/missing/unavailable settlements and incomplete kingdom/polity data across `WarRoomV2Screen` and `WarRoomScreen` (`protocol 4` on Forge `mcakingdoms:field_commands`).
+  - Added regression coverage in `WarRoomRequestTest` on both Forge `1.20.1` and NeoForge `1.21.1`.
+- **Bidirectional MCA Village ↔ Settlement name synchronization (`McaVillageNameSync`, `SettlementRecord`, `SettlementRecordWatermarkTest`, `McaVillageNameSyncTest`, `RealmVillageNameSyncTest`):**
+  - Synchronizes village/blueprint names with MCA Reborn (`Village#getName` / `setName`, clamped to MCA's 32-character limit via `toMcaVillageName`) and Kingdoms `SettlementRecord.displayName` using persisted `LastSyncedMcaNames` markers per village, migrated from `LastSyncedMcaName` (backward-compatible with existing world saves; preserves Forge 2-arg `SettlementRecord.load` compatibility).
+  - Reconciles divergent names safely on load/rename while preserving deliberate player or operator renames in either mod across restarts, reloads, multiplayer sessions, and dimension changes, backed by unit tests in `McaVillageNameSyncTest`, `RealmVillageNameSyncTest`, and `SettlementRecordWatermarkTest`.
+- **Manuscript UI, Field Command HUD & map usability polish (`BookSkin`, `FieldCommandWheelScreen`, `CampaignMapWidget`, `HomelandsMapScreen`):**
+  - Settlement rows now show the kingdom crest, with guild membership and progress displayed before descriptions; market pickers show item icons, stock, unit prices, and stalls with confirmation naming the stall and total payment.
+  - Updated paper, brass edges, controls, selection, and keyboard feedback; redrew the field journal and horn; moved the Field Command panel clear of normal chat and kept morale visible beside long orders.
+  - Campaign map labels turn inward near edges, clicks outside visible map rows and markers no longer select hidden entries, and Homelands headings sit cleanly inside the page.
+- **Connected Homelands (`territory` package, default `territory.mode = "HOMELANDS"`, Forge `1.20.1` & NeoForge `1.21.1`):**
   - Replaces scattered local-biome settlements with one seeded, continuous, smoothly warped homeland region per participating kingdom per dimension (`HomelandV1` / `HomelandLayout` / `HomelandProfile`). Existing worlds keep every saved settlement identity unchanged on upgrade; setting `territory.mode = "BIOME"` in `config/mcakingdoms-common.toml` preserves the legacy biome and structure-style classifier (`DefinitionSnapshot.resolve`) as an opt-in without creating a homeland profile (`Schema = 1` retained when unused).
   - Anchors automatic placement to the normalized village start-chunk center `(16 * chunkX + 8, 16 * chunkZ + 8)` (`PlacementPoint`), keeping placement invariant to detector order (structure-first vs. POI-first vs. manual-inside-footprint) and bounds expansion.
   - Persists `Homelands` world profiles (`OriginX/Z` captured once at initial Overworld spawn, `0/0` in other dimensions, `Spacing`, sorted `KingdomIds`, server-only `SeedCheck` SHA-256 digest — never exposing raw world seeds) and per-settlement `Placement` / `HomelandEvidence` under `mcakingdoms_settlements.dat` (`Schema = 2` when a profile exists), failing closed on seed mismatch or corrupt profiles and reserving polygons as *Definition missing* with deferred recovery if a datapack definition is removed.
 - **Operator tools, Kingdom Tasks & serialized review workflow (`/kingdoms territory`, `TerritoryReviewService`):**
-  - Added `/kingdoms territory here` (public), `/kingdoms territory inspect <dimension> <x> <z>` (non-chunk-loading coordinate lookup), `/kingdoms territory layout preview|apply <token>`, and `/kingdoms territory review [page]|apply <token>`, plus enhanced `/kingdoms village debug` (showing placement, recorded evidence, lock, and regional homeland) and Kingdom Tasks `settlement.reclassify` / `settlement.debug` / `territory.*` parity.
+  - Added `/kingdoms territory here` (public), `/kingdoms territory inspect <dimension> <x> <z>` (non-chunk-loading coordinate lookup), `/kingdoms territory layout preview|apply <token>`, `/kingdoms territory review [page]|apply <token>`, and `/kingdoms territory batch` (batch status), plus enhanced `/kingdoms village debug` (showing placement, recorded evidence, lock, and regional homeland) and Kingdom Hub `settlement.reclassify` / `settlement.debug` / `territory.*` parity.
   - Added single-use expiring operator-bound tokens, read-only 16-row stable paging over `OrderedSettlements` keeping unchanged rows in place, conservative batch eligibility checks (skipping locked, manual/addon, external, uncertain/inherited provenance, pending identity operations, custom resolvers, missing definitions, and preflight vetoes), and serialized 1-per-20-tick server-thread batch execution through `reclassify` / `IdentityOperation.Kind.REASSIGN`.
 - **Player Homelands UI & Hub context (`HomelandsMapScreen`, `HomelandMapRasterizer`, `HomelandMapService`):**
   - Added **Homelands** button and local bearings to **Kingdom Hub** (`K`) with separate homeland, saved kingdom, and permission-checked government/controller lines, plus the Book-styled **Homelands** contour map (`4,096` / `8,192` / `16,384` windows, client 4-triangle cell contour smoothing, accessible geometric pattern mode, clipped region labels, direction/distance list, and knowledge-filtered markers highlighting saved exceptions; `BIOME` mode links directly to Known Settlements).
-  - Updated `mcakingdoms:main` network protocol to `10` (`HomelandMapRequestPacket`, bounded worker-sampled `HomelandMapPacket`), bumped translations (`en_us`, `es_es`, `zh_cn`), Book of Kingdoms entries, documentation, and full Forge 1.20.1 & NeoForge 1.21.1 test/GameTest/perf verification suites.
+  - Updated `mcakingdoms:main` network protocol to `10` on Forge `1.20.1` (and shared registrar protocol `"11"` on NeoForge `1.21.1`) for `HomelandMapRequestPacket` and bounded worker-sampled `HomelandMapPacket`, bumped translations (`en_us`, `es_es`, `zh_cn`), Book of Kingdoms entries, documentation, and full Forge 1.20.1 & NeoForge 1.21.1 test/GameTest/perf verification suites.
 - **Guild deeds are credited again with MCA: Quests on NeoForge 1.21.1 (`QuestCompletionBridge`):**
   - The bridge also required `McaQuestsApi.openCommissionMenu`, which MCA: Quests has only on Forge. Its absence switched off quest completion receipts as well, so finished guild quests never counted. The commission menu is now optional, and only commission tasks are reported as unsupported without it.
   - Server health and the government page no longer promise paid workshop commissions when the installed MCA: Quests has none.
@@ -678,7 +707,7 @@ Guilds, government pages and War Room, including both usability implementation p
 ### Usability
 
 Two usability passes: U1–U11 (2026-10-23/24) and the visual guidebook plan UX-01–UX-12
-([MCAKingdoms_Usability_Implementation_Plan.md](MCAKingdoms_Usability_Implementation_Plan.md), 2026-10-26). Per-package
+([MCAKingdoms_Usability_Implementation_Plan.md](docs/history/MCAKingdoms_Usability_Implementation_Plan.md), 2026-10-26). Per-package
 record and validation archived in `docs/Usability-Implementation-Record.md`.
 
 **Players: the Book, Kingdom Tasks and the screens (2026-10-26)**
@@ -796,7 +825,7 @@ record and validation archived in `docs/Usability-Implementation-Record.md`.
 ## 0.1.1
 
 Implementation of findings from historical audit notes (`MCAKingdoms-Audit`), and of the
-2026-10-01 review ([REVIEW.md](REVIEW.md), historical remediation plan).
+2026-10-01 review ([REVIEW.md](docs/history/REVIEW.md), historical remediation plan).
 
 ### Renamed
 

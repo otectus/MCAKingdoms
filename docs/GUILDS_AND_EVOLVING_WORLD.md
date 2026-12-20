@@ -10,13 +10,15 @@ Guilds are voluntary civic organizations—completely separate from your cultura
 
 The built-in peaceful guild dedicated to civic routes and public lights.
 
+![Lamplighters Guild headquarters panel tracking active realm security and lamp contracts](/screenshots/docs/mca-kingdoms/lamplighters-guild-contract.webp "Recruit guilds like the Lamplighters to extend realm infrastructure and patrols.")
+
 **Ranks:**
 - **Volunteer** (`0+` standing) — Grants `mcakingdoms:route_introductions`.
 - **Lamplighter** (`60+` standing) — Grants `mcakingdoms:route_introductions` and `mcakingdoms:commission_access`.
 - **Route warden** (`100+` standing) — Senior rank.
 
 **Two Routes to Services:**
-You can qualify as a **Member** (use **Join a guild** in Kingdom Tasks) or stay **Independent** (higher thresholds, no membership needed):
+You can qualify as a **Member** (use **Join a guild** in Kingdom Hub) or stay **Independent** (higher thresholds, no membership needed):
 
 | Service | Member Route | Independent Route |
 | --- | --- | --- |
@@ -40,16 +42,16 @@ Stand within `contactRange` (`8` blocks, clear line of sight) of an appointed ad
 
 ### Personal Qualifications & Dynamic Guild Lifecycle
 
-- **Personal Qualifications:** Guilds and authored content can check private progression predicates via **Check qualification** (or `/kingdoms guild qualify`) for `skill_level` (Runic Skills), `deity` (Runic Gods), `race` (Runic Races), `lore_collected` (RPG Lore), or Townstead careers—read-only, never modifying your stats.
+- **Personal Qualifications:** Guilds and authored content can check private progression predicates via **Check a personal qualification** (or `/kingdoms guild qualify`) for `skill_level` (Runic Skills), `deity` (Runic Gods), `race` (Runic Races), `lore_collected` (RPG Lore), or Townstead careers—read-only, never modifying your stats.
 - **Guild Lifecycle:** Authorized kingdoms (`RECOGNIZE`) can found dynamic organizations from templates, propose and finalize guild merges (members can opt out, blocking commissions can be novated), or dissolve an organization into an archived record.
 
 ## Warfare, Mobilization, Contracts, and World Context
 
 Warfare settings live in `mcakingdoms-warfare-common.toml` (native warfare runs standalone out of the box under `[warfare_presets]` `LIVING_WORLD`, while optional **Recruits 1.15.2** and **Living Realms** add legacy claim/realm synchronization when installed).
 
-### Standalone Native Warfare & Campaigns (`0.5.1`)
+### Standalone Native Warfare & Campaigns (`0.5.4`)
 
-*(See [Standalone Native Warfare](NATIVE_WARFARE.md) for full `mcakingdoms:soldier` mechanics, War Room V2, `V` Field Command wheel, 6-stage sieges, and presets across Forge `1.20.1` and NeoForge `1.21.1`, and [Compatibility](COMPATIBILITY.md) for optional **Recruits `1.15.2`** legacy claim/accord bridges.)*
+*(See [Standalone Native Warfare](NATIVE_WARFARE.md) for full `mcakingdoms:soldier` mechanics, leased MCA adult deployments with 9 layered uniforms and shoulder crests, War Room V2, `V` Field Command wheel, 6-stage sieges, and presets across Forge `1.20.1` and NeoForge `1.21.1`, and [Compatibility](COMPATIBILITY.md) for optional **Recruits `1.15.2`** legacy claim/accord bridges.)*
 
 ### Temporary Mobilization & Civilian Recovery Contracts
 
@@ -59,7 +61,7 @@ Warfare settings live in `mcakingdoms-warfare-common.toml` (native warfare runs 
 ### World Sites, Routes, and Encounters
 
 When `worldContext = true`, datapack selectors (`warfare/world/`) track discovered sites across 6 roles (`settlement`, `hostile_outpost`, `hostile_stronghold`, `archaeological_site`, `abandoned_institution`, `ruin`):
-- **Institution Routes:** Operators can author checkpoint routes between operational institutions; players start routes (`Route start`) and travel checkpoints under live access checks.
+- **Institution Routes:** Operators can author checkpoint routes between operational institutions; players start routes (**Begin a guided route**) and travel checkpoints under live access checks.
 - **Neutral Resource Sites:** Operators can link a non-settlement site to a return site for evaluated commodity access.
 - **Encounters:** Tracks bounded, verified encounter participation receipts without duplicating loot or annexing land.
 
@@ -71,7 +73,7 @@ World evolution starts **paused on every world** until an operator explicitly op
 
 - With the world opted in and `autoEligibleRegions = true`, every settlement of a governed kingdom is eligible while an online player visits it (operators can pause individual settlements).
 - Opportunities spawn around real triggers (`INSTITUTION`, `INTERREGNUM`, `OCCUPATION`, `DEMAND`, `FAMILY`, `GRIEVANCE`) with authored outcomes (`AID`, `MEDIATE`, `INTRODUCE`, `NEGOTIATE`, `SUCCEED`, `DECLINE`).
-- Subscribe to periodic opportunity summaries with **Evolution digest** (`digestInterval` = `24,000` ticks).
+- Subscribe to periodic opportunity summaries with **Change political digest** (`digestInterval` = `24,000` ticks).
 - Contribute via **Contribute to opportunity** (aid/mediation/negotiation contributions use scoped MCA Quests contracts), then resolve once contributions are met.
 
 ### Voluntary Protection Pacts

@@ -62,6 +62,11 @@
           "text": "Realms trade their surplus: a contract reserves the seller's goods and the buyer's money first, a caravan carries the goods for real time along a route, and the buyer pays once for what arrives. A damaged crossing stops caravans until it is repaired."
         },
         {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "With Numismatic Overhaul installed in a coin-currency realm, Deposit from Numismatic purse transfers directly from your personal purse into your strongbox, stall, or local settlement treasury (even with an empty inventory), leaving any bronze remainder below one minor unit untouched in your purse. Existing realms keep the currency they were founded with."
+        },
+        {
           "id": "recipe_storehouse",
           "type": "recipe",
           "recipe": "mcakingdoms:storehouse",
@@ -108,7 +113,8 @@
       "body": [
         "A realm publishes an ordinance: dues for registered residents, a share of registered business receipts, and levies on its own production and trade. Changes apply from the next day; a bill already issued is never repriced. Register my residence for taxes shows the terms before you agree.",
         "Taxes advance while the server runs whether you are online or not, and stop while it is stopped. Each bill is due at the end of its period, then has a grace period. After that a fine is added once per missed interval, up to a published ceiling. You can pay part or all, pay ahead, set up autopay from your strongbox, ask for installments, or appeal a bill.",
-        "If a debt is still ignored, the steps come one interval apart: collection is authorized, then your registered stores can be seized (money first, goods at a frozen valuation), then an arrest warrant is issued, and finally the realm can declare you an outlaw there. Nobody is arrested in absentia or teleported on login: a guard who meets you asks you to surrender, and Surrender to a warrant takes you to a real cell. Paying, appealing or serving your term ends it."
+        "If a debt is still ignored, the steps come one interval apart: collection is authorized, then your registered stores can be seized (money first, goods at a frozen valuation), then an arrest warrant is issued, and finally the realm can declare you an outlaw there. Nobody is arrested in absentia or teleported on login: a guard who meets you asks you to surrender, and Surrender to a warrant takes you to a real cell. Paying, appealing or serving your term ends it.",
+        "Could not pay a tax bill: settlements without a valid treasury pause billing and enforcement cleanly under a payment hold—no hidden fines or arrest escalation accrue while held, and unpaid bills from a closed former home stay payable while traveling. Payments record save-confirmed receipts per settlement and never debit unrelated realms."
       ],
       "commands": [
         "/kingdoms realm taxes",

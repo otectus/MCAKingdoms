@@ -51,6 +51,11 @@ public final class HeraldryClient {
     }
 
     @SubscribeEvent
+    public static void uniforms(EntityRenderersEvent.AddLayers event) {
+        dev.otectus.mcakingdoms.client.warfare.CompanyLayer.install(event);
+    }
+
+    @SubscribeEvent
     public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(HeraldicBlocks.HERALDIC.get(), Sigil::new);
         event.registerEntityRenderer(dev.otectus.mcakingdoms.warfare.entity.WarfareEntities.SOLDIER.get(),
@@ -65,7 +70,7 @@ public final class HeraldryClient {
     }
 
     /** Draws the sigil on both faces of a banner's cloth and on the face of a shield. */
-    static final class Sigil implements BlockEntityRenderer<HeraldicBlockEntity> {
+    public static final class Sigil implements BlockEntityRenderer<HeraldicBlockEntity> {
         Sigil(BlockEntityRendererProvider.Context context) {
         }
 
@@ -94,7 +99,7 @@ public final class HeraldryClient {
         }
 
         /** One square at depth {@code z} (negative is the north face), seen from the north when {@code north}. */
-        private static void quad(PoseStack pose, VertexConsumer consumer, float x0, float y0, float x1, float y1, float z, boolean north, int light, int overlay) {
+        public static void quad(PoseStack pose, VertexConsumer consumer, float x0, float y0, float x1, float y1, float z, boolean north, int light, int overlay) {
             PoseStack.Pose entry = pose.last();
             Matrix4f matrix = entry.pose();
             float nz = north ? -1 : 1;

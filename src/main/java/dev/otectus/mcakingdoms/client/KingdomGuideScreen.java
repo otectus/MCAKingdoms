@@ -31,7 +31,7 @@ import java.util.*;
 public final class KingdomGuideScreen extends Screen implements GuideArticle.Reader {
     private enum Contents { CHAPTERS, TOPICS, SAVED }
     /** Where the reader was: what Back restores. */
-    private record Place(String topic, String query, String category, Contents contents, int offset, RichPanel.Anchor anchor) { }
+    private record Place(String topic, String query, String category, Contents contents, int offset, RichPanel.Anchor anchor, String focus, boolean showingContents) { }
     private static final int MAX_HISTORY = 32;
 
     private final Screen parent;
@@ -149,7 +149,7 @@ public final class KingdomGuideScreen extends Screen implements GuideArticle.Rea
                         : label("back.help", "Return to %s, with its search, chapter and reading position.", title(history.peek().topic())))).build());
         back.active = !history.isEmpty() || parent != null;
         int searchX = narrow ? navX + 2 * (navWidth + 4) : x;
-        int searchY = narrow ? navY : y + 42, searchWidth = narrow ? x + w - searchX : w;
+        int searchY = narrow ? navY : y + 42, searchWidth = (narrow ? x + w - searchX : w) - 24;
         if (search == null) {
             search = new BookSearchBox(font, searchX, searchY, searchWidth, 20, label("search"));
             search.setMaxLength(100);
@@ -166,6 +166,10 @@ public final class KingdomGuideScreen extends Screen implements GuideArticle.Rea
             try { search.setValue(query); } finally { updatingSearch = false; }
         }
         control("search", search);
+        control("clear_search", BookButton.builder(label("clear_search", "Clear search"), b -> {
+            query = ""; contents = Contents.CHAPTERS; offset = 0; rebuild(); setFocused(search);
+        }).bounds(searchX + searchWidth + 4, searchY, 20, 20)
+                .tooltip(Tooltip.create(label("clear_search", "Clear search"))).build().glyph("×")).active = !query.isEmpty();
         if (showList) initContents(narrow ? y + 25 : y + 66, narrow ? y + 63 : y + 104);
         if (showArticle) initArticle(book.leafX(true), w);
         else if (article != null) article.visible = false;
@@ -186,11 +190,11 @@ public final class KingdomGuideScreen extends Screen implements GuideArticle.Rea
 
     private void initContents(int buttonY, int top) {
         int x = book.leafX(false), w = book.leafWidth(), half = (w - 4) / 2;
-        control("chapters", BookButton.builder(label("chapters"), b -> { contents = Contents.CHAPTERS; offset = 0; rebuild(); })
-                .bounds(x, buttonY, half, 20).build().selected(contents == Contents.CHAPTERS)).active = contents != Contents.CHAPTERS;
+        control("chapters", BookButton.builder(label("chapters"), b -> { if (contents != Contents.CHAPTERS) { contents = Contents.CHAPTERS; offset = 0; rebuild(); } })
+                .bounds(x, buttonY, half, 20).build().selected(contents == Contents.CHAPTERS));
         control("saved", BookButton.builder(label("saved", "Saved"), b -> { contents = Contents.SAVED; offset = 0; rebuild(); })
                 .bounds(x + half + 4, buttonY, w - half - 4, 20)
-                .tooltip(Tooltip.create(label("saved.help", "Your bookmarks and recently read topics, kept on this computer."))).build().selected(contents == Contents.SAVED)).active = contents != Contents.SAVED;
+                .tooltip(Tooltip.create(label("saved.help", "Your bookmarks and recently read topics, kept on this computer."))).build().selected(contents == Contents.SAVED));
         listTop = top + (frontispiece() ? Math.min(68, w / 3) + 8 : 0);
         rows = Math.max(1, (book.footer() - 8 - listTop) / 21);
         List<Runnable> actions = new ArrayList<>();
@@ -221,18 +225,17 @@ public final class KingdomGuideScreen extends Screen implements GuideArticle.Rea
             int index = i + offset;
             var row = BookButton.builder(labels.get(index), b -> actions.get(index).run()).bounds(x, listTop + i * 21, w, 20)
                     .tooltip(Tooltip.create(tips.get(index))).build().kind(BookButton.Kind.INDEX).selected(current.get(index));
-            row.active = !current.get(index);
             control("row:" + index, row);
         }
-        if (contents == Contents.TOPICS && labels.isEmpty() && !query.isEmpty())
-            control("clear", BookButton.builder(label("clear_search", "Clear search"), b -> { query = ""; contents = Contents.CHAPTERS; offset = 0; rebuild(); })
-                    .bounds(x, listTop + 44, w, 20).build());
         int pages = Math.max(1, (labels.size() + rows - 1) / rows), page = offset / rows + 1;
-        control("contents_previous", BookButton.builder(label("previous_contents"), b -> { offset = Math.max(0, offset - rows); turnSound(); rebuild(); })
-                .bounds(x, book.footer(), 24, 20).tooltip(Tooltip.create(label("previous_contents"))).build().glyph("‹")).active = offset > 0;
-        control("contents_next", BookButton.builder(label("next_contents"), b -> { offset += rows; turnSound(); rebuild(); })
-                .bounds(x + 28, book.footer(), 24, 20).tooltip(Tooltip.create(label("next_contents"))).build().glyph("›")).active = offset + rows < labels.size();
-        contentsPage = label("contents_page", "Page %s of %s", page, pages);
+        if (pages > 1) {
+            control("contents_previous", BookButton.builder(label("previous_contents"), b -> { offset = Math.max(0, offset - rows); turnSound(); rebuild(); })
+                    .bounds(x, book.footer(), 24, 20).tooltip(Tooltip.create(label("previous_contents"))).build().glyph("‹")).active = offset > 0;
+            control("contents_next", BookButton.builder(label("next_contents"), b -> { offset += rows; turnSound(); rebuild(); })
+                    .bounds(x + 28, book.footer(), 24, 20).tooltip(Tooltip.create(label("next_contents"))).build().glyph("›")).active = offset + rows < labels.size();
+        }
+        contentsPage = pages > 1 ? label("contents.position", "Contents %s / %s", page, pages)
+                : label("contents.count", "Entries: %s", labels.size());
     }
 
     private boolean frontispiece() { return !narrow && contents == Contents.CHAPTERS && book.height() >= 340; }
@@ -247,7 +250,7 @@ public final class KingdomGuideScreen extends Screen implements GuideArticle.Rea
         Entry current = byId.get(selected);
         Component heading = current == null ? getTitle() : Component.literal(current.title());
         int panelTop = headingTop() + headingLines().size() * 11 + 19;
-        int panelHeight = Math.max(36, book.footer() - 26 - panelTop);
+        int panelHeight = Math.max(36, book.footer() - 16 - panelTop);
         if (article == null) article = new RichPanel(x, panelTop, w, panelHeight, heading).manuscript();
         else article.place(x, panelTop, w, panelHeight);
         article.visible = true;
@@ -268,18 +271,14 @@ public final class KingdomGuideScreen extends Screen implements GuideArticle.Rea
                     .tooltip(Tooltip.create(marked ? label("bookmark.remove.help", "Remove this topic from your bookmarks.")
                             : label("bookmark.add.help", "Keep this topic under Saved for quick access."))).build().kind(BookButton.Kind.RIBBON).glyph(marked ? "★" : "☆"));
         }
-        control("page_previous", BookButton.builder(label("leaf.previous"), b -> turnLeaf(-1)).bounds(x, book.footer() - 23, 26, 19)
-                .tooltip(Tooltip.create(label("leaf.previous.help"))).build().glyph("‹"));
-        control("page_next", BookButton.builder(label("leaf.next"), b -> turnLeaf(1)).bounds(x + w - 26, book.footer() - 23, 26, 19)
-                .tooltip(Tooltip.create(label("leaf.next.help"))).build().glyph("›"));
         List<Entry> ordered = ordered();
         int index = current == null ? -1 : ordered.indexOf(current);
         control("previous", BookButton.builder(label("previous_topic.arrow", "◀ Previous topic"), b -> go(ordered.get(index - 1).id(), true))
                 .bounds(x, book.footer(), 26, 20).tooltip(Tooltip.create(index > 0 ? Component.literal(ordered.get(index - 1).title())
-                        : label("previous_topic.none", "This is the first topic here."))).build().glyph("«")).active = index > 0;
+                        : label("previous_topic.none", "This is the first topic here."))).build().glyph("‹")).active = index > 0;
         control("next", BookButton.builder(label("next_topic.arrow", "Next topic ▶"), b -> go(ordered.get(index + 1).id(), true))
                 .bounds(x + 30, book.footer(), 26, 20).tooltip(Tooltip.create(index >= 0 && index + 1 < ordered.size()
-                        ? Component.literal(ordered.get(index + 1).title()) : label("next_topic.none", "This is the last topic here."))).build().glyph("»")).active = index >= 0 && index + 1 < ordered.size();
+                        ? Component.literal(ordered.get(index + 1).title()) : label("next_topic.none", "This is the last topic here."))).build().glyph("›")).active = index >= 0 && index + 1 < ordered.size();
         boolean operatorOnly = current != null && current.operatorTask() && !operator();
         String target = current == null ? "" : operatorOnly ? current.playerTask() : current.task();
         Component openLabel = !operatorOnly ? label("open_task") : target.isEmpty() ? label("operators_only") : label("open_related_task");
@@ -314,7 +313,8 @@ public final class KingdomGuideScreen extends Screen implements GuideArticle.Rea
     // ------------------------------------------------------------------ navigation
 
     private Place here() {
-        return new Place(selected, query, category, contents, offset, article == null ? null : article.anchor());
+        return new Place(selected, query, category, contents, offset, article == null ? null : article.anchor(),
+                article == null ? null : article.focusedTarget(), showingContents);
     }
 
     /** Opens a topic; {@code remember} keeps the current place for Back. */
@@ -362,10 +362,11 @@ public final class KingdomGuideScreen extends Screen implements GuideArticle.Rea
         selected = place.topic();
         showCommands = false;
         if (changed) pendingAnchor = place.anchor();
-        if (narrow) showingContents = false;
+        showingContents = place.showingContents();
         rebuild();
-        if (!changed && place.anchor() != null) article.setPieces(article.pieces(), place.anchor());
-        setFocused(controls.get("back") != null && controls.get("back").active ? controls.get("back") : article);
+        if (!changed && place.anchor() != null && article != null) article.setPieces(article.pieces(), place.anchor());
+        if (article != null && article.visible && place.focus() != null && article.focusTarget(place.focus())) setFocused(article);
+        else setFocused(controls.get("back") != null && controls.get("back").active ? controls.get("back") : article);
     }
 
     /** Rebuilds the widgets, keeping the article's reading position, its focused link and the focused control. */
@@ -414,7 +415,8 @@ public final class KingdomGuideScreen extends Screen implements GuideArticle.Rea
                 graphics.drawWordWrap(font, query.isEmpty() ? label("no_results") : label("no_results.help", "No topics match “%s”. Try fewer or different words, such as job, treaty or recipe.", query), lx + 2, listTop + 2, w - 4, BookSkin.INK);
             if (contents == Contents.SAVED && saved().isEmpty())
                 graphics.drawWordWrap(font, label("saved.empty", "No saved topics yet. Use ☆ Bookmark on a topic, or read a few topics to see them here."), lx + 2, listTop + 2, w - 4, BookSkin.INK);
-            BookSkin.title(graphics, font, contentsPage, lx + 58, book.footer() + 6, w - 58 - (narrow ? 58 : 0));
+            int gutter = controls.containsKey("contents_previous") ? 56 : 0;
+            BookSkin.title(graphics, font, contentsPage, lx + gutter, book.footer() + 6, w - gutter - (narrow ? 56 : 0));
         }
         if (!narrow || !showingContents) {
             int x = book.leafX(true), headingY = headingTop();
@@ -427,9 +429,9 @@ public final class KingdomGuideScreen extends Screen implements GuideArticle.Rea
             int index = current == null ? -1 : ordered.indexOf(current);
             BookSkin.title(graphics, font, label("folio.topic", index + 1, ordered.size()), x, positionY, w);
             BookSkin.divider(graphics, x + 4, positionY + 11, w - 8);
-            BookSkin.title(graphics, font, label("folio.page", article.pageIndex() + 1, article.pageCount()), x + 30, book.footer() - 17, w - 60);
-            controls.get("page_previous").active = article.scroll() > 0;
-            controls.get("page_next").active = article.pageIndex() + 1 < article.pageCount();
+            if (article.pageCount() > 1) BookSkin.title(graphics, font,
+                    label("reading.progress", "Reading position %s / %s", article.pageIndex() + 1, article.pageCount()),
+                    x, book.footer() - 12, w);
         }
         super.render(graphics, mouseX, mouseY, partial);
     }
@@ -437,15 +439,16 @@ public final class KingdomGuideScreen extends Screen implements GuideArticle.Rea
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
         if (key == GLFW.GLFW_KEY_F && (Screen.hasControlDown() || (modifiers & GLFW.GLFW_MOD_CONTROL) != 0)) { setFocused(search); return true; }
         if (key == GLFW.GLFW_KEY_LEFT && (Screen.hasAltDown() || (modifiers & GLFW.GLFW_MOD_ALT) != 0)) { back(); return true; }
-        if (search == null || !search.isFocused()) {
-            if (key == GLFW.GLFW_KEY_PAGE_DOWN || key == GLFW.GLFW_KEY_PAGE_UP) {
-                int direction = key == GLFW.GLFW_KEY_PAGE_DOWN ? 1 : -1;
-                if (narrow && showingContents) {
-                    var button = controls.get(direction > 0 ? "contents_next" : "contents_previous");
-                    if (button instanceof Button page && page.active) page.onPress();
-                } else turnLeaf(direction);
-                return true;
-            }
+        if (key == GLFW.GLFW_KEY_ESCAPE && (!history.isEmpty() || parent != null)) { back(); return true; }
+        if ((key == GLFW.GLFW_KEY_PAGE_DOWN || key == GLFW.GLFW_KEY_PAGE_UP) && (search == null || !search.isFocused())) {
+            int direction = key == GLFW.GLFW_KEY_PAGE_DOWN ? 1 : -1;
+            boolean listFocused = narrow && showingContents || controls.entrySet().stream()
+                    .anyMatch(entry -> entry.getKey().startsWith("row:") && entry.getValue() == getFocused());
+            if (listFocused) {
+                var button = controls.get(direction > 0 ? "contents_next" : "contents_previous");
+                if (button instanceof Button page && page.active) page.onPress();
+            } else turnLeaf(direction);
+            return true;
         }
         return super.keyPressed(key, scan, modifiers);
     }

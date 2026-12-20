@@ -118,6 +118,9 @@ public final class WarfareState {
     public Map<UUID, MilitarySiteModel.MilitarySite> sites = new TreeMap<>();
     public Map<UUID, FieldOrderModel.FieldOrder> fieldOrders = new TreeMap<>();
     public Map<UUID, FieldOrderModel.SelectionHandle> selectionHandles = new TreeMap<>();
+    /** A blank snapshot means the world owns this UUID, including while its chunk is unloaded. */
+    public record ServicePerson(UUID uuid, String snapshot, long epoch) {}
+    public Map<UUID, ServicePerson> servicePeople = new TreeMap<>();
     public Map<UUID, FieldOrderModel.ResidentLease> residentLeases = new TreeMap<>();
     public Map<UUID, CoalitionEngine.DiplomaticPact> pacts = new TreeMap<>();
     public Map<UUID, UtilityPlanner.RulerPersonality> personalities = new TreeMap<>();
@@ -172,6 +175,12 @@ public final class WarfareState {
         if (sites == null) sites = new TreeMap<>();
         if (fieldOrders == null) fieldOrders = new TreeMap<>();
         if (selectionHandles == null) selectionHandles = new TreeMap<>();
+        if (servicePeople == null) servicePeople = new TreeMap<>();
+        var seenPeople = new HashSet<UUID>();
+        servicePeople.forEach((id, person) -> {
+            if (person.snapshot() == null || person.uuid() == null || !seenPeople.add(person.uuid()))
+                throw new IllegalArgumentException("Invalid military identity " + id);
+        });
         if (residentLeases == null) residentLeases = new TreeMap<>();
         if (pacts == null) pacts = new TreeMap<>();
         if (personalities == null) personalities = new TreeMap<>();
@@ -286,6 +295,7 @@ public final class WarfareState {
         copy.sites.putAll(sites);
         copy.fieldOrders.putAll(fieldOrders);
         copy.selectionHandles.putAll(selectionHandles);
+        copy.servicePeople.putAll(servicePeople);
         copy.residentLeases.putAll(residentLeases);
         copy.pacts.putAll(pacts);
         copy.personalities.putAll(personalities);

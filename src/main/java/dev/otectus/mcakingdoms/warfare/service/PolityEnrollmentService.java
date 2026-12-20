@@ -162,7 +162,7 @@ public final class PolityEnrollmentService {
         int adults = 0;
         int children = 0;
         for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, area)) {
-            if (entity.isRemoved() || !entity.isAlive()) continue;
+            if (entity.isRemoved() || !entity.isAlive() || dev.otectus.mcakingdoms.compat.EntityFilters.isExcluded(entity)) continue;
             if (entity instanceof AbstractVillager villager) {
                 if (villager.isBaby()) children++;
                 else adults++;

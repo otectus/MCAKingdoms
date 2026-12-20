@@ -126,8 +126,10 @@ public final class Fiscal {
         var existing = taxpayer(s, realm, player, kind, businessStore);
         if (existing.isPresent()) {
             Taxpayer t = existing.get();
+            if (name != null && !name.isEmpty()) t.playerName = name;
             if (t.closedAt >= 0) {
                 t.closedAt = -1;
+                t.closeReason = "";
                 t.settlement = settlement;
                 Ordinance o = inForce(s, realm, s.clock).orElse(null);
                 if (o != null) {
@@ -139,6 +141,8 @@ public final class Fiscal {
                     long period = periodIndex(t, o, s.clock);
                     if (period > t.nextPeriod) t.nextPeriod = period;
                 }
+            } else if (settlement != null && !settlement.equals(t.settlement)) {
+                t.settlement = settlement;
             }
             return t;
         }
@@ -161,7 +165,38 @@ public final class Fiscal {
 
     /** Stops future dues from {@code s.clock}; issued assessments stay. Closure is never backdated. */
     public static void close(RealmState s, Taxpayer t) {
-        if (t.closedAt < 0) t.closedAt = s.clock;
+        close(s, t, "");
+    }
+
+    public static void close(RealmState s, Taxpayer t, String reason) {
+        if (t.closedAt < 0) {
+            t.closedAt = s.clock;
+            t.closeReason = reason == null ? "" : reason;
+        }
+    }
+
+    /** Total minor units of unconfirmed pending payments (tax, seizure, bail) against {@code taxpayerId}. */
+    public static long pendingTaxPayment(RealmState s, UUID taxpayerId) {
+        if (s == null || taxpayerId == null) return 0L;
+        long sum = 0L;
+        String taxPrefix = "TAX:" + taxpayerId;
+        String seizurePrefix = "SEIZURE:" + taxpayerId;
+        for (Economy.Store st : s.stores.values()) {
+            for (Economy.Unconfirmed u : st.unconfirmed.values()) {
+                if (!"DEPOSIT".equals(u.direction)) continue;
+                boolean matches = taxPrefix.equals(u.purpose) || seizurePrefix.equals(u.purpose);
+                if (!matches && u.purpose != null && u.purpose.startsWith("BAIL:")) {
+                    try {
+                        UUID kId = UUID.fromString(u.purpose.substring("BAIL:".length()));
+                        var k = s.custody.get(kId);
+                        var c = k == null || k.caseId == null ? null : s.cases.get(k.caseId);
+                        if (c != null && taxpayerId.equals(c.taxpayer)) matches = true;
+                    } catch (IllegalArgumentException ignored) { }
+                }
+                if (matches) sum = Math.addExact(sum, s.currencyOf(st.realm).value(u.goods));
+            }
+        }
+        return sum;
     }
 
     public static long periodStart(Taxpayer t, Ordinance o, long k) {
@@ -519,7 +554,14 @@ public final class Fiscal {
         p.operation = operation;
         long left = amount;
         List<Assessment> order = new ArrayList<>();
-        if (chosen != null && s.assessments.containsKey(chosen)) order.add(s.assessments.get(chosen));
+        if (chosen != null) {
+            Assessment picked = s.assessments.get(chosen);
+            if (picked == null || !t.id.equals(picked.taxpayer) || !t.realm.equals(picked.realm)
+                    || picked.status == AssessmentStatus.WAIVED || picked.outstanding() <= 0) {
+                throw new IllegalArgumentException("Chosen assessment is invalid, waived, already settled, or belongs to a different account");
+            }
+            order.add(picked);
+        }
         List<Assessment> rest = new ArrayList<>();
         for (Assessment a : s.assessments.values()) if (t.id.equals(a.taxpayer) && a.outstanding() > 0 && a.status != AssessmentStatus.WAIVED && !a.id.equals(chosen)) rest.add(a);
         rest.sort(Comparator.<Assessment>comparingInt(a -> a.status == AssessmentStatus.APPEALED ? 1 : 0).thenComparingLong(a -> a.dueAt).thenComparing(a -> a.id));

@@ -133,7 +133,6 @@ public final class WarRoomV2Screen extends Screen {
                     .bounds(bx, by, tabW, 20)
                     .build()
                     .selected(s == activeSurface);
-            btn.active = s != activeSurface;
             addRenderableWidget(btn);
         }
 
@@ -175,6 +174,7 @@ public final class WarRoomV2Screen extends Screen {
     }
 
     private void switchSurface(Surface next) {
+        if (activeSurface == next) return;
         this.activeSurface = next;
         this.surfaceScroll = 0;
         rebuildWidgets();
@@ -223,12 +223,11 @@ public final class WarRoomV2Screen extends Screen {
         }
         return switch (activeSurface) {
             case OVERVIEW -> {
-                if (settlementId != null && !v2.settlementVisible()) {
-                    yield t("summary.no_settlement", "This settlement is no longer available.");
-                }
                 String kStr = v2.kingdomName().isBlank() ? "-" : Component.translatable(v2.kingdomName()).getString();
                 String pStr = v2.controllingPolity().isBlank() ? "-" : v2.controllingPolity();
-                yield t("summary.overview", "Government: %s · Realm Council: %s · %s · Wars: %s · Pacts: %s",
+                if (settlementId != null && !v2.settlementVisible())
+                    yield t("summary.no_settlement", "This settlement is no longer available.");
+                yield t("summary.overview.context", "Cultural kingdom: %s · Governing polity: %s · %s · Wars: %s · Pacts: %s",
                         kStr, pStr, v2.underSiege() ? t("status.siege", "Under siege").getString() : t("status.calm", "At peace").getString(),
                         v2.activeWars(), v2.activePacts());
             }
@@ -260,9 +259,9 @@ public final class WarRoomV2Screen extends Screen {
                     }
                     if (count >= 4) break;
                 }
-                yield sb.length() > 0 ? Component.literal(sb.toString()) : t("body.legacy", defaultBodyFor(Surface.LEGACY));
+                yield sb.length() > 0 ? Component.literal(sb.toString()) : Component.empty();
             }
-            case MAP -> t("body.map", defaultBodyFor(Surface.MAP));
+            case MAP -> Component.empty();
         };
     }
 
@@ -308,7 +307,12 @@ public final class WarRoomV2Screen extends Screen {
         List<ActionSpec> actions = new ArrayList<>();
         switch (activeSurface) {
             case OVERVIEW -> {
-                actions.add(taskAction("action.inspect_here", "Inspect Local Control", "warfare.here", ""));
+                if (settlementId != null && snapshot != null && snapshot.settlementVisible()) {
+                    actions.add(new ActionSpec(t("action.local_record", "Local Control and Campaigns"),
+                            () -> minecraft.setScreen(new dev.otectus.mcakingdoms.client.WarRoomScreen(this, settlementId, settlementName))));
+                } else if (settlementId == null) {
+                    actions.add(taskAction("action.inspect_here", "Inspect Local Control", "warfare.here", ""));
+                }
                 actions.add(taskAction("action.enlist", "Volunteer for Service", "warfare.enlist", settlementPrefill()));
                 actions.add(taskAction("action.contract", "Service & Relief Contracts", "warfare.service_contract", settlementPrefill()));
                 actions.add(taskAction("action.features", "Server Features & Access", "help.available", ""));
@@ -476,10 +480,9 @@ public final class WarRoomV2Screen extends Screen {
         var v2 = snapshot;
         String presetName = v2 != null ? v2.effectivePreset()
                 : WarfareConfig.get(WarfareConfig.Presets.PRESET, WarfareConfig.Presets.WarfarePreset.LIVING_WORLD).name();
-        String subtitle = settlementName.isEmpty()
-                ? t("preset_line", "Ruleset preset: %s", presetName).getString()
-                : settlementName + " · " + presetName;
-        gfx.drawString(font, font.plainSubstrByWidth(subtitle, usableW), lx, folio.y() + 28, BookSkin.MUTED, false);
+        Component subtitle = settlementName.isEmpty() ? t("preset_line", "Ruleset preset: %s", presetName)
+                : t("selected_settlement", "%s · Ruleset: %s", settlementName, presetName);
+        BookSkin.title(gfx, font, subtitle, lx, folio.y() + 28, usableW);
 
         int tabCount = visibleTabs().length;
         int ty = Math.max(4, folio.y() + 42);

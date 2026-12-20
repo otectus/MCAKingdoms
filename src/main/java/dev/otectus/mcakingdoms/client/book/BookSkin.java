@@ -35,10 +35,14 @@ public final class BookSkin {
         return sink -> text.accept((index, style, codepoint) -> sink.accept(index, style.withColor(color), codepoint));
     }
 
+    public static int thumbHeight(int height, int innerHeight) {
+        return Math.min(height, Math.max(12, height * height / Math.max(1, innerHeight)));
+    }
+
     /** The paper field's thumb uses the native scrollbar hit area and scroll range. */
     public static void scrollbar(GuiGraphics g, int x, int top, int height, int innerHeight, double scroll, int maxScroll) {
         if (maxScroll <= 0 || height <= 0) return;
-        int thumb = Math.min(height, Math.max(12, height * height / Math.max(1, innerHeight)));
+        int thumb = thumbHeight(height, innerHeight);
         int y = top + (int) (scroll / maxScroll * (height - thumb));
         g.fill(x + 2, top, x + 6, top + height, 0xFFB5A180);
         g.fill(x + 1, y, x + 7, y + thumb, 0xFF000000 | MUTED);
@@ -132,6 +136,10 @@ public final class BookSkin {
         corner(g, x + width - 6, y + 5, -1, 1);
         corner(g, x + 5, y + height - 6, 1, -1);
         corner(g, x + width - 6, y + height - 6, -1, -1);
+    }
+
+    public static void headerBand(GuiGraphics g, int x, int y, int width, int height) {
+        nineSlice(g, MATERIALS, x, y, width, height, 6, 128, 128, 0, 0);
     }
 
     private static void leaf(GuiGraphics g, int x, int y, int w, int h, boolean left) {

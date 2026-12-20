@@ -28,11 +28,12 @@ import static dev.otectus.mcakingdoms.interaction.ActionRegistry.*;
  * <p>Protocol 3 adds the catalogue index (searched on the client in its own language), review editing ({@code EDIT}),
  * step counts, stable option identities and server-validated next steps. Protocol 4 adds the start view ({@code START}),
  * each index entry's category and availability, the review's task-specific confirm label ({@link Reply#action}), the
- * result's status and a Book topic to learn more. Client and server must run the same build.
+ * result's status and a Book topic to learn more. Protocol 6 adds server-side APPLY requirement re-verification,
+ * presentation metadata in {@code INDEX}, and story-first {@code START} hub payloads. Client and server must run the same build.
  */
 public final class InteractionNetwork {
     public static final UUID NONE=new UUID(0,0);
-    public static final String PROTOCOL="5";
+    public static final String PROTOCOL="6";
     public record OpenTaskPacket(String task,String search,String prefill) implements CustomPacketPayload {
         public static final Type<OpenTaskPacket> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("mcakingdoms", "open_task"));
         public static final StreamCodec<FriendlyByteBuf, OpenTaskPacket> STREAM_CODEC = StreamCodec.ofMember(
@@ -220,7 +221,19 @@ public final class InteractionNetwork {
                 edit(s,index);
             }else if(q.operation().equals("APPLY")){
                 if(s.field!=s.task.fields().size())throw fail("apply.incomplete","Complete the form first.");
-                validate(p,s);var c=s.context(p);String now=s.task.version().apply(c);
+                var avail=TaskMeta.availability(s.task,p.getServer());
+                if(!avail.usable())return unavailable(q,s.task,avail);
+                validate(p,s);var c=s.context(p);
+                if(s.task.consequential()){
+                    var reqs=ActionRegistry.requirements(s.task,c);
+                    if(reqs.stream().anyMatch(r->r.check()==Requirement.Check.UNMET)){
+                        s.notice=msg("apply.requirements_unmet","Requirements are no longer met. Review the conditions below before applying.").copy().withStyle(ChatFormatting.RED);
+                        s.state=UUID.randomUUID();
+                        s.lastReply=form(p,q,s);
+                        return s.lastReply;
+                    }
+                }
+                String now=s.task.version().apply(c);
                 if(!s.version.equals(now)){
                     // AUD-10: the review stays open with every answer kept; it says what changed and is shown again from current records.
                     var parts=Review.changed(s.version,now);
@@ -513,14 +526,46 @@ public final class InteractionNetwork {
      * The authorized catalogue for client-side search in the player's own language: ids, the consequential flag and English
      * fallbacks (help only where no bundled key exists). Bounded by the task registry; opening a task is still validated here.
      */
+    private static TaskMeta.ViewerContext viewerContext(ServerPlayer p){
+        if(p==null||p.getServer()==null)return TaskMeta.ViewerContext.VISITOR;
+        try{
+            var server=p.getServer();
+            var api=dev.otectus.mcakingdoms.api.McaKingdomsApi.get(server);
+            var here=api.getSettlementAt(p.serverLevel(),p.blockPosition());
+            UUID hereId=here.map(s->s.id()).orElse(null);
+            var auth=dev.otectus.mcakingdoms.politics.AuthorityResolver.resolve(server,p,hereId);
+            var story=dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().localStory(server,p,hereId);
+            var res=api.getResidence(p);
+            boolean bed=hereId!=null&&dev.otectus.mcakingdoms.citizen.ResidenceRegistration.evidence(p).settlement().map(s->s.id().equals(hereId)).orElse(false);
+            boolean inGuild=false;
+            try{inGuild=!dev.otectus.mcakingdoms.api.factions.organization.OrganizationApi.get(server).ownSnapshot(p).memberships().isEmpty();}catch(RuntimeException ignored){}
+            boolean enlisted=false;
+            try{enlisted=dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(server).current().careers.containsKey(p.getUUID());}catch(RuntimeException ignored){}
+            boolean leader=auth.actingRole()==dev.otectus.mcakingdoms.politics.AuthorityResolver.ActingRole.SOVEREIGN
+                    ||auth.actingRole()==dev.otectus.mcakingdoms.politics.AuthorityResolver.ActingRole.LEADER
+                    ||auth.actingRole()==dev.otectus.mcakingdoms.politics.AuthorityResolver.ActingRole.REGENT
+                    ||auth.realms().viewerIsRuler();
+            boolean official=auth.viewerHasLocalAuthority()||auth.viewerHasRealmAuthority()||!auth.realms().localRoles().isEmpty();
+            boolean residentHere=hereId!=null&&res.map(r->r.id().equals(hereId)).orElse(false);
+            return new TaskMeta.ViewerContext(p.hasPermissions(2),here.isPresent(),res.isPresent(),bed,residentHere,
+                    inGuild,official,leader,enlisted,story.urgentBill()!=null,story.activeJob()!=null);
+        }catch(RuntimeException unavailable){return new TaskMeta.ViewerContext(p.hasPermissions(2),false,false,false,false,false,false,false,false,false,false);}
+    }
+
     private static Reply index(ServerPlayer p,Request q){
         var tasks=new JsonArray();
         // Unavailable tasks often share one reason (every task of a provider the server lacks): each distinct reason is sent
         // once, in "reasons", and an entry names it by position ("q").
         var reasons=new JsonArray();var reasonIds=new HashMap<String,Integer>();
+        TaskMeta.ViewerContext viewer=viewerContext(p);
         for(var t:tasks(p).stream().sorted(Comparator.comparing(Task::category).thenComparing(Task::title)).toList()){
-            var entry=new JsonObject();entry.addProperty("i",t.id());entry.addProperty("c",t.consequential());entry.addProperty("t",t.title());entry.addProperty("g",t.category());
+            var vis=TaskMeta.visibility(t,p.getServer(),p,viewer);
+            if(vis==TaskMeta.Visibility.PRIVATE)continue;
+            var entry=new JsonObject();entry.addProperty("i",t.id());if(t.consequential())entry.addProperty("c",true);if(!LocalizedText.has("en_us",t.titleKey()))entry.addProperty("t",t.title());entry.addProperty("g",t.category());
             entry.addProperty("p",TaskMeta.group(t).name());
+            entry.addProperty("x",TaskMeta.presentation(t).context().ordinal());
+            if(vis==TaskMeta.Visibility.LEARN_HOW)entry.addProperty("v","L");
+            else if(vis==TaskMeta.Visibility.IRRELEVANT)entry.addProperty("v","I");
             if(!LocalizedText.has("en_us",t.helpKey()))entry.addProperty("h",t.help());
             // Unavailable features stay listed with their reason, so players learn what the server lacks instead of guessing.
             var availability=TaskMeta.availability(t,p.getServer());

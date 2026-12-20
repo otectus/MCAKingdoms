@@ -62,6 +62,11 @@
           "text": "Los reinos comercian con sus excedentes: un contrato reserva primero las mercancías del vendedor y el dinero del comprador, una caravana las lleva en tiempo real por una ruta y el comprador paga una sola vez por lo que llega. Un paso dañado detiene las caravanas hasta que se repara."
         },
         {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "Con Numismatic Overhaul instalado en un reino de monedas, Depositar desde monedero Numismatic transfiere directamente desde tu monedero personal hacia tu caja fuerte, puesto o la tesorería del asentamiento actual (incluso con el inventario vacío), dejando cualquier resto de bronce inferior a una unidad menor intacto en tu monedero. Los reinos existentes conservan la moneda con la que fueron fundados."
+        },
+        {
           "id": "recipe_storehouse",
           "type": "recipe",
           "recipe": "mcakingdoms:storehouse",
@@ -108,7 +113,8 @@
       "body": [
         "Un reino publica una ordenanza: cuotas para residentes registrados, una parte de los ingresos de negocios registrados y gravámenes sobre su propia producción y comercio. Los cambios rigen desde el día siguiente; una factura ya emitida nunca cambia de precio. Registrar mi residencia para impuestos muestra las condiciones antes de que aceptes.",
         "Los impuestos avanzan mientras el servidor funciona, estés conectado o no, y se detienen con el servidor detenido. Cada factura vence al final de su periodo y luego tiene un periodo de gracia. Después se añade una multa una vez por intervalo incumplido, hasta un tope publicado. Puedes pagar una parte o todo, pagar por adelantado, configurar el pago automático desde tu cofre fuerte, pedir plazos o recurrir una factura.",
-        "Si una deuda se sigue ignorando, los pasos llegan con un intervalo entre ellos: se autoriza el cobro, luego pueden embargarse tus almacenes registrados (primero el dinero, después bienes con una valoración fija), luego se emite una orden de arresto y, al final, el reino puede declararte proscrito allí. Nadie es arrestado en ausencia ni teletransportado al conectarse: un guardia que te encuentra te pide que te entregues, y Entregarse a una orden te lleva a una celda real. Pagar, recurrir o cumplir tu condena lo termina."
+        "Si una deuda se sigue ignorando, los pasos llegan con un intervalo entre ellos: se autoriza el cobro, luego pueden embargarse tus almacenes registrados (primero el dinero, después bienes con una valoración fija), luego se emite una orden de arresto y, al final, el reino puede declararte proscrito allí. Nadie es arrestado en ausencia ni teletransportado al conectarse: un guardia que te encuentra te pide que te entregues, y Entregarse a una orden te lleva a una celda real. Pagar, recurrir o cumplir tu condena lo termina.",
+        "No pudiste pagar una factura de impuestos: los asentamientos sin una tesorería válida pausan los cobros y sanciones de forma limpia bajo una retención de pago; no se acumulan multas ocultas ni escaladas de arresto durante la pausa, y las facturas pendientes de un antiguo hogar cerrado siguen pagables al viajar. Cada pago guarda un recibo confirmado por asentamiento y nunca cobra a otros reinos."
       ],
       "commands": [
         "/kingdoms realm taxes",

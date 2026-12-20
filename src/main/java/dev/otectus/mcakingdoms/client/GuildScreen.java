@@ -62,7 +62,7 @@ public final class GuildScreen extends Screen {
         addRenderableWidget(BookButton.builder(Component.translatable("civic.mcakingdoms.refresh"), b -> request(index)).bounds(x+26+quarter+20,footer,quarter-8,20).build()).active=pending==null;
         addRenderableWidget(BookButton.builder(t("help","Help"), b -> {refreshOnReturn=true;minecraft.setScreen(new KingdomGuideScreen(this,"guild_requirements"));}).bounds(x+30+2*quarter+12,footer,quarter-8,20)
                 .tooltip(Tooltip.create(t("help.tip","Standing, jobs and rank, in the Book."))).build());
-        addRenderableWidget(BookButton.builder(Component.translatable("gui.back"), b -> onClose()).bounds(x+34+3*quarter+4,footer,w-56-3*quarter-4,20).build());
+        addRenderableWidget(BookButton.builder(Component.translatable(parent == null ? "interaction.mcakingdoms.close" : "gui.back"), b -> onClose()).bounds(x+34+3*quarter+4,footer,w-56-3*quarter-4,20).build());
         if(refreshOnReturn&&pending==null){refreshOnReturn=false;request(index);}
         else if(view==null&&pending==null) request(index);
     }
@@ -82,11 +82,10 @@ public final class GuildScreen extends Screen {
         out.add(Pieces.heading("membership",t("section.membership","Membership")));
         out.add(Pieces.callout("membership_text", g.member() ? Pieces.Tone.TIP : Pieces.Tone.NOTE, null, CivicViews.decode(g.membership())));
         out.add(Pieces.heading("progress",t("section.progress","Progress")));
+        out.add(Pieces.fields("rank", List.of(new Pieces.Field(t("rank.current", "Current rank"), CivicViews.decode(g.rank())))));
         if(g.nextRankStanding()>=0)out.add(Pieces.progress("standing",t("progress.standing","Guild standing toward %s",CivicViews.decode(g.nextRank())),g.standing(),g.nextRankStanding(),null));
         else out.add(Pieces.text("standing",t("progress.standing.max","Guild standing: %s (no higher rank)",g.standing())));
-        out.add(Pieces.fields("progress_fields",List.of(new Pieces.Field(t("progress.deeds","Different service jobs completed"),Component.literal(Integer.toString(g.deeds()))),
-                new Pieces.Field(t("progress.rank","Rank"),CivicViews.decode(g.rank())))));
-        out.add(Pieces.text("progress_note",t("progress.note","Standing and different jobs are checked separately; each service below shows the numbers it needs."),Pieces.MUTED,0));
+        out.add(Pieces.fields("progress_fields",List.of(new Pieces.Field(t("progress.deeds","Different service jobs completed"),Component.literal(Integer.toString(g.deeds()))))));
         var description=CivicViews.decode(g.description());
         if(!description.getString().isBlank())out.add(Pieces.text("description",description,Pieces.MUTED,0));
         out.add(Pieces.heading("services",t("section.services","Services")));
@@ -99,7 +98,7 @@ public final class GuildScreen extends Screen {
             out.add(Pieces.requirements("service_"+n,t("service.title","%s — %s",service.nameComponent(),status),rows,null));
             var actions=new ArrayList<RichPanel.Target>();
             if(!service.task().isEmpty())actions.add(Pieces.button("use_"+n,t("service.use","Use: %s",service.nameComponent()),t("service.use.help","Opens the task with this guild chosen; its review shows what happens before anything does."),
-                    ()->openTask(service.task(),Map.of("organization",view.organization())),pending==null));
+                    ()->openTask(service.task(),Map.of("organization",view.organization())),pending==null&&service.decision().equals("ALLOW")));
             if(!service.permission().endsWith(":hospitality")&&!service.permission().endsWith(":workshop"))
                 actions.add(Pieces.button("explain_"+n,t("service.explain","Explain this service's requirements"),t("service.explain.help","The current decision and every requirement, from the guild's rules."),
                         ()->openTask("civic.explain",Map.of("organization",view.organization(),"permission",service.permission())),pending==null));
@@ -120,6 +119,8 @@ public final class GuildScreen extends Screen {
     }
     public static void receive(CivicNetwork.Reply reply) {
         if (!(Minecraft.getInstance().screen instanceof GuildScreen screen) || !reply.request().equals(screen.pending)) return;
+        if (screen.view != null && !screen.view.organization().equals(reply.view().organization()) && screen.record != null)
+            screen.record.setPieces(List.of());
         screen.view=reply.view(); screen.index=reply.view().index(); screen.pending=null; screen.timeout=0;
         screen.outcome=reply.outcome().isEmpty()?Component.empty():dev.otectus.mcakingdoms.civic.CivicText.reason(reply.outcome());
         screen.rebuildWidgets();

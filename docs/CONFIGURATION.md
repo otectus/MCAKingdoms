@@ -1,6 +1,6 @@
 # Configuration Reference
 
-MCA: Kingdoms creates **nine TOML files** inside the instance's `config/` directory in the full build (`mcakingdoms-0.5.2.jar`) or **eight TOML files** in `mcakingdoms-0.5.2-standalone.jar` (which excludes Living Realms and omits `mcakingdoms-realms-common.toml`): eight (or seven) **common** files (authoritative on the server, and on the integrated server in single-player) plus one **client** file (`mcakingdoms-client.toml`).
+MCA: Kingdoms creates **nine TOML files** inside the instance's `config/` directory in the full build (`mcakingdoms-0.5.4.jar`) or **eight TOML files** in `mcakingdoms-0.5.4-standalone.jar` (which excludes Living Realms and omits `mcakingdoms-realms-common.toml`): eight (or seven) **common** files (authoritative on the server, and on the integrated server in single-player) plus one **client** file (`mcakingdoms-client.toml`).
 
 > [!TIP]
 > **Modpacks & Dedicated Servers:** Put pre-configured common files in your instance's `config/` folder (or `defaultconfigs/` if your pack tools synchronize `config/` defaults). Never copy `mcakingdoms-client-state.json`—that file holds each player's personal bookmarks and history.
@@ -106,7 +106,7 @@ Connected Homelands (`[territory]`), core settlement recognition, civic identity
 
 ---
 
-## `mcakingdoms-client.toml` *(13 keys — Client Only)*
+## `mcakingdoms-client.toml` *(14 keys — Client Only)*
 
 Editable in `config/mcakingdoms-client.toml` or via **Kingdom Tasks → Settings** (`mcakingdoms-client-state.json` separately holds bookmarks/favourites/recents).
 
@@ -123,6 +123,7 @@ Editable in `config/mcakingdoms-client.toml` or via **Kingdom Tasks → Settings
 | `politics.notices` | `OFF` | `OFF`, `CHAT`, `BANNER` | Display server-sent political notices (`OFF`, chat line, or silent banner + chat) |
 | `politics.officeBadges` | `true` | `true` / `false` | Show office badge line above nearby public officials |
 | `politics.officeBadgeDistance` | `16` | `4`–`48` | Render distance in blocks for office badges |
+| `politics.stewardGuidance` | `IN_PERSON` | `IN_PERSON`, `LETTERS_ONLY`, `QUIET` | How Steward Briefings are delivered (`IN_PERSON` NPC approach with letter fallback, `LETTERS_ONLY`, or `QUIET` manual Journal only) |
 | `fieldHud.quietMode` | `false` | `true` / `false` | Hide the compact Field Command HUD plaque while keeping chat/War Room notices |
 | `realms.ambientNotices` | `true` | `true` / `false` | Show throttled Living Realms local notices (food shortages, public jobs, alerts) in chat |
 
@@ -159,7 +160,7 @@ Kingdom standing and optional **MCA Reputation** sync (`live`):
 
 ---
 
-## `mcakingdoms-warfare-common.toml` *(13 `[political_warfare]` keys + 22 Native Warfare keys)*
+## `mcakingdoms-warfare-common.toml` *(13 `[political_warfare]` keys + 18 Native Warfare keys = 31 keys)*
 
 ### `[political_warfare]` *(13 keys — `live` unless noted)*
 
@@ -228,7 +229,7 @@ Root-level keys (no section; `live`). Worlds still require explicit operator opt
 
 ---
 
-## `mcakingdoms-integrations-common.toml` *(55 keys)*
+## `mcakingdoms-integrations-common.toml` *(59 keys)*
 
 ### `[kingdomGating]` *(2 keys)*
 
@@ -268,7 +269,7 @@ Active only with **Recruits `1.15.2`** and the audited **Recruits: Living Villag
 | `matchDistance` | `48` | `0`–`256` | Anchor distance (blocks) to match an existing Overworld settlement |
 | `allowUnprotectedResidents` | `false` | `true` / `false` *(start)* | Allow starting a world with integrated residents even when protection hooks are inactive |
 
-### `[compat]` & Subsections *(29 keys — `live`)*
+### `[compat]` & Subsections *(33 keys — `live`)*
 
 | Key | Default | Range / Allowed | Effect |
 | --- | --- | --- | --- |
@@ -301,6 +302,10 @@ Active only with **Recruits `1.15.2`** and the audited **Recruits: Living Villag
 | `minecolonies.arrivalBanner` | `ALWAYS` | `ALWAYS`, `FIRST_VISIT`, `NEVER` | Arrival banner frequency in MineColonies colonies |
 | `minecolonies.affiliateByOwnerResidence` | `true` | `true` / `false` | Affiliate unpledged colonies with their owner's civic residence kingdom |
 | `minecolonies.allowDeclaredAffiliation` | `true` | `true` / `false` | Allow **Pledge a colony** task |
+| `mcaBlueprint.enabled` | `true` | `true` / `false` | Enable scoped Kingdoms office/regency recognition on linked MCA Blueprint screens and server rule checks |
+| `mcaBlueprint.strictLocalOwnership` | `false` | `true` / `false` | Require explicit local settlement ownership before syncing Blueprint rank recognition |
+| `mcaBlueprint.allowNativeMayor` | `true` | `true` / `false` | Allow native MCA mayors to retain Blueprint authority alongside synced Kingdoms offices |
+| `mcaBlueprint.officeRanks` | `["mcakingdoms:leader=MONARCH", "mcakingdoms:chancellor=NOBLE", "mcakingdoms:local_steward=NOBLE"]` | list of `officeId=MCA_RANK` | Maps Kingdoms offices to temporary scoped MCA Blueprint rank equivalents |
 
 ---
 
@@ -336,7 +341,7 @@ Section `[townstead]`:
 
 ## `mcakingdoms-realms-common.toml` *(51 keys — Full edition only)*
 
-Settings for **Living Realms (omitted in `mcakingdoms-0.5.1-standalone.jar`)**. Turning a system off stops new dependent work while keeping payments, appeals, release, refunds, and cancellations functional.
+Settings for **Living Realms (omitted in `mcakingdoms-0.5.4-standalone.jar`)**. Turning a system off stops new dependent work while keeping payments, appeals, release, refunds, and cancellations functional.
 
 | Section & Key | Default | Range / Allowed | Effect |
 | --- | --- | --- | --- |
@@ -391,3 +396,7 @@ Settings for **Living Realms (omitted in `mcakingdoms-0.5.1-standalone.jar`)**. 
 | `budgets.fiscalPerPass` | `16` | `1`–`256` | Taxpayers and cases processed per pass |
 | `presentation.ambientNotices` | `true` | `true` / `false` | Show throttled ambient notices of nearby public events |
 | `presentation.noticeSeconds` | `30` | `5`–`600` | Minimum seconds between ambient notices per player |
+
+**Currency Provider Notes (`economy.currencyProvider`):**
+- Existing realms keep their founded/enrolled currency ID in `mcakingdoms_realms.dat`. Changing `economy.currencyProvider` applies only to **newly created/enrolled realms** so earlier treasuries and debts are never silently revalued.
+- Setting `NUMISMATIC_OVERHAUL` binds **Numismatic Overhaul Reforged Again** (`2.0.2` on Forge `1.20.1`; `2.0.0`/`2.0.1` on NeoForge `1.21.1`) and **Numismatic Overhaul: Neoforged** (`4.0.0` on NeoForge `1.21.1`) under `numismaticoverhaul:coins` (`1:100:10000`), while **Deposit from Numismatic purse** (`economy.fund_purse`) works with an empty inventory and leaves any bronze remainder below 1 minor unit (such as under a `100`-bronze silver ladder) untouched in the player's purse.
