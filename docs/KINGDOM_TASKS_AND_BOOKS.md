@@ -1,6 +1,6 @@
-# Kingdom Tasks, Books, and Blocks
+# Kingdom Hub, Books, and Blocks
 
-MCA: Kingdoms provides interactive manuscript and tactical interfaces—**Kingdom Hub**, the **Book of Kingdoms**, the **Village Ledger**, **War Room V2**, and the **Field Command Wheel**—along with **18 items and 13 blocks** on both Forge `1.20.1` and NeoForge `1.21.1` (`0.5.2`) for heraldry, charters, custody, law enforcement, and field camps.
+MCA: Kingdoms provides interactive manuscript and tactical interfaces—**Kingdom Hub**, the **Book of Kingdoms**, the **Village Ledger**, **War Room V2**, and the **Field Command Wheel**—along with **18 items and 13 blocks** on both Forge `1.20.1` and NeoForge `1.21.1` (`0.5.4`) for heraldry, charters, custody, law enforcement, and field camps.
 
 ## Kingdom Hub (`K`)
 
@@ -8,7 +8,8 @@ Press **`K`** (**Open Kingdom Hub**, rebindable under Controls → **MCA: Kingdo
 
 ### Hub View, Search, and Categories
 
-- **Kingdom Hub Start View:** Peaceful-first bearings card showing your **Homeland** and settlement bearings, local saved vs. homeland context plus separate permission-checked government and controller lines when standing in a town, contextual buttons (**Make this my home**, **Homelands**, **Browse open local jobs**, **Guilds**, **Known Settlements**, and optional **War Room** once opted in), your **favourites** (`☆`, up to 16), your **recent tasks** (up to 8), and **Features on this server** (live feature and companion availability).
+- **Kingdom Hub Start View (`0.5.4`):** Quiet opening spread built directly on server `START` (**Protocol `6`**), showing your settlement heading, governing officeholder line, permitted recent story, and at most **3** opening controls (**Primary** contextual action, **Journal** for pending responsibilities & local info, and **Index** for browsing the catalogue, Book of Kingdoms, and Settings). Returning players can press `/` or `Ctrl + F` right from Start/Journal to search, open **Index**, or switch **Kingdom Tasks opens to: All tasks** in Settings.
+- **Steward Briefings (`0.5.4`):** Newly committed rulers/regents see a non-binding **Hear your steward** / **Read council letter** prompt with at most one recommended next step (`steward.briefing`), non-binding deferral (`steward.defer`), and preference controls (`steward.preferences`).
 - **Homelands Map View (`K` › `Homelands`):** Player-centered north-up regional map across `4,096` / `8,192` / `16,384` block windows with smooth diagonal border rendering, an accessible geometric pattern overlay, clipped labels and readable direction/distance list, and strictly knowledge-filtered town markers highlighting saved cultural exceptions (in `BIOME` mode, explains per-settlement assignment and links straight to Known Settlements).
 - **Search (`Ctrl + F`):** Search by words in any order or by goal phrases (such as *"join guild"*, *"rename village"*, *"paid work"*, *"make peace"*, or *"where am I"*) in English, Spanish, or Simplified Chinese.
 - **Categories:** Browse **All tasks** or filter by the 8 built-in groups:
@@ -31,14 +32,18 @@ Press **`K`** (**Open Kingdom Hub**, rebindable under Controls → **MCA: Kingdo
 
 ## Book of Kingdoms
 
-Craft and right-click the **Book of Kingdoms** (or click **Guide** in Kingdom Tasks) to open the in-game encyclopedia:
-- Organized into chapters (`basics`, `settlements`, `civic`, `politics`, `warfare`, `evolution`, `operators`, `reference`).
-- Includes numbered guides, diagrams, kingdom heraldry gallery, **live recipe grids** synced to your server's current RecipeManager (so modpack recipe edits show accurately), **Bookmarks** (up to 32), **Recent topics** (up to 8), **`Ctrl + F`** search, **`Alt + Left`** Back navigation, and a compact narrow-window toggle.
-- Topic buttons link straight into the matching Kingdom Tasks form.
+Craft and right-click the **Book of Kingdoms** (or click **Book of Kingdoms** in Kingdom Hub) to open the in-game encyclopedia:
+- Organized into 8 chapters (`basics`, `settlements`, `civic`, `politics`, `warfare`, `evolution`, `operators`, `reference`; 99 topics in the Full edition, 91 in Standalone).
+- Includes numbered guides, diagrams, kingdom heraldry gallery, **live recipe grids** synced to your server's current RecipeManager (so modpack recipe edits show accurately), **Bookmarks** (up to 32), **Recent topics** (up to 8), **`Ctrl + F`** search, **`Alt + Left`** Back navigation, and automatic single-leaf layout with a **Contents** / **Article** pane switcher on narrow windows.
+- Topic buttons link straight into the matching Kingdom Hub task form.
+
+![Illustrated Book of Kingdoms guidebook explaining founding steps and governance rules](/screenshots/docs/mca-kingdoms/book-of-kingdoms-guide.webp "In-game Book of Kingdoms documents founding steps, charters, guilds, and campaign mechanics.")
 
 ## Village Ledger
 
 The crest beside a settlement matches the crest on the record and arrival banner. A gold tab and green row mark the current selection. Hover or focus a clipped name to read it in full.
+
+![Village Ledger interface listing settlement citizens, professions, happiness, and garrison status](/screenshots/docs/mca-kingdoms/village-ledger-roster.webp "Audit citizen rosters, happiness, and village production right from the Village Ledger.")
 
 In Full, open **Buy from a market stall** beside a stocked stall. The left column shows stock. The right column shows the price of one item and the stall name. Choose the amount you want and check the payment total on the review button. Use **Edit** to change the amount before paying.
 
@@ -47,18 +52,19 @@ See the [visual guide and screenshots](VISUAL_GUIDE.md).
 Right-click the **Village Ledger** to browse settlements you have discovered (plus any made public by the server):
 - Search by settlement name or historical alias, sort by name or distance in your current dimension, and filter by kingdom (including *Other peoples' settlements* when Millénaire or MineColonies is installed).
 - Selecting a settlement shows its cultural kingdom, dimension, coordinates, distance, activated waystones (up to 8), and recognition details, plus buttons for:
-  - **Kingdom** — Overview, Council, Agreements, Petitions, Institutions, Honors, Succession, History.
-  - **Guilds** — Membership, standing, rank progress, nearby contact, services, and recent deeds.
-  - **War Room** — Opens the 7-surface **War Room V2** folio (**Overview**, **Campaign Map** with fog-of-war `IntelSnapshot` sightings, **Forces & Roster**, **Logistics**, **Council & Diplomacy**, **Field Display**, **Recovery & Chronicle**) covering native companies, territorial control, campaigns, accords, mobilization, civilian contracts, and Living Villages realms (every mutation flows into server-reviewed Kingdom Tasks). Press **`V`** *(rebindable `key.mcakingdoms.field_command`)* anytime outside a GUI for the accessible **Field Command Wheel / List**—see [Standalone Native Warfare](NATIVE_WARFARE.md).
+  - **Kingdom / Government** (**Kingdom of `<Kingdom>`** or **Government of `<Kingdom>`**) — Overview, Council, Agreements, Petitions, Institutions, Honors, Succession, History.
+  - **Guild services** — Membership, standing, rank progress, nearby contact, services, and recent deeds.
+  - **War Room** — Opens the 7-surface **War Room V2** folio (**`1. Brief`**, **`2. Map`** with fog-of-war `IntelSnapshot` sightings, **`3. Forces`**, **`4. Supply`**, **`5. Pact`**, **`6. Field`**, **`7. Log`**, plus conditional **`8. Recruits`** when legacy Recruits `1.15.2` is installed) covering native companies, territorial control, campaigns, accords, mobilization, civilian contracts, and Living Villages realms (every mutation flows into server-reviewed Kingdom Hub tasks). Press **`V`** *(rebindable `key.mcakingdoms.field_command`)* anytime outside a GUI for the accessible **Field Command Wheel / List**—see [Standalone Native Warfare](NATIVE_WARFARE.md).
+  - **Tasks for this settlement** — Opens Kingdom Hub filtered to tasks for the selected settlement.
   - **Townstead Pages** *(when Townstead 0.8.x is installed)* — Village life, Village work, Village news, and Government & services.
   - **Add Waypoint** *(when JourneyMap or Xaero's Minimap is installed)* — Creates or pre-fills a waypoint for that settlement.
 
 ## Client Settings (`MCA: Kingdoms Settings`)
 
 Open **Kingdom Hub → Settings** (or **Mods → MCA: Kingdoms → Config**):
-- **Entry Overlay:** Toggle settlement entry titles, choose *First visit only* vs. *Every visit*, filter to *Kingdom borders only*, adjust display duration (`20`–`400` ticks) and vertical `Y` position (`0`–`1000`).
-- **Tasks & Guide:** Toggle the start-view intro, set `K` to open to **Start** or **All tasks**, toggle **Reduced motion** (stops recipe ingredient cycling), toggle **Living Realms ambient notices** (`realms.ambientNotices`), toggle **Field HUD quiet mode** (`fieldHud.quietMode`), and **Clear history** (wipes local bookmarks, favourites, recents, and pinned task in `config/mcakingdoms-client-state.json`).
-- **Politics Tab:** Set **Political notices** (`OFF`, `CHAT`, or silent `BANNER` + chat for foundings, accessions, vacancies, and memorials), toggle **Office badges** above nearby holders (`♛` leader, `⚑` office, `+N` extra offices), and set badge render range (`4`–`48` blocks).
+- **Entry banner:** Toggle settlement entry titles, choose *First visit only* vs. *Every entry*, filter to *Only when the kingdom changes*, adjust duration (`How long it stays`: `1.0`–`20.0` seconds, stored as `20`–`400` ticks) and vertical `Y` position (`0`–`1000`), and click **Preview the banner** to test the layout immediately.
+- **Tasks and Book:** Toggle the start-view intro, set `K` to open to **Start** or **All tasks**, choose **Recipe alternatives** (*Show the first item only* / *Cycle every 2 seconds*), toggle **Living Realms ambient notices** (`realms.ambientNotices`), toggle **Field HUD quiet mode** (`fieldHud.quietMode`), open **Controls…** or **Features on this server…**, and click **Clear bookmarks and history…** (wipes local bookmarks, favourites, recents, and pinned task in `config/mcakingdoms-client-state.json`).
+- **Politics:** Set **Political notices** (`OFF`, `CHAT`, or silent `BANNER` + chat for foundings, accessions, vacancies, and memorials), toggle **Office badges** above nearby holders (`♛` leader, `⚑` office, `+N` extra offices), set badge render range (`4`–`48` blocks), and configure **Steward guidance** (`Approach in person`, `Letters only`, `Quiet`) plus **Steward guidance on this server…** when connected to a server.
 
 ## Items, Blocks, and Crafting Recipes
 
@@ -70,11 +76,11 @@ MCA: Kingdoms registers **18 items and 13 blocks** across `0.5.x` on both Forge 
 | --- | --- | ---: | --- | --- |
 | **Book of Kingdoms** | `mcakingdoms:book_of_kingdoms` | 1 | Tools & Utilities | Opens the illustrated in-game guide |
 | **Village Ledger** | `mcakingdoms:village_ledger` | 1 | Tools & Utilities | Opens the discovered-settlements browser & portal to Kingdom/Guilds/War Room |
-| **Kingdom Charter** | `mcakingdoms:kingdom_charter` | 1 | Tools & Utilities | Blank parchment sealed at a Seal Press into a verifiable record; right-click asks the server ledger if it is *Official*, *Official (historical)*, *Revoked*, or *Unverified* |
+| **Kingdom Charter** | `mcakingdoms:kingdom_charter` | 1 | Tools & Utilities | Blank parchment sealed at a Seal Press into a verifiable record; right-clicking a blank charter prints a clickable `[Open]` link to **Seal a charter**, and right-clicking a sealed charter queries the server ledger (*Official*, *Official (historical)*, *Revoked*, *Blank*, or *Unverified*) with an `[Open]` link to **Inspect a charter** |
 | **Kingdom Banner** | `mcakingdoms:kingdom_banner` | 16 | Colored Blocks | Binds to the settlement (or placer's residence) kingdom on placement; right-click announces kingdom and motto |
 | **Heraldic Shield** | `mcakingdoms:heraldic_shield` | 16 | Colored Blocks | Wall-mounted shield showing the bound kingdom's colors and emblem |
-| **Court Noticeboard** | `mcakingdoms:court_noticeboard` | 16 | Functional Blocks | Wall-mounted board; right-click prints the bound kingdom's latest proclamations and public records |
-| **Seal Press** | `mcakingdoms:seal_press` | 64 | Functional Blocks | Station required within 4 blocks when an authorized official runs **Seal a charter** or **Recover a charter** (copy mode) |
+| **Court Noticeboard** | `mcakingdoms:court_noticeboard` | 16 | Functional Blocks | Wall-mounted board; right-click prints the bound kingdom's latest proclamations and public records plus a clickable `[Open]` link to **Read a kingdom's sealed documents** |
+| **Seal Press** | `mcakingdoms:seal_press` | 64 | Functional Blocks | Station required within 4 blocks when sealing or copying a charter; right-clicking with a blank Kingdom Charter (while not sneaking) opens **Seal a charter** directly, and right-clicking otherwise prints a clickable `[Open]` shortcut |
 
 #### Book of Kingdoms *(Shapeless)*
 ```text
@@ -126,13 +132,13 @@ Any Planks  Any Planks  Any Planks
 
 ### Living Realms Custody & Justice Blocks
 
-These four blocks act as **mediated custody anchors** for Living Realms—their contents are stored in `mcakingdoms_realms.dat`, not inside block entity inventories, so breaking a block **never drops or duplicates** stock.
+These four blocks act as **mediated custody anchors** for Living Realms—their contents are stored in `mcakingdoms_realms.dat`, not inside block entity inventories, so breaking a block **never drops or duplicates** stock. In `mcakingdoms-0.5.3-standalone.jar`, the blocks remain registered to preserve existing worlds, while their crafting recipes and Creative tab entries are omitted.
 
 | Block | Registry ID | Stack | Tab | Purpose |
 | --- | --- | ---: | --- | --- |
 | **Storehouse** | `mcakingdoms:storehouse` | 64 | Functional Blocks | Public realm store (general, granary, armoury, materials, or relief). Right-click while holding an item to deposit or donate; shift-click/empty hand inspects. Breaking moves contents safely to the general store if room allows |
-| **Strongbox** | `mcakingdoms:strongbox` | 64 | Functional Blocks | Personal player purse for Living Realms currency; right-click holding currency to deposit, use Kingdom Tasks to withdraw or enable tax **Autopay** |
-| **Market Stall** | `mcakingdoms:market_stall` | 64 | Functional Blocks | Player business shop; owner deposits goods by right-clicking and sets prices in Kingdom Tasks (**Set a stall price**). Anyone can buy via **Buy from a market stall**; sales inside a realm are taxable receipts |
+| **Strongbox** | `mcakingdoms:strongbox` | 64 | Functional Blocks | Personal player purse for Living Realms currency; right-click holding currency to deposit, use Kingdom Hub to withdraw or enable tax **Autopay** |
+| **Market Stall** | `mcakingdoms:market_stall` | 64 | Functional Blocks | Player business shop; owner deposits goods by right-clicking and sets prices in Kingdom Hub (**Set a stall price**). Anyone can buy via **Buy from a market stall**; sales inside a realm are taxable receipts |
 | **Detention Cell Marker** | `mcakingdoms:detention_cell` | 64 | Functional Blocks | Marks the floor of an enclosed room; an authorized official right-clicks to register it as a realm detention cell for debt surrenders and captives |
 
 #### Storehouse

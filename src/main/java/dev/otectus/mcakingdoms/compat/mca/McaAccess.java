@@ -8,17 +8,21 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.slf4j.Logger;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Cached, loader-relocated access to the supported MCA 7.x village and residency capabilities. */
@@ -404,5 +408,345 @@ final class McaAccess {
             List<String> detectorMissing,
             List<String> evidenceMissing
     ) {
+    }
+
+    // ---- Lazy MCA 7.x Rank & Blueprint handles (never classloads MCA during pure unit tests) -----------------
+
+    private static volatile RankResolved RANK_RESOLVED;
+    private static final AtomicBoolean RANK_FAILURE_REPORTED = new AtomicBoolean();
+
+    private static RankResolved rankResolved() {
+        RankResolved current = RANK_RESOLVED;
+        if (current != null) return current;
+        RankResolved built = resolveRankHandles();
+        RANK_RESOLVED = built;
+        return built;
+    }
+
+    private static RankResolved resolveRankHandles() {
+        String root = RESOLVED.root();
+        if (root == null || "unresolved".equals(root)) {
+            McaBlueprintDiagnostics.report(McaBlueprintDiagnostics.Capability.RANK_READ,
+                    McaBlueprintDiagnostics.Status.ABSENT, "MCA not installed");
+            McaBlueprintDiagnostics.report(McaBlueprintDiagnostics.Capability.RULE_AUTHORIZATION,
+                    McaBlueprintDiagnostics.Status.ABSENT, "MCA not installed");
+            return RankResolved.ABSENT;
+        }
+        List<String> missingRead = new ArrayList<>();
+        List<String> missingWrite = new ArrayList<>();
+        try {
+            Class<?> village = RESOLVED.village();
+            if (village == null) missingRead.add("Village");
+            Class<?> rankClass = requiredType(missingRead, root + ".resources.Rank");
+            Class<?> tasksClass = requiredType(missingRead, root + ".resources.Tasks");
+            Class<?> graveyardClass = requiredType(missingRead, root + ".server.world.data.GraveyardManager");
+            Class<?> respClass = requiredType(missingRead, root + ".network.s2c.GetVillageResponse");
+            Class<?> failRespClass = requiredType(missingRead, root + ".network.s2c.GetVillageFailedResponse");
+            Class<?> saveMsgClass = type(root + ".network.c2s.SaveVillageMessage");
+
+            MethodHandle findNearest = method(missingRead, village, "findNearest", Entity.class);
+            MethodHandle getRep = method(missingRead, village, "getReputation", Player.class);
+            MethodHandle updateMaxPop = optionalMethod(village, "updateMaxPopulation");
+            MethodHandle getMaxPop = optionalMethod(village, "getMaxPopulation");
+            if (updateMaxPop == null && getMaxPop == null) missingRead.add("Village#updateMaxPopulation");
+
+            MethodHandle tasksGetRank = (tasksClass != null && village != null)
+                    ? method(missingRead, tasksClass, "getRank", village, ServerPlayer.class) : null;
+            MethodHandle tasksGetCompleted = (tasksClass != null && village != null)
+                    ? method(missingRead, tasksClass, "getCompletedIds", village, ServerPlayer.class) : null;
+            MethodHandle graveyardGet = method(missingRead, graveyardClass, "get", ServerLevel.class);
+            MethodHandle graveyardReport = method(missingRead, graveyardClass, "reportToVillageManager", Entity.class);
+
+            MethodHandle respCtor = null;
+            MethodHandle failCtor = null;
+            if (respClass != null && village != null && rankClass != null) {
+                try {
+                    respCtor = MethodHandles.publicLookup().unreflectConstructor(
+                            respClass.getConstructor(village, rankClass, int.class, boolean.class, Set.class));
+                } catch (Throwable t) {
+                    missingRead.add("GetVillageResponse#<init>");
+                }
+            }
+            if (failRespClass != null) {
+                try {
+                    failCtor = MethodHandles.publicLookup().unreflectConstructor(failRespClass.getConstructor());
+                } catch (Throwable t) {
+                    missingRead.add("GetVillageFailedResponse#<init>");
+                }
+            }
+
+            // Forge 7.7.5 NetworkHandler vs NeoForge 7.8.4 Network
+            MethodHandle sendToPlayer = null;
+            Class<?> forgeNet = type(root + ".cobalt.network.NetworkHandler");
+            Class<?> forgeMsg = type(root + ".cobalt.network.Message");
+            if (forgeNet != null && forgeMsg != null) {
+                sendToPlayer = optionalMethod(forgeNet, "sendToPlayer", forgeMsg, ServerPlayer.class);
+            }
+            if (sendToPlayer == null) missingRead.add("cobalt.network.NetworkHandler#sendToPlayer");
+
+            Object[] rankConstants = rankClass != null && rankClass.isEnum() ? rankClass.getEnumConstants() : null;
+            if (rankConstants == null || rankConstants.length < 6) missingRead.add("Rank.values");
+
+            // Rule write handles
+            MethodHandle getTaxes = method(missingWrite, village, "getTaxes");
+            MethodHandle setTaxes = method(missingWrite, village, "setTaxes", float.class);
+            MethodHandle getPop = method(missingWrite, village, "getPopulationThreshold");
+            MethodHandle setPop = method(missingWrite, village, "setPopulationThreshold", float.class);
+            MethodHandle getMar = method(missingWrite, village, "getMarriageThreshold");
+            MethodHandle setMar = method(missingWrite, village, "setMarriageThreshold", float.class);
+            Field saveId = field(missingWrite, saveMsgClass, "id");
+            Field saveTaxes = field(missingWrite, saveMsgClass, "taxes");
+            Field savePop = field(missingWrite, saveMsgClass, "populationThreshold");
+            Field saveMar = field(missingWrite, saveMsgClass, "marriageThreshold");
+
+            if (missingRead.isEmpty()) {
+                McaBlueprintDiagnostics.report(McaBlueprintDiagnostics.Capability.RANK_READ,
+                        McaBlueprintDiagnostics.Status.AVAILABLE, root);
+            } else {
+                McaBlueprintDiagnostics.report(McaBlueprintDiagnostics.Capability.RANK_READ,
+                        McaBlueprintDiagnostics.Status.UNSUPPORTED, String.join(", ", missingRead));
+            }
+            if (missingWrite.isEmpty() && missingRead.isEmpty()) {
+                McaBlueprintDiagnostics.report(McaBlueprintDiagnostics.Capability.RULE_AUTHORIZATION,
+                        McaBlueprintDiagnostics.Status.AVAILABLE, root);
+            } else {
+                List<String> allWriteMissing = new ArrayList<>(missingRead);
+                allWriteMissing.addAll(missingWrite);
+                McaBlueprintDiagnostics.report(McaBlueprintDiagnostics.Capability.RULE_AUTHORIZATION,
+                        McaBlueprintDiagnostics.Status.UNSUPPORTED, String.join(", ", allWriteMissing));
+            }
+
+            return new RankResolved(missingRead.isEmpty(), missingWrite.isEmpty() && missingRead.isEmpty(),
+                    rankConstants, findNearest, getRep, updateMaxPop, getMaxPop,
+                    tasksGetRank, tasksGetCompleted, graveyardGet, graveyardReport,
+                    respCtor, failCtor, sendToPlayer,
+                    getTaxes, setTaxes, getPop, setPop, getMar, setMar,
+                    saveId, saveTaxes, savePop, saveMar);
+        } catch (Throwable failure) {
+            McaBlueprintDiagnostics.report(McaBlueprintDiagnostics.Capability.RANK_READ,
+                    McaBlueprintDiagnostics.Status.UNSUPPORTED, failure.toString());
+            McaBlueprintDiagnostics.report(McaBlueprintDiagnostics.Capability.RULE_AUTHORIZATION,
+                    McaBlueprintDiagnostics.Status.UNSUPPORTED, failure.toString());
+            return RankResolved.ABSENT;
+        }
+    }
+
+    private static Field field(List<String> missing, Class<?> owner, String name) {
+        if (owner == null) { missing.add("<null>#" + name); return null; }
+        try {
+            Field f = owner.getDeclaredField(name);
+            f.setAccessible(true);
+            return f;
+        } catch (Throwable t) {
+            missing.add(owner.getSimpleName() + "." + name);
+            return null;
+        }
+    }
+
+    public static boolean rankReadAvailable() {
+        return rankResolved().readReady();
+    }
+
+    public static boolean ruleAuthAvailable() {
+        return rankResolved().writeReady();
+    }
+
+    /** Reads MCA's own unmodified earned rank for {@code player} at {@code village} without global overrides. */
+    public static Optional<McaRankPolicy.McaRank> readEarnedRank(ServerLevel level, int villageId, ServerPlayer player) {
+        if (level == null || player == null || !rankReadAvailable()) return Optional.empty();
+        return findVillage(level, villageId).flatMap(v -> earnedRankOf(v, player));
+    }
+
+    /** Reads MCA's own unmodified earned rank for {@code player} at their nearest MCA village without global overrides. */
+    public static Optional<McaRankPolicy.McaRank> readEarnedRank(ServerPlayer player) {
+        if (player == null || !rankReadAvailable()) return Optional.empty();
+        return nearestVillageForEntity(player).flatMap(v -> earnedRankOf(v, player));
+    }
+
+    static Optional<Object> nearestVillageForEntity(Entity entity) {
+        RankResolved r = rankResolved();
+        if (!r.readReady() || entity == null || r.findNearest() == null) return Optional.empty();
+        try {
+            Object res = r.findNearest().invoke(entity);
+            if (res instanceof Optional<?> opt) return opt.map(Object.class::cast);
+        } catch (Throwable failure) {
+            if (RANK_FAILURE_REPORTED.compareAndSet(false, true)) {
+                LOGGER.warn("[MCA: Kingdoms] Failed Village.findNearest invocation: {}", failure.toString());
+            }
+        }
+        return Optional.empty();
+    }
+
+    static int villageId(Object village) {
+        if (village == null || RESOLVED.villageGetId() == null) return -1;
+        try { return (int) RESOLVED.villageGetId().invoke(village); }
+        catch (Throwable ignored) { return -1; }
+    }
+
+    static boolean villageIsVillage(Object village) {
+        if (village == null || RESOLVED.villageIsVillage() == null) return false;
+        try { return (boolean) RESOLVED.villageIsVillage().invoke(village); }
+        catch (Throwable ignored) { return false; }
+    }
+
+    static int villageReputation(Object village, Player player) {
+        RankResolved r = rankResolved();
+        if (!r.readReady() || village == null || player == null) return 0;
+        try { return (int) r.getRep().invoke(village, player); }
+        catch (Throwable ignored) { return 0; }
+    }
+
+    static Optional<McaRankPolicy.McaRank> earnedRankOf(Object village, ServerPlayer player) {
+        RankResolved r = rankResolved();
+        if (!r.readReady() || village == null || player == null) return Optional.empty();
+        try {
+            Object rankObj = r.tasksGetRank().invoke(village, player);
+            if (rankObj instanceof Enum<?> e) return McaRankPolicy.McaRank.fromOrdinal(e.ordinal());
+        } catch (Throwable failure) {
+            if (RANK_FAILURE_REPORTED.compareAndSet(false, true)) {
+                LOGGER.warn("[MCA: Kingdoms] Failed Tasks.getRank invocation: {}", failure.toString());
+            }
+        }
+        return Optional.empty();
+    }
+
+    @SuppressWarnings("unchecked")
+    static Set<String> completedTaskIds(Object village, ServerPlayer player) {
+        RankResolved r = rankResolved();
+        if (!r.readReady() || village == null || player == null) return Set.of();
+        try {
+            Object res = r.tasksGetCompleted().invoke(village, player);
+            return res instanceof Set<?> set ? (Set<String>) set : Set.of();
+        } catch (Throwable failure) {
+            return Set.of();
+        }
+    }
+
+    static void reportGraveyardAndPopulation(ServerPlayer player, Object village) {
+        RankResolved r = rankResolved();
+        if (!r.readReady() || player == null || village == null) return;
+        try {
+            Object gm = r.graveyardGet().invoke(player.serverLevel());
+            if (gm != null) r.graveyardReport().invoke(gm, player);
+            if (r.updateMaxPop() != null) r.updateMaxPop().invoke(village);
+            else if (r.getMaxPop() != null) r.getMaxPop().invoke(village);
+        } catch (Throwable failure) {
+            if (RANK_FAILURE_REPORTED.compareAndSet(false, true)) {
+                LOGGER.warn("[MCA: Kingdoms] Failed MCA village refresh step: {}", failure.toString());
+            }
+        }
+    }
+
+    static Object mcaRankEnum(McaRankPolicy.McaRank rank) {
+        RankResolved r = rankResolved();
+        if (!r.readReady() || rank == null || r.rankConstants() == null) return null;
+        int ord = rank.ordinal();
+        return ord >= 0 && ord < r.rankConstants().length ? r.rankConstants()[ord] : null;
+    }
+
+    static boolean sendGetVillageResponse(ServerPlayer player, Object village, McaRankPolicy.McaRank rank, int rep, boolean isVillage, Set<String> ids) {
+        RankResolved r = rankResolved();
+        Object rankEnum = mcaRankEnum(rank);
+        if (!r.readReady() || rankEnum == null || player == null || village == null) return false;
+        try {
+            Object msg = r.respCtor().invoke(village, rankEnum, rep, isVillage, ids);
+            r.sendToPlayer().invoke(msg, player);
+            return true;
+        } catch (Throwable failure) {
+            McaBlueprintDiagnostics.report(McaBlueprintDiagnostics.Capability.RANK_READ,
+                    McaBlueprintDiagnostics.Status.UNSUPPORTED, "GetVillageResponse send failed: " + failure);
+            return false;
+        }
+    }
+
+    static boolean sendGetVillageFailed(ServerPlayer player) {
+        RankResolved r = rankResolved();
+        if (!r.readReady() || player == null) return false;
+        try {
+            Object msg = r.failCtor().invoke();
+            r.sendToPlayer().invoke(msg, player);
+            return true;
+        } catch (Throwable failure) {
+            return false;
+        }
+    }
+
+    record ForgeSaveValues(int id, float taxes, float populationThreshold, float marriageThreshold) { }
+
+    static Optional<ForgeSaveValues> readForgeSave(Object msg) {
+        RankResolved r = rankResolved();
+        if (!r.writeReady() || msg == null) return Optional.empty();
+        try {
+            return Optional.of(new ForgeSaveValues(
+                    r.saveId().getInt(msg),
+                    r.saveTaxes().getFloat(msg),
+                    r.savePop().getFloat(msg),
+                    r.saveMar().getFloat(msg)));
+        } catch (Throwable failure) {
+            return Optional.empty();
+        }
+    }
+
+    static Optional<ForgeSaveValues> readVillageRules(Object village) {
+        RankResolved r = rankResolved();
+        if (!r.writeReady() || village == null) return Optional.empty();
+        try {
+            return Optional.of(new ForgeSaveValues(
+                    villageId(village),
+                    (float) r.getTaxes().invoke(village),
+                    (float) r.getPop().invoke(village),
+                    (float) r.getMar().invoke(village)));
+        } catch (Throwable failure) {
+            return Optional.empty();
+        }
+    }
+
+    static boolean applyForgeRuleField(Object village, ServerLevel level, McaRankPolicy.RuleField field, float value) {
+        RankResolved r = rankResolved();
+        if (!r.writeReady() || village == null || level == null || !Float.isFinite(value)) return false;
+        float clamped = Math.max(0f, Math.min(1f, value));
+        try {
+            switch (field) {
+                case TAXES -> r.setTaxes().invoke(village, clamped);
+                case POPULATION -> r.setPop().invoke(village, clamped);
+                case MARRIAGE -> r.setMar().invoke(village, clamped);
+            }
+            if (RESOLVED.villageMarkDirty() != null) RESOLVED.villageMarkDirty().invoke(village);
+            Object manager = RESOLVED.managerGet().invoke(level);
+            if (manager instanceof net.minecraft.world.level.saveddata.SavedData sd) sd.setDirty();
+            else if (manager != null && RESOLVED.managerSetDirty() != null) RESOLVED.managerSetDirty().invoke(manager);
+            return true;
+        } catch (Throwable failure) {
+            return false;
+        }
+    }
+
+    private record RankResolved(
+            boolean readReady,
+            boolean writeReady,
+            Object[] rankConstants,
+            MethodHandle findNearest,
+            MethodHandle getRep,
+            MethodHandle updateMaxPop,
+            MethodHandle getMaxPop,
+            MethodHandle tasksGetRank,
+            MethodHandle tasksGetCompleted,
+            MethodHandle graveyardGet,
+            MethodHandle graveyardReport,
+            MethodHandle respCtor,
+            MethodHandle failCtor,
+            MethodHandle sendToPlayer,
+            MethodHandle getTaxes,
+            MethodHandle setTaxes,
+            MethodHandle getPop,
+            MethodHandle setPop,
+            MethodHandle getMar,
+            MethodHandle setMar,
+            Field saveId,
+            Field saveTaxes,
+            Field savePop,
+            Field saveMar) {
+        static final RankResolved ABSENT = new RankResolved(false, false, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 }

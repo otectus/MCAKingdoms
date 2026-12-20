@@ -3,7 +3,9 @@ package dev.otectus.mcakingdoms.realm.world;
 import dev.otectus.mcakingdoms.api.McaKingdomsApi;
 import dev.otectus.mcakingdoms.api.SettlementView;
 import dev.otectus.mcakingdoms.api.politics.KingdomsPoliticsApi;
+import dev.otectus.mcakingdoms.api.politics.PoliticalService;
 import dev.otectus.mcakingdoms.api.politics.Politics;
+import dev.otectus.mcakingdoms.compat.townstead.TownsteadAuthority;
 import dev.otectus.mcakingdoms.realm.RealmConfig;
 import dev.otectus.mcakingdoms.realm.RealmStore;
 import dev.otectus.mcakingdoms.realm.model.*;
@@ -15,6 +17,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.*;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import dev.otectus.mcakingdoms.realm.model.Stack;
 import dev.otectus.mcakingdoms.realm.model.Currency;
 
@@ -69,20 +73,25 @@ public final class RealmService {
                 n++;
             }
             st.cursors.put("enroll.offset", page.size() < 64 ? 0 : offset + pending.size());
+            if (n > 0) FiscalService.processResidenceSync(server, st, null);
             return n;
         });
         return done;
     }
 
-    static Optional<dev.otectus.mcakingdoms.api.politics.PoliticalService> politics(MinecraftServer server) {
+    static Optional<PoliticalService> politics(MinecraftServer server) {
+        if (server == null) return Optional.empty();
         try { return Optional.ofNullable(KingdomsPoliticsApi.get(server)); } catch (RuntimeException absent) { return Optional.empty(); }
     }
 
-    static void enrollOne(MinecraftServer server, RealmState s, SettlementView v, Optional<dev.otectus.mcakingdoms.api.politics.PoliticalService> politics, boolean newWorld) {
+    static void enrollOne(MinecraftServer server, RealmState s, SettlementView v, Optional<PoliticalService> politics, boolean newWorld) {
         String kingdom = v.kingdomId().toString();
         UUID realmId;
         String provenance;
-        boolean governed = politics.flatMap(p -> p.government(kingdom)).isPresent();
+        var govOpt = politics.flatMap(p -> p.government(kingdom));
+        boolean activeLegacy = govOpt.filter(g -> g.state() != Politics.State.DORMANT && politics.get().isProfileAvailable(g.profileId())).isPresent();
+        boolean existingLegacy = politics.isPresent() && s.legacyRealms.containsKey(kingdom);
+        boolean governed = activeLegacy || existingLegacy;
         if (governed || RealmConfig.get(RealmConfig.POLITICAL_START, RealmConfig.PoliticalStart.INDEPENDENT) == RealmConfig.PoliticalStart.LEGACY_KINGDOMS) {
             realmId = s.legacyRealms.get(kingdom);
             if (realmId == null || !s.realms.containsKey(realmId)) {
@@ -90,11 +99,18 @@ public final class RealmService {
                 r.legacyKingdom = kingdom;
                 s.legacyRealms.put(kingdom, r.id);
                 realmId = r.id;
-                politics.flatMap(p -> p.government(kingdom)).ifPresent(g -> r.capital = g.capital());
+                if (activeLegacy) {
+                    govOpt.ifPresent(g -> r.capital = g.capital() == null ? v.id() : canonicalId(server, g.capital()));
+                }
                 publishDefaultOrdinance(s, r);
                 if (newWorld) seedTreasury(s, r);
+            } else if (activeLegacy) {
+                Realm existing = s.realms.get(realmId);
+                govOpt.filter(g -> g.state() == Politics.State.ACTIVE && g.capital() != null)
+                        .ifPresent(g -> existing.capital = canonicalId(server, g.capital()));
             }
-            provenance = governed ? "legacy-government:" + kingdom : "legacy-culture:" + kingdom;
+            provenance = activeLegacy ? "legacy-government:" + kingdom
+                    : existingLegacy ? "legacy-dormant:" + kingdom : "legacy-culture:" + kingdom;
         } else if (seedFor(v).isPresent()) {
             var seed = seedFor(v).get();
             UUID id = RealmState.stableId("realm", "seed", seed.id().toString());
@@ -154,8 +170,13 @@ public final class RealmService {
         var seed = dev.otectus.mcakingdoms.realm.RealmDefinitions.active().seeds().get(net.minecraft.resources.ResourceLocation.tryParse(seedId));
         if (seed == null) return;
         Currency c = s.currency(realm.currency);
-        treasury(s, realm.id).ifPresent(t -> { if (seed.treasury() > 0) { Stores.put(t, c.breakdown(seed.treasury()));
-            s.record(realm.id, Economy.LedgerKind.SEED, "realm seed " + seedId, "treasury", List.of(), seed.treasury(), c.id, null, "one-time realm seed"); } });
+        TreasuryResolver.inspect(s, realm.id).validStore().ifPresent(t -> {
+            if (seed.treasury() > 0) {
+                Stores.put(t, c.breakdown(seed.treasury()));
+                s.markApplied("seed-applied|" + realm.id);
+                s.record(realm.id, Economy.LedgerKind.SEED, "realm seed " + seedId, "treasury", List.of(), seed.treasury(), c.id, null, "one-time realm seed");
+            }
+        });
         if (!seed.stock().isEmpty()) settlementStore(s, realm.capital, Economy.StoreKind.GENERAL).ifPresent(g -> {
             try { Stores.put(g, seed.stock()); s.record(realm.id, Economy.LedgerKind.SEED, "realm seed " + seedId, "settlement stores", seed.stock(), 0, "", null, "one-time realm seed"); }
             catch (Stores.Refusal full) { /* a provision that does not fit is not granted elsewhere */ }
@@ -171,6 +192,7 @@ public final class RealmService {
     }
 
     static String kingdomName(MinecraftServer server, String kingdom) {
+        if (server == null) return kingdom;
         var view = McaKingdomsApi.get(server).getKingdom(new net.minecraft.resources.ResourceLocation(kingdom));
         return view.map(k -> Component.translatable(k.translationKey()).getString()).orElse(kingdom);
     }
@@ -238,15 +260,11 @@ public final class RealmService {
     static void seedTreasury(RealmState s, Realm r) {
         long amount = RealmConfig.get(RealmConfig.NEW_WORLD_TREASURY_SEED, 16);
         if (amount <= 0 || !s.markApplied("seed-treasury|" + r.id)) return;
-        Currency c = s.currency(r.currency);
+        s.cursors.put("seed-pending|" + r.id, amount);
         Economy.Store treasury = treasury(s, r.id).orElse(null);
-        if (treasury == null) {
-            // The treasury is created with the capital's stores; remember the seed and apply it then.
-            s.cursors.put("seed-pending|" + r.id, amount);
-            return;
+        if (treasury != null) {
+            TreasuryResolver.applyPendingSeedIfProven(s, r, treasury);
         }
-        Stores.put(treasury, c.breakdown(amount));
-        s.record(r.id, Economy.LedgerKind.SEED, "new-world founding provision", "treasury", List.of(), amount, c.id, null, "one-time new-world provision");
     }
 
     static void ensureStores(RealmState s, SettlementView v, UUID realmId) {
@@ -255,22 +273,27 @@ public final class RealmService {
         int slots = RealmConfig.get(RealmConfig.STORE_SLOTS, 54);
         storeFor(s, v.id(), realmId, Economy.StoreKind.GENERAL, dim, anchor, slots, v.displayName());
         storeFor(s, v.id(), realmId, Economy.StoreKind.GRANARY, dim, anchor, slots, v.displayName());
-        Realm realm = s.realms.get(realmId);
-        if (treasury(s, realmId).isEmpty() && v.id().equals(realm.capital)) {
-            storeFor(s, v.id(), realmId, Economy.StoreKind.TREASURY, dim, anchor, slots, realm.name);
-            Long pending = s.cursors.remove("seed-pending|" + realmId);
-            if (pending != null && pending > 0) {
-                Currency c = s.currency(realm.currency);
-                Stores.put(treasury(s, realmId).orElseThrow(), c.breakdown(pending));
-                s.record(realmId, Economy.LedgerKind.SEED, "new-world founding provision", "treasury", List.of(), pending, c.id, null, "one-time new-world provision");
-            }
-        }
+        TreasuryResolver.reconcileInTransaction(s, realmId, id -> id.equals(v.id()) ? Optional.of(v) : Optional.empty());
     }
 
     static Economy.Store storeFor(RealmState s, UUID settlement, UUID realm, Economy.StoreKind kind, String dim, long pos, int slots, String name) {
-        UUID id = RealmState.stableId("store", String.valueOf(settlement), kind.name(), "hall");
-        Economy.Store store = s.stores.get(id);
-        if (store != null) return store;
+        UUID legacyId = RealmState.stableId("store", String.valueOf(settlement), kind.name(), "hall");
+        Economy.Store store = s.stores.get(legacyId);
+        if (store != null) {
+            boolean matchesOwner = store.kind == kind && store.ownerKind == Economy.OwnerKind.REALM
+                    && Objects.equals(realm, store.realm) && Objects.equals(realm, store.owner) && !store.closed;
+            if (matchesOwner) return store;
+        }
+        UUID id = store == null
+                ? legacyId
+                : RealmState.stableId("store", String.valueOf(settlement), String.valueOf(realm), kind.name(), "hall");
+        store = s.stores.get(id);
+        if (store != null) {
+            boolean matchesOwner = store.kind == kind && store.ownerKind == Economy.OwnerKind.REALM
+                    && Objects.equals(realm, store.realm) && Objects.equals(realm, store.owner) && !store.closed;
+            if (matchesOwner) return store;
+            id = RealmState.stableId("store", String.valueOf(settlement), String.valueOf(realm), kind.name(), Long.toString(s.clock), UUID.randomUUID().toString());
+        }
         store = new Economy.Store();
         store.id = id;
         store.kind = kind;
@@ -345,9 +368,7 @@ public final class RealmService {
     }
 
     public static Optional<Economy.Store> treasury(RealmState s, UUID realm) {
-        for (var store : s.stores.values())
-            if (store.kind == Economy.StoreKind.TREASURY && realm.equals(store.realm) && store.ownerKind == Economy.OwnerKind.REALM && !store.closed) return Optional.of(store);
-        return Optional.empty();
+        return TreasuryResolver.inspect(s, realm).validStore();
     }
 
     public static List<Economy.Store> settlementStores(RealmState s, UUID settlement) {
@@ -389,10 +410,25 @@ public final class RealmService {
         return out;
     }
 
-    /** Realms in which the player holds any office or role (court roles for native realms, government offices for legacy ones). */
+    /** Realms in which the player holds any active role at realm-wide or any enrolled settlement scope. */
     public static Set<UUID> officeRealms(MinecraftServer server, UUID player) {
         Set<UUID> out = new LinkedHashSet<>();
-        for (Realm r : state(server).realms.values()) if (r.status == Status.ACTIVE && !roles(server, r, player).isEmpty()) out.add(r.id);
+        for (Realm r : state(server).realms.values()) {
+            if (r.status != Status.ACTIVE) continue;
+            if (!playerRoles(server, r, player, null).isEmpty()
+                    || r.settlements.stream().anyMatch(sid -> !playerRoles(server, r, player, sid).isEmpty())) {
+                out.add(r.id);
+            }
+        }
+        return out;
+    }
+
+    /** Realms in which the player holds any active role at the given settlement scope (or realm-wide when null). */
+    public static Set<UUID> officeRealmsAt(MinecraftServer server, UUID player, UUID settlementScope) {
+        Set<UUID> out = new LinkedHashSet<>();
+        for (Realm r : state(server).realms.values()) {
+            if (r.status == Status.ACTIVE && !playerRoles(server, r, player, settlementScope).isEmpty()) out.add(r.id);
+        }
         return out;
     }
 
@@ -406,44 +442,179 @@ public final class RealmService {
         return out;
     }
 
-    /** The roles {@code person} holds in {@code realm}, from the one authority that realm has. */
+    private static final Set<Power> LOCAL_SCOPED_POWERS = EnumSet.of(
+            Power.STORE_MANAGE, Power.TRADE, Power.BUILD, Power.ASSESS, Power.COLLECT, Power.SPEND_RELIEF);
+
+    public static UUID canonicalId(MinecraftServer server, UUID id) {
+        if (id == null || server == null) return id;
+        try { return McaKingdomsApi.get(server).resolveSettlementId(id); } catch (RuntimeException unavailable) { return id; }
+    }
+
+    private static long serverGameTime(MinecraftServer server) {
+        try { return server != null && server.overworld() != null ? server.overworld().getGameTime() : 0L; }
+        catch (RuntimeException unavailable) { return 0L; }
+    }
+
+    private static boolean externalLocalRefused(MinecraftServer server, UUID settlementId) {
+        if (server == null || settlementId == null) return false;
+        try { return TownsteadAuthority.localRefusal(server, canonicalId(server, settlementId)).isPresent(); }
+        catch (RuntimeException unavailable) { return false; }
+    }
+
+    /** Reconciles legacy realms when a government activates, changes capital seat, or expires a transition. */
+    public static void reconcilePolitics(MinecraftServer server, String kingdomFilter) {
+        if (server == null || (!RealmStore.existsOnDisk(server) && !RealmConfig.enabled())) return;
+        RealmStore store;
+        try { store = store(server); } catch (RuntimeException unavailable) { return; }
+        if (!store.writable()) return;
+        var polOpt = politics(server);
+        if (polOpt.isEmpty()) return;
+        PoliticalService pol = polOpt.get();
+        var api = McaKingdomsApi.get(server);
+        RealmState current = store.read();
+        boolean anyWork = false;
+        for (var entry : current.legacyRealms.entrySet()) {
+            String kingdom = entry.getKey();
+            if (kingdomFilter != null && !kingdomFilter.equals(kingdom)) continue;
+            if (current.realms.containsKey(entry.getValue())) { anyWork = true; break; }
+        }
+        if (!anyWork) return;
+        store.commit(server, "reconcile-politics", st -> {
+            for (var entry : st.legacyRealms.entrySet()) {
+                String kingdom = entry.getKey();
+                if (kingdomFilter != null && !kingdomFilter.equals(kingdom)) continue;
+                Realm realm = st.realms.get(entry.getValue());
+                if (realm == null) continue;
+                Politics.Government g = pol.government(kingdom).orElse(null);
+                if (g == null || g.state() == Politics.State.DORMANT || !pol.isProfileAvailable(g.profileId())) continue;
+                if (g.capital() != null) {
+                    UUID newCapital = api.resolveSettlementId(g.capital());
+                    var capView = api.getSettlement(newCapital);
+                    if (realm.settlements.contains(newCapital) || capView.map(v -> kingdom.equals(v.kingdomId().toString())).orElse(false)) {
+                        realm.capital = newCapital;
+                    }
+                }
+                TreasuryResolver.reconcileInTransaction(st, realm.id, api::getSettlement);
+            }
+            return null;
+        });
+    }
+
+    /** The roles {@code person} holds at realm-wide scope (both player and NPC holders). */
     public static Set<Role> roles(MinecraftServer server, Realm realm, UUID person) {
-        if (person == null) return Set.of();
+        return roles(server, realm, person, null);
+    }
+
+    /** Effective roles at {@code settlementScope} (or realm-wide when {@code null}), for either player or NPC holders. */
+    public static Set<Role> roles(MinecraftServer server, Realm realm, UUID person, UUID settlementScope) {
+        return roles(politics(server).orElse(null), serverGameTime(server), realm, person, settlementScope,
+                id -> canonicalId(server, id), id -> externalLocalRefused(server, id), false);
+    }
+
+    /** Effective roles for a {@code ServerPlayer} actor at {@code settlementScope}, rejecting NPC holders or dormant/out-of-scope offices. */
+    public static Set<Role> playerRoles(MinecraftServer server, Realm realm, UUID playerUuid, UUID settlementScope) {
+        return roles(politics(server).orElse(null), serverGameTime(server), realm, playerUuid, settlementScope,
+                id -> canonicalId(server, id), id -> externalLocalRefused(server, id), true);
+    }
+
+    public static Set<Role> roles(PoliticalService politics, long gameTime, Realm realm, UUID person, UUID settlementScope,
+                                    Function<UUID, UUID> canonicalResolver, Predicate<UUID> externalLocalRefusal, boolean requirePlayerKind) {
+        if (realm == null || person == null || realm.status != Status.ACTIVE) return Set.of();
+        if (realm.origin == Origin.LIVING_VILLAGES) return Set.of();
         if (realm.origin == Origin.LEGACY_KINGDOM) {
+            if (politics == null || realm.legacyKingdom == null || realm.legacyKingdom.isBlank()) return Set.of();
+            Politics.Government g = politics.government(realm.legacyKingdom).orElse(null);
+            if (g == null || g.state() == Politics.State.DORMANT || !politics.isProfileAvailable(g.profileId())) return Set.of();
+            UUID queryScope = settlementScope == null ? null : canonicalResolver.apply(settlementScope);
             Set<Role> out = EnumSet.noneOf(Role.class);
-            politics(server).flatMap(p -> p.government(realm.legacyKingdom)).ifPresent(g -> {
-                for (Politics.Office office : g.offices().values()) {
-                    if (office.holder() == null || !person.equals(office.holder().id())) continue;
-                    Role role = Authority.legacyRole(office.definitionId());
-                    if (role != null) out.add(role);
+            for (Politics.Office office : g.offices().values()) {
+                if (office.holder() == null || !person.equals(office.holder().id())) continue;
+                if (requirePlayerKind && office.holder().kind() != Politics.Kind.PLAYER) continue;
+                if (office.definitionId() == null || !politics.isProfileAvailable(office.definitionId())) continue;
+                if (office.settlement() != null) {
+                    if (queryScope == null) continue;
+                    UUID officeScope = canonicalResolver.apply(office.settlement());
+                    if (!queryScope.equals(officeScope)) continue;
+                    if (externalLocalRefusal.test(queryScope)) continue;
+                }
+                Role role = Authority.legacyRole(office.definitionId());
+                if (role != null) out.add(role);
+            }
+            politics.regency(realm.legacyKingdom).ifPresent(reg -> {
+                if (reg.active() && gameTime < reg.expiresAt() && reg.regent() != null && person.equals(reg.regent().id())
+                        && (!requirePlayerKind || reg.regent().kind() == Politics.Kind.PLAYER)) {
+                    out.add(Role.REGENT);
                 }
             });
             return out;
         }
-        if (realm.origin == Origin.LIVING_VILLAGES) return Set.of();
-        return Authority.courtRoles(realm, person);
+        Set<Role> nativeRoles = Authority.courtRoles(realm, person);
+        if (!requirePlayerKind) return nativeRoles;
+        Set<Role> verified = EnumSet.noneOf(Role.class);
+        if (realm.court.ruler != null && realm.court.ruler.player && person.equals(realm.court.ruler.id)) verified.add(Role.RULER);
+        if (realm.court.regent != null && realm.court.regent.player && person.equals(realm.court.regent.id)) verified.add(Role.REGENT);
+        for (var e : realm.court.officials.entrySet()) {
+            if (e.getValue() != null && e.getValue().player && person.equals(e.getValue().id)) verified.add(e.getKey());
+        }
+        return verified;
     }
 
     public static Set<Power> powers(MinecraftServer server, Realm realm, UUID person) {
-        return Authority.powersOf(roles(server, realm, person));
+        return powers(server, realm, person, null, false);
+    }
+
+    public static Set<Power> powers(MinecraftServer server, Realm realm, UUID person, UUID settlementScope, boolean requirePlayerKind) {
+        return powers(politics(server).orElse(null), serverGameTime(server), realm, person, settlementScope,
+                id -> canonicalId(server, id), id -> externalLocalRefused(server, id), requirePlayerKind);
+    }
+
+    public static Set<Power> powers(PoliticalService politics, long gameTime, Realm realm, UUID person, UUID settlementScope,
+                                      Function<UUID, UUID> canonicalResolver, Predicate<UUID> externalLocalRefusal, boolean requirePlayerKind) {
+        Set<Role> realmWideRoles = roles(politics, gameTime, realm, person, null, canonicalResolver, externalLocalRefusal, requirePlayerKind);
+        Set<Power> out = Authority.powersOf(realmWideRoles);
+        if (settlementScope != null && realm != null && realm.origin == Origin.LEGACY_KINGDOM) {
+            Set<Role> scopedRoles = roles(politics, gameTime, realm, person, settlementScope, canonicalResolver, externalLocalRefusal, requirePlayerKind);
+            for (Role role : scopedRoles) {
+                if (realmWideRoles.contains(role)) continue;
+                for (Power p : Authority.powers(role)) {
+                    if (LOCAL_SCOPED_POWERS.contains(p)) out.add(p);
+                }
+            }
+        }
+        return out;
     }
 
     public static boolean can(MinecraftServer server, UUID realm, UUID person, Power power) {
+        return canAt(server, realm, null, person, power);
+    }
+
+    public static boolean canAt(MinecraftServer server, UUID realm, UUID settlementScope, UUID person, Power power) {
+        if (realm == null || person == null || power == null) return false;
         Realm r = state(server).realms.get(realm);
-        return r != null && r.status == Status.ACTIVE && powers(server, r, person).contains(power);
+        return r != null && r.status == Status.ACTIVE && powers(server, r, person, settlementScope, true).contains(power);
     }
 
     public static void require(MinecraftServer server, UUID realm, ServerPlayer player, Power power) {
-        if (!can(server, realm, player.getUUID(), power))
+        requireAt(server, realm, null, player, power);
+    }
+
+    public static void requireAt(MinecraftServer server, UUID realm, UUID settlementScope, ServerPlayer player, Power power) {
+        if (player == null || !canAt(server, realm, settlementScope, player.getUUID(), power))
             throw new Stores.Refusal("realm.mcakingdoms.refusal.power", "You do not hold an office of this realm that may do this (%s).", power.name().toLowerCase(Locale.ROOT).replace('_', ' '));
     }
 
-    /** The ruler as the realm's one authority records it (government leader for legacy realms, court ruler otherwise). */
+    /** The ruler as the realm's one authority records it (active non-dormant leader for legacy realms, court ruler otherwise). */
     public static Optional<PersonRef> ruler(MinecraftServer server, Realm realm) {
+        if (realm == null || realm.status != Status.ACTIVE) return Optional.empty();
         if (realm.origin == Origin.LEGACY_KINGDOM) {
-            return politics(server).flatMap(p -> p.government(realm.legacyKingdom)).flatMap(g -> g.offices().values().stream()
-                    .filter(o -> "mcakingdoms:leader".equals(o.definitionId()) && o.holder() != null).findFirst()
-                    .map(o -> new PersonRef(o.holder().id(), o.holder().kind() == Politics.Kind.PLAYER, personName(server, o.holder().id()))));
+            var polOpt = politics(server);
+            if (polOpt.isEmpty() || realm.legacyKingdom == null || realm.legacyKingdom.isBlank()) return Optional.empty();
+            PoliticalService pol = polOpt.get();
+            return pol.government(realm.legacyKingdom)
+                    .filter(g -> g.state() == Politics.State.ACTIVE && pol.isProfileAvailable(g.profileId()))
+                    .flatMap(g -> Optional.ofNullable(g.offices().get("mcakingdoms:leader")))
+                    .filter(o -> o.holder() != null && o.settlement() == null && pol.isProfileAvailable(o.definitionId()))
+                    .map(o -> new PersonRef(o.holder().id(), o.holder().kind() == Politics.Kind.PLAYER, personName(server, o.holder().id())));
         }
         return Optional.ofNullable(realm.court.ruler);
     }
@@ -629,6 +800,7 @@ public final class RealmService {
                     x.reason = x.reason.substring(0, x.reason.indexOf(':') + 1) + target;
                 }
                 for (var x : st.taxpayers.values()) if (source.equals(x.settlement)) x.settlement = target;
+                for (var req : st.residenceSync.values()) if (source.equals(req.targetSettlement)) req.targetSettlement = target;
                 for (var x : st.cells.values()) if (source.equals(x.settlement)) x.settlement = target;
                 for (var x : st.custody.values()) if (source.equals(x.homeSettlement)) x.homeSettlement = target;
                 for (var x : st.jobs.values()) if (source.equals(x.settlement)) x.settlement = target;
@@ -639,6 +811,18 @@ public final class RealmService {
                     st.occupations.putIfAbsent(target, x.getValue());
                 }
                 for (var x : st.uprisings.values()) if (source.equals(x.settlement)) x.settlement = target;
+                Set<UUID> touchedRealms = new LinkedHashSet<>();
+                if (sourceRealm != null) touchedRealms.add(sourceRealm);
+                if (targetRealm != null) touchedRealms.add(targetRealm);
+                for (Realm r : st.realms.values()) {
+                    if (source.equals(r.treasuryHostSettlement)) { r.treasuryHostSettlement = target; touchedRealms.add(r.id); }
+                    if (target.equals(r.capital)) touchedRealms.add(r.id);
+                }
+                var api = McaKingdomsApi.get(server);
+                for (UUID rId : touchedRealms) {
+                    TreasuryResolver.reconcileInTransaction(st, rId, api::getSettlement);
+                }
+                FiscalService.processResidenceSync(server, st, null);
                 return null;
             });
             return true;

@@ -90,6 +90,7 @@ public final class FiscalModel {
         public LinkedHashSet<UUID> assets = new LinkedHashSet<>();
         public boolean migrated;
         public String note = "";
+        public String closeReason = "";
     }
 
     /** One taxable event, counted once by its id. Negative amounts are corrections of an earlier receipt. */
@@ -237,5 +238,31 @@ public final class FiscalModel {
         public long from;
         public long until = -1;
         public long cost;
+    }
+
+    /** Durable idempotent residence-to-taxpayer synchronization request keyed by player and civic revision (0.5.4 T3). */
+    public static final class ResidenceSyncRequest {
+        public UUID player;
+        public String playerName = "";
+        public UUID targetSettlement;
+        public long civicRevision;
+        public long requestedAt;
+        public boolean migrated;
+        public boolean applied;
+        public String status = "";
+    }
+
+    /** Persisted payment hold pausing new dues/fines/enforcement while the server cannot lawfully accept payment (0.5.4 T4). */
+    public static final class FiscalHold {
+        public UUID taxpayer;
+        public UUID realm;
+        public String reasonKey = "";
+        public long startedAt = -1;
+        public long lastBlockedAt = -1;
+        public long totalBlockedTicks;
+        public long recoveryBoundary = -1;
+        public boolean active;
+        public boolean notifiedHold;
+        public boolean notifiedLifted;
     }
 }

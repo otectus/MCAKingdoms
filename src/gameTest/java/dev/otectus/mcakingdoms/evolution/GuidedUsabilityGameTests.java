@@ -46,7 +46,8 @@ public final class GuidedUsabilityGameTests {
         var targets = new ArrayList<String>();
         json.getAsJsonArray("suggestions").forEach(e -> targets.add(e.getAsJsonObject().get("target").getAsString()));
         check(json.has("here"), "Standing in a settlement populates the here card");
-        check(!targets.contains("settlement.here"), "Here card already owns settlement.here: " + targets);
+        check(json.has("hub") && json.getAsJsonObject("hub").has("primary"), "Start view populates redesigned hub primary card: " + start.value());
+        check(!targets.contains("citizen.register_residence"), "Peaceful visitors without bed evidence are not prompted to register residence: " + targets);
         check(!targets.contains("warfare.enlist") && !targets.contains("warfare.service_contract"),
                 "Peaceful visitors are not prompted with premature military tasks: " + targets);
         check(targets.size() <= 3, "At most three suggestions: " + targets);

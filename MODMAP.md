@@ -47,17 +47,18 @@ dev.otectus.mcakingdoms.client.book                  9 files
 dev.otectus.mcakingdoms.client.guide                 4 files
 dev.otectus.mcakingdoms.client.maps                  4 files
 dev.otectus.mcakingdoms.client.maps.journeymap       2 files
+dev.otectus.mcakingdoms.client.mca                   1 file
 dev.otectus.mcakingdoms.client.politics              1 file
 dev.otectus.mcakingdoms.client.rich                  3 files
 dev.otectus.mcakingdoms.client.townstead             1 file
-dev.otectus.mcakingdoms.client.warfare               6 files
+dev.otectus.mcakingdoms.client.warfare               7 files
 dev.otectus.mcakingdoms.command                      7 files
 dev.otectus.mcakingdoms.compat                       1 file
 dev.otectus.mcakingdoms.compat.capitals              5 files
 dev.otectus.mcakingdoms.compat.crime                 3 files
 dev.otectus.mcakingdoms.compat.livingvillages        23 files
 dev.otectus.mcakingdoms.compat.maps                  3 files
-dev.otectus.mcakingdoms.compat.mca                   5 files
+dev.otectus.mcakingdoms.compat.mca                   8 files
 dev.otectus.mcakingdoms.compat.millenaire            4 files
 dev.otectus.mcakingdoms.compat.minecolonies          2 files
 dev.otectus.mcakingdoms.compat.progression           1 file
@@ -85,19 +86,21 @@ dev.otectus.mcakingdoms.guide                        2 files
 dev.otectus.mcakingdoms.heraldry                     7 files
 dev.otectus.mcakingdoms.integration                  3 files
 dev.otectus.mcakingdoms.integration.gating           1 file
-dev.otectus.mcakingdoms.interaction                  37 files
+dev.otectus.mcakingdoms.interaction                  38 files
 dev.otectus.mcakingdoms.item                         5 files
 dev.otectus.mcakingdoms.kingdom                      3 files
 dev.otectus.mcakingdoms.knowledge                    1 file
-dev.otectus.mcakingdoms.mixin                        25 files
+dev.otectus.mcakingdoms.mixin                        28 files
+dev.otectus.mcakingdoms.mixin.mca                    4 files
 dev.otectus.mcakingdoms.naming                       3 files
-dev.otectus.mcakingdoms.network                      13 files
+dev.otectus.mcakingdoms.network                      14 files
 dev.otectus.mcakingdoms.perf                         2 files
 dev.otectus.mcakingdoms.persistence                  12 files
-dev.otectus.mcakingdoms.politics                     11 files
+dev.otectus.mcakingdoms.politics                     12 files
 dev.otectus.mcakingdoms.politics.dynasty             12 files
 dev.otectus.mcakingdoms.presentation                 5 files
 dev.otectus.mcakingdoms.settlement                   6 files
+dev.otectus.mcakingdoms.steward                      4 files
 dev.otectus.mcakingdoms.territory                    7 files
 dev.otectus.mcakingdoms.warfare                      12 files
 dev.otectus.mcakingdoms.warfare.block                1 file
@@ -105,10 +108,10 @@ dev.otectus.mcakingdoms.warfare.compat               1 file
 dev.otectus.mcakingdoms.warfare.contracts            4 files
 dev.otectus.mcakingdoms.warfare.data                 1 file
 dev.otectus.mcakingdoms.warfare.domain               28 files
-dev.otectus.mcakingdoms.warfare.entity               2 files
+dev.otectus.mcakingdoms.warfare.entity               3 files
 dev.otectus.mcakingdoms.warfare.item                 1 file
 dev.otectus.mcakingdoms.warfare.mobilization         5 files
-dev.otectus.mcakingdoms.warfare.service              13 files
+dev.otectus.mcakingdoms.warfare.service              14 files
 dev.otectus.mcakingdoms.warfare.sound                1 file
 dev.otectus.mcakingdoms.worldcontext                 6 files
 ```
@@ -220,6 +223,9 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
+
+
 ## Current focus
 
 State on `0.5.2` (`main`): Adds **Connected Homelands** in Core (Full & Standalone) across Forge `1.20.1` and NeoForge `1.21.1`:
@@ -315,6 +321,7 @@ The 0.2.0 manuscript interface (`docs/KINGDOM_TASKS_AND_BOOKS.md`) and the usabi
 - [ ] Packaged runs with Millénaire, MineColonies, Moonlight/Map Atlases and the full Runecraft RPG pack.
 
 ## Decisions
+- Native Warfare 0.5.3 plan — resolve existing leases by UUID, persist generated MCA adults at strategic handoff, fence live ownership by epoch, then share a heraldry-driven kit layer across both bodies. Validate roster transitions, layered assets, disposable client scenes and both archives.
 
 - Civic ledger styling lives in `client/book/BookSkin.java` and `BookButton.java`. Regenerate the shared material atlas and hand-drawn equipment with `python3 tools/art/book_materials.py`. See [visual guide](docs/VISUAL_GUIDE.md) for dimensions, reference captures and remaining checks.
 

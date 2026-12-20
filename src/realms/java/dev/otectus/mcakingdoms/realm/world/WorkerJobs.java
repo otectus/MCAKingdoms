@@ -137,7 +137,7 @@ public final class WorkerJobs {
         if (RealmService.settlementAt(level, custody.origin()).map(v -> !v.id().equals(settlement.id())).orElse(true))
             throw refuse("realm.mcakingdoms.workers.storage_outside", "The storage area must be in the same settlement.");
         var realm = RealmService.realmOf(server, settlement.id()).orElseThrow(() -> refuse("realm.mcakingdoms.store.unenrolled", "This settlement is not enrolled in a realm yet."));
-        RealmService.require(server, realm.id, player, Polity.Power.STORE_MANAGE);
+        RealmService.requireAt(server, realm.id, settlement.id(), player, Polity.Power.STORE_MANAGE);
         UUID previous = worker.assignedArea();
         WorkerJob job = RealmService.store(server).commit(server, "worker-assign", s -> {
             for (WorkerJob j : s.workerJobs.values())
@@ -239,7 +239,7 @@ public final class WorkerJobs {
         RealmState state = RealmService.state(server);
         WorkerJob current = state.workerJobs.get(jobId);
         if (current == null) throw refuse("realm.mcakingdoms.workers.no_job", "There is no such realm worker job.");
-        if (actor != null && !actor.getUUID().equals(current.owner) && !RealmService.can(server, current.realm, actor.getUUID(), Polity.Power.STORE_MANAGE))
+        if (actor != null && !actor.getUUID().equals(current.owner) && !RealmService.canAt(server, current.realm, current.settlement, actor.getUUID(), Polity.Power.STORE_MANAGE))
             throw refuse("realm.mcakingdoms.refusal.power", "You do not hold an office of this realm that may do this (%s).", "store_manage");
         WorkerJob done = RealmService.store(server).commit(server, "worker-cancel", s -> {
             WorkerJob j = s.workerJobs.get(jobId);

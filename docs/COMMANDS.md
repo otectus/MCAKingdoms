@@ -1,11 +1,11 @@
 # Commands Reference
 
-**Kingdom Tasks (`K`)** covers all player and operator actions with interactive pickers and review pages. Chat commands provide the equivalent interface for server console automation, scripting, and players who prefer commands.
+**Kingdom Hub (`K`)** covers all player and operator actions with interactive pickers and review pages. Chat commands provide the equivalent interface for server console automation, scripting, and players who prefer commands.
 
 ## Syntax & Quoting Rules
 
 - **Readable selectors:** Record arguments accept readable names, slugs, or UUIDs. Quote any selector containing spaces (e.g., `"Old Bellmeadow"`).
-- **Trailing greedy text:** A new name or reason at the very end of a command (`village create`, `village rename`, `politics propose`, `politics review/approve/reject`, `politics honor`, `warfare declare`, `warfare accord`, `protection propose/refuse`, `transfer reconcile`, `guild lifecycle found`, `compat townstead authority adopt/release`, `livingvillages rename/treaty propose`) consumes the rest of the line as plain text—**do not wrap it in quotes**, or quotes become part of the text.
+- **Trailing greedy text:** A new name or reason at the very end of a command (`village create`, `village rename`, `politics propose`, `politics review/approve/reject`, `politics honor`, `politics transition_rule`, `warfare declare`, `warfare accord`, `warfare migrate apply`, `warfare return-stuck`, `warfare reconcile`, `protection propose/refuse`, `transfer reconcile`, `guild lifecycle found`, `compat townstead authority adopt/release`, `livingvillages rename/treaty propose`) consumes the rest of the line as plain text—**do not wrap it in quotes**, or quotes become part of the text.
 - **Primary syntax (`/kingdoms <family>`):** Prefer `/kingdoms contract`, `/kingdoms mobilization`, `/kingdoms world`, `/kingdoms evolution`, `/kingdoms protection`, `/kingdoms transfer`, and `/kingdoms drama`. Their legacy `/kingdoms-*` roots (`/kingdoms-contract`, `/kingdoms-mobilization`, `/kingdoms-world`, `/kingdoms-evolution`, `/kingdoms-protection`, `/kingdoms-transfer`, `/kingdoms-drama`) remain registered as silent compatibility redirects.
 
 ## Help, Health, and Diagnostics
@@ -43,6 +43,7 @@
 | `/kingdoms territory layout apply <token>` | `2` | Confirm and apply a previewed homeland layout profile (existing settlements retain saved identities) |
 | `/kingdoms territory review [page]` | `2` | Review up to 16 saved settlements per page against the active homeland profile with eligible/skip status (read-only; prints bound apply token) |
 | `/kingdoms territory apply <token>` | `2` | Execute reviewed eligible changes for that page at most once per 20 server ticks |
+| `/kingdoms territory batch` | `2` | Inspect active or most recent territory review batch status (running state, page, applied/skipped/refused/untouched counts, stop reason) |
 | `/kingdoms residence status` | `0` | Inspect your recorded civic residence and bed evidence |
 | `/kingdoms residence register` | `0` | Register your civic residence at your current settlement and bed |
 | `/kingdoms residence move` | `0` | Move your civic residence after cooldown |
@@ -159,6 +160,8 @@ Political mutation commands check in-game office/mandate authority on the server
 | `/kingdoms warfare companies` | `0` | List your active field companies and status |
 | `/kingdoms warfare career` | `0` | Inspect your native military career rank, merit, borrowed gear, and pension |
 | `/kingdoms warfare companions` | `0` | Inspect companion bridge capabilities and active native fallbacks |
+| `/kingdoms warfare lease <resident> <company> <role>` | `2` | Lease an adult village resident into a native warfare field company under `<role>` |
+| `/kingdoms warfare dismiss <resident>` | `2` | Dismiss a leased resident from their active native warfare field company |
 | `/kingdoms warfare trace <polity>` | `2` | Inspect bounded utility-planner trace for `<polity>` UUID |
 | `/kingdoms warfare pause` | `2` | Pause the native warfare scheduler safely |
 | `/kingdoms warfare resume` | `2` | Resume the native warfare scheduler |
@@ -203,6 +206,7 @@ Political mutation commands check in-game office/mandate authority on the server
 | `/kingdoms protection inspect <pact>` | `0` | Inspect pact terms and obligations |
 | `/kingdoms protection propose <protector> <subordinate> <beneficiary> <duties> <duration> <notice> <terms...>` | `0` | Propose a voluntary protection pact (`duties`: comma-separated `civic_aid`, `defense_assistance`, `mediation`) |
 | `/kingdoms protection sign\|exit <pact> <kingdom> <revision>` | `0` | Sign or initiate exit from a protection pact |
+| `/kingdoms protection reject\|withdraw <pact> <revision>` | `0` | Reject or withdraw a pending protection pact proposal |
 | `/kingdoms protection request <pact> <duty> <revision>` | `0` | Request fulfillment of an enumerated pact duty |
 | `/kingdoms protection fulfill <obligation> <revision>` | `0` | Fulfill an active protection obligation |
 | `/kingdoms protection refuse <obligation> <revision> <reason...>` | `0` | Record a formal refusal of an obligation |

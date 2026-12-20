@@ -510,6 +510,50 @@
           ]
         }
       ]
+    },
+    {
+      "id": "steward_briefings",
+      "category": "politics",
+      "title": "Informes del senescal y cartas del consejo",
+      "summary": "Informes tranquilos y no vinculantes al asumir el liderazgo o la regencia, entregados por un PNJ elegible o en tu Diario.",
+      "keywords": [
+        "senescal",
+        "informe",
+        "regencia",
+        "carta"
+      ],
+      "commands": [],
+      "blocks": [
+        {
+          "id": "text_0",
+          "type": "paragraph",
+          "text": "Cuando asumes el cargo de líder o regente mediante una fundación, elección, sucesión o nombramiento confirmado (o recibes un único resumen al actualizar), tu senescal o escribano prepara un informe por mandato. Los senescales PNJ adultos y elegibles se acercan en calma de día dentro de asentamientos cargados; si no hay ninguno disponible o un jugador ocupa el cargo de senescal, te espera una carta silenciosa en el Diario sin suplantar a un jugador."
+        },
+        {
+          "id": "text_1",
+          "type": "paragraph",
+          "text": "El informe muestra cifras reales de solo lectura de decisiones del consejo, saldos de tesorería, peticiones abiertas y trabajos financiados, con un paso recomendado y hasta dos asuntos adicionales. Los informes privados y recomendaciones terminan de inmediato si expira tu cargo o regencia."
+        },
+        {
+          "id": "text_2",
+          "type": "paragraph",
+          "text": "Aplazar o ignorar al senescal no cambia nada, no gasta nada ni otorga consentimiento. Usa Modo de aviso del senescal o Ajustes de {key:tasks} en Política para elegir Acercarse en persona, Solo cartas o Silencioso (el acceso manual al Diario siempre sigue abierto)."
+        },
+        {
+          "id": "more",
+          "type": "links",
+          "links": [
+            {
+              "kind": "task",
+              "target": "steward.briefing"
+            },
+            {
+              "kind": "task",
+              "target": "steward.preferences"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

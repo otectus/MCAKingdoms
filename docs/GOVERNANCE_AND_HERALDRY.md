@@ -7,15 +7,17 @@ Governance, dynasty, physical heraldry, and settlement development are optional 
 
 ## Founding a Government and Capital Seat
 
-1. Open **Establish a government** in Kingdom Tasks (`K`) or run `/kingdoms politics bootstrap`.
+1. Open **Establish a government** in Kingdom Hub (`K`) or run `/kingdoms politics bootstrap`.
    - **Operators** (permission level 2) can establish any kingdom's government by picking the kingdom, a recognized capital settlement, a constitution charter, and an eligible first leader.
    - **Resident founding** (`politics.openFounding = true`, default): Any player whose **registered civic residence** belongs to an ungoverned kingdom can found its first government, with their residence as the capital and themselves as leader. Run **Check whether you can found a government** to verify eligibility.
 2. Each of the six cultural kingdoms has a default charter (`serenum_charter`, `lunari_charter`, `madera_charter`, `anemosia_charter`, `yew_charter`, `shimaguni_charter`), allowing up to **2 offices per person**.
-3. Use **Move capital seat** (requires `SEAT` authority) to relocate the capital to another eligible settlement in the same kingdom.
+3. Use **Move the capital** (requires `SEAT` authority) to relocate the capital to another eligible settlement in the same kingdom.
 
 ## Offices, Mandates, and Permissions
 
 A kingdom's council consists of appointed offices and delegated player mandates. Appointing an MCA villager or vanilla adult villager adds a civic office **without** changing their personal name, skin, profession, schedule, family, or AI. (An NPC must be loaded, adult, and hold confirmed civic residence in the kingdom.)
+
+![Kingdom Governance screen tuning tax rates, civic edicts, and noble court appointments](/screenshots/docs/mca-kingdoms/kingdom-governance-taxes-edicts.webp "Configure realm taxes, regional edicts, and title appointments from Governance.")
 
 ### Built-in Offices
 
@@ -84,14 +86,15 @@ Granted by officials with `HONOR` authority (**Grant a court title**). Ranks are
 
 When `heraldry.enabled` is `true`:
 - **Kingdom Banner**, **Heraldic Shield**, and **Court Noticeboard** bind to the kingdom of the settlement where they are placed (or the placer's civic residence outside settlements; carrying a previously placed banner retains its kingdom).
-- Leaders customize primary and secondary banner/shield colors via **Choose your kingdom's colours** in Kingdom Tasks.
-- Right-clicking a **Kingdom Banner** or **Heraldic Shield** displays its kingdom and motto; right-clicking a **Court Noticeboard** prints the kingdom's latest public proclamations and records.
-- **Sealing Charters:** Hold a blank **Kingdom Charter**, stand within **4 blocks** of a **Seal Press**, press `K`, and open **Seal a charter**:
+- Leaders customize primary and secondary banner/shield colors via **Choose your kingdom's colours** in Kingdom Hub (`K`).
+- Right-clicking a **Kingdom Banner** or **Heraldic Shield** displays its kingdom and motto; right-clicking a **Court Noticeboard** prints the kingdom's latest public proclamations and records with a clickable **`[Open]`** link to **Read a kingdom's sealed documents**.
+- **Sealing Charters:** Hold a blank **Kingdom Charter** and right-click a **Seal Press** directly (while not sneaking) to open **Seal a charter**, or stand within **4 blocks** of a **Seal Press**, press `K`, and open **Seal a charter** (right-clicking a Seal Press empty-handed or a blank charter in hand also prints a clickable **`[Open]`** shortcut):
   - **Founding charter** (Leader)
   - **Office appointment** (`APPOINT`)
   - **Agreement** (`RATIFY`)
   - **Proclamation** (`HONOR`)
-- **Verification:** Right-click any sealed charter (or use **Inspect a charter**) to ask the server ledger—it never trusts item NBT alone and reports **`Official`**, **`Official (historical)`**, **`Revoked`**, or **`Unverified`**.
+  - **Title grant** (`HONOR`, for a recorded court title)
+- **Verification:** Right-click any sealed charter (prints status plus a clickable **`[Open]`** shortcut) or use **Inspect a charter** to ask the server ledger—it never trusts item NBT alone and reports **`Official`**, **`Official (historical)`**, **`Revoked`**, **`Blank`**, or **`Unverified`**.
 - **Recovery & Copies:** If a server stopped before the sealed item saved in your inventory, or if you want a duplicate copy of an official charter, hold a blank charter at a Seal Press and run **Recover a charter**. Revoking a sealed document invalidates all copies together.
 
 ## Settlement Development *(Off by Default)*
@@ -103,4 +106,4 @@ Settlement development is disabled (`development.mode = OFF`) until an operator 
 4. **`MANAGED_GROWTH`** — As `PROJECTS`, plus funded buildable works place blocks gradually (`blocksPerPass = 4`/sec) on surveyed plots inside opted-in settlements in loaded chunks—never touching blocks within `homeProtectionRadius` (`8` blocks) of a player's bed.
 5. **`FULL_ECONOMY`** — Adds an abstract, clearly labelled settlement goods ledger and capped daily abstract trade (`tradeCap = 8`) between settlements whose kingdoms share an active agreement. No real items or coins are ever conjured.
 
-**Built-in Works:** `lamp_post`, `noticeboard`, `garden`, `path_segment`, `market_stall`, `wall_segment` (buildable templates), plus `workshop_upgrade` and `civic_hall` (milestone-only works producing abstract `tools` / `goods` in `FULL_ECONOMY`). Stopping, opting out, protecting a home, rolling back construction, and claiming contribution refunds work in **all modes**, including `OFF`.
+**Built-in Works:** `lamp_post`, `noticeboard`, `garden`, `path_segment`, `market_stall` (also produces abstract `goods` in `FULL_ECONOMY`), `wall_segment` (buildable templates), plus `workshop_upgrade` and `civic_hall` (milestone-only works producing abstract `tools` / `goods` in `FULL_ECONOMY`). Stopping, opting out, protecting a home, rolling back construction, and claiming contribution refunds work in **all modes**, including `OFF`.

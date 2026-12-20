@@ -84,6 +84,7 @@ public final class CrimeEnforcement {
         try { s = RealmService.state(server); } catch (RuntimeException notReady) { return false; }
         Justice.Warrant w = s.warrants.get(warrant);
         if (w == null || w.status != Justice.WarrantStatus.ACTIVE || !PROVIDER.equals(w.provider) || s.clock >= w.expiresAt) return false;
+        if (w.caseId != null && FiscalHoldService.isCaseHeld(s, s.cases.get(w.caseId))) return false;
         return McaKingdomsApi.get(server).getSettlementForMcaVillage(dimension, village)
                 .map(v -> w.realm.equals(s.sovereignty.get(v.id()))).orElse(false);
     }
@@ -91,6 +92,7 @@ public final class CrimeEnforcement {
     /** Marks a new arrest warrant as Crime's to execute (inside the escalating commit). */
     static void adopt(RealmState s, Justice.Warrant w) {
         if (!active() || w.kind != Justice.WarrantKind.ARREST || !w.provider.isEmpty()) return;
+        if (w.caseId != null && FiscalHoldService.isCaseHeld(s, s.cases.get(w.caseId))) return;
         w.provider = PROVIDER;
         w.providerOperation = RealmState.stableId("crime-request", w.id.toString());
         w.providerPending = "REQUEST";
@@ -110,6 +112,7 @@ public final class CrimeEnforcement {
         if (!FiscalEnforcementBridge.available()) return;
         for (Justice.Warrant w : s.warrants.values()) {
             if (!PROVIDER.equals(w.provider) || w.providerPending.isEmpty() || w.providerAttempts >= MAX_ATTEMPTS) continue;
+            if ("REQUEST".equals(w.providerPending) && w.caseId != null && FiscalHoldService.isCaseHeld(s, s.cases.get(w.caseId))) continue;
             UUID id = w.id;
             String action = w.providerPending;
             var request = action.equals("REQUEST") ? requestFor(server, s, w) : null;
@@ -285,8 +288,8 @@ public final class CrimeEnforcement {
         if (player == null || w == null) return;
         var c = s.cases.get(w.caseId);
         var treasury = RealmService.treasury(s, w.realm).orElse(null);
-        if (c == null || treasury == null) return;
-        long owed = Fiscal.outstanding(s, c);
+        if (c == null || treasury == null || FiscalHoldService.isCaseHeld(s, c)) return;
+        long owed = Math.max(0L, Fiscal.outstanding(s, c) - Fiscal.pendingTaxPayment(s, c.taxpayer));
         if (owed <= 0) return;
         var currency = s.currencyOf(w.realm);
         List<Stack> carried = RealmItems.inventory(player.getInventory()).stream().filter(currency::isMoney).toList();
@@ -313,7 +316,8 @@ public final class CrimeEnforcement {
         var currency = s.currencyOf(store.realm);
         long value = currency.value(u.goods);
         if (t == null || value <= 0) return;
-        var payment = Fiscal.pay(s, t, value, dev.otectus.mcakingdoms.realm.model.FiscalModel.PaymentSource.SEIZURE, u.operation, u.ref);
+        // u.ref holds the Case UUID, never an Assessment UUID; allocate oldest enforceable debt first for this taxpayer.
+        var payment = Fiscal.pay(s, t, value, dev.otectus.mcakingdoms.realm.model.FiscalModel.PaymentSource.SEIZURE, u.operation, null);
         s.record(t.realm, dev.otectus.mcakingdoms.realm.model.Economy.LedgerKind.SEIZURE, "player:" + u.player, "treasury", u.goods, value, currency.id, payment.id,
                 "seized in MCA: Crime custody");
         FiscalService.afterPayment(s, t);

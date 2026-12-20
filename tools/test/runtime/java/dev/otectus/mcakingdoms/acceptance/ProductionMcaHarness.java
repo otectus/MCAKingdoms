@@ -33,9 +33,10 @@ public final class ProductionMcaHarness {
                 dev.otectus.mcakingdoms.test.KingdomGameTests.runCommandScenario(server.overworld(),new BlockPos(0,65,0));
                 finish("PASS packaged dispatcher: unquoted kingdom IDs/slugs, actual cross-kingdom mutation, quoted name/alias, executable suggestions");return;
             }
+            dev.otectus.mcakingdoms.test.McaBlueprintGameTests.runScenario(server.overworld(),new BlockPos(240,65,240));
             McaGameTests.runScenario(server.overworld(),new BlockPos(0,65,0),
                 (delay,action)->scheduled.computeIfAbsent(tick+delay,ignored->new ArrayList<>()).add(action),
-                ()->finish("PASS exact MCA production lifecycle: native home/newborn origin/short visit/periodic migration/history/native data/name/NBT reload"));}
+                ()->finish("PASS exact MCA production lifecycle & Blueprint rank sync: native home/newborn origin/short visit/periodic migration/history/native data/name/NBT reload/scoped Blueprint leadership promotion & revocation"));}
         catch(Throwable failure){fail(failure);}
     }
     @SubscribeEvent public void tick(TickEvent.ServerTickEvent event){

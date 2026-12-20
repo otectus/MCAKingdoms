@@ -80,6 +80,14 @@ public final class GovernmentService implements PoliticalService {
     @Override public Optional<Government> government(String kingdom) {
         thread(); Objects.requireNonNull(kingdom); return Optional.ofNullable(data.records().governments.get(kingdom));
     }
+    @Override public boolean isProfileAvailable(String definitionId) {
+        thread();
+        return definitionId != null && definitions.available(definitionId);
+    }
+    @Override public boolean isRegencyActive(String kingdom) {
+        thread();
+        return kingdom != null && activeRegency(kingdom);
+    }
     @Override public Optional<Result> receipt(ServerPlayer actor, UUID requestId) {
         thread(); check(actor.getServer() == server && !actor.hasDisconnected(), Keyed.text("politics.mcakingdoms.refusal.disconnected","You must be connected to this server."));
         Receipt value = data.records().receipts.get(Objects.requireNonNull(requestId));

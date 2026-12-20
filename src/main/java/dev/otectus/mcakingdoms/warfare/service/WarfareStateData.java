@@ -148,9 +148,13 @@ public final class WarfareStateData extends DurableSavedData {
         if (!writable()) return false;
         next.validate();
         try {
+            CompoundTag encoded = encode(next);
+            if (encoded.contains("PayloadBytes") && encoded.getByteArray("PayloadBytes").length > 32_000_000) {
+                LOGGER.error("Warfare payload exceeds the read limit. Keeping previous durable state.");
+                return false;
+            }
             AtomicSavedDataWriter.write(
-                    server.getWorldPath(LevelResource.ROOT).resolve("data").resolve(NAME + ".dat").toFile(),
-                    encode(next));
+                    server.getWorldPath(LevelResource.ROOT).resolve("data").resolve(NAME + ".dat").toFile(), encoded);
             state = next;
             setDirty(false);
             markDurable();

@@ -39,8 +39,12 @@ public final class ProviderMatrix {
         rows.add(new Row("minecraft", version("minecraft"), declared("minecraft"), "", "", "Mojang", ""));
         rows.add(new Row("forge", version("forge"), declared("forge"), "", "", "Forge", ""));
         String mca = version("mca");
-        rows.add(new Row("mca", mca, declared("mca"), mca.equals("absent") ? "" : "family records, villages, life stages", "civic identity, dynasty lineage (read only)",
-                "MCA Reborn owns people, families, villages", ""));
+        String blueprintCaps = mca.equals("absent") ? "" : dev.otectus.mcakingdoms.compat.mca.McaBlueprintDiagnostics.summaryLine();
+        String mcaCaps = mca.equals("absent") ? ""
+                : ("family records, villages, life stages" + (blueprintCaps.isEmpty() ? "" : "; blueprint[" + blueprintCaps + "]"));
+        String mcaDiag = mca.equals("absent") ? "" : dev.otectus.mcakingdoms.compat.mca.McaBlueprintDiagnostics.diagnosticLine();
+        rows.add(new Row("mca", mca, declared("mca"), mcaCaps, "civic identity, dynasty lineage (read only), blueprint office recognition",
+                "MCA Reborn owns people, families, villages", mcaDiag));
         String townstead = version("townstead");
         String townsteadCaps = "";
         try { townsteadCaps = String.join(", ", dev.otectus.mcakingdoms.api.townstead.KingdomsTownsteadApi.get(server).capabilities().stream().map(Enum::name).sorted().toList()); }

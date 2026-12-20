@@ -10,9 +10,12 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
+import dev.otectus.mcakingdoms.warfare.entity.Uniform;
 import net.minecraft.world.phys.AABB;
 
 import java.util.*;
+import java.util.function.Predicate;
 
 /**
  * Coordinates canonical transitions between strategic remote simulation and materialized
@@ -32,6 +35,11 @@ public final class EncounterHandoffManager {
             UUID engagementId,
             Set<UUID> observingPlayerIds,
             int maxPerSide) {
+        return prepareLiveTransition(state, engagementId, observingPlayerIds, maxPerSide, sr -> true);
+    }
+
+    private static EngagementModel.Engagement prepareLiveTransition(WarfareState state, UUID engagementId,
+            Set<UUID> observingPlayerIds, int maxPerSide, Predicate<ForceModel.SoldierRecord> available) {
         EngagementModel.Engagement eng = state.engagements.get(engagementId);
         if (eng == null || eng.concluded() || eng.representation() != ForceModel.RepresentationState.STRATEGIC) {
             throw new IllegalArgumentException("warfare.mcakingdoms.handoff.not_strategic");
@@ -40,8 +48,8 @@ public final class EncounterHandoffManager {
         long nextEpoch = eng.representationEpoch() + 1L;
         int cap = Math.max(1, maxPerSide);
 
-        var nextAtt = partitionLiveSide(state, eng.attackers(), cap);
-        var nextDef = partitionLiveSide(state, eng.defenders(), cap);
+        var nextAtt = partitionLiveSide(state, eng.attackers(), cap, available);
+        var nextDef = partitionLiveSide(state, eng.defenders(), cap, available);
 
         for (UUID sid : nextAtt.activeSoldierIds()) {
             var sr = state.soldiers.get(sid);
@@ -74,7 +82,7 @@ public final class EncounterHandoffManager {
     }
 
     private static EngagementModel.EngagementSide partitionLiveSide(
-            WarfareState state, EngagementModel.EngagementSide side, int cap) {
+            WarfareState state, EngagementModel.EngagementSide side, int cap, Predicate<ForceModel.SoldierRecord> available) {
         List<UUID> fit = new ArrayList<>();
         for (UUID sid : side.rosterSoldierIds()) {
             ForceModel.SoldierRecord sr = state.soldiers.get(sid);
@@ -86,7 +94,7 @@ public final class EncounterHandoffManager {
         Set<UUID> active = new LinkedHashSet<>();
         Set<UUID> reserve = new LinkedHashSet<>();
         for (int i = 0; i < fit.size(); i++) {
-            if (i < cap) active.add(fit.get(i));
+            if (active.size() < cap && available.test(state.soldiers.get(fit.get(i)))) active.add(fit.get(i));
             else reserve.add(fit.get(i));
         }
         return side.withActiveAndReserve(active, reserve, side.reinforcementBudgetRemaining());
@@ -127,8 +135,8 @@ public final class EncounterHandoffManager {
             return false;
         }
         ForceModel.SoldierRecord sr = state.soldiers.get(soldierId);
-        if (sr == null || sr.status() == ForceModel.SoldierStatus.WITHDRAWN
-                || sr.status() == ForceModel.SoldierStatus.DEAD) {
+        if (sr == null || !sr.fitForDuty() || !engagementId.equals(sr.currentEngagementId())
+                || sr.representationEpoch() != orderEpoch || sr.representation() != ForceModel.RepresentationState.LIVE) {
             return false;
         }
         state.soldiers.put(soldierId, sr.withStatusAndMetrics(
@@ -216,8 +224,8 @@ public final class EncounterHandoffManager {
         return reconciled;
     }
 
-    /** Server-thread live materialization spawning actual {@link SoldierEntity} instances. */
-    public static List<SoldierEntity> materializeForLive(
+    /** Deploy only resolvable people. Missing residents stay on the reserve list. */
+    public static List<Mob> materializeForLive(
             MinecraftServer server,
             UUID engagementId,
             ServerLevel level,
@@ -227,19 +235,54 @@ public final class EncounterHandoffManager {
         if (!data.writable()) return List.of();
 
         WarfareState prepState = data.snapshot();
-        EngagementModel.Engagement prepared = prepareLiveTransition(prepState, engagementId, observingPlayerIds, maxPerSide);
-        if (!data.commit(server, prepState)) {
+        EngagementModel.Engagement prepared = prepareLiveTransition(prepState, engagementId, observingPlayerIds,
+                maxPerSide, sr -> sr.representation() == ForceModel.RepresentationState.STRATEGIC && VillagerDuty.available(level, prepState, sr));
+        for (var side : List.of(prepared.attackers(), prepared.defenders())) {
+            if (side.activeSoldierIds().isEmpty() && !side.reserveSoldierIds().isEmpty()) return List.of();
+        }
+        // Publish world ownership before adding an entity. Never infer absence from a missing loaded entity.
+        var reservation = prepState.snapshot();
+        if (VillagerDuty.installed()) {
+            for (var side : List.of(prepared.attackers(), prepared.defenders())) {
+                for (UUID id : side.activeSoldierIds()) {
+                    var sr = prepState.soldiers.get(id);
+                    if (sr.source() == ForceModel.PersonnelSource.PROFESSIONAL_POOL)
+                        reservation.servicePeople.put(id, new WarfareState.ServicePerson(VillagerDuty.generatedId(sr), "", prepared.representationEpoch()));
+                }
+            }
+        }
+        if (!data.commit(server, reservation)) {
             return List.of();
         }
 
-        List<SoldierEntity> spawned = new ArrayList<>();
+        List<Mob> spawned = new ArrayList<>();
         BlockPos center = new BlockPos(prepared.centerX(), prepared.centerY(), prepared.centerZ());
         spawnSideEntities(prepState, prepared, prepared.attackers(), center.offset(-8, 0, 0), level, spawned);
         spawnSideEntities(prepState, prepared, prepared.defenders(), center.offset(8, 0, 0), level, spawned);
 
         WarfareState liveState = data.snapshot();
+        if (spawned.size() != prepared.attackers().activeSoldierIds().size() + prepared.defenders().activeSoldierIds().size()) {
+            // Restore only reservations for bodies that were never admitted.
+            var admitted = new HashSet<UUID>();
+            for (var body : spawned) admitted.add(body.getUUID());
+            for (var side : List.of(prepared.attackers(), prepared.defenders())) {
+                for (var id : side.activeSoldierIds()) {
+                    var owner = liveState.servicePeople.get(id);
+                    if (owner == null || admitted.contains(owner.uuid())) continue;
+                    var prior = prepState.servicePeople.get(id);
+                    if (prior == null) liveState.servicePeople.remove(id);
+                    else liveState.servicePeople.put(id, prior);
+                }
+            }
+            reconcileStateAfterCrash(liveState);
+            data.commit(server, liveState);
+            return List.of();
+        }
         completeLiveMaterialization(liveState, engagementId);
-        data.commit(server, liveState);
+        if (!data.commit(server, liveState)) {
+            reconcileAfterRestart(server, level);
+            return List.of();
+        }
         return List.copyOf(spawned);
     }
 
@@ -249,17 +292,25 @@ public final class EncounterHandoffManager {
             EngagementModel.EngagementSide side,
             BlockPos baseAnchor,
             ServerLevel level,
-            List<SoldierEntity> spawned) {
+            List<Mob> spawned) {
         int i = 0;
         for (UUID sid : side.activeSoldierIds()) {
             ForceModel.SoldierRecord sr = state.soldiers.get(sid);
             if (sr == null || !sr.fitForDuty()) continue;
-            SoldierEntity entity = WarfareEntities.SOLDIER.get().create(level);
-            if (entity == null) continue;
             int dx = (i % 4) * 2 - 3;
             int dz = (i / 4) * 2 - 2;
             BlockPos hint = baseAnchor.offset(dx, 0, dz);
-            BlockPos spot = SafeGround.find(level, hint, 4).orElse(hint);
+            BlockPos spot = SafeGround.find(level, hint, 4).orElse(null);
+            if (spot == null) continue;
+            if (VillagerDuty.installed() || sr.source() == ForceModel.PersonnelSource.RESIDENT_LEASE) {
+                var villager = VillagerDuty.deploy(level, state, sr, side.polityId(), spot, i++);
+                if (villager != null) spawned.add(villager);
+                continue;
+            }
+            SoldierEntity entity = WarfareEntities.SOLDIER.get().create(level);
+            if (entity == null) continue;
+            entity.setUUID(VillagerDuty.generatedId(sr));
+            entity.uniform(Uniform.describe(level.getServer(), state.polities.get(side.polityId()).kingdomId(), sr.roleId(), sr.tier()));
             entity.moveTo(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5, 0.0F, 0.0F);
             entity.bindIdentity(
                     sr.soldierId(), sr.companyId(), eng.id(), side.polityId(),
@@ -291,7 +342,8 @@ public final class EncounterHandoffManager {
         EngagementModel.Engagement eng = next.engagements.get(engagementId);
         if (eng == null || eng.representationEpoch() != orderEpoch) return false;
         ForceModel.SoldierRecord sr = next.soldiers.get(soldierId);
-        if (sr == null || sr.status() == ForceModel.SoldierStatus.DEAD || sr.status() == ForceModel.SoldierStatus.RECOVERING) {
+        if (sr == null || !sr.fitForDuty() || !engagementId.equals(sr.currentEngagementId())
+                || sr.representationEpoch() != orderEpoch || sr.representation() != ForceModel.RepresentationState.LIVE) {
             return false;
         }
         var casualtyMode = WarfareConfig.get(WarfareConfig.Policy.CASUALTY_MODE,
@@ -328,7 +380,11 @@ public final class EncounterHandoffManager {
             data.commit(server, next);
         }
         WarfareState current = data.current();
+        // A stand-down can remove a generated entity. Keep iteration independent of the live index.
+        List<net.minecraft.world.entity.npc.Villager> returns = new ArrayList<>();
         for (Entity e : level.getAllEntities()) {
+            if (e instanceof net.minecraft.world.entity.npc.Villager villager
+                    && villager.getPersistentData().contains(VillagerDuty.KEY)) returns.add(villager);
             if (e instanceof SoldierEntity soldier && soldier.soldierId().isPresent()) {
                 var sr = current.soldiers.get(soldier.soldierId().get());
                 if (sr == null || sr.representationEpoch() != soldier.representationEpoch()
@@ -338,6 +394,7 @@ public final class EncounterHandoffManager {
                 }
             }
         }
+        for (var villager : returns) VillagerDuty.reconcileReturn(level, villager, data);
     }
 
     /** Automatic player-proximity trigger checking enter/exit radii around strategic/live engagements. */

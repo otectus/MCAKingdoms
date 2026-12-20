@@ -35,7 +35,7 @@ public final class HeraldryRenderer {
 
     static void invalidate() { textures.clear(); }
 
-    static ResourceLocation texture(ResourceLocation logical) {
+    public static ResourceLocation texture(ResourceLocation logical) {
         return textures.computeIfAbsent(logical, HeraldryRenderer::resolve);
     }
 

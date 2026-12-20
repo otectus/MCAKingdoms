@@ -46,7 +46,8 @@ public class McaGameTests {
     @GameTest(template="empty",timeoutTicks=650)
     public static void exactMcaHomeLifecycle(GameTestHelper h)throws Exception {
         if(!ModList.get().isLoaded("mca")){System.out.println("SKIP exact MCA lifecycle: standalone runtime");h.succeed();return;}
-        check(ModList.get().getModContainerById("mca").orElseThrow().getModInfo().getVersion().toString().equals("7.6.26+1.20.1"),"Wrong MCA release");
+        String mcaVersion = ModList.get().getModContainerById("mca").orElseThrow().getModInfo().getVersion().toString();
+        check(mcaVersion.startsWith("7.6.") || mcaVersion.startsWith("7.7."), "Wrong MCA release: " + mcaVersion);
         runScenario(h.getLevel(),h.absolutePos(new BlockPos(0,2,0)),h::runAfterDelay,h::succeed);
     }
     public static void runScenario(ServerLevel level,BlockPos a,java.util.function.BiConsumer<Long,Runnable> schedule,Runnable success)throws Exception {

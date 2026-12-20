@@ -219,7 +219,7 @@ public final class RulerPlanner {
                 try {
                     mind.plan = t.generosity >= 50 ? "vassalize:mcakingdoms:tributary" : "raid:" + target.id;
                     mind.planSince = s.clock;
-                    var army = WarService.muster(s, realm.id, realm.capital, Math.max(3, population(s, realm) / 5), target.capital, "mcakingdoms:restrained");
+                    var army = WarService.muster(server, s, realm.id, realm.capital, Math.max(3, population(s, realm) / 5), target.capital, "mcakingdoms:restrained");
                     decided(s, realm, mind, "war", 20 * day, army.id, true, target.name, mind.plan.startsWith("vassalize") ? "vassalage" : "raid");
                     fx.changed();
                     return;
@@ -464,18 +464,19 @@ public final class RulerPlanner {
             Fiscal.notice(s, t.player, from.id, "realm.mcakingdoms.notice.jurisdiction_changed", t.id, name);
         }
         RealmService.publishDefaultOrdinance(s, free);
-        var treasury = new Economy.Store();
-        treasury.id = RealmState.stableId("store", u.settlement.toString(), "TREASURY", "seceded");
-        treasury.kind = Economy.StoreKind.TREASURY;
-        treasury.ownerKind = Economy.OwnerKind.REALM;
-        treasury.realm = free.id;
-        treasury.owner = free.id;
-        treasury.settlement = u.settlement;
-        treasury.slots = 54;
-        treasury.anchorPresent = false;
-        treasury.name = name;
-        if (view != null) { treasury.dimension = view.dimension().location().toString(); treasury.pos = view.anchor().asLong(); }
-        s.stores.putIfAbsent(treasury.id, treasury);
+        // Close an empty legacy hall treasury hosted at the seceding settlement on `from` before re-homing `from`'s treasury;
+        // preserve funded or active-transfer stores untouched so quarantine protects existing balances.
+        for (var st : s.stores.values()) {
+            if (u.settlement.equals(st.settlement) && st.kind == Economy.StoreKind.TREASURY
+                    && from.id.equals(st.realm) && !st.closed
+                    && st.contents.isEmpty() && st.reservations.isEmpty() && st.unconfirmed.isEmpty()) {
+                st.closed = true;
+            }
+        }
+        java.util.function.Function<UUID, Optional<dev.otectus.mcakingdoms.api.SettlementView>> lookup =
+                id -> McaKingdomsApi.get(server).getSettlement(id);
+        TreasuryResolver.reconcileInTransaction(s, free.id, lookup);
+        TreasuryResolver.reconcileInTransaction(s, from.id, lookup);
         u.status = "ENDED";
         var life = s.life.get(u.settlement);
         if (life != null) { life.grievances.clear(); life.grievance = 10; }

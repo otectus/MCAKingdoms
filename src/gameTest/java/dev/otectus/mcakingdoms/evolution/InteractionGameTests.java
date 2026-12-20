@@ -1,9 +1,12 @@
 package dev.otectus.mcakingdoms.evolution;
 
+import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import dev.otectus.mcakingdoms.api.*;
 import dev.otectus.mcakingdoms.interaction.*;
 import dev.otectus.mcakingdoms.knowledge.SettlementKnowledge;
+import dev.otectus.mcakingdoms.steward.StewardSavedData;
+import dev.otectus.mcakingdoms.steward.StewardService;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.resources.ResourceLocation;
@@ -122,6 +125,41 @@ public final class InteractionGameTests {
         villager.setPos(pos.getX()+2,pos.getY(),pos.getZ());var result=call(operator,form,"PICK",option.key()); // read tasks run as soon as their fields are complete
         check(result.mode().equals("result")&&!result.detail().contains("Could not complete"),"Ordinary NPC movement invalidated named selection: "+result.detail());
         var again=call(operator,result,"CHECK","");check(again.mode().equals("result")&&again.detail().equals(result.detail()),"Completed read task was not retained for CHECK");villager.discard();helper.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=100)
+    public static void protocolSixStartStaleApplyRefusalAndStewardRevocation(GameTestHelper helper) {
+        InteractionNetwork.init();
+        var server = helper.getLevel().getServer();
+        var visitor = player(helper, "Proto6Visitor", false);
+        var startReply = request(visitor, NONE, NONE, "START", "", "", 0);
+        check(startReply.mode().equals("start"), "Protocol 6 START must return start view");
+        var root = JsonParser.parseString(startReply.value()).getAsJsonObject();
+        check(root.has("hub") && root.getAsJsonObject("hub").has("primary"), "Start payload missing hub.primary");
+        check(root.getAsJsonArray("suggestions").size() <= 3, "At most 3 opening suggestions expected");
+
+        var mutable = new MutablePlayer(helper, "StaleApplyOp", true);
+        var step0 = start(mutable, "settlement.create");
+        var step1 = call(mutable, step0, "NEXT", "32");
+        var review = call(mutable, step1, "NEXT", "Stale Reach");
+        check(review.mode().equals("review"), "Expected review before permission drop: " + review.mode());
+        mutable.allowed = false;
+        var refused = call(mutable, review, "APPLY", "");
+        check(!refused.mode().equals("result"), "Stale APPLY must refuse after losing permission");
+
+        var api = McaKingdomsApi.get(server);
+        var sett = api.registerCandidate(helper.getLevel(), SettlementCandidate.manual(
+                helper.getLevel().dimension(), helper.absolutePos(new BlockPos(60256, 2, 60256)), 16,
+                new ResourceLocation("mcakingdoms", "manual"), "steward-rev-" + UUID.randomUUID(), "Steward Test Reach"));
+        var stewData = StewardSavedData.get(server);
+        String bodyKey = sett.kingdomId().toString();
+        stewData.recordTransition(server, visitor.getUUID(), bodyKey, sett.id(), 42L, StewardSavedData.AssignmentKind.LEADERSHIP, 100L);
+        check(!StewardService.assembleBriefing(server, visitor, sett.id(), false).active(),
+                "Viewer without authority must receive revoked inactive briefing");
+        stewData.expireBodyForOthers(server, bodyKey, UUID.randomUUID());
+        check(stewData.term(visitor.getUUID(), bodyKey).orElseThrow().state() == StewardSavedData.BriefingState.EXPIRED,
+                "Expiring body for others must mark term EXPIRED");
+        helper.succeed();
     }
 
     private static InteractionNetwork.Reply start(FakePlayer player,String task){return request(player,NONE,NONE,"TASK",task,"",0);}

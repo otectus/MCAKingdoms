@@ -32,11 +32,138 @@ public interface OptionalRealmsHook {
         return INSTANCE;
     }
 
+    /** Module readiness from Core's perspective without linking any {@code realm.*} type. */
+    enum ModuleStatus { ABSENT, DISABLED, UNAVAILABLE, READY }
+
+    /** Unpaid or treasury balance keyed cleanly by one currency; unlike currencies are never added together. */
+    record CurrencyBalance(String currencyId, String unitName, long amount) { }
+
+    /** Read-only server snapshot of a settlement's civic realm authority and scoped obligations for one viewer. */
+    record RealmsAuthoritySnapshot(
+            ModuleStatus status,
+            UUID realmId,
+            String realmName,
+            String realmOrigin,
+            int realmSettlementCount,
+            UUID rulerId,
+            String rulerName,
+            boolean rulerIsPlayer,
+            boolean viewerIsRuler,
+            boolean viewerIsRegent,
+            boolean viewerIsOfficial,
+            Set<String> realmRoles,
+            Set<String> localRoles,
+            Set<String> localPowers,
+            boolean hasActiveTreasury,
+            UUID treasuryHostSettlement,
+            int localOpenJobs,
+            List<CurrencyBalance> unpaidByCurrency,
+            boolean hasAnyUnpaidTax,
+            boolean fiscalHoldActive,
+            String localCurrencyId,
+            long localUnpaidTax) {
+        public static RealmsAuthoritySnapshot absent() {
+            return new RealmsAuthoritySnapshot(ModuleStatus.ABSENT, null, "", "", 0, null, "", false,
+                    false, false, false, Set.of(), Set.of(), Set.of(), false, null, 0,
+                    List.of(), false, false, "", 0L);
+        }
+        public static RealmsAuthoritySnapshot disabled() {
+            return new RealmsAuthoritySnapshot(ModuleStatus.DISABLED, null, "", "", 0, null, "", false,
+                    false, false, false, Set.of(), Set.of(), Set.of(), false, null, 0,
+                    List.of(), false, false, "", 0L);
+        }
+        public static RealmsAuthoritySnapshot unavailable() {
+            return new RealmsAuthoritySnapshot(ModuleStatus.UNAVAILABLE, null, "", "", 0, null, "", false,
+                    false, false, false, Set.of(), Set.of(), Set.of(), false, null, 0,
+                    List.of(), false, false, "", 0L);
+        }
+    }
+
+    default RealmsAuthoritySnapshot realmsAuthoritySnapshot(MinecraftServer server, ServerPlayer player, UUID settlementId) {
+        return RealmsAuthoritySnapshot.absent();
+    }
+
     /** Compact snapshot of a player's Living Realms role, taxes, and open jobs for Hub suggestions. */
     record PlayerRealmContext(boolean present, boolean ruler, boolean official, int openJobs, long unpaidTax) { }
 
     default PlayerRealmContext playerRealmContext(MinecraftServer server, ServerPlayer player, UUID settlementId) {
         return new PlayerRealmContext(false, false, false, 0, 0L);
+    }
+
+    /** Urgent or active tax bill summary owned by the player for Hub/Journal prioritization. */
+    record BillSummary(
+            UUID assessmentId,
+            UUID taxpayerId,
+            UUID realmId,
+            String realmName,
+            String settlementName,
+            String basisKey,
+            long amountDue,
+            String currencyId,
+            String currencyUnit,
+            long dueAtDay,
+            boolean blockedByHold,
+            boolean formerResidence) { }
+
+    /** Active accepted or completed-unclaimed job owned by the player for Hub/Journal prioritization. */
+    record ActiveJobSummary(
+            UUID jobId,
+            String titleKey,
+            String titleFallback,
+            String remainingText,
+            String destinationName,
+            long reward,
+            String currencyUnit,
+            long expiresAtDay,
+            boolean readyToClaim) { }
+
+    /** Read-only local Realms narrative, obligations, and job counts for {@code HubOverview}. */
+    record LocalStory(
+            boolean present,
+            String localNewsKey,
+            List<String> localNewsArgs,
+            long localNewsDay,
+            BillSummary urgentBill,
+            int otherBillCount,
+            ActiveJobSummary activeJob,
+            int availableLocalJobs,
+            int availableRemoteJobs,
+            boolean hasOpenPetition) {
+        public static LocalStory absent() {
+            return new LocalStory(false, "", List.of(), 0L, null, 0, null, 0, 0, false);
+        }
+    }
+
+    default LocalStory localStory(MinecraftServer server, ServerPlayer player, UUID localSettlementId) {
+        return LocalStory.absent();
+    }
+
+    record StewardDecisionSummary(String reasonKey, List<String> args, long tick) { }
+    record StewardPetitionSummary(UUID id, String kindWords, String playerName, long decideAtDay) { }
+    record StewardJobSummary(UUID id, String titleKey, String titleFallback, String remainingText,
+                             String destinationName, long reward, String currencyUnit, long expiresDay) { }
+
+    /** Read-only Realms briefing data for {@code StewardService}; never triggers simulation planners or allocates reserves. */
+    record StewardBriefingData(
+            boolean present,
+            UUID realmId,
+            String realmName,
+            String currencyUnit,
+            long treasuryBalance,
+            List<StewardDecisionSummary> recentDecisions,
+            List<StewardPetitionSummary> openPetitions,
+            List<StewardJobSummary> fundedOpenJobs,
+            UUID npcStewardId,
+            String npcStewardName,
+            int activeUprisings,
+            boolean playerStewardHeld) {
+        public static StewardBriefingData absent() {
+            return new StewardBriefingData(false, null, "", "", 0L, List.of(), List.of(), List.of(), null, "", 0, false);
+        }
+    }
+
+    default StewardBriefingData stewardBriefingData(MinecraftServer server, UUID settlementId) {
+        return StewardBriefingData.absent();
     }
 
     /** Snapshot of a recognized civic realm/settlement that native warfare can reuse via an adapter. */
@@ -74,6 +201,10 @@ public interface OptionalRealmsHook {
 
     default void onResidenceRegistered(MinecraftServer server, ServerPlayer player) { }
 
+    default void onResidenceChanged(MinecraftServer server, ServerPlayer player, UUID settlementId, long changeRevision) {
+        onResidenceRegistered(server, player);
+    }
+
     default boolean admitLegacyRecruitsSiege(MinecraftServer server, UUID campaignId, UUID settlementId, String attackerTeam, String defenderTeam) {
         return true;
     }
@@ -101,6 +232,10 @@ public interface OptionalRealmsHook {
     }
 
     default void syncCivicOutcomes(MinecraftServer server, UUID settlementId, String eventKey, boolean uprisingEscalated) { }
+
+    default boolean isPlayerLocallySanctioned(MinecraftServer server, ServerPlayer player, UUID settlementId) {
+        return false;
+    }
 
     default int onRealmsReattached(MinecraftServer server) {
         return 0;

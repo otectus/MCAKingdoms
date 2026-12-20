@@ -29,11 +29,11 @@ public final class Authority {
         t.put(Role.RULER, new RoleTerms(EnumSet.allOf(Power.class), -1, java.util.List.of("mcakingdoms:leader")));
         t.put(Role.REGENT, new RoleTerms(EnumSet.complementOf(EnumSet.of(Power.VASSALAGE, Power.PARDON)), -1, java.util.List.of()));
         t.put(Role.STEWARD, new RoleTerms(EnumSet.of(Power.FISCAL_POLICY, Power.ASSESS, Power.APPROPRIATE, Power.STORE_MANAGE, Power.TRADE, Power.SPEND_RELIEF), 64,
-                java.util.List.of("mcakingdoms:chancellor", "mcakingdoms:local_steward")));
+                java.util.List.of("mcakingdoms:chancellor")));
         t.put(Role.TREASURER, new RoleTerms(EnumSet.of(Power.APPROPRIATE, Power.STORE_MANAGE, Power.COLLECT), 32, java.util.List.of()));
         t.put(Role.CLERK, new RoleTerms(EnumSet.of(Power.ASSESS), 0, java.util.List.of("mcakingdoms:keeper_of_records", "mcakingdoms:herald")));
         t.put(Role.COLLECTOR, new RoleTerms(EnumSet.of(Power.COLLECT, Power.ENFORCE), 0, java.util.List.of()));
-        t.put(Role.QUARTERMASTER, new RoleTerms(EnumSet.of(Power.STORE_MANAGE, Power.TRADE), 48, java.util.List.of()));
+        t.put(Role.QUARTERMASTER, new RoleTerms(EnumSet.of(Power.STORE_MANAGE, Power.TRADE), 48, java.util.List.of("mcakingdoms:local_steward")));
         t.put(Role.MARSHAL, new RoleTerms(EnumSet.of(Power.MILITARY, Power.DETAIN), 48, java.util.List.of()));
         t.put(Role.ENVOY, new RoleTerms(EnumSet.of(Power.DIPLOMACY), 16, java.util.List.of("mcakingdoms:envoy")));
         t.put(Role.SPYMASTER, new RoleTerms(EnumSet.of(Power.INTELLIGENCE), 32, java.util.List.of()));

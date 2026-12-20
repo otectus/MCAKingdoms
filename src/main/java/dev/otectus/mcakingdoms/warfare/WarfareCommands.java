@@ -21,6 +21,28 @@ public final class WarfareCommands {
     private WarfareCommands() { }
     @SubscribeEvent public static void register(RegisterCommandsEvent event) {
         var root = Commands.literal("warfare");
+        root.then(Commands.literal("lease").requires(source -> source.hasPermission(2))
+                .then(Commands.argument("resident", net.minecraft.commands.arguments.EntityArgument.entity())
+                .then(Commands.argument("company", UuidArgument.uuid())
+                .then(Commands.argument("role", ResourceLocationArgument.id()).executes(c -> run(c, () -> {
+                    var server = c.getSource().getServer();
+                    var person = net.minecraft.commands.arguments.EntityArgument.getEntity(c, "resident");
+                    var company = WarfareStateData.get(server).current().companies.get(UuidArgument.getUuid(c, "company"));
+                    String role = ResourceLocationArgument.getId(c, "role").toString();
+                    if (!WarfareConfig.enabled() || company == null || !(person instanceof net.minecraft.world.entity.npc.Villager v)
+                            || !RoleCatalog.profile(role, 1).id().equals(role)) throw new IllegalArgumentException("Invalid company, resident or role.");
+                    var result = dev.otectus.mcakingdoms.warfare.service.ResidentServiceBridge.leaseResident(
+                            server, v, company.homeSettlementId(), company.id(), role);
+                    if (!result.ok()) throw new IllegalArgumentException(result.fallbackMessage());
+                    return "Leased " + result.value().displayName() + " to " + company.name();
+                }))))));
+        root.then(Commands.literal("dismiss").requires(source -> source.hasPermission(2))
+                .then(Commands.argument("resident", UuidArgument.uuid()).executes(c -> run(c, () -> {
+                    if (!dev.otectus.mcakingdoms.warfare.service.ResidentServiceBridge.releaseResident(
+                            c.getSource().getServer(), UuidArgument.getUuid(c, "resident")))
+                        throw new IllegalArgumentException("No active lease could be released.");
+                    return "Resident released from service.";
+                }))));
         root.then(Commands.literal("here").executes(c -> run(c, () -> {
             var player = c.getSource().getPlayerOrException();
             WarfareRuntime.get(player.getServer()).here(player).forEach(line -> player.sendSystemMessage(dev.otectus.mcakingdoms.interaction.Keyed.component(line)));

@@ -29,7 +29,7 @@ public final class RealmViews {
         return text.copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
     }
 
-    static Set<UUID> affiliations(MinecraftServer server, ServerPlayer viewer) {
+    public static Set<UUID> affiliations(MinecraftServer server, ServerPlayer viewer) {
         Set<UUID> out = new LinkedHashSet<>(RealmService.residenceRealms(viewer));
         out.addAll(RealmService.officeRealms(server, viewer.getUUID()));
         out.addAll(RealmService.serviceRealms(server, viewer.getUUID()));
@@ -64,9 +64,14 @@ public final class RealmViews {
         boolean member = affiliations(server, viewer).contains(r.id);
         if (member) {
             Currency currency = s.currencyOf(r.id);
-            long money = RealmService.treasury(s, r.id).map(st -> currency.value(st.contents)).orElse(0L);
-            long reserved = RealmService.treasury(s, r.id).map(Stores::reservedMoney).orElse(0L);
-            out.add(t("realm.mcakingdoms.view.realm.treasury", "Treasury: %s %s held (%s reserved for commitments). Bills and promises are not counted.", money, currency.unit, reserved));
+            var res = TreasuryResolver.inspect(s, r.id);
+            if (res.usableForPayment()) {
+                long money = currency.value(res.store().contents);
+                long reserved = Stores.reservedMoney(res.store());
+                out.add(t("realm.mcakingdoms.view.realm.treasury", "Treasury: %s %s held (%s reserved for commitments). Bills and promises are not counted.", money, currency.unit, reserved));
+            } else {
+                out.add(t("realm.mcakingdoms.view.realm.treasury.unavailable", "Treasury: unavailable (%s).", TreasuryResolver.reasonComponent(res)).copy().withStyle(ChatFormatting.YELLOW));
+            }
         }
         var mind = s.minds.get(r.id);
         if (mind != null && !mind.decisions.isEmpty()) {
@@ -146,15 +151,30 @@ public final class RealmViews {
             var realm = s.realms.get(tp.realm);
             var o = Fiscal.inForce(s, tp.realm, s.clock).orElse(null);
             Currency currency = s.currencyOf(tp.realm);
-            out.add(t("realm.mcakingdoms.view.taxes.registration", "%s in %s%s — owed now %s %s.", RealmText.label(tp.kind), realm == null ? "?" : realm.name,
-                    tp.closedAt >= 0 ? " (closed)" : "", Fiscal.outstanding(s, tp), currency.unit));
-            if (o != null) {
-                long next = Fiscal.periodStart(tp, o, tp.nextPeriod);
+            long owed = Fiscal.outstanding(s, tp);
+            String realmName = realm == null ? "?" : realm.name;
+            String settName = tp.settlement == null ? "?" : dev.otectus.mcakingdoms.interaction.Names.settlement(server, tp.settlement);
+            if (tp.closedAt >= 0 && tp.kind == FiscalModel.TaxpayerKind.RESIDENT && owed > 0) {
+                out.add(t("realm.mcakingdoms.view.taxes.former_residence", "Former residence in %s (%s) — owed now %s %s (closed).",
+                        realmName, settName, owed, currency.unit));
+            } else {
+                out.add(t("realm.mcakingdoms.view.taxes.registration", "%s in %s%s — owed now %s %s.", RealmText.label(tp.kind), realmName,
+                        tp.closedAt >= 0 ? " (closed)" : "", owed, currency.unit));
+            }
+            var hold = s.fiscalHolds.get(tp.id);
+            if (hold != null && hold.active) {
+                out.add(t("realm.mcakingdoms.view.taxes.hold", "  Payment hold active (%s): dues, late fees and enforcement are paused.",
+                        t(hold.reasonKey, hold.reasonKey)).copy().withStyle(ChatFormatting.YELLOW));
+            }
+            if (o != null && tp.closedAt < 0) {
+                long next = tp.nextPeriodAt >= 0 ? tp.nextPeriodAt : Fiscal.periodStart(tp, o, tp.nextPeriod);
                 out.add(t("realm.mcakingdoms.view.taxes.terms", "  Ordinance v%s: dues %s per %s, business tax %s, grace %s periods, fine %s per missed interval (at most %s). Next bill on %s.",
                         o.version, tp.kind == FiscalModel.TaxpayerKind.RESIDENT ? o.residenceDue : o.businessLicense, RealmText.days(o.personalPeriod),
                         RealmText.percent(o.businessTaxBp), o.graceIntervals, RealmText.percent(o.fineBp), RealmText.percent(o.fineCeilingBp), RealmText.day(next)));
             }
             if (tp.purse != null) out.add(t("realm.mcakingdoms.view.taxes.autopay", "  Autopay from your strongbox: up to %s per period.", tp.autopayCap));
+            long pendingTax = Fiscal.pendingTaxPayment(s, tp.id);
+            if (pendingTax > 0) out.add(t("realm.mcakingdoms.view.taxes.pending_payment", "  Pending payment awaiting save: %s %s.", pendingTax, currency.unit));
             for (var a : s.assessments.values()) {
                 if (!tp.id.equals(a.taxpayer) || a.outstanding() == 0) continue;
                 out.add(t("realm.mcakingdoms.view.taxes.bill", "  • %s, period %s: %s due %s (principal %s, fines %s, paid %s)%s.", RealmText.label(a.basis), a.period + 1, a.outstanding(),
@@ -259,6 +279,17 @@ public final class RealmViews {
         out.add(Component.literal("Store writes queued " + dev.otectus.mcakingdoms.persistence.StoreWriter.pending() + "; scheduler effects waiting for their write "
                 + store.waitingEffects() + (store.waitingEffects() > 0 ? " (oldest " + store.oldestWaitMillis() + " ms)" : "")));
         out.addAll(dev.otectus.mcakingdoms.compat.companions.CompanionContracts.health(server));
+        var report = TreasuryResolver.diagnoseAll(s);
+        out.add(Component.literal("Treasuries (dry-run): " + report.validRealms() + " valid, " + report.repairableRealms()
+                + " repairable, " + report.pendingNoHostRealms() + " awaiting host, " + report.quarantinedRealms()
+                + " quarantined, " + report.inactiveRealms() + " inactive; " + report.heldCases() + " held cases, "
+                + report.pendingSeeds() + " pending seeds"));
+        for (var attn : report.attention()) {
+            out.add(Component.literal("  • Realm " + attn.realmId() + " [" + attn.status() + "] " + attn.reasonKey()
+                    + (attn.candidates().isEmpty() ? "" : " stores=" + attn.candidates())
+                    + (attn.details().isEmpty() ? "" : " — " + String.join("; ", attn.details())))
+                    .withStyle(attn.status() == TreasuryResolver.Status.QUARANTINED ? ChatFormatting.YELLOW : ChatFormatting.GRAY));
+        }
         RealmRuntime.failures().forEach((k, v) -> out.add(Component.literal("Paused subsystem " + k + ": " + v).withStyle(ChatFormatting.RED)));
         return out;
     }

@@ -61,6 +61,9 @@ public final class Economy {
         public String direction = "DEPOSIT";
         public String purpose = "";
         public UUID ref;
+        public long expectedStoreGeneration = -1;
+        public UUID expectedTaxpayer;
+        public long expectedAmount;
     }
 
     public static final class Store {
@@ -121,5 +124,32 @@ public final class Economy {
         public long collectedInKindItems;
         public LinkedHashMap<String, Long> spentByUse = new LinkedHashMap<>();
         public LinkedHashMap<String, Long> receivedByBasis = new LinkedHashMap<>();
+    }
+
+    /** Ambiguous or conflicting treasury routing held safely until an operator reviews it (0.5.4 T2). */
+    public static final class TreasuryQuarantine {
+        public UUID realm;
+        public String reason = "";
+        public List<UUID> candidates = new ArrayList<>();
+        public long detectedAt;
+        public boolean resolved;
+        public String resolution = "";
+    }
+
+    /** Durable per-operation settlement outcome, keyed by operation id and owned by the initiating player (0.5.4 T5). */
+    public static final class CustodyOutcome {
+        public UUID operation;
+        public UUID player;
+        public UUID store;
+        public long storeGeneration;
+        public String direction = "DEPOSIT";
+        public String purpose = "";
+        public UUID ref;
+        public long expectedAmount;
+        public String currencyId = "";
+        /** PENDING, CREDITED, REVERSED, UNKNOWN */
+        public String state = "PENDING";
+        public String detail = "";
+        public long updatedAt;
     }
 }

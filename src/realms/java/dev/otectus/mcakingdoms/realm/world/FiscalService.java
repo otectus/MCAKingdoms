@@ -1,6 +1,7 @@
 package dev.otectus.mcakingdoms.realm.world;
 
 import dev.otectus.mcakingdoms.realm.RealmConfig;
+import dev.otectus.mcakingdoms.realm.RealmStore;
 import dev.otectus.mcakingdoms.realm.model.*;
 import dev.otectus.mcakingdoms.realm.model.FiscalModel.*;
 import dev.otectus.mcakingdoms.realm.model.Justice.*;
@@ -28,9 +29,12 @@ public final class FiscalService {
     static void pass(MinecraftServer server, RealmState s, Effects fx) {
         if (!RealmConfig.enabled() || !RealmConfig.get(RealmConfig.FISCAL, true)) {
             // Off: no new assessments or escalation; payments, appeals and release stay available elsewhere.
+            FiscalHoldService.auditUpgradeFines(s, fx);
             deliverNotices(server, s, fx);
             return;
         }
+        FiscalHoldService.auditUpgradeFines(s, fx);
+        processResidenceSync(server, s, fx);
         int budget = RealmConfig.get(RealmConfig.FISCAL_PER_PASS, 16);
         List<Taxpayer> payers = new ArrayList<>(s.taxpayers.values());
         if (!payers.isEmpty()) {
@@ -39,6 +43,8 @@ public final class FiscalService {
                 Taxpayer t = payers.get((int) ((cursor + i) % payers.size()));
                 var realm = s.realms.get(t.realm);
                 if (realm == null || realm.status != Polity.Status.ACTIVE) continue;
+                FiscalHoldService.syncHold(s, t, fx);
+                if (FiscalHoldService.isHeld(s, t.id)) continue;
                 var issued = Fiscal.issueFixedDues(s, t, 4);
                 if (!issued.assessments().isEmpty()) fx.changed();
                 if (t.kind == TaxpayerKind.BUSINESS) {
@@ -65,11 +71,11 @@ public final class FiscalService {
 
     /** Autopay: draws only from the taxpayer's registered purse, only up to its per-period cap, oldest debt first. */
     static void autopay(RealmState s, Taxpayer t, Effects fx) {
-        if (t.purse == null || t.autopayCap <= 0) return;
+        if (t.purse == null || t.autopayCap <= 0 || FiscalHoldService.isHeld(s, t.id)) return;
         Economy.Store purse = s.stores.get(t.purse);
         Economy.Store treasury = RealmService.treasury(s, t.realm).orElse(null);
         if (purse == null || treasury == null || purse.closed || !t.player.equals(purse.owner)) return;
-        long owed = Fiscal.outstanding(s, t);
+        long owed = Math.max(0L, Fiscal.outstanding(s, t) - Fiscal.pendingTaxPayment(s, t.id));
         if (owed <= 0) return;
         Ordinance o = Fiscal.inForce(s, t.realm, s.clock).orElse(null);
         if (o == null) return;
@@ -126,6 +132,29 @@ public final class FiscalService {
      * has nobody able to act; deadlines are never restarted.
      */
     static void review(MinecraftServer server, RealmState s, Case c, Effects fx) {
+        Taxpayer payer = c.taxpayer == null ? null : s.taxpayers.get(c.taxpayer);
+        if (payer != null) FiscalHoldService.syncHold(s, payer, fx);
+        for (Appeal ap : c.appeals) {
+            if (ap.status == AppealStatus.FILED && s.clock >= ap.decideAt) {
+                var realm = s.realms.get(c.realm);
+                int generosity = realm == null ? 50 : realm.traits.generosity;
+                long adjusted = Fiscal.decide(s, c, ap, generosity, "magistrate");
+                Fiscal.notice(s, c.player, c.realm, "realm.mcakingdoms.notice.appeal_" + ap.status.name().toLowerCase(Locale.ROOT), ap.id, Long.toString(adjusted));
+                if (fx != null) fx.changed();
+            }
+        }
+        if (Fiscal.outstanding(s, c) == 0 || Fiscal.stage(s, c, s.clock) == Stage.RESOLVED) {
+            resolve(s, c, "settled");
+            if (fx != null) fx.changed();
+            return;
+        }
+        if (FiscalHoldService.isCaseHeld(s, c)) {
+            if (c.history.isEmpty() || !c.history.get(c.history.size() - 1).endsWith("paused: fiscal hold")) {
+                c.history.add(s.clock + " paused: fiscal hold");
+                if (fx != null) fx.changed();
+            }
+            return;
+        }
         for (UUID id : c.assessments) {
             Assessment a = s.assessments.get(id);
             if (a == null) continue;
@@ -133,23 +162,14 @@ public final class FiscalService {
             if (fine > 0) {
                 Fiscal.notice(s, c.player, c.realm, "realm.mcakingdoms.notice.fine", a.id, Long.toString(fine), Long.toString(a.outstanding()));
                 c.history.add(s.clock + " fine " + fine + " on " + a.id);
-                fx.changed();
+                if (fx != null) fx.changed();
             }
         }
         Fiscal.checkInstallment(s, c);
-        for (Appeal ap : c.appeals) {
-            if (ap.status == AppealStatus.FILED && s.clock >= ap.decideAt) {
-                var realm = s.realms.get(c.realm);
-                int generosity = realm == null ? 50 : realm.traits.generosity;
-                long adjusted = Fiscal.decide(s, c, ap, generosity, "magistrate");
-                Fiscal.notice(s, c.player, c.realm, "realm.mcakingdoms.notice.appeal_" + ap.status.name().toLowerCase(Locale.ROOT), ap.id, Long.toString(adjusted));
-                fx.changed();
-            }
-        }
         Stage reached = Fiscal.stage(s, c, s.clock);
         if (reached == Stage.RESOLVED) {
             resolve(s, c, "settled");
-            fx.changed();
+            if (fx != null) fx.changed();
             return;
         }
         if (reached.ordinal() <= c.stage.ordinal() && c.stage != Stage.ISSUED) {
@@ -382,6 +402,7 @@ public final class FiscalService {
     }
 
     static void deliverNotices(MinecraftServer server, RealmState s, Effects fx) {
+        if (server == null) return;
         for (Notice n : s.notices.values()) {
             if (n.delivered) continue;
             ServerPlayer player = server.getPlayerList().getPlayer(n.player);
@@ -468,16 +489,136 @@ public final class FiscalService {
     public static Taxpayer registerResident(MinecraftServer server, ServerPlayer player, boolean migrated) {
         var residence = RealmService.residence(player).orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.fiscal.no_residence", "You have no recorded residence. Register your residence first."));
         var realm = RealmService.realmOf(server, residence.id()).orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.store.unenrolled", "This settlement is not enrolled in a realm yet."));
+        long civicRev = dev.otectus.mcakingdoms.api.McaKingdomsApi.get(server).getCivicIdentity(player)
+                .map(dev.otectus.mcakingdoms.api.CivicIdentityView::lastResidenceChange).orElse(0L);
         return RealmService.store(server).commit(server, "register-resident", s -> {
-            for (Taxpayer other : s.taxpayers.values())
-                if (player.getUUID().equals(other.player) && other.kind == TaxpayerKind.RESIDENT && other.closedAt < 0 && !other.realm.equals(realm.id)) Fiscal.close(s, other);
-            long liableFrom = migrated ? s.clock + RealmConfig.get(RealmConfig.MIGRATION_GRACE_DAYS, 24) * RealmState.DAY : s.clock;
-            Taxpayer t = Fiscal.register(s, realm.id, residence.id(), TaxpayerKind.RESIDENT, player.getUUID(), player.getGameProfile().getName(), null, "", liableFrom);
-            t.migrated |= migrated;
-            if (migrated) Fiscal.notice(s, player.getUUID(), realm.id, "realm.mcakingdoms.notice.migration", t.id, Long.toString(t.liableFrom / RealmState.DAY + 1));
-            else Fiscal.notice(s, player.getUUID(), realm.id, "realm.mcakingdoms.notice.registered", t.id, Long.toString(t.liableFrom / RealmState.DAY + 1));
-            return t;
+            syncTaxpayerResidence(s, player.getUUID(), player.getGameProfile().getName(),
+                    residence.id(), realm.id, civicRev, migrated, true, null);
+            return Fiscal.taxpayer(s, realm.id, player.getUUID(), TaxpayerKind.RESIDENT, null).orElseThrow();
         });
+    }
+
+    /** Enqueues (or updates) an idempotent residence sync request keyed by player + civic revision (0.5.4 T3). */
+    public static void enqueueResidenceSync(MinecraftServer server, ServerPlayer player, UUID targetSettlement, long civicRevision) {
+        if (server == null || player == null || !RealmConfig.enabled() || !RealmConfig.get(RealmConfig.FISCAL, true)) return;
+        UUID canonical = targetSettlement == null ? null : dev.otectus.mcakingdoms.api.McaKingdomsApi.get(server).resolveSettlementId(targetSettlement);
+        RealmStore store = RealmService.store(server);
+        if (!store.writable()) return;
+        store.commit(server, "residence-sync", s -> {
+            ResidenceSyncRequest prev = s.residenceSync.get(player.getUUID());
+            if (prev != null && civicRevision < prev.civicRevision) {
+                return null;
+            }
+            if (prev != null && civicRevision == prev.civicRevision && Objects.equals(prev.targetSettlement, canonical) && prev.applied) {
+                return null;
+            }
+            ResidenceSyncRequest req = prev == null ? new ResidenceSyncRequest() : prev;
+            req.player = player.getUUID();
+            req.playerName = player.getGameProfile().getName();
+            req.targetSettlement = canonical;
+            req.civicRevision = civicRevision;
+            req.requestedAt = s.clock;
+            req.applied = false;
+            req.status = "QUEUED";
+            s.residenceSync.put(player.getUUID(), req);
+            UUID targetRealm = canonical == null ? null : s.sovereignty.get(canonical);
+            applySyncRequest(s, req, targetRealm, false, null);
+            return null;
+        });
+    }
+
+    /** Processes queued residence sync requests once settlements finish enrolling or merge. */
+    public static int processResidenceSync(MinecraftServer server, RealmState s, Effects fx) {
+        if (s == null || s.residenceSync.isEmpty()) return 0;
+        var api = server == null ? null : dev.otectus.mcakingdoms.api.McaKingdomsApi.get(server);
+        int applied = 0;
+        for (ResidenceSyncRequest req : s.residenceSync.values()) {
+            if (req.applied) continue;
+            UUID settlement = req.targetSettlement;
+            if (settlement != null && api != null) {
+                settlement = api.resolveSettlementId(settlement);
+                req.targetSettlement = settlement;
+            }
+            UUID targetRealm = settlement == null ? null : s.sovereignty.get(settlement);
+            if (applySyncRequest(s, req, targetRealm, false, fx)) {
+                applied++;
+                if (fx != null) fx.changed();
+            }
+        }
+        return applied;
+    }
+
+    static boolean applySyncRequest(RealmState s, ResidenceSyncRequest req, UUID targetRealm, boolean explicitRegistration, Effects fx) {
+        boolean changed = syncTaxpayerResidence(s, req.player, req.playerName, req.targetSettlement, targetRealm,
+                req.civicRevision, req.migrated, explicitRegistration, fx);
+        if (targetRealm != null) {
+            req.applied = true;
+            req.status = changed ? "APPLIED" : "NOOP";
+            s.markApplied("fiscal-migration|" + req.player);
+        } else {
+            req.applied = false;
+            req.status = "PENDING_ENROLLMENT";
+        }
+        return changed;
+    }
+
+    /** Pure model synchronization for a resident taxpayer move/registration (0.5.4 T3). */
+    public static boolean syncTaxpayerResidence(RealmState s, UUID playerId, String playerName, UUID targetSettlement,
+                                                UUID targetRealmId, long civicRevision, boolean migrated,
+                                                boolean explicitRegistration, Effects fx) {
+        if (s == null || playerId == null) return false;
+        boolean changed = false;
+        if (targetRealmId == null) {
+            for (Taxpayer other : s.taxpayers.values()) {
+                if (playerId.equals(other.player) && other.kind == TaxpayerKind.RESIDENT && other.closedAt < 0
+                        && !Objects.equals(targetSettlement, other.settlement)) {
+                    Fiscal.close(s, other, "CROSS_REALM_MOVE_PENDING");
+                    Fiscal.notice(s, playerId, other.realm, "realm.mcakingdoms.notice.jurisdiction_changed",
+                            other.id, "awaiting enrollment");
+                    changed = true;
+                }
+            }
+            return changed;
+        }
+        Taxpayer existing = Fiscal.taxpayer(s, targetRealmId, playerId, TaxpayerKind.RESIDENT, null).orElse(null);
+        for (Taxpayer other : s.taxpayers.values()) {
+            if (playerId.equals(other.player) && other.kind == TaxpayerKind.RESIDENT && other.closedAt < 0
+                    && !targetRealmId.equals(other.realm)) {
+                Fiscal.close(s, other, "CROSS_REALM_MOVE");
+                Fiscal.notice(s, playerId, other.realm, "realm.mcakingdoms.notice.jurisdiction_changed",
+                        other.id, RealmService.realmName(s, targetRealmId).getString());
+                changed = true;
+            }
+        }
+        if (existing != null && existing.closedAt >= 0 && "MANUAL".equals(existing.closeReason)
+                && !explicitRegistration && Objects.equals(existing.settlement, targetSettlement)) {
+            return changed;
+        }
+        if (existing != null && existing.closedAt < 0) {
+            if (Objects.equals(existing.settlement, targetSettlement)) {
+                if (playerName != null && !playerName.isEmpty()) existing.playerName = playerName;
+                return changed;
+            }
+            Fiscal.register(s, targetRealmId, targetSettlement, TaxpayerKind.RESIDENT, playerId, playerName, null, "", s.clock);
+            return true;
+        }
+        boolean reopened = existing != null && existing.closedAt >= 0;
+        long liableFrom = (migrated && existing == null)
+                ? s.clock + RealmConfig.get(RealmConfig.MIGRATION_GRACE_DAYS, 24) * RealmState.DAY
+                : s.clock;
+        Taxpayer t = Fiscal.register(s, targetRealmId, targetSettlement, TaxpayerKind.RESIDENT,
+                playerId, playerName, null, "", liableFrom);
+        t.migrated |= migrated;
+        if (existing == null || reopened) {
+            if (migrated && existing == null) {
+                Fiscal.notice(s, playerId, targetRealmId, "realm.mcakingdoms.notice.migration",
+                        t.id, Long.toString(t.liableFrom / RealmState.DAY + 1));
+            } else {
+                Fiscal.notice(s, playerId, targetRealmId, "realm.mcakingdoms.notice.registered",
+                        t.id, Long.toString(Math.max(s.clock, t.nextPeriodAt >= 0 ? t.nextPeriodAt : t.liableFrom) / RealmState.DAY + 1));
+            }
+        }
+        return true;
     }
 
     /** Registers a business at a registered stall: its receipts are taxed and its licence, if any, is due each period. */
@@ -495,39 +636,188 @@ public final class FiscalService {
         });
     }
 
-    /** Players already recorded as residents when 0.4.0 first saw them get one migration registration and notice. */
+    /** Reconciles canonical residence with the player's tax account on login (never silently skips a missed move). */
     public static void migrateOnLogin(MinecraftServer server, ServerPlayer player) {
         if (!RealmConfig.enabled() || !RealmConfig.get(RealmConfig.FISCAL, true)) return;
         RealmState s = RealmService.state(server);
-        if (s.wasApplied("fiscal-migration|" + player.getUUID())) return;
+        var api = dev.otectus.mcakingdoms.api.McaKingdomsApi.get(server);
         var residence = RealmService.residence(player);
-        if (residence.isEmpty() || RealmService.realmOf(server, residence.get().id()).isEmpty()) return;
-        boolean already = s.taxpayers.values().stream().anyMatch(t -> player.getUUID().equals(t.player) && t.kind == TaxpayerKind.RESIDENT);
-        if (already) { RealmService.store(server).stage(st -> st.markApplied("fiscal-migration|" + player.getUUID())); return; }
+        if (residence.isEmpty()) return;
+        long civicRev = api.getCivicIdentity(player).map(dev.otectus.mcakingdoms.api.CivicIdentityView::lastResidenceChange).orElse(0L);
+        boolean migrated = !s.wasApplied("fiscal-migration|" + player.getUUID());
+        boolean anyResident = s.taxpayers.values().stream().anyMatch(t -> player.getUUID().equals(t.player) && t.kind == TaxpayerKind.RESIDENT);
+        RealmStore store = RealmService.store(server);
+        if (!store.writable()) return;
         try {
-            registerResident(server, player, true);
-            RealmService.store(server).stage(st -> st.markApplied("fiscal-migration|" + player.getUUID()));
+            store.commit(server, "login-residence-sync", st -> {
+                ResidenceSyncRequest req = st.residenceSync.computeIfAbsent(player.getUUID(), id -> {
+                    ResidenceSyncRequest r = new ResidenceSyncRequest();
+                    r.player = id;
+                    return r;
+                });
+                if (civicRev >= req.civicRevision) {
+                    req.playerName = player.getGameProfile().getName();
+                    req.targetSettlement = residence.get().id();
+                    req.civicRevision = civicRev;
+                    req.requestedAt = st.clock;
+                    req.migrated = migrated && !anyResident;
+                    req.applied = false;
+                }
+                UUID targetRealm = req.targetSettlement == null ? null : st.sovereignty.get(req.targetSettlement);
+                applySyncRequest(st, req, targetRealm, false, null);
+                return null;
+            });
         } catch (RuntimeException refused) {
-            // Not enrolled yet: tried again at the next login.
+            // Will retry on enrollment / next login.
         }
+    }
+
+    public record PaymentQuote(
+            boolean valid,
+            boolean treasuryMissingRepairable,
+            String blockKey,
+            Component statusMessage,
+            UUID taxpayerId,
+            UUID realmId,
+            String realmName,
+            String currencyUnit,
+            UUID treasuryId,
+            long treasuryGeneration,
+            boolean closedAccount,
+            UUID chosenBill,
+            long outstanding,
+            long pendingPayment,
+            long netPayable,
+            long currentCredit,
+            long requestedAmount,
+            long allocatedToBills,
+            long excessCredit,
+            long carriedMoney,
+            long purseMoney,
+            boolean canPayExact,
+            boolean hasPurseSupport) {
+    }
+
+    /** Pure, write-free server quote for `taxes.pay` review & revalidation (0.5.4 T5). */
+    public static PaymentQuote quotePayment(ServerPlayer player, UUID taxpayerId, long requestedAmount, UUID chosenBill) {
+        MinecraftServer server = player.getServer();
+        RealmState s = RealmService.state(server);
+        Taxpayer t = taxpayerId == null ? null : s.taxpayers.get(taxpayerId);
+        if (t == null || !player.getUUID().equals(t.player)) {
+            return new PaymentQuote(false, false, "realm.mcakingdoms.fiscal.not_yours",
+                    Component.translatableWithFallback("realm.mcakingdoms.fiscal.not_yours", "That account is not yours."),
+                    taxpayerId, null, "?", "", null, -1L, false, chosenBill, 0, 0, 0, 0, requestedAmount, 0, 0, 0, 0, false, false);
+        }
+        Polity.Realm realm = s.realms.get(t.realm);
+        String realmName = realm == null ? "?" : realm.name;
+        Currency currency = s.currencyOf(t.realm);
+        long outstanding = Fiscal.outstanding(s, t);
+        long pending = Fiscal.pendingTaxPayment(s, t.id);
+        long netPayable = Math.max(0L, outstanding - pending);
+        long credit = s.credits.getOrDefault(t.id, 0L);
+        boolean closed = t.closedAt >= 0;
+
+        long allocatable = netPayable;
+        if (chosenBill != null) {
+            Assessment a = s.assessments.get(chosenBill);
+            if (a == null || !t.id.equals(a.taxpayer) || !t.realm.equals(a.realm)
+                    || a.status == AssessmentStatus.WAIVED || a.outstanding() <= 0) {
+                return new PaymentQuote(false, false, "realm.mcakingdoms.fiscal.invalid_bill",
+                        Component.translatableWithFallback("realm.mcakingdoms.fiscal.invalid_bill", "The chosen bill is no longer open on this account."),
+                        t.id, t.realm, realmName, currency.unit, null, -1L, closed, chosenBill,
+                        outstanding, pending, netPayable, credit, requestedAmount, 0, 0, 0, 0, false, false);
+            }
+            allocatable = netPayable;
+        }
+        long amount = requestedAmount > 0 ? requestedAmount : netPayable;
+        long allocated = Math.min(amount, allocatable);
+        long excess = Math.max(0L, amount - allocatable);
+
+        var tr = TreasuryResolver.inspect(s, t.realm);
+        if (!tr.usableForPayment()) {
+            boolean repairable = tr.status() == TreasuryResolver.Status.MISSING_REPAIRABLE;
+            Component why = TreasuryResolver.reasonComponent(tr);
+            return new PaymentQuote(false, repairable, tr.reasonKey(), why,
+                    t.id, t.realm, realmName, currency.unit, null, -1L, closed, chosenBill,
+                    outstanding, pending, netPayable, credit, amount, allocated, excess, 0, 0, false, false);
+        }
+        var hold = FiscalHoldService.blockReason(s, t);
+        if (hold.isPresent()) {
+            return new PaymentQuote(false, false, hold.get(),
+                    Component.translatableWithFallback(hold.get(), "This realm cannot receive payment right now. Late fees and enforcement are paused."),
+                    t.id, t.realm, realmName, currency.unit, tr.store().id, tr.store().generation, closed, chosenBill,
+                    outstanding, pending, netPayable, credit, amount, allocated, excess, 0, 0, false, false);
+        }
+
+        List<Stack> carried = new ArrayList<>();
+        for (Stack st : RealmItems.inventory(player.getInventory())) if (currency.isMoney(st)) carried.add(st);
+        long carriedVal = currency.value(carried);
+        boolean purseSupported = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.bronzePerMinorUnit(currency).isPresent();
+        long purseVal = 0L;
+        if (purseSupported) {
+            var read = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.readMinorBalance(player, currency);
+            if (read.isOk()) purseVal = read.minorUnits();
+        }
+        boolean exact = amount > 0 && (currency.plan(carried, List.of(), amount).filter(p -> p.change().isEmpty()).isPresent()
+                || dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planHybrid(player, currency, carried, amount).isPresent());
+        if (closed && excess > 0) {
+            return new PaymentQuote(false, false, "realm.mcakingdoms.fiscal.closed_overpay",
+                    Component.translatableWithFallback("realm.mcakingdoms.fiscal.closed_overpay",
+                            "This former account is closed; you can only pay what is still owed (%s %s), not prepay credit.", netPayable, currency.unit),
+                    t.id, t.realm, realmName, currency.unit, tr.store().id, tr.store().generation, true, chosenBill,
+                    outstanding, pending, netPayable, credit, amount, allocated, excess, carriedVal, purseVal, exact, purseSupported);
+        }
+        if (amount <= 0) {
+            return new PaymentQuote(false, false, "realm.mcakingdoms.fiscal.nothing_due",
+                    pending > 0
+                            ? Component.translatableWithFallback("realm.mcakingdoms.fiscal.payment_pending",
+                                    "Your payment is awaiting a save. We'll update this receipt when it clears.")
+                            : Component.translatableWithFallback("realm.mcakingdoms.fiscal.nothing_due", "You owe nothing more here."),
+                    t.id, t.realm, realmName, currency.unit, tr.store().id, tr.store().generation, closed, chosenBill,
+                    outstanding, pending, netPayable, credit, amount, 0, 0, carriedVal, purseVal, false, purseSupported);
+        }
+        return new PaymentQuote(true, false, "",
+                Component.translatableWithFallback("realm.mcakingdoms.fiscal.quote_ready", "Pay %s %s to %s.", amount, currency.unit, realmName),
+                t.id, t.realm, realmName, currency.unit, tr.store().id, tr.store().generation, closed, chosenBill,
+                outstanding, pending, netPayable, credit, amount, allocated, excess, carriedVal, purseVal, exact, purseSupported);
     }
 
     /** Pays {@code amount} of a taxpayer's debt from money the player carries (confirmed at their next save). */
     public static UUID payFromInventory(ServerPlayer player, Taxpayer t, long amount, UUID chosen) {
+        return payFromInventory(player, t, amount, chosen, true);
+    }
+
+    public static UUID payFromInventory(ServerPlayer player, Taxpayer t, long amount, UUID chosen, boolean allowPrepayment) {
         MinecraftServer server = player.getServer();
-        RealmState s = RealmService.state(server);
-        Economy.Store treasury = RealmService.treasury(s, t.realm).orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.fiscal.no_treasury", "This realm has no treasury yet."));
-        Currency currency = s.currencyOf(t.realm);
-        List<Stack> carried = new ArrayList<>();
-        for (Stack st : RealmItems.inventory(player.getInventory())) if (currency.isMoney(st)) carried.add(st);
-        var exactPlan = currency.plan(carried, List.of(), amount).filter(p -> p.change().isEmpty());
-        if (exactPlan.isPresent()) {
-            return CustodyService.deposit(player, treasury.id, exactPlan.get().paid(), "TAX:" + t.id, chosen);
+        if (amount <= 0) throw new Stores.Refusal("realm.mcakingdoms.fiscal.positive_amount", "Enter a positive payment amount.");
+        RealmState pre = RealmService.state(server);
+        if (chosen != null) {
+            Assessment picked = pre.assessments.get(chosen);
+            if (picked == null || !t.id.equals(picked.taxpayer) || !t.realm.equals(picked.realm)
+                    || picked.status == AssessmentStatus.WAIVED || picked.outstanding() <= 0) {
+                throw new Stores.Refusal("realm.mcakingdoms.fiscal.invalid_bill", "That bill is not open on this account.");
+            }
         }
-        var hybrid = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planHybrid(player, currency, carried, amount)
-                .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.fiscal.exact_coins", "Carry coins (or Numismatic purse balance) totaling %s (%s carried).",
-                        amount, currency.value(carried)));
-        return CustodyService.depositFromCarriedAndPurse(player, treasury.id, hybrid.inventoryCoins(), hybrid.purseCoins(),
-                hybrid.purseBronzeDelta(), "TAX:" + t.id, chosen);
+        long netOwed = Math.max(0L, Fiscal.outstanding(pre, t) - Fiscal.pendingTaxPayment(pre, t.id));
+        if (t.closedAt >= 0 && amount > netOwed) {
+            throw new Stores.Refusal("realm.mcakingdoms.fiscal.closed_overpay",
+                    "This account is closed; you may pay at most the remaining balance (%s).", netOwed);
+        }
+        if (!allowPrepayment && Fiscal.pendingTaxPayment(pre, t.id) > 0 && amount > netOwed) {
+            throw new Stores.Refusal("realm.mcakingdoms.fiscal.payment_pending",
+                    "A payment for this balance is already awaiting your save.");
+        }
+        var res = TreasuryResolver.resolveOrRepair(server, t.realm);
+        if (!res.usableForPayment()) {
+            Component why = TreasuryResolver.reasonComponent(res);
+            throw new Stores.Refusal(res.reasonKey(), why.getString());
+        }
+        RealmState s = RealmService.state(server);
+        var hold = FiscalHoldService.blockReason(s, t);
+        if (hold.isPresent()) {
+            throw new Stores.Refusal(hold.get(), "This realm cannot receive payments right now; late fees and enforcement are paused.");
+        }
+        Currency currency = s.currencyOf(t.realm);
+        return CustodyService.depositExactOrPurse(player, res.store().id, currency, amount, "TAX:" + t.id, chosen);
     }
 }

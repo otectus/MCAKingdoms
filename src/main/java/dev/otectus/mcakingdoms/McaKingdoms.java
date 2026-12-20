@@ -271,6 +271,7 @@ public final class McaKingdoms {
         if (runtime != null) {
             IntegrationBootstrap.commitPending(runtime.service());
             runtime.service().definitionsReloaded();
+            dev.otectus.mcakingdoms.compat.mca.McaBlueprintRankService.invalidateAll(server);
         }
         // Only a reload whose every preparation succeeded reaches this sync, so its definitions are now the active ones.
         dev.otectus.mcakingdoms.data.ReloadReport.committed();
@@ -345,6 +346,7 @@ public final class McaKingdoms {
             if (event.getServer().getTickCount() % 40 == 19) {
                 dev.otectus.mcakingdoms.compat.mca.McaCompat.syncNearOnlinePlayers(event.getServer(), runtime.service());
             }
+            dev.otectus.mcakingdoms.compat.mca.McaBlueprintRankService.tick(event.getServer());
             // A store that was read-only or could not be written when a settlement changed is retried once a minute.
             if (event.getServer().getTickCount() % 1200 == 617) {
                 long outbox = KingdomsTiming.begin();
@@ -499,8 +501,15 @@ public final class McaKingdoms {
     }
 
     @SubscribeEvent
+    public void politicalCommitted(dev.otectus.mcakingdoms.api.politics.PoliticalCommittedEvent event) {
+        dev.otectus.mcakingdoms.steward.StewardService.onPoliticalCommitted(event);
+    }
+
+    @SubscribeEvent
     public void serverStopped(ServerStoppedEvent event) {
         BED_PROMPTS.clear();
+        dev.otectus.mcakingdoms.compat.mca.McaBlueprintRankService.clearAll();
+        dev.otectus.mcakingdoms.steward.StewardApproachManager.clear();
         // The final save has been queued: every store write completes before the server is gone.
         dev.otectus.mcakingdoms.persistence.StoreWriter.stop();
         dev.otectus.mcakingdoms.citizen.NpcAdulthood.clear();

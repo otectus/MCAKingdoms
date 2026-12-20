@@ -243,6 +243,7 @@ public final class RealmRuntime {
         Effects fx = new Effects();
         PASS_EFFECTS.set(fx);
         boolean on = RealmConfig.enabled();
+        step("treasury_backfill", () -> TreasuryResolver.backfillPassInCommit(server, s, RealmConfig.get(RealmConfig.SETTLEMENTS_PER_PASS, 4), fx));
         step("people", () -> PopulationAccess.sightings(server, s));
         // An arrival queues entity creation into fx so nothing enters the world if the disk write fails.
         step("travel", () -> { if (TravelService.tick(server, s, fx)) fx.changed(); });
@@ -443,6 +444,13 @@ public final class RealmRuntime {
         MinecraftServer server = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
         if (server == null || !server.isSameThread() || !started || DORMANT.contains(server)) return;
         RealmService.onSettlementRenamed(server, event.settlement().id(), event.oldName(), event.settlement().displayName());
+    }
+
+    @SubscribeEvent
+    public static void politicalCommitted(dev.otectus.mcakingdoms.api.politics.PoliticalCommittedEvent event) {
+        MinecraftServer server = event.server();
+        if (server == null || !server.isSameThread() || !started || DORMANT.contains(server)) return;
+        RealmService.reconcilePolitics(server, event.notice().kingdom());
     }
 
     @SubscribeEvent

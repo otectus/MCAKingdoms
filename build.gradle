@@ -74,6 +74,7 @@ minecraft {
             // Forge 47 reads mixin configs only from a jar's MixinConfigs manifest attribute (below), which a dev
             // run built from source sets does not have. Without this the Recruits hooks never apply in dev.
             args '-mixin.config=mcakingdoms.mixins.json'
+            args '-mixin.config=mcakingdoms.mca.mixins.json'
         }
 
         client {
@@ -363,7 +364,7 @@ tasks.named('jar', Jar).configure {
                 'Implementation-Title'     : project.name,
                 'Implementation-Version'   : project.jar.archiveVersion,
                 'Implementation-Vendor'    : mod_authors,
-                'MixinConfigs'             : 'mcakingdoms.mixins.json',
+                'MixinConfigs'             : 'mcakingdoms.mixins.json,mcakingdoms.mca.mixins.json',
         ])
     }
     finalizedBy 'reobfJar'
@@ -382,7 +383,7 @@ tasks.register('standaloneJar', Jar) {
                 'Implementation-Title'     : "${project.name}-standalone",
                 'Implementation-Version'   : mod_version,
                 'Implementation-Vendor'    : mod_authors,
-                'MixinConfigs'             : 'mcakingdoms.mixins.json',
+                'MixinConfigs'             : 'mcakingdoms.mixins.json,mcakingdoms.mca.mixins.json',
         ])
     }
     finalizedBy 'reobfStandaloneJar'

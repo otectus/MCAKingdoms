@@ -4,9 +4,9 @@ This guide covers everything datapack authors, resource-pack creators, server op
 
 - **Data pack `pack_format`:** `15` on Minecraft `1.20.1` (`48` for data packs / `34` for resource packs on Minecraft `1.21.1`). Note that `1.21.1` also uses singular registry tag directories such as `tags/entity_type/` (while `tags/worldgen/biome/` and `tags/worldgen/structure/` keep the same path).
 - **Namespaces & IDs:** Place files under `data/<namespace>/...`. A definition's ID is `<namespace>:<path inside folder without .json>` (e.g., `data/example/mcakingdoms/kingdoms/harbor_league.json` → `example:harbor_league`).
-- **Reload behavior:** Run `/kingdoms reload` (or **Reload server definitions** in Kingdom Tasks).
-  - **Strict domains** (`kingdoms`, `name_pools`, `biome_rules`, `structure_styles`, political folders, `kingdom_gates`, `mcakingdoms_factions/factions`, `evolution/*`, `mcakingdoms_realms/*`): any bad JSON or schema error rejects that reload cleanly and keeps previously loaded definitions active.
-  - **Domain-local domains** (`mcakingdoms_factions/civic_network`, `warfare/world`, `succession_laws`, `noble_ranks`, `development_templates`): only the invalid domain keeps its previous snapshot while valid domains reload.
+- **Reload behavior:** Run `/kingdoms reload` (or **Reload server definitions** in Kingdom Hub).
+  - **Strict domains** (`kingdoms`, `name_pools`, `biome_rules`, `structure_styles`, political folders, `kingdom_gates`, `mcakingdoms_factions/factions`, `evolution/*`): any bad JSON or schema error rejects that reload cleanly and keeps previously loaded definitions active.
+  - **Domain-local domains** (`mcakingdoms_factions/civic_network`, `warfare/world`, `succession_laws`, `noble_ranks`, `development_templates`, `mcakingdoms_realms/*`, `mcakingdoms_warfare/*`): only the invalid domain keeps its previous snapshot while valid domains reload.
   - **Per-file domains** (`mcakingdoms_townstead/*`, `mcakingdoms_compat/millenaire_cultures`): bad files are skipped with diagnostics in `/kingdoms compat townstead status` / `/kingdoms external status` while valid files apply.
 - **Authoring Diagnostics:** `/kingdoms definitions diagnose`, `/kingdoms definitions validate`, and `/kingdoms definitions explain <id>`.
 - **Important:** Do **not** place unrecognised folders inside `data/<ns>/mcakingdoms/`—unknown subfolders fail core reload validation. Living Realms definitions go under `data/<ns>/mcakingdoms_realms/`, and Townstead mappings go under `data/<ns>/mcakingdoms_townstead/`.
@@ -65,6 +65,9 @@ At least one kingdom must exist, and **exactly one** across all loaded packs mus
 ```
 
 ### Biome Rules, Tags & Structure Styles
+
+> [!NOTE]
+> Under `0.5.2`'s default **Connected Homelands** (`territory.mode = "HOMELANDS"`), new settlements take their kingdom from the regional homeland layout. `biome_rules/` and `structure_styles/` classify new settlements when `territory.mode = "BIOME"` is enabled in `config/mcakingdoms-common.toml` (and still feed legacy biome previews such as Millénaire's `biomeFallback`).
 
 - **Biome Rules (`mcakingdoms/biome_rules/*.json`):** Supports `"environmental": true` (lower priority than structure styles), `"priority"` (int), `"include"`, and `"exclude"` (`biome_id` or `#biome_tag`). Exact biome IDs always outrank tag rules.
 - **Structure Styles (`mcakingdoms/structure_styles/*.json`):** Checked when no ordinary biome rule matches (ideal for modded biomes or themed villages).
@@ -324,7 +327,7 @@ All 15 families validate together under domain `REALMS` (`"schema": 1` required)
   - Moonlight markers: `data/mcakingdoms/moonlight/map_markers/settlement_<kingdom>.json` + `assets/mcakingdoms/textures/map_marker/`
   - JourneyMap pin: `assets/mcakingdoms/textures/gui/map/settlement_pin.png`
   - Antique Atlas 4 marker: `assets/mcakingdoms/textures/atlas/marker/settlement.png` + `settlement_accent.png`
-- **Book of Kingdoms (`assets/mcakingdoms/guide/<language>/*.json`):** Schema `2` supports typed blocks (`paragraph`, `heading`, `steps`, `recipe`, `item`, `callout`, `image`, `comparison`, `diagram`, `requirements`, `links`, `kingdoms`) and `{key:tasks}` keybind placeholder. Replacing a topic `id` overrides the English entry cleanly.
+- **Book of Kingdoms (`assets/mcakingdoms/guide/<language>/*.json`):** Schema `2` supports typed blocks (`paragraph`, `heading`, `steps`, `recipe`, `item`, `callout`, `image`, `comparison`, `diagram`, `requirements`, `links`, `kingdoms`) and keybind placeholders (`{key:tasks}`, `{key:field_command}`, `{key:pinned}`). Replacing a topic `id` overrides the English entry cleanly.
 
 ```json
 {
@@ -393,17 +396,21 @@ Run `/kingdoms maintenance capacity` to inspect bounded collections (Server heal
 
 ### Upgrading and Clean Removal
 
+- **To `0.5.4` (Settlement-Scoped Treasuries, Fiscal Holds & Steward Briefings):**
+  1. Stop the server completely and back up the full world directory (`world/data/mcakingdoms_*.dat`, `world/entities/`, `world/region/`, and `config/`).
+  2. Start `0.5.4` and inspect treasury scoping via Kingdom Hub tasks `realm.diagnostics` / `realm.resolve_treasury` and `/kingdoms realm status`. `TreasuryResolver` scopes public treasuries per host settlement (`treasuryHostSettlement`); ambiguous split-settlement upgrades quarantine funds with diagnostics under `FiscalHoldService` (pausing billing/fines without hidden penalties) rather than merging silently, and a second pass is idempotent.
+  3. Steward briefing state persists in `world/data/mcakingdoms_steward.dat`. To roll back, stop the server and restore the complete matching world backup.
 - **From `0.5.1` to `0.5.2` (Connected Homelands & Schema 2):**
   1. Existing settlements are **never** rewritten automatically on update. When a world starts under `territory.mode = "HOMELANDS"`, `mcakingdoms_settlements.dat` writes `Schema = 2` with the frozen `Homelands` profile (using initial shared Overworld spawn X/Z, `(0, 0)` elsewhere, spacing, sorted roster, and server-only `SeedCheck` digest).
   2. Worlds running `territory.mode = "BIOME"` with no profile ever created retain `Schema = 1`. Once a `Homelands` profile exists, switching modes preserves it without losing layout revisions.
   3. Custom datapack kingdoms still require valid JSON (and at least one fallback kingdom across packs). If a frozen homeland kingdom definition is removed later, its polygon stays reserved (`Definition missing`), automatic registration inside it pauses cleanly until restored (`/reload`) or replaced (`/kingdoms territory layout preview|apply`), and neighboring polygons remain fixed.
   4. **Operator review & rollback:** Back up the stopped full world and `config/` before using `/kingdoms territory layout apply` or `/kingdoms territory review` / `apply` (at most 1 automatic unlocked settlement per 20 ticks). Downgrading to `0.5.1` or restoring pre-reclassification state requires stopping the server and restoring the matching full-world backup + `config/` together.
-- **From `0.4.2` / `0.3.x` to `0.5.1`:**
+- **From `0.4.2` / `0.3.x` to `0.5.1+` / `0.5.2`:**
   1. Stop the server completely and back up the **entire** stopped world (`world/data/`, `world/entities/`, `world/region/`, `config/`).
-  2. Start `0.5.1` and run `/kingdoms warfare migrate preview` (read-only) to inspect legacy `mcakingdoms_campaigns.dat`, `mcakingdoms_control.dat`, `mcakingdoms_mobilization.dat`, and `mcakingdoms_realms.dat` counts, aliases, and expected deadlines.
+  2. Start `0.5.2` (or `0.5.1`) and run `/kingdoms warfare migrate preview` (read-only) to inspect legacy `mcakingdoms_campaigns.dat`, `mcakingdoms_control.dat`, `mcakingdoms_mobilization.dat`, and `mcakingdoms_realms.dat` counts, aliases, and expected deadlines.
   3. Apply migration once with `/kingdoms warfare migrate apply <revision> <reason...>` — writes deterministic idempotent `importReceiptId` receipts while keeping legacy `.dat` stores intact and preserving remaining-tick deadlines and restrictive policy choices (`PEACEFUL`/`WITNESSED`). Replaying import produces zero duplicates.
 - **Removing or Disabling Living Realms (`mcakingdoms_realms`):**
-  1. Switch `config/mcakingdoms-realms-common.toml` `[startup].enabled = false` or replace `mcakingdoms-0.5.2.jar` with `mcakingdoms-0.5.2-standalone.jar` on a stopped server.
+  1. Switch `config/mcakingdoms-realms-common.toml` `[startup].enabled = false` or replace `mcakingdoms-0.5.4.jar` with `mcakingdoms-0.5.4-standalone.jar` on a stopped server.
   2. Native warfare continues running independently from `mcakingdoms_warfare_state.dat` without touching or corrupting dormant `mcakingdoms_realms.dat`.
   3. Reattaching Living Realms later reconciles by deterministic revision (`RealmsWarfareBridge`) so an older civic snapshot never overwrites newer native treaties or outcomes.
 - **From Ultima Kingdoms (`0.1.x`):** Files `ultima_kingdoms_*.dat` and old configs copy automatically once to `mcakingdoms_*.dat` / `mcakingdoms-*.toml` without touching originals (`world/data/mcakingdoms_migration_report.txt` logs results). Set `migration.legacyProgress = true` to migrate old advancements/stats once. Move pack folders from `data/ultima_kingdoms/` to `data/mcakingdoms/`.

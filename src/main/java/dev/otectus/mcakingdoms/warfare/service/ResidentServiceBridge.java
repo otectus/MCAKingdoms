@@ -2,13 +2,12 @@ package dev.otectus.mcakingdoms.warfare.service;
 
 import dev.otectus.mcakingdoms.api.McaKingdomsApi;
 import dev.otectus.mcakingdoms.core.OptionalRealmsHook;
-import dev.otectus.mcakingdoms.warfare.WarfareConfig;
 import dev.otectus.mcakingdoms.warfare.domain.*;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.npc.AbstractVillager;
+import dev.otectus.mcakingdoms.api.politics.KingdomsPoliticsApi;
 
 import java.util.UUID;
 
@@ -32,11 +31,12 @@ public final class ResidentServiceBridge {
             return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.resident.ineligible",
                     "Children and unavailable entities cannot enter military service.", "", "", 0L);
         }
-        boolean isSupportedVillager = candidate instanceof AbstractVillager;
+        boolean isSupportedVillager = candidate instanceof net.minecraft.world.entity.npc.Villager villager
+                && VillagerDuty.eligible(villager);
         ResourceLocation typeKey = BuiltInRegistries.ENTITY_TYPE.getKey(candidate.getType());
         boolean isMcaVillager = typeKey != null && "mca".equals(typeKey.getNamespace())
                 && ("male_villager".equals(typeKey.getPath()) || "female_villager".equals(typeKey.getPath()));
-        if (!isSupportedVillager && !isMcaVillager) {
+        if (!isSupportedVillager || VillagerDuty.installed() && !isMcaVillager) {
             return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.resident.ineligible",
                     "Only eligible adult village residents can be leased cleanly.", "", "", 0L);
         }
@@ -58,6 +58,21 @@ public final class ResidentServiceBridge {
                     "Cannot lease residents until the town census is verified.", "", "", current.revision);
         }
 
+        var residence = McaKingdomsApi.get(server).getResidence(candidate);
+        var civic = OptionalRealmsHook.get().civicSettlement(server, resolvedSettlement);
+        if (dev.otectus.mcakingdoms.compat.EntityFilters.isExcluded(candidate)
+                || residence.filter(town -> !town.id().equals(resolvedSettlement)).isPresent()
+                || civic.filter(town -> !town.eligibleResidentIds().contains(candidate.getUUID())).isPresent()
+                || profile.excluded() || profile.pendingMerge() || profile.ruinOrPlaceholder()
+                || !candidate.level().dimension().location().toString().equals(profile.dimensionId())
+                || candidate.distanceToSqr(profile.anchorX(), profile.anchorY(), profile.anchorZ()) > (double)profile.radius() * profile.radius()
+                || current.servicePeople.values().stream().anyMatch(p -> p.uuid().equals(candidate.getUUID()))
+                || KingdomsPoliticsApi.get(server).government(profile.recognizedKingdomId())
+                .map(g -> g.offices().values().stream().anyMatch(o -> candidate.getUUID().equals(o.holder().id()))).orElse(false)) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.resident.ineligible",
+                    "Choose an available resident of this settlement.", "", "", current.revision);
+        }
+
         int activeInSettlement = 0;
         for (FieldOrderModel.ResidentLease lease : current.residentLeases.values()) {
             if (lease.active() && resolvedSettlement.equals(lease.settlementId())) activeInSettlement++;
@@ -69,7 +84,7 @@ public final class ResidentServiceBridge {
         }
 
         ForceModel.Company company = current.companies.get(companyId);
-        if (company == null) {
+        if (company == null || company.soldierIds().size() >= 64 || !company.polityId().equals(profile.sovereignPolityId())) {
             return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.supply.unknown_company",
                     "No company exists with that ID.", "", "", current.revision);
         }
@@ -83,6 +98,17 @@ public final class ResidentServiceBridge {
                 candidate.getUUID(), resolvedSettlement, companyId, null, role.id(), 1,
                 ForceModel.SoldierStatus.FIT, ForceModel.RepresentationState.STRATEGIC, 0L,
                 80, 75, 10, 75, 1.0, ForceModel.EquipmentCustody.BOUND_SERVICE_STOCK, 0L, "", 1L);
+        var prior = next.soldiers.get(soldierId);
+        if (prior != null) {
+            if (prior.status() != ForceModel.SoldierStatus.DISCHARGED || !candidate.getUUID().equals(prior.linkedResidentUuid()))
+                return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.resident.already_leased",
+                        "This person's prior service remains unresolved.", "", "", current.revision);
+            sr = new ForceModel.SoldierRecord(soldierId, sr.callSign(), sr.source(), candidate.getUUID(), resolvedSettlement,
+                    companyId, null, role.id(), prior.roleId().equals(role.id()) ? prior.tier() : 1, sr.status(), sr.representation(),
+                    prior.representationEpoch(), prior.readiness(), prior.cohesion(), prior.fatigue(), prior.morale(),
+                    Math.min(prior.healthRatio(), candidate.getHealth()/candidate.getMaxHealth()), sr.equipmentCustody(),
+                    prior.experiencePoints(), prior.injuryNote(), prior.revision()+1);
+        }
         next.soldiers.put(soldierId, sr);
 
         var nextCompanySoldiers = new java.util.LinkedHashSet<>(company.soldierIds());
@@ -119,12 +145,36 @@ public final class ResidentServiceBridge {
                 existing.soldierId(), existing.displayName(), existing.professionKey(),
                 existing.leasedTick(), false));
         ForceModel.SoldierRecord sr = next.soldiers.get(existing.soldierId());
-        if (sr != null && sr.status() != ForceModel.SoldierStatus.DEAD) {
+        if (sr == null || sr.status() == ForceModel.SoldierStatus.CAPTURED
+                || !residentEntityId.equals(sr.linkedResidentUuid())) return false;
+        if (sr.status() != ForceModel.SoldierStatus.DEAD) {
             next.soldiers.put(existing.soldierId(), sr.withStatusAndMetrics(
                     ForceModel.SoldierStatus.DISCHARGED, sr.readiness(), sr.cohesion(), sr.fatigue(),
-                    sr.morale(), sr.healthRatio(), "released"));
+                    sr.morale(), sr.healthRatio(), "released")
+                    .withRepresentation(null, ForceModel.RepresentationState.STRATEGIC, sr.representationEpoch()));
         }
         next.revision = Math.addExact(next.revision, 1L);
-        return data.commit(server, next);
+        next.squads.replaceAll((id, squad) -> {
+            if (!squad.soldierIds().contains(sr.soldierId())) return squad;
+            var members = new java.util.ArrayList<>(squad.soldierIds());
+            members.remove(sr.soldierId());
+            return new ForceModel.Squad(id, squad.companyId(), squad.name(),
+                    sr.soldierId().equals(squad.leaderSoldierId()) ? null : squad.leaderSoldierId(),
+                    members, squad.formation(), squad.revision()+1);
+        });
+        var c = next.companies.get(sr.companyId());
+        if (c != null) {
+            var ids = new java.util.LinkedHashSet<>(c.soldierIds());
+            ids.remove(sr.soldierId());
+            next.companies.put(c.id(), new ForceModel.Company(c.id(), c.polityId(), c.homeSettlementId(), c.name(),
+                    c.commanderId(), sr.soldierId().equals(c.deputySoldierId()) ? null : c.deputySoldierId(), c.squadIds(), ids, c.assignedOperationId(), c.currentNodeId(),
+                    c.order(), c.formation(), c.carriesNutritionUnits(), c.revision() + 1));
+        }
+        if (!data.commit(server, next)) return false;
+        for (var level : server.getAllLevels()) {
+            var resident = level.getEntity(residentEntityId);
+            if (resident != null) resident.getPersistentData().remove(LEASE_TAG);
+        }
+        return true;
     }
 }

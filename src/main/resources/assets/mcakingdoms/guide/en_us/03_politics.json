@@ -510,6 +510,50 @@
           ]
         }
       ]
+    },
+    {
+      "id": "steward_briefings",
+      "category": "politics",
+      "title": "Steward briefings and council letters",
+      "summary": "Calm, non-binding briefings when you take office or regency, delivered by an eligible NPC or via your Journal.",
+      "keywords": [
+        "steward",
+        "briefing",
+        "regency",
+        "letter"
+      ],
+      "commands": [],
+      "blocks": [
+        {
+          "id": "text_0",
+          "type": "paragraph",
+          "text": "When you take office as leader or regent through a committed founding, election, succession, or appointment (or receive a single catch-up summary on upgrading), your steward or council clerk prepares one briefing per term. Eligible adult NPC stewards approach peacefully during safe daytime inside loaded settlements; if unavailable or if a player holds the steward seat, a quiet council letter waits in your Journal without impersonating a player."
+        },
+        {
+          "id": "text_1",
+          "type": "paragraph",
+          "text": "The report shows read-only live figures from council decisions, treasury totals, open petitions, and funded jobs, linking to one recommended next step plus up to two items under Other business. Private briefings and recommendations end immediately if your office or regency expires."
+        },
+        {
+          "id": "text_2",
+          "type": "paragraph",
+          "text": "Deferring or ignoring a steward changes nothing, spends nothing, and never gives consent. Use Steward guidance mode or Open {key:tasks} settings under Politics to switch between Approach in person, Letters only, and Quiet (manual Journal access always stays available)."
+        },
+        {
+          "id": "more",
+          "type": "links",
+          "links": [
+            {
+              "kind": "task",
+              "target": "steward.briefing"
+            },
+            {
+              "kind": "task",
+              "target": "steward.preferences"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

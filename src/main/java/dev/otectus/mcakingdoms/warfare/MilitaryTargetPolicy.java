@@ -11,6 +11,7 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraftforge.event.entity.living.*;
 import net.minecraftforge.eventbus.api.*;
 import java.util.*;
+import dev.otectus.mcakingdoms.warfare.service.VillagerDuty;
 
 /** Server attribution for target selection and damage, including provider-owned spells/projectiles. */
 public final class MilitaryTargetPolicy {
@@ -59,6 +60,7 @@ public final class MilitaryTargetPolicy {
         return false;
     }
     private static boolean civilian(Entity entity) {
+        if (VillagerDuty.combatant(entity) != null) return false;
         if (entity instanceof Player || entity instanceof AbstractVillager) return true;
         var key = net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(entity.getType());
         return key != null && key.getNamespace().equals("mca") && (key.getPath().equals("male_villager") || key.getPath().equals("female_villager"));
@@ -70,11 +72,12 @@ public final class MilitaryTargetPolicy {
         String a = faction(source), b = faction(victim);
         if (a.isEmpty()) a = faction(attacker);
         if (b.isEmpty()) b = faction(target);
-        boolean nativeSoldier = attacker instanceof dev.otectus.mcakingdoms.warfare.entity.SoldierEntity;
+        var srcSoldier = VillagerDuty.combatant(source);
+        var dstSoldier = VillagerDuty.combatant(victim);
+        boolean nativeSoldier = srcSoldier != null;
         boolean army = nativeSoldier || recruit(attacker) || !a.isEmpty() && WarfareRuntime.get(level.getServer()).mapping(a).isPresent();
         if (!army) return true;
-        if (source instanceof dev.otectus.mcakingdoms.warfare.entity.SoldierEntity srcSoldier
-                && victim instanceof dev.otectus.mcakingdoms.warfare.entity.SoldierEntity dstSoldier) {
+        if (nativeSoldier && dstSoldier != null) {
             if (Objects.equals(srcSoldier.polityId(), dstSoldier.polityId())) return false;
             if (srcSoldier.isWithdrawing() || dstSoldier.isWithdrawing()
                     || "SURRENDERED".equalsIgnoreCase(dstSoldier.stance())) {

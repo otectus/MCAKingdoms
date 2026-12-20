@@ -85,7 +85,7 @@ public final class JobService {
         return CustodyService.deposit(player, destination, give, "JOB:" + j.id, j.id);
     }
 
-    static Optional<UUID> destination(RealmState s, Job j) {
+    public static Optional<UUID> destination(RealmState s, Job j) {
         if (j.kind == JobKind.SUPPLY_ARMY) {
             var army = s.armies.get(j.ref);
             if (army != null) return RealmService.settlementStore(s, army.home, Economy.StoreKind.ARMORY).or(() -> RealmService.settlementStore(s, army.home, Economy.StoreKind.GENERAL)).map(x -> x.id);
@@ -141,11 +141,11 @@ public final class JobService {
     }
 
     /** Pays out completed rewards the player is owed (all-or-nothing per job, confirmed at their save). */
-    public static int claim(ServerPlayer player) {
+    public static List<UUID> claim(ServerPlayer player) {
         MinecraftServer server = player.getServer();
         RealmState s = RealmService.state(server);
         record Claimed(UUID op, UUID storeId, List<Stack> coins, long owed) {}
-        int paid = 0;
+        List<UUID> ops = new ArrayList<>();
         for (Job candidate : new ArrayList<>(s.jobs.values())) {
             if (!player.getUUID().equals(candidate.player) || candidate.status != JobStatus.COMPLETED
                     || candidate.reward <= candidate.rewardPaid || candidate.kind == JobKind.WORK_OFF_TAX) continue;
@@ -168,6 +168,25 @@ public final class JobService {
                 if (job.rewardReservation != null) Stores.release(tr, job.rewardReservation);
                 UUID op = UUID.randomUUID();
                 Stores.withdrawPending(tr, op, player.getUUID(), coins, st.clock, "REWARD:" + jobId, jobId);
+                var u = tr.unconfirmed.get(op);
+                if (u != null) {
+                    u.expectedStoreGeneration = tr.generation;
+                    u.expectedAmount = owed;
+                }
+                Economy.CustodyOutcome co = new Economy.CustodyOutcome();
+                co.operation = op;
+                co.player = player.getUUID();
+                co.store = tr.id;
+                co.storeGeneration = tr.generation;
+                co.direction = "WITHDRAWAL";
+                co.purpose = "REWARD:" + jobId;
+                co.ref = jobId;
+                co.expectedAmount = owed;
+                co.currencyId = currency.id;
+                co.state = "PENDING";
+                co.detail = "awaiting player save confirmation";
+                co.updatedAt = st.clock;
+                st.recordOutcome(co);
                 job.rewardPaid = job.reward;
                 st.record(job.realm, Economy.LedgerKind.WITHDRAWAL, tr.kind.name().toLowerCase(Locale.ROOT), "player:" + player.getUUID(),
                         coins, currency.value(coins), currency.id, op, "REWARD:" + jobId);
@@ -183,6 +202,12 @@ public final class JobService {
                     if (tr != null) Stores.settle(tr, claimed.op(), false);
                     Job job = st.jobs.get(jobId);
                     if (job != null) job.rewardPaid = Math.max(0, job.rewardPaid - claimed.owed());
+                    var co = st.custodyOutcomes.get(claimed.op());
+                    if (co != null) {
+                        co.state = "REVERSED";
+                        co.detail = "inventory delivery failed before save";
+                        co.updatedAt = st.clock;
+                    }
                     return null;
                 });
                 throw failure;
@@ -191,9 +216,9 @@ public final class JobService {
             detail.putString("Kind", "realm_withdrawal");
             detail.putUUID("Store", claimed.storeId());
             dev.otectus.mcakingdoms.persistence.PlayerEvidence.mark(player, claimed.op(), detail);
-            paid++;
+            ops.add(claimed.op());
         }
-        return paid;
+        return ops;
     }
 
     /** Expired open jobs release their reserved reward; accepted ones get a grace day before they expire too. */

@@ -90,13 +90,19 @@ public final class WarService {
     }
 
     public static Army muster(RealmState s, UUID realm, UUID home, int size, UUID target, String doctrine) {
+        return muster(null, s, realm, home, size, target, doctrine);
+    }
+
+    public static Army muster(MinecraftServer server, RealmState s, UUID realm, UUID home, int size, UUID target, String doctrine) {
+        var nativeLeases = server == null ? java.util.Map.<UUID, dev.otectus.mcakingdoms.warfare.domain.FieldOrderModel.ResidentLease>of()
+                : dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(server).current().residentLeases;
         if (peacefulVeto(null)) {
             throw new Stores.Refusal("realm.mcakingdoms.army.peaceful", "Realm armies are turned off under Peaceful warfare settings.");
         }
         var life = s.life.get(home);
         int adults = life == null ? 0 : life.adults;
         int floor = adults * RealmConfig.get(RealmConfig.CIVILIAN_FLOOR_PERCENT, 60) / 100;
-        int soldiers = 0;
+        int soldiers = (int)nativeLeases.values().stream().filter(l -> l.active() && home.equals(l.settlementId())).count();
         for (Person p : s.people.values()) if (home.equals(p.settlement) && p.status == PersonStatus.SOLDIER) soldiers++;
         int allowed = Math.max(0, Math.min(size, Math.min(RealmConfig.get(RealmConfig.MAX_SOLDIERS, 12), adults - floor - soldiers)));
         if (allowed <= 0) throw new Stores.Refusal("realm.mcakingdoms.army.floor", "Mustering more soldiers would take people from essential civilian work.");
@@ -112,6 +118,8 @@ public final class WarService {
         for (Person p : s.people.values()) {
             if (a.roster.size() >= allowed) break;
             if (!home.equals(p.settlement) || !p.adult || p.status != PersonStatus.RESIDENT || !PopulationService.available(p)) continue;
+            var nativeLease = nativeLeases.get(p.id);
+            if (nativeLease != null && nativeLease.active()) continue;
             if (PopulationService.isOfficial(s, p.id)) continue;
             a.roster.add(p.id);
             a.previousProfession.put(p.id, p.profession);

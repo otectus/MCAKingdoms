@@ -349,4 +349,58 @@ public class RealmGameTests {
         check(villager.getHealth() < health, "ordinary damage was wrongly cancelled");
         helper.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "realms")
+    public static void splitTownsHaveIndependentTreasuriesAndPaymentHoldPausesEnforcement(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var api = McaKingdomsApi.get(server);
+        var a = settlement(helper, "realm-split-a");
+        BlockPos anchorB = helper.absolutePos(new BlockPos(128, 2, 4));
+        var madeB = api.registerCandidate(helper.getLevel(), SettlementCandidate.structure(helper.getLevel().dimension(), anchorB, 8,
+                new ResourceLocation("mcakingdoms", "realm_test"), "realm-split-b" + anchorB, null));
+        var b = api.setKingdom(madeB.id(), new ResourceLocation("mcakingdoms", "madera"));
+
+        var realmA = enrolled(server, a);
+        var realmB = enrolled(server, b);
+        check(!realmA.id.equals(realmB.id), "Split same-culture towns must enroll as independent realms");
+
+        UUID taxpayer = RealmStore.get(server).commit(server, "test-split-treasury", s -> {
+            var resA = TreasuryResolver.inspect(s, realmA.id);
+            var resB = TreasuryResolver.inspect(s, realmB.id);
+            check(resA.validStore().isPresent() && resB.validStore().isPresent(), "Both realms must have valid treasuries");
+            check(!resA.validStore().get().id.equals(resB.validStore().get().id), "Split towns must not share one treasury store");
+            check(a.id().equals(resA.hostSettlement()) && b.id().equals(resB.hostSettlement()), "Treasury host settlement mismatch");
+            long beforeA = s.currencyOf(realmA.id).value(resA.validStore().get().contents);
+            Stores.put(resB.validStore().get(), List.of(Stack.of("minecraft:emerald", 5)));
+            long afterA = s.currencyOf(realmA.id).value(resA.validStore().get().contents);
+            check(beforeA == afterA, "Depositing to B changed A's treasury balance");
+
+            var t = Fiscal.register(s, realmB.id, b.id(), FiscalModel.TaxpayerKind.RESIDENT, UUID.randomUUID(), "HoldTester", null, "", s.clock);
+            Fiscal.issueFixedDues(s, t, 4);
+            resB.validStore().get().closed = true;
+            return t.id;
+        });
+
+        var o = Fiscal.inForce(RealmService.state(server), realmB.id, RealmService.state(server).clock).orElseThrow();
+        RealmStore.get(server).commit(server, "test-hold-advance", s -> { s.clock += 3 * o.personalPeriod; return null; });
+        Effects fx = RealmStore.get(server).pass(server, s -> {
+            Effects effects = new Effects();
+            var t = s.taxpayers.get(taxpayer);
+            FiscalHoldService.syncHold(s, t, effects);
+            for (var c : new ArrayList<>(s.cases.values())) {
+                if (taxpayer.equals(c.taxpayer)) FiscalService.review(server, s, c, effects);
+            }
+            return effects;
+        });
+        fx.run(server);
+
+        RealmState s = RealmService.state(server);
+        check(FiscalHoldService.isHeld(s, taxpayer), "Closed/missing treasury must place taxpayer under a payment hold");
+        var tp = s.taxpayers.get(taxpayer);
+        check(s.assessments.values().stream().filter(ax -> taxpayer.equals(ax.taxpayer)).allMatch(ax -> ax.fines == 0),
+                "Payment hold must not accrue additional fines while blocked");
+        check(s.warrants.values().stream().noneMatch(w -> tp.player.equals(w.subject)),
+                "Payment hold must not issue arrest warrants while blocked");
+        helper.succeed();
+    }
 }

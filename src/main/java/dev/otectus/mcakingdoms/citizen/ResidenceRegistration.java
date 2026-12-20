@@ -42,6 +42,7 @@ public final class ResidenceRegistration {
     public record Evidence(Check check, Optional<SettlementView> settlement, Optional<BlockPos> bed,
                            Optional<ResourceKey<Level>> dimension, String source) {
         public boolean found() { return check == Check.READY; }
+        public boolean isBedEvidence() { return "bed".equals(source); }
     }
 
     /** A request reviewed against the evidence and the current record. */

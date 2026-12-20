@@ -1,0 +1,13 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="Private capture utility"
+[[mods]]
+modId="mcakingdoms_showcase"
+version="1.0"
+displayName="MCA Kingdoms Gallery Capture"
+[[dependencies.mcakingdoms_showcase]]
+modId="mcakingdoms"
+mandatory=true
+versionRange="[0,)"
+ordering="AFTER"
+side="CLIENT"

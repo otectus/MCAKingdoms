@@ -1,9 +1,24 @@
 # Standalone Native Warfare
 
-MCA: Kingdoms `0.5.2` ships **Standalone Native Warfare** on both **Forge `1.20.1`** and **NeoForge `1.21.1`**: a complete polity, diplomacy, supply, garrison, 6-stage siege, tactical command, and aftermath loop that runs out of the box with no external army or economy mod required.
+MCA: Kingdoms `0.5.4` ships **Standalone Native Warfare** on both **Forge `1.20.1`** and **NeoForge `1.21.1`**: a complete polity, diplomacy, supply, garrison, 6-stage siege, tactical command, and aftermath loop that runs out of the box with no external army or economy mod required.
 
-> [!NOTE]
-> **Version Availability:** Standalone Native Warfare (`mcakingdoms:soldier`, the 5 military site blocks, the 2 field items, the unified 7-surface War Room V2, and the `V` Field Command wheel) runs identically across both **Forge `1.20.1`** and **NeoForge `1.21.1`** (`mcakingdoms-0.5.2.jar` and `mcakingdoms-0.5.2-standalone.jar`).
+## Who is on watch?
+
+With MCA Reborn installed, the person on duty is an adult MCA villager. A resident keeps their UUID, name, family, profession and inventory. A professional comes from the company roster and gets an MCA identity at their first live deployment. Without MCA, professional troops use the Kingdoms soldier model. Existing live soldiers complete their current handoff before adopting the new body.
+
+The War Room and Field Command wheel still control the company. Use ordinary MCA interaction to talk to a villager. While an order is active, Kingdoms directs movement and combat. A field item shown in an empty hand belongs to the company. It does not enter the resident’s personal inventory.
+
+Operators with permission level 2 can explicitly lease one eligible adult to an existing company. Use `/kingdoms warfare lease <resident> <company UUID> <role ID>` with one loaded entity, for example a villager UUID and the role `mcakingdoms:local_watch`. The company’s home needs a verified census and enough civilians to retain the 60% floor. Use `/kingdoms warfare dismiss <resident UUID>` to end the lease. Recall alone keeps the lease active. A return from an unloaded chunk waits for the person to load.
+
+Read the shoulder colours for allegiance. Fitted kit adds the kingdom crest and edge binding. Veterans add a clasp and a role-specific upgrade. From behind, look for the Marksman’s high case, the Scout’s narrow scarf, the Pioneer’s square, the Medic’s low roll and the Carrier’s framed pack.
+
+### Reproducing the development showcase
+
+Use a disposable checkout with local Minecraft launcher libraries. Build the two editions and the separate test mod with `../.mcmod-tools/gradlew-quiet.sh "$PWD" build showcaseJar -I tools/native/init.gradle`. Use the loader’s Java version, set `XVFB` to the Xvfb executable and set `MCAKINGDOMS_MC_INSTALL` to the launcher installation containing libraries, versions and assets. For MCA runs set `MCA_JAR` to its absolute path and set `ARCHITECTURY_JAR` to its Forge dependency.
+
+Run `python3 tools/native/scene.py` then `python3 tools/native/launch.py standalone plain` for the fallback views, reload and FPS samples. For a fresh MCA fixture, run `python3 tools/native/life.py prime` and `python3 tools/native/launch.py` once to let the MCA setup screen close before taking pictures. Then run `python3 tools/native/life.py` followed by `python3 tools/native/launch.py`. On the next launch use `python3 tools/native/camp.py` first. Finally run `python3 tools/native/life.py resume` and launch again to exercise recall, a wound and dismissal. Keep the same edition for all three MCA launches. The fixture replaces the warfare state in its own test world. Never point it at a player save. The latest log and images are under `build/native-review/client.log` and `build/native-review/captures/screenshots/`. Save each log before relaunching.
+
+Run `python3 tools/native/check_life.py <start.log> <resume.log>` on the saved pair. For migration, place the full 0.5.2 and 0.5.3 JARs in `build/libs/` and run `python3 tools/native/upgrade.py`. It uses a separate development profile, preserves the original 0.5.2 world and checks the upgraded copy after another recall. Run one showcase at a time because the control file is shared.
 
 ---
 
@@ -11,11 +26,11 @@ MCA: Kingdoms `0.5.2` ships **Standalone Native Warfare** on both **Forge `1.20.
 
 | Release Artifact | Included Systems | Config & Data Notes |
 | --- | --- | --- |
-| `mcakingdoms-0.5.2.jar` | Settlements, Politics, Guilds, Native Warfare, **Living Realms**, Companion Bridges | Generates all **9** TOML config files (including `mcakingdoms-realms-common.toml`). |
-| `mcakingdoms-0.5.2-standalone.jar` | Settlements, Politics, Guilds, **Native Warfare**, Companion Bridges *(excludes Living Realms)* | Generates **8** TOML config files (omits `mcakingdoms-realms-common.toml`). Core still registers the four `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`) so existing blocks never disappear when switching jars. |
-| `mcakingdoms-0.5.2-api.jar` | Developer `compileOnly` API (`dev.otectus.mcakingdoms.api.*`, including `NativeWarfareApi` v1) | Zero runtime dependency; **do not** place in `mods/`. |
+| `mcakingdoms-0.5.4.jar` | Settlements, Politics, Guilds, Native Warfare, **Living Realms**, Companion Bridges | Generates all **9** TOML config files (including `mcakingdoms-realms-common.toml`). |
+| `mcakingdoms-0.5.4-standalone.jar` | Settlements, Politics, Guilds, **Native Warfare**, Companion Bridges *(excludes Living Realms)* | Generates **8** TOML config files (omits `mcakingdoms-realms-common.toml`). Core still registers the four `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`) so existing blocks never disappear when switching jars. |
+| `mcakingdoms-0.5.4-api.jar` | Developer `compileOnly` API (`dev.otectus.mcakingdoms.api.*`, including `NativeWarfareApi` v1) | Zero runtime dependency; **do not** place in `mods/`. |
 
-- **Living Realms Decoupling (`RealmsWarfareBridge`):** Whether you run `mcakingdoms-0.5.2-standalone.jar` or set `[startup].enabled = false` in `config/mcakingdoms-realms-common.toml`, native warfare continues running cleanly from `<world>/data/mcakingdoms_warfare_state.dat` without corrupting dormant `mcakingdoms_realms.dat`. When Living Realms is active, it supplies civic sovereignty, residents, and supplies; reattaching Living Realms later reconciles by deterministic revision so an older civic snapshot never overwrites newer native treaties or war results.
+- **Living Realms Decoupling (`RealmsWarfareBridge`):** Whether you run `mcakingdoms-0.5.4-standalone.jar` or set `[startup].enabled = false` in `config/mcakingdoms-realms-common.toml`, native warfare continues running cleanly from `<world>/data/mcakingdoms_warfare_state.dat` without corrupting dormant `mcakingdoms_realms.dat`. When Living Realms is active, it supplies civic sovereignty, residents, and supplies; reattaching Living Realms later reconciles by deterministic revision so an older civic snapshot never overwrites newer native treaties or war results.
 - **No Recruits Requirement (Optional Legacy Recruits `1.15.2`):** Native warfare provides its own soldiers, equipment custody, convoys, and command wheel without requiring **Recruits**. If **Recruits `1.15.2`** is installed, legacy 0.3.x claim mapping, accords, and temporary recruit deployments remain available alongside (or under) server policy, surfaced directly inside the unified War Room; see [Compatibility](COMPATIBILITY.md).
 
 ---
@@ -50,7 +65,7 @@ Settings live in `config/mcakingdoms-warfare-common.toml` under `[warfare_preset
 - **Scoped Authority (`AuthorityRules`):** Ranks from `VISITOR`, `RESIDENT`, `VOLUNTEER`, `REGULAR`, `OFFICER_CANDIDATE`, `CAPTAIN`, `QUARTERMASTER`, `MARSHAL`, `ENVOY`, `REGENT`, `RULER`, and `COUNCIL_MEMBER` gate 28 explicit permissions (`VOLUNTEER_SERVICE`, `MANAGE_ASSIGNED_SQUAD`, `SET_FORMATION`, `PROPOSE_TERMS`, `DECLARE_WAR`, `RATIFY_PEACE`, etc.) under `DIRECT`, `DELEGATED`, or `STANDING_ORDER` command modes with deterministic disconnect fallbacks (`REGROUP_AND_DEFEND`, `HOLD_STATION`, `SAFE_WITHDRAW`).
 
 ### Non-Royal Military Career Progression (`CareerModel`)
-Players enlist at a settlement (via War Room V2 or Kingdom Tasks) to advance through five service ranks:
+Players enlist at a settlement (via War Room V2 or Kingdom Hub) to advance through five service ranks:
 
 | Military Rank | Required Merit | Key Milestones & Custody Rules |
 | --- | :---: | --- |
@@ -71,6 +86,8 @@ Anti-farm receipt keys deduplicate deliveries, rescues, defenses, escorts, scout
 ---
 
 ## 6-Stage Sieges, Reversible Fieldworks & Aftermath
+
+![Strategic War Room campaign map plotting patrol routes and offensive waypoints across regions](/screenshots/docs/mca-kingdoms/war-room-campaign-map.webp "Chart troop deployments and contested frontier zones across the War Room campaign map.")
 
 ### 6-Stage `SiegeModel`
 Active sieges reject flag-only instant capture and advance through six ordered stages (`DEFAULT_SEAT_TICKS = 1200`, i.e., `60` seconds at 20 TPS) across four classified layouts (`OPEN_VILLAGE`, `WALLED_TOWN`, `IRREGULAR_COASTAL`, `FALLBACK_UNMODIFIED`):
@@ -94,6 +111,8 @@ Active sieges reject flag-only instant capture and advance through six ordered s
 
 ## Soldiers, Military Sites, Items, Recipes & Sounds
 
+![Uniformed leased MCA village soldiers holding shields beside camp tents with squad status HUD](/screenshots/docs/mca-kingdoms/native-warfare-garrison-camp.webp "Lease adult MCA villagers as uniformed Realm Soldiers under native tactical commands.")
+
 ### Native Soldiers (`mcakingdoms:soldier`)
 `SoldierEntity` (`9` role families × `3` training/service tiers = `27` profiles; tier `1` = `400` ticks, tier `2` = `1200` ticks, tier `3` = `2400` ticks):
 
@@ -110,7 +129,7 @@ Active sieges reject flag-only instant capture and advance through six ordered s
 | `mcakingdoms:officer_standard` | Standard | `heavy` | No / No | `14` | `12` | — |
 
 ### Functional Site Domains (`SiteFunction`) & 5 Craftable Marker Blocks
-Native warfare defines **9** logical `SiteFunction` capacities: `command_standard` (`32`), `muster_point` (`16`), `supply_depot` (`64`), `field_camp` (`24`), `watch_post` (`8`), `training_yard` (`12`), `barracks` (`24`), `infirmary` (`10`), and `refuge` (`32`). **5** of those have craftable physical marker blocks in world (`command_standard`, `muster_post`, `supply_depot`, `field_camp`, `field_barricade`), paired with two portable field items (`field_journal`, `war_horn`): breaking any marker block preserves stored assets and triggers safe fallback relocation without halting active campaigns. See [Tasks, Books & Blocks](KINGDOM_TASKS_AND_BOOKS.md#native-warfare-field-items--military-site-blocks) for full item summaries and crafting grids.
+Native warfare defines **9** logical `SiteFunction` capacities: `command_standard` (`32`), `muster_point` (`16`), `supply_depot` (`64`), `field_camp` (`24`), `watch_post` (`8`), `training_yard` (`12`), `barracks` (`24`), `infirmary` (`10`), and `refuge` (`32`). **5** of those have craftable physical marker blocks in world (`command_standard`, `muster_post`, `supply_depot`, `field_camp`, `field_barricade`), paired with two portable field items (`field_journal`, `war_horn`): breaking any marker block preserves stored assets and triggers safe fallback relocation without halting active campaigns. See [Tasks, Books & Blocks](KINGDOM_TASKS_AND_BOOKS.md#native-warfare-field-items--military-site-blocks-forge-1201--neoforge-1211) for full item summaries and crafting grids.
 
 ### Positional Audio (`sounds.json`)
 `warfare.horn_rally`, `warfare.horn_retreat`, `warfare.standard_plant`, `warfare.march_cadence`, `warfare.signal_chime`, and `warfare.ceasefire_bell` (all in category `neutral` with `subtitles.mcakingdoms.warfare.*` closed-caption subtitles).
@@ -119,19 +138,25 @@ Native warfare defines **9** logical `SiteFunction` capacities: `command_standar
 
 ## Command Interfaces: War Room V2 & Field Command Wheel
 
-### `WarRoomV2Screen` (7 Surfaces)
-Accessible from Kingdom Tasks (`K`) or the **War Room** footer button inside Field Command, the folio screen organizes warfare into 7 surfaces (reachable by clicking tabs or pressing keys `1`–`7`):
-1. **`OVERVIEW`** — Local control inspection, volunteer enlistment (`warfare.enlist`), service/relief contracts, and server feature availability.
-2. **`MAP` (`CampaignMapWidget` & `IntelSnapshot`)** — Pan (`N`/`S`/`E`/`W`), zoom (`+`/`-`), list/canvas view toggle, and date-stamped **fog-of-war** sightings (`IntelSighting` with uncertainty radii and age—private enemy troop moves and concealed stocks are never exposed to opposing clients).
-3. **`FORCES`** — Enlistment, service record, non-lethal training drills, returning borrowed gear, and honorable discharge.
-4. **`LOGISTICS`** — Delivery/escort contracts, institution routes, and neutral resource access.
-5. **`DIPLOMACY`** — Local campaigns, declarations, and sovereignty accords.
-6. **`FIELD`** — Opens the Field Command screen or toggles the Field HUD between **Normal** and **Quiet** modes.
-7. **`CHRONICLE`** — Civilian recovery work and `CompanionHealthService` status.
+### `WarRoomV2Screen` (7 Surfaces + Conditional Legacy Tab)
+Accessible from Kingdom Hub (`K`), the Village Ledger, or the **War Room** footer button inside Field Command, the folio screen organizes warfare into 7 core surfaces (plus an 8th conditional tab when legacy Recruits `1.15.2` is installed), reachable by clicking tabs or pressing keys `1`–`8`:
+1. **`1. Brief` (*Mandate & Next Move*)** — Local control inspection, volunteer enlistment (`warfare.enlist`), service/relief contracts, and server feature availability.
+2. **`2. Map` (*Campaign Map* — `CampaignMapWidget` & `IntelSnapshot`)** — Pan (`N`/`S`/`E`/`W`), zoom (`+`/`-`), list/canvas view toggle, and date-stamped **fog-of-war** sightings (`IntelSighting` with uncertainty radii and age—private enemy troop moves and concealed stocks are never exposed to opposing clients).
+3. **`3. Forces` (*Muster & Roster*)** — Enlistment, service record, non-lethal training drills, returning borrowed gear, and honorable discharge.
+4. **`4. Supply` (*Supply & Convoy Logistics*)** — Delivery/escort contracts, institution routes, and neutral resource access.
+5. **`5. Pact` (*Council & Diplomacy*)** — Local campaigns, declarations, and sovereignty accords.
+6. **`6. Field` (*Field Command Display*)** — Opens the Field Command screen or toggles the Field HUD between **Normal** and **Quiet** modes.
+7. **`7. Log` (*Recovery & Chronicle*)** — Civilian recovery work and `CompanionHealthService` status.
+8. **`8. Recruits` *(conditional)* (`Surface.LEGACY`)** — Shown when optional **Recruits `1.15.2`** is installed on a settlement for legacy claim, mobilization, and accord controls.
 
-Every mutating action inside War Room V2 delegates to server-reviewed **Kingdom Tasks** forms; no client packet trusts local GUI coordinates or inventory counts.
+![War Room briefing screen organizing fielded banners, skirmish targets, and supply readiness](/screenshots/docs/mca-kingdoms/war-room-campaign-brief.webp "Plan realm campaigns and field assignments from the War Room briefing screen.")
+
+Every mutating action inside War Room V2 delegates to server-reviewed **Kingdom Hub** task forms; no client packet trusts local GUI coordinates or inventory counts.
 
 ### `FieldCommandWheelScreen` (`V`)
+
+![Radial Field Command wheel hovering over uniformed troops offering Hold, Advance, and Regroup orders](/screenshots/docs/mca-kingdoms/field-command-radial-wheel.webp "Issue fast tactical orders to your leased squads in combat with the Field Command wheel.")
+
 - **Keybind:** Press **`V`** (`key.mcakingdoms.field_command`, category `key.categories.mcakingdoms`)—or use a **Field Journal** / **War Horn**—to open tactical company controls (with both **Wheel View** and keyboard-accessible **List View**, plus automatic list fallback on compact viewports `< 320×240`, and a **HUD: Normal / Quiet** toggle).
 - **19 `OrderKind`s & 5 `OrderMode`s:** Server-issued short-lived `SelectionHandle`s preview destination coordinates and yaw before dispatching `MOVE`, `FOLLOW`, `HOLD`, `FACE`, `REGROUP`, `GUARD_SITE`, `PATROL_ROUTE`, `WATCH_CROSSING`, `ESCORT`, `DELIVER`, `RECOVER`, `EVACUATE`, `OBSERVE_REPORT`, `CONTEST`, `DEFEND`, `RELIEVE`, `WITHDRAW`, `DISENGAGE`, or `RETURN_STANDING` under mode `REPLACE`, `APPEND`, `CANCEL`, `REPEAT_PATROL`, or `RETURN_STANDING`. (The primary radial/list buttons highlight the 8 core tactical orders `MOVE`, `HOLD`, `FOLLOW`, `GUARD_SITE`, `DEFEND`, `ESCORT`, `WITHDRAW`, `RETURN_STANDING` plus center `Cancel`.)
 - **Formations (`FormationEngine`):** Cycles the 5 primary formations (`LINE`, `COLUMN`, `LOOSE_SPACING`, `COMPACT_GUARD`, `RING`), with `WEDGE` also supported in `FormationEngine`, legacy enum aliases normalized (`SKIRMISH` → `LOOSE_SPACING`, `SHIELD_WALL` → `COMPACT_GUARD`), and automatic single-file `COLUMN` compression when marching through narrow terrain or doorways.

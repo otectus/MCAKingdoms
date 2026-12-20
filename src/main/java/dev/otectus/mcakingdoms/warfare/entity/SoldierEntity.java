@@ -39,7 +39,13 @@ import java.util.*;
  * Supports all 9 roles x 3 tiers with finite ammunition/medical stock, throttled formation slots,
  * epoch fencing, and bound non-droppable service equipment (§6, §8, §9).
  */
-public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
+public class SoldierEntity extends PathfinderMob implements RangedAttackMob, Uniform {
+    private static final EntityDataAccessor<String> DATA_UNIFORM =
+            SynchedEntityData.defineId(SoldierEntity.class, EntityDataSerializers.STRING);
+
+    public String uniform() { return entityData.get(DATA_UNIFORM); }
+    public void uniform(String value) { entityData.set(DATA_UNIFORM, value); }
+
     private static final EntityDataAccessor<String> DATA_ROLE =
             SynchedEntityData.defineId(SoldierEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Integer> DATA_TIER =
@@ -80,6 +86,7 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
     @Override
     protected void defineSynchedData() {
         super.defineSynchedData();
+        this.entityData.define(DATA_UNIFORM, "");
         this.entityData.define(DATA_ROLE, "mcakingdoms:line_guard");
         this.entityData.define(DATA_TIER, 1);
         this.entityData.define(DATA_POLITY, "");
@@ -122,16 +129,13 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
 
         this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
         this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(
-                this, SoldierEntity.class, 10, true, false, this::canTargetSoldier));
+                this, Mob.class, 10, true, false, this::canTargetSoldier));
     }
 
     private boolean canTargetSoldier(LivingEntity candidate) {
-        if (!(candidate instanceof SoldierEntity other) || isWithdrawing() || other.isWithdrawing()) {
-            return false;
-        }
-        if (this.polityId != null && this.polityId.equals(other.polityId)) {
-            return false;
-        }
+        var other = dev.otectus.mcakingdoms.warfare.service.VillagerDuty.combatant(candidate);
+        if (other == null || isWithdrawing() || other.isWithdrawing()
+                || !other.engagementId().equals(engagementId()) || Objects.equals(polityId, other.polityId())) return false;
         return MilitaryTargetPolicy.allowed(this, candidate);
     }
 
@@ -169,27 +173,9 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
         this.entityData.set(DATA_AMMO, profile.defaultAmmo());
         this.entityData.set(DATA_MEDICAL, profile.defaultMedicalStock());
 
-        if (profile.ranged()) {
-            this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
-        } else {
-            switch (profile.family()) {
-                case LOCAL_WATCH -> {
-                    this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.STONE_SWORD));
-                    this.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
-                }
-                case OFFICER_STANDARD, LINE_GUARD, MOUNTED_PATROL ->
-                        this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
-                case ENGINEER ->
-                        this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
-                case SCOUT_COURIER ->
-                        this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.SPYGLASS));
-                case QUARTERMASTER_CARRIER ->
-                        this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.CHEST));
-                case MEDIC_BEARER ->
-                        this.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.GLISTERING_MELON_SLICE));
-                default -> { }
-            }
-        }
+        setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Uniform.issued(profile.family())));
+        setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND,
+                profile.family() == RoleCatalog.RoleFamily.LOCAL_WATCH ? new ItemStack(Items.SHIELD) : ItemStack.EMPTY);
         for (var slot : net.minecraft.world.entity.EquipmentSlot.values()) {
             this.setDropChance(slot, boundStock ? 0.0F : 0.085F);
         }
@@ -240,6 +226,8 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
                         || (record.representation() != ForceModel.RepresentationState.LIVE
                         && record.representation() != ForceModel.RepresentationState.PREPARING_LIVE)) {
                     this.discard();
+                } else if (uniform().isEmpty() && state.polities.containsKey(polityId)) {
+                    uniform(Uniform.describe(sl.getServer(), state.polities.get(polityId).kingdomId(), record.roleId(), record.tier()));
                 } else if (record.fatigue() >= 75) {
                     this.entityData.set(DATA_STANCE, "FATIGUED");
                 }
@@ -296,6 +284,7 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
         if (engagementId != null) tag.putUUID("EngagementId", engagementId);
         if (polityId != null) tag.putUUID("PolityId", polityId);
         tag.putLong("RepEpoch", representationEpoch);
+        tag.putString("Uniform", uniform());
         tag.putString("RoleId", roleId());
         tag.putInt("Tier", tier());
         tag.putBoolean("BoundStock", boundServiceEquipment);
@@ -314,6 +303,7 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
         engagementId = tag.hasUUID("EngagementId") ? tag.getUUID("EngagementId") : null;
         polityId = tag.hasUUID("PolityId") ? tag.getUUID("PolityId") : null;
         representationEpoch = tag.getLong("RepEpoch");
+        uniform(tag.getString("Uniform"));
         if (tag.contains("RoleId")) this.entityData.set(DATA_ROLE, tag.getString("RoleId"));
         if (tag.contains("Tier")) this.entityData.set(DATA_TIER, Math.max(1, Math.min(3, tag.getInt("Tier"))));
         if (polityId != null) this.entityData.set(DATA_POLITY, polityId.toString());

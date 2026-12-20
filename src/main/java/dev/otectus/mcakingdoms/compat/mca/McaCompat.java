@@ -139,20 +139,69 @@ public final class McaCompat {
         java.util.function.Consumer<dev.otectus.mcakingdoms.api.event.SettlementRenamedEvent> renameListener = event -> {
             if (server.isSameThread()) {
                 McaVillageNameSync.onSettlementRenamed(server, service, event.settlement().id(), event.settlement().displayName());
+                McaBlueprintRankService.invalidateSettlement(server, event.settlement().id());
             }
         };
         java.util.function.Consumer<dev.otectus.mcakingdoms.api.event.SettlementCreatedEvent> createdListener = event -> {
             if (server.isSameThread()) {
                 ServerLevel level = server.getLevel(event.settlement().dimension());
                 if (level != null) McaVillageNameSync.reconcile(level, service, event.settlement().id());
+                McaBlueprintRankService.invalidateSettlement(server, event.settlement().id());
+            }
+        };
+        java.util.function.Consumer<dev.otectus.mcakingdoms.api.event.SettlementMergedEvent> mergedListener = event -> {
+            if (event.server() == server && server.isSameThread()) {
+                McaBlueprintRankService.invalidateSettlement(server, event.source().id());
+                McaBlueprintRankService.invalidateSettlement(server, event.target().id());
+            }
+        };
+        java.util.function.Consumer<dev.otectus.mcakingdoms.api.event.SettlementKingdomChangedEvent> reassignedListener = event -> {
+            if (server.isSameThread()) {
+                McaBlueprintRankService.invalidateSettlement(server, event.settlement().id());
+            }
+        };
+        java.util.function.Consumer<dev.otectus.mcakingdoms.api.politics.PoliticalCommittedEvent> politicalListener = event -> {
+            if (event.server() == server && server.isSameThread()) {
+                McaBlueprintRankService.invalidateAll(server);
+            }
+        };
+        java.util.function.Consumer<net.minecraftforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent> dimListener = event -> {
+            if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer sp && sp.getServer() == server) {
+                McaBlueprintRankService.invalidatePlayer(sp);
+            }
+        };
+        java.util.function.Consumer<net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent> loginListener = event -> {
+            if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer sp && sp.getServer() == server) {
+                McaBlueprintRankService.invalidatePlayer(sp);
+            }
+        };
+        java.util.function.Consumer<net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent> logoutListener = event -> {
+            if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer sp && sp.getServer() == server) {
+                McaBlueprintRankService.forgetPlayer(sp.getUUID());
             }
         };
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(renameListener);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(createdListener);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(mergedListener);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(reassignedListener);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(politicalListener);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(dimListener);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(loginListener);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(logoutListener);
         registrations.add(() -> {
             net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(renameListener);
             net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(createdListener);
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(mergedListener);
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(reassignedListener);
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(politicalListener);
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(dimListener);
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(loginListener);
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(logoutListener);
         });
+        if (dev.otectus.mcakingdoms.integration.IntegrationConfig.McaBlueprint.enabled()) {
+            McaBlueprintRankService.serverRankReadAvailable();
+            McaBlueprintRankService.serverRuleAuthAvailable();
+        }
         LOGGER.info("[MCA: Kingdoms] Attached MCA {} integration through package root {} (detection={}, civicEvidence={})",
                 installed.get(), McaAccess.root(), McaAccess.detectorAvailable(), McaAccess.evidenceAvailable());
         return combined(registrations);

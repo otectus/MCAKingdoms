@@ -13,6 +13,12 @@ public interface PoliticalService {
     default java.util.List<PoliticalFact> publicHistory(String kingdom, int limit) { return java.util.List.of(); }
     /** Trusted server state read. This is not a player discovery or location grant. */
     default java.util.Optional<Politics.Government> government(String kingdom) { return java.util.Optional.empty(); }
+    /** Whether a political definition (constitution profile, office, etc.) is loaded and active on this server. */
+    default boolean isProfileAvailable(String definitionId) { return true; }
+    /** Whether {@code kingdom} has an active, unexpired regency according to the server's clock. */
+    default boolean isRegencyActive(String kingdom) {
+        return regency(kingdom).filter(PoliticalTransition.Regency::active).isPresent();
+    }
     /** Actor-owned durable request recovery; mismatched actors receive no receipt. */
     default java.util.Optional<Politics.Result> receipt(ServerPlayer actor, UUID requestId) { return java.util.Optional.empty(); }
     default Politics.Result adoptTransitionRule(ServerPlayer actor,UUID requestId,long expectedRevision,String kingdom,PoliticalTransition.Rule rule) { return unavailable(); }

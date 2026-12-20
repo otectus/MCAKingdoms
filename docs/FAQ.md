@@ -2,7 +2,7 @@
 
 ## Settlements and Discovery
 
-**How are settlement kingdoms chosen in `0.5.2`, and can I switch back to biome rules?**
+**How are settlement kingdoms chosen in `0.5.4`, and can I switch back to biome rules?**
 - By default (`territory.mode = "HOMELANDS"` in `config/mcakingdoms-common.toml`), new settlements get their kingdom from their regional homeland (`K` › **Homelands** or `/kingdoms territory here`), keeping towns across varied local terrain unified by country.
 - Existing towns keep their saved kingdoms on update. To use classic biome & structure-style rules instead, set `territory.mode = "BIOME"` in `config/mcakingdoms-common.toml` and restart, or ask an operator to review specific towns with `/kingdoms territory review [page]`.
 
@@ -21,7 +21,7 @@
 - If you previously used a kingdom filter or search box, reset the filter to **All kingdoms** and clear the search bar.
 
 **The arrival banner did not appear when I entered a village.**
-- By default (`entryOverlay.firstVisitOnly = true`), the banner displays once per settlement per player. Check **Kingdom Tasks → Settings** to change it to *Every visit* or verify that *Entry overlay* is turned on. Note that the banner also waits if another GUI screen is currently open.
+- By default (`entryOverlay.firstVisitOnly = true`), the banner displays once per settlement per player. Check **Kingdom Hub → Settings → Entry banner** to change it to *Every entry* or verify that *Entry banner* is turned on. Note that the banner also waits if another GUI screen is currently open.
 
 ## Civic Residence and Governance
 
@@ -41,6 +41,17 @@
 **My kingdom's ruler died, why didn't their child automatically inherit?**
 - Every government starts under the **Manual only** succession law (`mcakingdoms:manual_only`), which leaves succession to officials. A leader or operator must adopt `designated_then_lineage`, `equal_primogeniture`, or `council_confirmation` *before* a vacancy occurs.
 
+**I was leader in Kingdoms—why did MCA Blueprints still show Merchant (or block controls)?**
+- Scoped Blueprint rank recognition (`0.5.4+`) applies only to a linked settlement where you hold active council leadership or regency authority, and temporarily shows effective rank on the Blueprint UI and per-village rule checks (`GetVillageRequest` / `SaveVillageMessage`) without altering your earned MCA quest completions or global rank config.
+- If a Blueprint still shows your native earned rank: confirm you are viewing the linked settlement's MCA village, check that you are not under an Outlaw or local sanction, check **Features on this server** (`help.available` / `/kingdoms health`) to ensure Blueprint sync (`village_linking`, `rank_read`, `rank_display`, `rule_authorization`) is active for your installed MCA build (`Forge 7.7.5` / `NeoForge 7.8.4`), and re-open the Blueprint after promotion or village reconciliation.
+
+**Where did the full task list go when pressing `K`?**
+- In `0.5.4`, pressing `K` opens directly to a calm **Start** spread showing your current settlement story, at most **3** opening controls (your primary contextual action, **Journal** for pending matters/local info, and **Index** for the full task catalogue, Book, and Settings).
+- Press `/` or `Ctrl + F` right from Start/Journal to search all tasks, click **Index** to browse by category, or set **Kingdom Hub → Settings → Tasks and Book → Kingdom Tasks opens to: All tasks**.
+
+**How do Steward briefings and guidance modes work?**
+- On a committed leadership or regency transition (plus one catch-up summary after upgrading to `0.5.4`), your Steward or clerk prepares one read-only briefing per term and either walks over calmly during loaded daytime or leaves a letter in **Journal**. Choosing **Later** / **Leave the steward's briefing for now** has zero cost and never authorizes decisions; if you lose office, private recommendations are revoked immediately. Change delivery anytime between **Approach in person**, **Letters only**, and **Quiet (manual Journal only)** via **Settings → Politics → Steward guidance on this server…** or the `Steward guidance mode` task.
+
 ## Guilds, Heraldry, and Living Realms
 
 **I completed a quest, why didn't my Lamplighters guild standing go up?**
@@ -48,38 +59,44 @@
 - Guild credit also requires **MCA Quests** to deliver a verified completion receipt after a player save.
 
 **I have 100 Lamplighters standing, why are commissions still locked?**
-- Services check multiple rules separately: **standing**, **distinct verified deeds** (`3` for members, `5` for independent contributors), **rank** (if a member), and a loaded **chapter contact** at a complete `workshop` building within `8` blocks. Check the Guilds screen or **Explain a service requirement** to see which check is unmet.
+- Services check multiple rules separately: **standing**, **distinct verified deeds** (`3` for members, `5` for independent contributors), **rank** (if a member), and a loaded **chapter contact** at a complete `workshop` building within `8` blocks. Check the Guilds screen or **Check service requirements** to see which check is unmet.
 - For **Paid workshop jobs**, your server must also have **MCA Quests** with its `institutionalCompletionConsumer` contract (`available` in Server health), **MCA: Crime** for legality verification, and a datapack defining the `workshop` MCA building type.
 
 **My Kingdom Charter says "Unverified" or refuses to seal.**
-- You must hold a **blank** `Kingdom Charter`, stand within **4 blocks** of a **Seal Press**, hold the matching political authority (`HONOR`, `APPOINT`, `RATIFY`, or Leader for founding), and use **Seal a charter** in Kingdom Tasks (`K`). Right-clicking a blank charter only asks the ledger; sealing happens through Kingdom Tasks.
+- You must hold a **blank** `Kingdom Charter`, stand within **4 blocks** of a **Seal Press**, hold the matching political authority (`HONOR`, `APPOINT`, `RATIFY`, or Leader for founding), and either right-click the **Seal Press** with the blank charter (while not sneaking) or run **Seal a charter** in Kingdom Hub (`K`). Right-clicking a blank charter in the air only asks the ledger and prints a clickable `[Open]` shortcut.
 - Charters created in another world or copied by NBT editing always report **Unverified**.
 
 **I broke my Storehouse / Strongbox / Market Stall and got no items back!**
 - That is intentional: Living Realms stores use **mediated custody** in `mcakingdoms_realms.dat` so blocks cannot drop or duplicate locked/reserved stock.
   - Breaking a **Storehouse** moves unreserved contents to the settlement's General Store (if space permits) or leaves them in custody.
-  - Withdraw items/money via **Take stock from a public store** or **Take from my strongbox or stall** in Kingdom Tasks.
+  - Withdraw items/money via **Take stock from a public store** or **Take from my strongbox or stall** in Kingdom Hub (`K`).
 
 **Why won't a Living Realms battle or covert mission start?**
 - Major events require an **alive, connected, non-spectating player affiliated with either side** to stand within `192` blocks (`events.admissionRadius`) in the same dimension so the **Event Gate** can admit the event.
 
-**Why did taxes charge me while I was offline?**
-- Living Realms taxes advance on the server's simulation clock (`mcakingdoms_realms.dat`) whenever the server is running (`personalPeriodDays = 24` days, `graceIntervals = 2`). You can set up **Strongbox Autopay**, request **Installments**, **Appeal** a bill, or run **Work off tax** jobs.
+**Why does Deposit from Numismatic purse say the purse is unavailable, holds 0 whole units, or that the realm does not use Numismatic coins?**
+- **Incompatible or missing mod (`PROVIDER_MISSING` / `PROVIDER_UNSUPPORTED` / `purse.unavailable`):** Live-verified `numismaticoverhaul` ports are **Reforged Again `2.0.2`** (`Forge 1.20.1`) and **Reforged Again `2.0.0`/`2.0.1`** (`NeoForge 1.21.1`, with `owo-lib`), alongside a bytecode-matched/unit-tested adapter for **NotSosig `4.0.0`** (`NeoForge 1.21.1`, which requires `owo-lib`, `cloth_config`, and a `villagerapi` build still exposing `VillagerPackCodecs#parseTrade`). No NeoForge `1.21.1` build `0.2.1` exists. Open **Server health** (`/kingdoms health`) or inspect the rate-limited `[MCA: Kingdoms]` warning in `logs/latest.log` to see the detected loader, dependency version, adapter status, and exact error. On NeoForge Reforged Again `2.0.0`/`2.0.1`, upstream omits an initial login sync (`CommonForgeEvents#playerJoin`), so client purse UI may read `0` right after rejoining until a purse transaction runs; the server purse itself stays persisted and `economy.fund_purse` refreshes the client balance on commit.
+- **Realm currency mismatch ("does not use Numismatic Overhaul coins"):** A settlement created before setting `economy.currencyProvider = "NUMISMATIC_OVERHAUL"` keeps its original saved currency (e.g., `mcakingdoms:emerald`). Changing the config affects newly created realms only.
+- **Sub-unit bronze remainder (`insufficient_remainder`):** On a silver-standard realm (`1` minor unit = `100` bronze), holding less than `100` bronze (e.g. `19` bronze) leaves `0` whole minor units spendable, while the `19` bronze remains untouched in your purse. Note that **Deposit from Numismatic purse** uses only your purse (even with an empty inventory), whereas right-clicking a store block with coins in hand deposits physical inventory coins directly.
+
+**Why couldn't I pay a tax bill, and why did taxes charge me while I was offline?**
+- Living Realms taxes advance on the server's simulation clock (`mcakingdoms_realms.dat`) whenever the server is running (`personalPeriodDays = 24` days, `graceIntervals = 2`). You can set up **Strongbox Autopay**, use **Ask for installments**, **Appeal a tax bill**, or accept **Work in lieu of tax** jobs via **Realm jobs** / **Accept a realm job**.
+- In `0.5.4+`, settlements with a missing or quarantined public treasury automatically enter a **payment hold** (`FiscalHoldService`)—billing, late fines, warrants, and enforcement pause cleanly with zero hidden penalties or catch-up charges while held. Outstanding bills from a closed former home remain reachable in **Check my taxes** while traveling, and every coin/item transfer uses a save-confirmed receipt so another realm's treasury is never debited.
 
 ## Standalone Native Warfare & Editions
 
 **Do I need Recruits installed to use campaigns, soldiers, or the Field Command wheel (`V`)?**
 - **No.** On both **Forge `1.20.1`** and **NeoForge `1.21.1`**, [Standalone Native Warfare](NATIVE_WARFARE.md) includes its own `mcakingdoms:soldier` companies, 6-stage sieges, supply convoys, Field Journal, War Horn, 5 military site blocks, War Room V2, and Field Command wheel (`V`). Installing **Recruits `1.15.2`** adds optional legacy claim mapping and recruit deployments alongside native warfare.
 
-**What is the difference between `mcakingdoms-0.5.2.jar` and `mcakingdoms-0.5.2-standalone.jar`? Can I switch safely?**
-- Both `mcakingdoms-0.5.2.jar` and `mcakingdoms-0.5.2-standalone.jar` are available. Make sure both client and server use matching `0.5.2` builds.
+**What is the difference between `mcakingdoms-0.5.4.jar` and `mcakingdoms-0.5.4-standalone.jar`? Can I switch safely?**
+- Both `mcakingdoms-0.5.4.jar` and `mcakingdoms-0.5.4-standalone.jar` are available. Make sure both client and server use matching `0.5.4` builds.
 - Switching between them (or toggling `mcakingdoms-realms-common.toml` `[startup].enabled = false`) is safe: `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`) stay registered in core, `mcakingdoms_warfare_state.dat` keeps running independently, and reattaching Living Realms reconciles through `RealmsWarfareBridge` without overwriting newer native war outcomes.
 
 **Why didn't pressing `V` open the Field Command wheel, or why do my soldiers say "No company selected"?**
-- Make sure you are on **MCA: Kingdoms `0.5.2`** (Forge `1.20.1` or NeoForge `1.21.1`), no other mod is consuming the `V` keybind (`key.mcakingdoms.field_command`), and you have enlisted or gained company command authority in a settlement (`War Room` → **Volunteer for Service** / `warfare.enlist`).
+- Make sure you are on **MCA: Kingdoms `0.5.4`** (Forge `1.20.1` or NeoForge `1.21.1`), no other mod is consuming the `V` keybind (`key.mcakingdoms.field_command`), and you have enlisted or gained company command authority in a settlement (`War Room` → **Volunteer for Service** / `warfare.enlist`).
 
 **Does NeoForge `1.21.1` have Standalone Native Warfare?**
-- Yes. **NeoForge `1.21.1` ships `0.5.2`** at full parity with Forge `1.20.1` for Standalone Native Warfare (`18` items / `13` blocks, `WarRoomV2Screen`, `FieldCommandWheelScreen`, and both `mcakingdoms-0.5.2.jar` and `mcakingdoms-0.5.2-standalone.jar`).
+- Yes. **NeoForge `1.21.1` ships `0.5.4`** at full parity with Forge `1.20.1` for Standalone Native Warfare (`18` items / `13` blocks, `WarRoomV2Screen`, `FieldCommandWheelScreen`, and both `mcakingdoms-0.5.4.jar` and `mcakingdoms-0.5.4-standalone.jar`).
 
 **How do I stop autonomous NPC wars without turning off civilian recovery or routes?**
 - In `config/mcakingdoms-warfare-common.toml`, set `[warfare_presets].preset = "PEACEFUL"` (and/or `[native_warfare].autonomousNpcWars = false`, `[political_warfare].militaryActions = false`), or copy `docs/presets/peaceful/mcakingdoms-warfare-common.toml`. War history, relief contracts, safe return, and non-lethal drills remain intact.
@@ -87,7 +104,7 @@
 ## Compatibility and Upgrades
 
 **I have Recruits installed, why are legacy Recruits campaigns unavailable?**
-- The 0.3.x Recruits military bridge (`campaigns`, `accords`, `mobilization`) binds strictly to **Recruits `1.15.2`**. On **Recruits `1.16.0+`**, Living Realms' Governor integration works (`hire`/`fund`), while **Standalone Native Warfare (`0.5.2`)** uses native `mcakingdoms:soldier` companies regardless of whether Recruits is present.
+- The 0.3.x Recruits military bridge (`campaigns`, `accords`, `mobilization`) binds strictly to **Recruits `1.15.2`**. On **Recruits `1.16.0+`**, Living Realms' Governor integration works (`hire`/`fund`), while **Standalone Native Warfare (`0.5.3`)** uses native `mcakingdoms:soldier` companies regardless of whether Recruits is present.
 
 **Waystones inside settlements kept their random names.**
 - Waystones settlement naming binds strictly to **Waystones `14.1.21`** with **Balm `7.3.44`** (`waystones.settlementNames = true` and `compat.enableWaystonesCompat = true`). Furthermore, pre-existing stones that already had non-observed names are treated as player-named unless an operator runs `/kingdoms waystones backfill apply` on unnamed stones. Run `/kingdoms waystones status` to inspect.

@@ -23,6 +23,8 @@ public final class EntityFilters {
 
     public static boolean isExcluded(Entity entity) {
         if (entity == null || entity instanceof FakePlayer) return true;
+        // A live duty body must not acquire a second civic residence at the battle site.
+        if (entity.getPersistentData().contains("mcakingdoms:duty")) return true;
         Set<String> tags = entity.getTags();
         if (tags.contains(TAG_PROXY) || tags.contains(TAG_HOSTILE)) return true;
         return hasTrueOrObjectMarker(entity.getPersistentData(), KEY_GUARD)

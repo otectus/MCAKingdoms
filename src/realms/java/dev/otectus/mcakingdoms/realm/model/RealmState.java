@@ -42,6 +42,7 @@ public final class RealmState {
     public LinkedHashMap<UUID, Economy.Store> stores = new LinkedHashMap<>();
     public List<Economy.LedgerEntry> ledger = new ArrayList<>();
     public LinkedHashMap<String, Economy.BudgetPeriod> budgets = new LinkedHashMap<>();
+    public LinkedHashMap<UUID, Economy.TreasuryQuarantine> treasuryQuarantines = new LinkedHashMap<>();
 
     public LinkedHashMap<UUID, Society.Person> people = new LinkedHashMap<>();
     public LinkedHashMap<UUID, Society.Life> life = new LinkedHashMap<>();
@@ -69,6 +70,9 @@ public final class RealmState {
     public LinkedHashMap<UUID, FiscalModel.Exemption> exemptions = new LinkedHashMap<>();
     /** Prepaid credit by taxpayer, minor units. */
     public LinkedHashMap<UUID, Long> credits = new LinkedHashMap<>();
+    public LinkedHashMap<UUID, FiscalModel.ResidenceSyncRequest> residenceSync = new LinkedHashMap<>();
+    public LinkedHashMap<UUID, FiscalModel.FiscalHold> fiscalHolds = new LinkedHashMap<>();
+    public LinkedHashMap<UUID, Economy.CustodyOutcome> custodyOutcomes = new LinkedHashMap<>();
 
     public LinkedHashMap<UUID, Justice.Warrant> warrants = new LinkedHashMap<>();
     public LinkedHashMap<UUID, Justice.Custody> custody = new LinkedHashMap<>();
@@ -107,7 +111,7 @@ public final class RealmState {
 
     // ---- bounds (defensive limits; records in use are never dropped to make room) ---------------------------------------
     public static final int LEDGER = 20_000, NEWS = 2_000, NOTICES = 8_000, APPLIED = 20_000, RECEIPTS = 40_000, KNOWLEDGE = 4_000,
-            EDITS = 50_000, PEOPLE = 50_000, BREACHES = 4_000, CORRECTIONS = 1_000;
+            EDITS = 50_000, PEOPLE = 50_000, BREACHES = 4_000, CORRECTIONS = 1_000, CUSTODY_OUTCOMES = 4_000;
 
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().serializeSpecialFloatingPointValues()
             .registerTypeAdapterFactory(new RecordEncodingCache()).create();
@@ -156,6 +160,8 @@ public final class RealmState {
         if (stores == null) stores = new LinkedHashMap<>();
         if (ledger == null) ledger = new ArrayList<>();
         if (budgets == null) budgets = new LinkedHashMap<>();
+        if (treasuryQuarantines == null) treasuryQuarantines = new LinkedHashMap<>();
+        for (var q : treasuryQuarantines.values()) if (q.candidates == null) q.candidates = new ArrayList<>();
         if (people == null) people = new LinkedHashMap<>();
         if (life == null) life = new LinkedHashMap<>();
         if (sites == null) sites = new LinkedHashMap<>();
@@ -180,6 +186,9 @@ public final class RealmState {
         if (notices == null) notices = new LinkedHashMap<>();
         if (exemptions == null) exemptions = new LinkedHashMap<>();
         if (credits == null) credits = new LinkedHashMap<>();
+        if (residenceSync == null) residenceSync = new LinkedHashMap<>();
+        if (fiscalHolds == null) fiscalHolds = new LinkedHashMap<>();
+        if (custodyOutcomes == null) custodyOutcomes = new LinkedHashMap<>();
         if (warrants == null) warrants = new LinkedHashMap<>();
         if (custody == null) custody = new LinkedHashMap<>();
         if (cells == null) cells = new LinkedHashMap<>();
@@ -324,5 +333,16 @@ public final class RealmState {
 
     public boolean wasApplied(String operation) {
         return applied.containsKey(operation);
+    }
+
+    /** Records a player custody operation outcome cleanly, evicting oldest terminal rows past the bound. */
+    public void recordOutcome(Economy.CustodyOutcome outcome) {
+        if (outcome == null || outcome.operation == null) return;
+        custodyOutcomes.put(outcome.operation, outcome);
+        if (custodyOutcomes.size() <= CUSTODY_OUTCOMES) return;
+        var it = custodyOutcomes.entrySet().iterator();
+        while (it.hasNext() && custodyOutcomes.size() > CUSTODY_OUTCOMES) {
+            if (!"PENDING".equals(it.next().getValue().state)) it.remove();
+        }
     }
 }

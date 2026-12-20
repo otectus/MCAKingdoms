@@ -4,6 +4,7 @@ import dev.otectus.mcakingdoms.civic.CivicConfig;
 import dev.otectus.mcakingdoms.warfare.WarfareConfig;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.fml.ModList;
 
 import java.util.*;
@@ -111,7 +112,7 @@ public final class TaskMeta {
             this.learnMore = learnMore;
         }
 
-        Component subject() {
+        public Component subject() {
             return Component.translatableWithFallback("interaction.mcakingdoms.feature." + name().toLowerCase(Locale.ROOT), english);
         }
     }
@@ -179,11 +180,15 @@ public final class TaskMeta {
             // 0.4.0: paying, appealing, surrendering, release, collecting rewards and calling things off never need a switch.
             Map.entry("realm.overview", Intent.INSPECT), Map.entry("realm.news", Intent.INSPECT), Map.entry("realm.budget", Intent.INSPECT),
             Map.entry("taxes.status", Intent.INSPECT), Map.entry("jobs.list", Intent.INSPECT), Map.entry("realm.diagnostics", Intent.INSPECT),
+            Map.entry("realm.resolve_treasury", Intent.RESTORE),
             Map.entry("taxes.pay", Intent.RESTORE), Map.entry("taxes.appeal", Intent.RESTORE), Map.entry("taxes.installments", Intent.RESTORE),
+            Map.entry("taxes.autopay", Intent.RESTORE),
             Map.entry("taxes.close", Intent.CANCEL), Map.entry("justice.surrender", Intent.RESTORE), Map.entry("justice.bail", Intent.RESTORE),
             Map.entry("jobs.claim", Intent.RESTORE), Map.entry("covert.abort", Intent.CANCEL), Map.entry("realm.army_home", Intent.CANCEL),
             Map.entry("market.withdraw", Intent.RESTORE), Map.entry("realm.charter_end", Intent.CANCEL),
-            Map.entry("dynasty.resign_title", Intent.CANCEL), Map.entry("dynasty.revoke_title", Intent.CANCEL));
+            Map.entry("dynasty.resign_title", Intent.CANCEL), Map.entry("dynasty.revoke_title", Intent.CANCEL),
+            Map.entry("steward.briefing", Intent.INSPECT), Map.entry("steward.defer", Intent.RESTORE),
+            Map.entry("steward.preferences", Intent.RESTORE));
 
     /** The task's intent; anything not listed starts or expands an operation. */
     public static Intent intent(ActionRegistry.Task task) {
@@ -322,10 +327,12 @@ public final class TaskMeta {
                 case DISABLED -> disabled(feature);
                 case UNSUPPORTED -> unsupported(feature);
             };
-            case REALMS, REALM_TAXES, REALM_ARMIES, REALM_MISSIONS ->
-                    dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().checkFeature(feature, server).orElse(disabled(feature));
+            case REALMS, REALM_TAXES, REALM_ARMIES, REALM_MISSIONS, NUMISMATIC_OVERHAUL ->
+                    dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().checkFeature(feature, server).orElse(
+                            feature == Feature.NUMISMATIC_OVERHAUL
+                                    ? (ModList.get().isLoaded("numismaticoverhaul") ? disabled(feature) : missing(feature))
+                                    : disabled(feature));
             case PLAYER_REGISTRATION -> dev.otectus.mcakingdoms.config.McaKingdomsConfig.PLAYER_REGISTRATION.get() ? Availability.AVAILABLE : disabled(feature);
-            case NUMISMATIC_OVERHAUL -> ModList.get().isLoaded("numismaticoverhaul") ? Availability.AVAILABLE : missing(feature);
             case HOMELANDS -> dev.otectus.mcakingdoms.api.McaKingdomsApi.get(server) instanceof dev.otectus.mcakingdoms.core.KingdomsServiceImpl impl
                     && impl.effectiveTerritoryMode() == dev.otectus.mcakingdoms.territory.TerritoryMode.HOMELANDS
                     ? Availability.AVAILABLE : disabled(feature);
@@ -348,15 +355,15 @@ public final class TaskMeta {
         return dev.otectus.mcakingdoms.api.townstead.KingdomsTownsteadApi.get(server).capabilities().contains(capability) ? Availability.AVAILABLE : unsupported(feature);
     }
 
-    private static Availability disabled(Feature feature) {
+    public static Availability disabled(Feature feature) {
         return new Availability(State.DISABLED, Unavailable.DISABLED.explain(feature.subject()), feature.learnMore);
     }
 
-    private static Availability missing(Feature feature) {
+    public static Availability missing(Feature feature) {
         return new Availability(State.PROVIDER_MISSING, Unavailable.PROVIDER_MISSING.explain(feature.subject()), feature.learnMore);
     }
 
-    private static Availability unsupported(Feature feature) {
+    public static Availability unsupported(Feature feature) {
         return new Availability(State.PROVIDER_UNSUPPORTED, Unavailable.PROVIDER_UNSUPPORTED.explain(feature.subject()), feature.learnMore);
     }
 
@@ -393,5 +400,340 @@ public final class TaskMeta {
     /** Translation key of a task's goal phrases ("paid work, earn money"), searched after its title. */
     public static String aliasesKey(ActionRegistry.Task task) {
         return "task.mcakingdoms." + task.id() + ".aliases";
+    }
+
+    /** U2 player-activity context grouping tasks by what the player is doing. */
+    public enum Context {
+        NOTICES, HOME, GUILDS_WORK, COUNCIL, STEWARD_RECORDS, TRAVEL, SERVICE_CRISIS, REFERENCE_ADMIN
+    }
+
+    /** Who a task is primarily intended for. */
+    public enum Audience {
+        VISITOR, RESIDENT, MEMBER, OFFICIAL, LEADER, SOLDIER, OPERATOR
+    }
+
+    /** Where a task acts or reads. */
+    public enum Scope {
+        LOCAL, REALM, PERSONAL, GLOBAL
+    }
+
+    /** Runtime browse visibility relative to the current viewer. */
+    public enum Visibility {
+        ACT_NOW, LEARN_HOW, IRRELEVANT, PRIVATE
+    }
+
+    /** Priority tier for Hub/Journal ordering (U3.4). */
+    public enum Urgency {
+        SAFETY, DECISION, BILL, COMMITMENT, ONBOARDING, STORY, OPTIONAL
+    }
+
+    /** Complete presentation and discovery contract for one registered task (U2/U3). */
+    public record Presentation(
+            Context context,
+            Audience audience,
+            Scope scope,
+            Intent intent,
+            List<String> prerequisites,
+            List<String> relevantObjects,
+            Urgency urgency,
+            String topic,
+            String discovery) {
+    }
+
+    /** Lightweight viewer snapshot used to classify visibility without N+1 scans. */
+    public record ViewerContext(
+            boolean operator,
+            boolean inSettlement,
+            boolean hasResidence,
+            boolean hasBedEvidence,
+            boolean residentHere,
+            boolean inGuild,
+            boolean official,
+            boolean leader,
+            boolean soldier,
+            boolean hasOpenBills,
+            boolean hasAcceptedJobs) {
+        public static final ViewerContext VISITOR = new ViewerContext(
+                false, false, false, false, false, false, false, false, false, false, false);
+    }
+
+    /** Classifies every registered task with full U2/U3 presentation metadata. */
+    public static Presentation presentation(ActionRegistry.Task task) {
+        String id = task.id();
+        Intent taskIntent = intent(task);
+        Context ctx = contextOf(task);
+        Audience aud = audienceOf(task, ctx);
+        Scope sc = scopeOf(id, aud, ctx);
+        List<String> prereqs = features(task).stream().map(Feature::subject).map(Component::getString).toList();
+        List<String> objects = relevantObjectsOf(id, ctx);
+        Urgency urg = urgencyOf(id, taskIntent, ctx);
+        String topic = topicOf(task);
+        String discovery = discoveryOf(id, ctx, aud);
+        return new Presentation(ctx, aud, sc, taskIntent, prereqs, objects, urg, topic, discovery);
+    }
+
+    public static Visibility visibility(ActionRegistry.Task task, MinecraftServer server, ServerPlayer player, ViewerContext viewer) {
+        if (task == null) return Visibility.PRIVATE;
+        boolean op = player != null && player.hasPermissions(2);
+        if (task.operator() && !op) return Visibility.PRIVATE;
+        Availability avail = server == null ? Availability.AVAILABLE : availability(task, server);
+        if (!avail.usable()) return Visibility.IRRELEVANT;
+
+        Presentation pres = presentation(task);
+        String id = task.id();
+        ViewerContext v = viewer == null ? ViewerContext.VISITOR : viewer;
+
+        if (pres.audience() == Audience.OPERATOR) {
+            return (op || v.operator()) ? Visibility.ACT_NOW : Visibility.PRIVATE;
+        }
+        if (id.equals("citizen.register_residence") && (v.hasResidence() || !v.inSettlement())) {
+            return v.hasResidence() ? Visibility.IRRELEVANT : Visibility.LEARN_HOW;
+        }
+        if (id.equals("citizen.move_residence") && !v.hasResidence()) {
+            return Visibility.LEARN_HOW;
+        }
+        if (id.equals("jobs.deliver") && !v.hasAcceptedJobs()) {
+            return Visibility.IRRELEVANT;
+        }
+        if ((id.equals("taxes.pay") || id.equals("taxes.autopay") || id.equals("taxes.installments") || id.equals("taxes.appeal"))
+                && !v.hasResidence() && !v.hasOpenBills()) {
+            return Visibility.LEARN_HOW;
+        }
+        if (id.equals("justice.bail") || id.equals("justice.surrender")) {
+            return v.hasResidence() || v.hasOpenBills() ? Visibility.ACT_NOW : Visibility.LEARN_HOW;
+        }
+        if (pres.intent() == Intent.INSPECT || pres.intent() == Intent.CANCEL || pres.intent() == Intent.VERIFY || pres.intent() == Intent.RESTORE) {
+            if (pres.audience() == Audience.LEADER && !v.leader()) return Visibility.LEARN_HOW;
+            if (pres.audience() == Audience.OFFICIAL && !v.official()) return Visibility.LEARN_HOW;
+            return Visibility.ACT_NOW;
+        }
+        return switch (pres.audience()) {
+            case LEADER -> v.leader() ? Visibility.ACT_NOW : Visibility.LEARN_HOW;
+            case OFFICIAL -> v.official() ? Visibility.ACT_NOW : Visibility.LEARN_HOW;
+            case MEMBER -> v.inGuild() ? Visibility.ACT_NOW : Visibility.LEARN_HOW;
+            case SOLDIER -> v.soldier() ? Visibility.ACT_NOW
+                    : (id.equals("warfare.enlist") || id.equals("warfare.career") || id.equals("warfare.here"))
+                    ? Visibility.LEARN_HOW : Visibility.IRRELEVANT;
+            case RESIDENT -> (v.hasResidence() || v.residentHere()) ? Visibility.ACT_NOW : Visibility.LEARN_HOW;
+            case VISITOR -> (pres.scope() == Scope.LOCAL && !v.inSettlement() && !id.equals("settlement.scan_here") && !id.equals("settlement.here"))
+                    ? Visibility.LEARN_HOW : Visibility.ACT_NOW;
+            case OPERATOR -> op ? Visibility.ACT_NOW : Visibility.PRIVATE;
+        };
+    }
+
+    private static Context contextOf(ActionRegistry.Task task) {
+        String id = task.id();
+        if (task.operator() || id.startsWith("administration.") || id.equals("help.available")
+                || id.startsWith("standing.") || id.equals("definitions.reload")
+                || id.equals("settlement.debug") || id.equals("settlement.reclassify") || id.equals("settlement.reconcile")
+                || id.equals("realm.diagnostics") || id.equals("realm.resolve_treasury")) {
+            return Context.REFERENCE_ADMIN;
+        }
+        if (id.equals("settlement.here") || id.equals("realm.overview") || id.equals("realm.news")
+                || id.equals("townstead.life") || id.equals("townstead.news")
+                || id.equals("development.read") || id.equals("development.status")) {
+            return Context.NOTICES;
+        }
+        if (id.startsWith("citizen.") || id.startsWith("taxes.") || id.startsWith("justice.") || id.equals("development.protect_home")) {
+            return Context.HOME;
+        }
+        if (id.startsWith("civic.") || id.startsWith("organization.") || id.startsWith("jobs.")
+                || id.startsWith("market.") || id.startsWith("economy.") || id.startsWith("development.")
+                || id.equals("townstead.work") || id.equals("townstead.qualify") || id.equals("townstead.queues")) {
+            return Context.GUILDS_WORK;
+        }
+        if (id.equals("realm.budget") || id.equals("realm.preset") || id.equals("realm.build")
+                || id.equals("realm.order") || id.equals("realm.job") || id.startsWith("realm.charter_")
+                || id.startsWith("steward.")) {
+            return Context.STEWARD_RECORDS;
+        }
+        if (id.startsWith("politics.") || id.startsWith("dynasty.") || id.startsWith("documents.")
+                || id.startsWith("heraldry.") || id.startsWith("capitals.") || id.equals("realm.petition")
+                || id.equals("townstead.government") || id.equals("evolution.family")
+                || id.startsWith("kingdom.") || id.startsWith("settlement.")) {
+            return Context.COUNCIL;
+        }
+        if (id.startsWith("territory.") || id.startsWith("world.") || id.startsWith("waystones.")
+                || id.startsWith("villages.") || id.startsWith("external.")
+                || id.startsWith("townstead.")) {
+            return Context.TRAVEL;
+        }
+        if (id.startsWith("warfare.") || id.startsWith("protection.") || id.startsWith("transfer.")
+                || id.startsWith("covert.") || id.startsWith("drama.") || id.startsWith("evolution.")
+                || id.equals("realm.muster") || id.equals("realm.army_home")) {
+            return Context.SERVICE_CRISIS;
+        }
+        return Context.REFERENCE_ADMIN;
+    }
+
+    private static Audience audienceOf(ActionRegistry.Task task, Context ctx) {
+        String id = task.id();
+        if (task.operator()) return Audience.OPERATOR;
+        if (id.startsWith("townstead.") && (id.equals("townstead.acknowledge") || id.equals("townstead.clear")
+                || id.equals("townstead.adopt") || id.equals("townstead.reconcile") || id.equals("townstead.release"))) {
+            return Audience.OPERATOR;
+        }
+        if (id.startsWith("steward.") || id.equals("realm.preset") || id.equals("realm.build")
+                || id.equals("realm.order") || id.equals("realm.job") || id.startsWith("realm.charter_")
+                || id.equals("realm.muster") || id.equals("realm.army_home")
+                || id.equals("politics.appoint_regent") || id.equals("politics.end_regency")
+                || id.equals("politics.remove_office") || id.equals("politics.transition_rule")
+                || id.equals("dynasty.grant_title") || id.equals("dynasty.revoke_title") || id.equals("dynasty.law")) {
+            return Audience.LEADER;
+        }
+        if (id.equals("realm.budget") || id.equals("economy.withdraw") || id.equals("economy.designate")
+                || id.equals("documents.seal") || id.equals("documents.revoke")
+                || id.equals("development.approve") || id.equals("development.pause") || id.equals("development.resume")
+                || id.equals("development.cancel") || id.equals("development.rollback") || id.equals("development.opt_in")
+                || id.equals("development.opt_out") || id.equals("protection.propose") || id.equals("protection.sign")
+                || id.equals("politics.sign") || id.equals("politics.propose")) {
+            return Audience.OFFICIAL;
+        }
+        if (id.startsWith("warfare.") && !id.equals("warfare.here") && !id.equals("warfare.inspect")
+                && !id.equals("warfare.campaigns") && !id.equals("warfare.campaign_overview")
+                && !id.equals("warfare.contract") && !id.equals("warfare.enlist")) {
+            return Audience.SOLDIER;
+        }
+        if (id.startsWith("civic.") && !id.equals("civic.explain") && !id.equals("civic.chapters") && !id.equals("civic.institutions")) {
+            return Audience.MEMBER;
+        }
+        if (ctx == Context.HOME || id.equals("politics.election_vote") || id.equals("realm.petition")) {
+            return Audience.RESIDENT;
+        }
+        return Audience.VISITOR;
+    }
+
+    private static Scope scopeOf(String id, Audience audience, Context ctx) {
+        if (audience == Audience.OPERATOR || ctx == Context.REFERENCE_ADMIN || ctx == Context.TRAVEL) return Scope.GLOBAL;
+        if (id.startsWith("citizen.") || id.startsWith("taxes.") || id.startsWith("justice.") || id.equals("warfare.career")
+                || id.equals("evolution.digest") || id.equals("steward.preferences")) {
+            return Scope.PERSONAL;
+        }
+        if (id.startsWith("politics.") || id.startsWith("dynasty.") || id.startsWith("kingdom.")
+                || id.equals("realm.budget") || id.equals("realm.preset") || id.equals("realm.petition")
+                || id.startsWith("realm.charter_") || id.startsWith("protection.") || id.startsWith("organization.")) {
+            return Scope.REALM;
+        }
+        return Scope.LOCAL;
+    }
+
+    private static List<String> relevantObjectsOf(String id, Context ctx) {
+        if (id.startsWith("taxes.") || id.startsWith("economy.") || id.startsWith("market.")) {
+            return List.of("taxpayer", "assessment", "strongbox", "storehouse");
+        }
+        if (id.startsWith("jobs.")) return List.of("job", "destination_store");
+        if (id.startsWith("justice.")) return List.of("warrant", "custody_cell");
+        if (id.startsWith("steward.")) return List.of("steward_npc", "council_letter", "briefing");
+        if (id.startsWith("citizen.")) return List.of("residence", "bed");
+        if (id.startsWith("warfare.") || id.startsWith("transfer.")) return List.of("company", "recruit", "campaign");
+        return switch (ctx) {
+            case NOTICES -> List.of("settlement", "noticeboard");
+            case COUNCIL -> List.of("government", "office", "agreement");
+            case STEWARD_RECORDS -> List.of("treasury", "ordinance", "work_order");
+            case GUILDS_WORK -> List.of("guild", "workshop", "project");
+            case TRAVEL -> List.of("ledger", "route", "waystone");
+            default -> List.of("settlement");
+        };
+    }
+
+    private static Urgency urgencyOf(String id, Intent intent, Context ctx) {
+        if (id.startsWith("justice.") || id.equals("transfer.confirm") || id.equals("transfer.restore")
+                || id.equals("warfare.deployment_recover") || id.equals("development.rollback")) {
+            return Urgency.SAFETY;
+        }
+        if (id.equals("politics.sign") || id.equals("politics.election_vote") || id.equals("transfer.consent")
+                || id.equals("drama.consent") || id.equals("dynasty.answer") || id.equals("dynasty.answer_title")
+                || id.equals("realm.charter_sign") || id.equals("protection.sign") || id.equals("warfare.accord_sign")) {
+            return Urgency.DECISION;
+        }
+        if (id.startsWith("taxes.") || id.equals("steward.briefing")) {
+            return Urgency.BILL;
+        }
+        if (id.startsWith("jobs.") || id.equals("development.contribute") || id.equals("warfare.return_equipment")
+                || intent == Intent.RESTORE || intent == Intent.VERIFY) {
+            return Urgency.COMMITMENT;
+        }
+        if (id.equals("citizen.register_residence") || id.equals("civic.join") || id.equals("warfare.enlist") || id.equals("help.available")) {
+            return Urgency.ONBOARDING;
+        }
+        if (ctx == Context.NOTICES) {
+            return Urgency.STORY;
+        }
+        return Urgency.OPTIONAL;
+    }
+
+    private static String topicOf(ActionRegistry.Task task) {
+        String id = task.id();
+        Feature first = features(task).stream().findFirst().orElse(null);
+        if (first != null) return first.learnMore;
+        if (id.startsWith("settlement.here") || id.startsWith("settlement.inspect") || id.equals("settlement.scan_here")
+                || id.equals("settlement.discover") || id.startsWith("kingdom.")) {
+            return "ledger_and_discovery";
+        }
+        if (id.startsWith("settlement.")) return "settlement_changes";
+        if (id.startsWith("citizen.")) return "register_residence";
+        if (id.startsWith("development.")) return "settlement_development";
+        if (id.equals("civic.commissions") || id.equals("civic.workshop")) return "workshop_commissions";
+        if (id.equals("civic.hospitality")) return "hospitality_and_legal_access";
+        if (id.equals("civic.charter") || id.equals("civic.appoint") || id.equals("civic.dismiss")) return "establish_a_chapter";
+        if (id.startsWith("civic.")) return "first_guild_steps";
+        if (id.startsWith("organization.")) return id.contains("merge") || id.contains("dissolve") ? "organization_merge_and_dissolution" : "organization_founding";
+        if (id.startsWith("politics.election_")) return "constitutional_elections";
+        if (id.contains("regency") || id.contains("regent")) return "constitutional_regency";
+        if (id.startsWith("steward.")) return "steward_briefings";
+        if (id.startsWith("politics.")) return "offices_and_permissions";
+        if (id.startsWith("dynasty.")) return id.contains("title") ? "court_titles_and_claims" : "dynasty_succession";
+        if (id.startsWith("documents.") || id.startsWith("heraldry.")) return "heraldry_and_charters";
+        if (id.startsWith("capitals.")) return "capitals_interop";
+        if (id.startsWith("standing.")) return "standing_sync";
+        if (id.startsWith("territory.")) return "connected_homelands";
+        if (id.startsWith("waystones.")) return "waystone_names";
+        if (id.startsWith("external.")) return "other_settlements";
+        if (id.equals("townstead.government")) return "townstead_government";
+        if (id.startsWith("townstead.")) return "townstead_village_life";
+        if (id.startsWith("villages.") || id.startsWith("warfare.realm_")) return "living_villages";
+        if (id.equals("world.routes") || id.equals("world.route_start") || id.equals("world.author_route")) return "institution_routes";
+        if (id.equals("world.resource") || id.equals("world.author_resource")) return "neutral_resource_access";
+        if (id.equals("world.encounters")) return "encounter_receipts";
+        if (id.startsWith("world.")) return "discover_world_sites";
+        if (id.startsWith("warfare.accord")) return "sovereignty_accords";
+        if (id.equals("warfare.enlist") || id.equals("warfare.career") || id.equals("warfare.return_equipment")
+                || id.equals("warfare.discharge") || id.equals("warfare.service_contract") || id.equals("warfare.drill")) {
+            return "native_warfare_standalone";
+        }
+        if (id.startsWith("warfare.muster") || id.startsWith("warfare.deployment")) return "temporary_mobilization";
+        if (id.equals("warfare.withdraw") || id.equals("warfare.retry_campaign")) return "campaign_withdrawal_and_recovery";
+        if (id.startsWith("warfare.")) return "warfare_ownership_and_setup";
+        if (id.startsWith("protection.")) return "protection_pacts_and_duties";
+        if (id.startsWith("transfer.")) return id.contains("reconcil") ? "transfer_reconciliation" : "recruit_transfer_workflow";
+        if (id.startsWith("drama.")) return "authored_drama_workflow";
+        if (id.equals("evolution.family")) return "family_introductions";
+        if (id.startsWith("evolution.")) return "scenario_browser_and_digest";
+        if (id.startsWith("taxes.") || id.startsWith("justice.") || id.equals("realm.preset")) return "taxes_and_law";
+        if (id.startsWith("realm.charter_")) return "vassal_charters";
+        if (id.equals("realm.muster") || id.equals("realm.army_home")) return "living_realms_war";
+        if (id.equals("realm.diagnostics") || id.equals("realm.resolve_treasury")) return "realm_operators";
+        if (id.startsWith("covert.")) return "covert_operations";
+        if (id.startsWith("economy.") || id.startsWith("market.") || id.startsWith("jobs.")
+                || id.equals("realm.budget") || id.equals("realm.build") || id.equals("realm.order") || id.equals("realm.job")) {
+            return "realm_economy";
+        }
+        if (id.startsWith("realm.")) return "living_realms";
+        if (id.startsWith("administration.") || id.equals("definitions.reload")) return "operator_overview";
+        return "feature_map";
+    }
+
+    private static String discoveryOf(String id, Context ctx, Audience aud) {
+        if (aud == Audience.OPERATOR || ctx == Context.REFERENCE_ADMIN) return "index_operator";
+        if (id.startsWith("steward.")) return "steward_approach_or_journal";
+        return switch (ctx) {
+            case NOTICES -> "hub_primary_or_journal";
+            case HOME -> "journal_or_bed_prompt";
+            case GUILDS_WORK -> "journal_or_guild_contact";
+            case COUNCIL, STEWARD_RECORDS -> "journal_or_index";
+            case TRAVEL -> "ledger_or_index";
+            case SERVICE_CRISIS -> "journal_or_war_room";
+            default -> "index";
+        };
     }
 }
