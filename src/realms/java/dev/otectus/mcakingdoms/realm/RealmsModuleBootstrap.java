@@ -726,9 +726,103 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                 UUID rid = s.sovereignty.get(can);
                 realm = rid == null ? null : s.realms.get(rid);
             }
-            if (realm == null || realm.status != Polity.Status.ACTIVE) return RealmsAudienceSnapshot.absent();
-
             UUID pid = viewer.getUUID();
+            boolean covertOn = RealmConfig.get(RealmConfig.MISSIONS, true);
+            Set<UUID> affiliations = RealmViews.affiliations(server, viewer);
+            boolean hasAffiliation = !affiliations.isEmpty();
+            Optional<UUID> sponsorOpt = CovertService.sponsor(server, viewer);
+            boolean canCovertPlan = covertOn && sponsorOpt.isPresent();
+            String sponsorName = sponsorOpt.map(s.realms::get).map(r -> r.name).orElse("");
+            boolean speakerIsCovertContact = false;
+            if (speaker != null && sponsorOpt.isPresent()) {
+                Polity.Realm sponsorRealm = s.realms.get(sponsorOpt.get());
+                if (sponsorRealm != null) {
+                    UUID spkId = speaker.getUUID();
+                    Polity.PersonRef spymaster = sponsorRealm.court.officials.get(Polity.Role.SPYMASTER);
+                    speakerIsCovertContact = (spymaster != null && spkId.equals(spymaster.id))
+                            || (sponsorRealm.court.ruler != null && spkId.equals(sponsorRealm.court.ruler.id))
+                            || (sponsorRealm.court.regent != null && spkId.equals(sponsorRealm.court.regent.id));
+                }
+            }
+
+            List<Map<String, Object>> activeMissions = new ArrayList<>();
+            for (Conflict.Mission m : s.missions.values()) {
+                if (!m.operatives.contains(pid) || m.stage.ordinal() >= Conflict.MissionStage.RESOLVED.ordinal()) continue;
+                Map<String, Object> mr = new LinkedHashMap<>();
+                mr.put("id", m.id.toString());
+                mr.put("type", m.type.name());
+                mr.put("typeTitle", RealmText.words(m.type.name()));
+                mr.put("targetName", m.target == null || m.target.name == null ? "target" : m.target.name);
+                mr.put("stage", RealmText.words(m.stage.name()));
+                mr.put("handler", m.handler == null ? "" : m.handler);
+                mr.put("equipment", m.equipment == null || m.equipment.isEmpty() ? "none" : RealmItems.describe(m.equipment).getString());
+                activeMissions.add(Map.copyOf(mr));
+                if (activeMissions.size() >= 6) break;
+            }
+
+            List<Conflict.Knowledge> visibleKnowledge = new ArrayList<>();
+            boolean localResident = realm != null && RealmService.residenceRealms(viewer).contains(realm.id);
+            for (Conflict.Knowledge k : s.knowledge.values()) {
+                if (k.expires >= 0 && s.clock >= k.expires) continue;
+                boolean knownDirect = k.knownByPlayers.contains(pid)
+                        || k.knownByRealms.stream().anyMatch(affiliations::contains)
+                        || (sponsorOpt.isPresent() && k.knownByRealms.contains(sponsorOpt.get()));
+                boolean localPublic = realm != null && localResident && !k.secret && k.knownByRealms.contains(realm.id);
+                if (!knownDirect && !localPublic) continue;
+                visibleKnowledge.add(k);
+            }
+            visibleKnowledge.sort(Comparator.comparingLong((Conflict.Knowledge k) -> k.observedAt).reversed());
+            List<Map<String, Object>> intelReports = new ArrayList<>();
+            for (int i = 0; i < Math.min(12, visibleKnowledge.size()); i++) {
+                Conflict.Knowledge k = visibleKnowledge.get(i);
+                Map<String, Object> ir = new LinkedHashMap<>();
+                ir.put("id", k.id.toString());
+                ir.put("kind", k.kind == null ? "" : k.kind);
+                ir.put("summary", RealmText.stored(k.claim, k.args).getString());
+                ir.put("confidence", k.confidence == null ? "reported" : k.confidence.name().toLowerCase(Locale.ROOT));
+                ir.put("contested", k.contested);
+                ir.put("secret", k.secret);
+                ir.put("observedDay", (k.observedAt / RealmState.DAY) + 1);
+                intelReports.add(Map.copyOf(ir));
+            }
+
+            List<Map<String, Object>> counterIntel = new ArrayList<>();
+            Set<UUID> watchRealms = new LinkedHashSet<>();
+            for (UUID rId : affiliations) {
+                if (RealmService.can(server, rId, pid, Polity.Power.GOVERN)
+                        || RealmService.can(server, rId, pid, Polity.Power.MILITARY)
+                        || RealmService.can(server, rId, pid, Polity.Power.INTELLIGENCE)) {
+                    watchRealms.add(rId);
+                }
+            }
+            if (!watchRealms.isEmpty()) {
+                for (int i = s.news.size() - 1; i >= 0 && counterIntel.size() < 6 && i >= s.news.size() - 96; i--) {
+                    Conflict.News n = s.news.get(i);
+                    if (n.realm == null || !watchRealms.contains(n.realm)) continue;
+                    String nk = n.key == null ? "" : n.key.toLowerCase(Locale.ROOT);
+                    if (!nk.contains("sabotage") && !nk.contains("covert") && !nk.contains("stolen")
+                            && !nk.contains("rescued") && !nk.contains("kidnap") && !nk.contains("assassin")) {
+                        continue;
+                    }
+                    Map<String, Object> cr = new LinkedHashMap<>();
+                    cr.put("summary", RealmText.stored(n.key, n.args).getString());
+                    cr.put("day", (n.tick / RealmState.DAY) + 1);
+                    counterIntel.add(Map.copyOf(cr));
+                }
+            }
+
+            if (realm == null || realm.status != Polity.Status.ACTIVE) {
+                if (!hasAffiliation && !canCovertPlan && activeMissions.isEmpty() && intelReports.isEmpty()) {
+                    return RealmsAudienceSnapshot.absent();
+                }
+                return new RealmsAudienceSnapshot(false, null, "", "", false, null, "", false, false,
+                        false, false, false, false, false, false, false, false, false,
+                        false, "resident", speaker == null ? "" : speaker.getName().getString(), 0, 0, 0L, "",
+                        List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                        covertOn, hasAffiliation, canCovertPlan, sponsorName, speakerIsCovertContact,
+                        List.copyOf(activeMissions), List.copyOf(intelReports), List.copyOf(counterIntel));
+            }
+
             UUID canonicalScope = settlementId == null ? null : RealmService.canonicalId(server, settlementId);
             Set<Polity.Power> powers = RealmService.powers(server, realm, pid, canonicalScope, true);
             var rulerOpt = RealmService.ruler(server, realm);
@@ -839,7 +933,7 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
 
             List<Map<String, Object>> bills = new ArrayList<>();
             for (FiscalModel.Taxpayer tp : s.taxpayers.values()) {
-                if (!pid.equals(tp.player)) continue;
+                if (!pid.equals(tp.player) || !realm.id.equals(tp.realm)) continue;
                 Polity.Realm tpRealm = s.realms.get(tp.realm);
                 Currency tpCur = s.currencyOf(tp.realm);
                 for (FiscalModel.Assessment a : s.assessments.values()) {
@@ -868,7 +962,7 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
 
             List<Map<String, Object>> warrants = new ArrayList<>();
             for (Justice.Warrant w : s.warrants.values()) {
-                if (!pid.equals(w.subject) || w.status != Justice.WarrantStatus.ACTIVE) continue;
+                if (!pid.equals(w.subject) || !realm.id.equals(w.realm) || w.status != Justice.WarrantStatus.ACTIVE) continue;
                 Polity.Realm wRealm = s.realms.get(w.realm);
                 Currency wCur = s.currencyOf(w.realm);
                 Map<String, Object> row = new LinkedHashMap<>();
@@ -922,7 +1016,9 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                     completedJobs, favors.size(), treasury, currency.unit,
                     List.copyOf(seats), List.copyOf(offers), List.copyOf(petitions), List.copyOf(jobs),
                     List.copyOf(favorRows), List.copyOf(bills), List.copyOf(warrants),
-                    List.copyOf(knownRealms), List.copyOf(charters));
+                    List.copyOf(knownRealms), List.copyOf(charters),
+                    covertOn, hasAffiliation, canCovertPlan, sponsorName, speakerIsCovertContact,
+                    List.copyOf(activeMissions), List.copyOf(intelReports), List.copyOf(counterIntel));
         } catch (RuntimeException ignored) {
             return RealmsAudienceSnapshot.absent();
         }
@@ -936,8 +1032,13 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
             return Map.of("outcome", "REFUSED", "reasonKey", "realm.mcakingdoms.disabled",
                     "message", "Living Realms is not active on this server.");
         }
+        String opKey = operationId == null ? "" : "audience:" + action + ":" + operationId;
+        if (!opKey.isEmpty() && RealmService.state(server).wasApplied(opKey)) {
+            return Map.of("outcome", "REFUSED", "reasonKey", "realm.mcakingdoms.duplicate",
+                    "message", "That decision was already recorded.");
+        }
         try {
-            return switch (action) {
+            Map<String, Object> result = switch (action) {
                 case "court_appoint", "court_replace" -> {
                     UUID realmId = UUID.fromString(params.get("realmId"));
                     Polity.Role role = Polity.Role.valueOf(params.get("role").toUpperCase(Locale.ROOT));
@@ -1126,11 +1227,143 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                 default -> Map.of("outcome", "REFUSED", "reasonKey", "realm.mcakingdoms.conversation.invalid",
                         "message", "Unsupported realm audience action.");
             };
+            if (!opKey.isEmpty() && ("APPLIED".equals(result.get("outcome")) || "PENDING".equals(result.get("outcome")))) {
+                try {
+                    RealmService.store(server).commit(server, "audience-op-mark", s -> {
+                        s.markApplied(opKey);
+                        return null;
+                    });
+                } catch (RuntimeException ignored) { }
+            }
+            return result;
         } catch (Stores.Refusal refused) {
             return Map.of("outcome", "REFUSED", "reasonKey", refused.key, "message", refused.getMessage());
         } catch (IllegalArgumentException | IllegalStateException bad) {
             return Map.of("outcome", "REFUSED", "reasonKey", "realm.mcakingdoms.conversation.invalid",
                     "message", bad.getMessage() == null ? "Request refused." : bad.getMessage());
+        }
+    }
+
+    @Override
+    public List<Map<String, Object>> activeRealmsDebates(MinecraftServer server, UUID settlementId) {
+        if (!RealmConfig.enabled() || server == null) return List.of();
+        RealmStore store = RealmStore.get(server);
+        if (!store.writable() && !RealmStore.existsOnDisk(server)) return List.of();
+        try {
+            RealmState s = store.read();
+            UUID can = settlementId == null ? null : RealmService.canonicalId(server, settlementId);
+            UUID filterRealm = can == null ? null : s.sovereignty.get(can);
+            List<Map<String, Object>> out = new ArrayList<>();
+            for (Conflict.Petition p : s.petitions.values()) {
+                if (p.status != Conflict.PetitionStatus.OPEN) continue;
+                if (filterRealm != null && !filterRealm.equals(p.realm)) continue;
+                Polity.Realm r = s.realms.get(p.realm);
+                if (r == null || r.status != Polity.Status.ACTIVE) continue;
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("debateId", "realm_petition:" + p.id);
+                row.put("settlementId", can != null ? can.toString() : "");
+                row.put("subjectTag", "mcakingdoms:petition_" + p.kind.name().toLowerCase(Locale.ROOT));
+                row.put("motionKey", "realm.mcakingdoms.petition." + p.kind.name().toLowerCase(Locale.ROOT));
+                row.put("activeFactions", List.of(r.name));
+                row.put("openedBusinessDay", Math.max(0L, p.decideAt / RealmState.DAY));
+                row.put("activeSession", true);
+                out.add(Map.copyOf(row));
+                if (out.size() >= 6) break;
+            }
+            return List.copyOf(out);
+        } catch (RuntimeException ignored) {
+            return List.of();
+        }
+    }
+
+    @Override
+    public Optional<Map<String, Object>> realmsAttentionSignal(MinecraftServer server, ServerPlayer viewer,
+                                                               net.minecraft.world.entity.Entity speaker) {
+        if (!RealmConfig.enabled() || server == null || viewer == null || speaker == null) return Optional.empty();
+        RealmStore store = RealmStore.get(server);
+        if (!store.writable() && !RealmStore.existsOnDisk(server)) return Optional.empty();
+        try {
+            RealmState s = store.read();
+            UUID pid = viewer.getUUID();
+            Polity.Realm realm = RealmConversations.realmOf(server, s, speaker).orElse(null);
+            if (realm == null || realm.status != Polity.Status.ACTIVE) return Optional.empty();
+            String role = RealmConversations.role(server, realm, speaker.getUUID());
+            boolean isOfficial = !"resident".equals(role);
+
+            // 1. Sealed court office offer waiting for this viewer
+            for (Polity.CourtOffer o : s.courtOffers.values()) {
+                if (o.open() && s.clock < o.expiresAt && o.candidate != null && o.candidate.player && pid.equals(o.candidate.id)) {
+                    if (realm.id.equals(o.realm) || isOfficial) {
+                        Map<String, Object> sig = new LinkedHashMap<>();
+                        sig.put("hasSignal", true);
+                        sig.put("sourceKey", "kingdoms_court_offer:" + o.id);
+                        sig.put("revision", o.expiresAt);
+                        sig.put("urgent", true);
+                        sig.put("category", "mcakingdoms:politics");
+                        sig.put("labelKey", "mcaconversations.attention.kingdoms.office_offer");
+                        return Optional.of(Map.copyOf(sig));
+                    }
+                }
+            }
+
+            // 2. Active covert operation when speaking directly with your sponsor's Spymaster/Ruler
+            Optional<UUID> sponsorOpt = CovertService.sponsor(server, viewer);
+            if (sponsorOpt.isPresent() && sponsorOpt.get().equals(realm.id)) {
+                Polity.PersonRef spy = realm.court.officials.get(Polity.Role.SPYMASTER);
+                boolean isHandler = (spy != null && speaker.getUUID().equals(spy.id))
+                        || (realm.court.ruler != null && speaker.getUUID().equals(realm.court.ruler.id));
+                if (isHandler) {
+                    for (Conflict.Mission m : s.missions.values()) {
+                        if (m.operatives.contains(pid) && m.stage.ordinal() < Conflict.MissionStage.RESOLVED.ordinal()) {
+                            Map<String, Object> sig = new LinkedHashMap<>();
+                            sig.put("hasSignal", true);
+                            sig.put("sourceKey", "kingdoms_covert_mission:" + m.id);
+                            sig.put("revision", (long) m.stage.ordinal() + 1L);
+                            sig.put("urgent", false);
+                            sig.put("category", "mcakingdoms:espionage");
+                            sig.put("labelKey", "mcaconversations.attention.kingdoms.covert_brief");
+                            return Optional.of(Map.copyOf(sig));
+                        }
+                    }
+                }
+            }
+
+            // 3. Unclaimed completed realm job reward when speaking with a court official
+            if (isOfficial) {
+                for (Society.Job j : s.jobs.values()) {
+                    if (realm.id.equals(j.realm) && pid.equals(j.player)
+                            && j.status == Society.JobStatus.COMPLETED && j.rewardPaid < j.reward
+                            && j.kind != Society.JobKind.WORK_OFF_TAX) {
+                        Map<String, Object> sig = new LinkedHashMap<>();
+                        sig.put("hasSignal", true);
+                        sig.put("sourceKey", "kingdoms_job_payout:" + j.id);
+                        sig.put("revision", 1L);
+                        sig.put("urgent", true);
+                        sig.put("category", "mcaconversations:work");
+                        sig.put("labelKey", "mcaconversations.attention.kingdoms.job_reward");
+                        return Optional.of(Map.copyOf(sig));
+                    }
+                }
+            }
+
+            // 4. Open petitions awaiting a human ruler's decision
+            if (isOfficial && RealmService.can(server, realm.id, pid, Polity.Power.GOVERN)) {
+                for (Conflict.Petition p : s.petitions.values()) {
+                    if (realm.id.equals(p.realm) && p.status == Conflict.PetitionStatus.OPEN) {
+                        Map<String, Object> sig = new LinkedHashMap<>();
+                        sig.put("hasSignal", true);
+                        sig.put("sourceKey", "kingdoms_open_petition:" + p.id);
+                        sig.put("revision", 1L);
+                        sig.put("urgent", false);
+                        sig.put("category", "mcakingdoms:politics");
+                        sig.put("labelKey", "mcaconversations.attention.kingdoms.open_petition");
+                        return Optional.of(Map.copyOf(sig));
+                    }
+                }
+            }
+            return Optional.empty();
+        } catch (RuntimeException ignored) {
+            return Optional.empty();
         }
     }
 

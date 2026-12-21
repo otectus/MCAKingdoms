@@ -1,0 +1,379 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "living_villages",
+      "category": "warfare",
+      "task": "villages.here",
+      "title": "Recruits: Living Villages",
+      "summary": "O Living Villages administra vilas e exércitos por conta própria; o MCA: Kingdoms dá a esses mesmos lugares uma identidade única, sua política e sua história.",
+      "keywords": [
+        "domínio",
+        "living villages",
+        "ocupada",
+        "cultura"
+      ],
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Com o Recruits 1.15.2 e o Recruits: Living Villages 1.1.0 instalados, cada vila do Living Villages é um único assentamento do MCA: Kingdoms: seu título de chegada, sua página no Registro de Vilas, sua Sala de Guerra e a tela do Living Villages se referem ao mesmo lugar. O Living Villages continua administrando sua economia, construções, exército e batalhas. O MCA: Kingdoms registra quem controla cada vila, qual governo é reconhecido ali, o que foi acordado e o que aconteceu."
+        },
+        {
+          "id": "three",
+          "type": "comparison",
+          "alt": "Três fatos distintos: o reino define quem é o povo; o domínio é a facção que governa; o controle militar indica quem detém a vila agora. A conquista altera apenas o controle.",
+          "columns": [
+            {
+              "title": "Reino",
+              "points": [
+                "Quem é seu povo: cultura, nomes e heráldica.",
+                "A conquista nunca muda isso."
+              ]
+            },
+            {
+              "title": "Domínio",
+              "points": [
+                "Uma facção do Living Villages: uma capital e suas vilas.",
+                "Dois domínios podem compartilhar a mesma cultura e ainda assim ser rivais."
+              ]
+            },
+            {
+              "title": "Controle",
+              "points": [
+                "Quem detém a vila agora.",
+                "Uma vila ocupada mantém seu governo reconhecido até que uma cessão seja acordada."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "A ocupação não renomeia a vila, não substitui seus residentes, não altera suas famílias nem reescreve seu reino. O Registro mostra o domínio no controle e, quando difere, o governo reconhecido; a Sala de Guerra mostra as guerras do domínio, sejam travadas no mundo ou fora de vista."
+        },
+        {
+          "id": "callout",
+          "type": "callout",
+          "tone": "note",
+          "title": "Versões compatíveis",
+          "text": "A integração é auditada para o Recruits 1.15.2 com o arquivo JAR oficial do Living Villages 1.1.0. Em qualquer outra combinação, os registros salvos permanecem como estão e nada novo é vinculado; a Saúde do Servidor e o status de operador explicam o motivo."
+        },
+        {
+          "id": "links",
+          "type": "links",
+          "links": [
+            {
+              "kind": "task",
+              "target": "villages.here",
+              "label": "Consultar a vila onde você está"
+            },
+            {
+              "kind": "guide",
+              "target": "living_villages_wars"
+            },
+            {
+              "kind": "guide",
+              "target": "living_villages_players"
+            },
+            {
+              "kind": "guide",
+              "target": "living_villages_residents"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "living_villages_wars",
+      "category": "warfare",
+      "task": "villages.realm",
+      "title": "Como os domínios entram em guerra",
+      "summary": "Domínios de IA escolhem suas próprias guerras; as regras do servidor e os acordos em vigor decidem quais guerras podem acontecer.",
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "O Living Villages escolhe alvos para seus domínios de IA com base em distância, força e inimizade. Antes de uma guerra ser declarada, de um cerco abstrato ser iniciado, de uma batalha começar, de um cerco alternar entre o mundo e a simulação ou de uma vila ser ocupada, o MCA: Kingdoms verifica as mesmas regras: guerra ativada, nenhuma paz, cessar-fogo ou aliança em vigor, nenhuma trégua ativa, nenhuma sede de capital protegida como alvo e vilas de domínios liderados por jogadores atacadas apenas enquanto seu líder estiver online. Um alvo recusado é ignorado e a IA avalia o vizinho seguinte."
+        },
+        {
+          "id": "paths",
+          "type": "diagram",
+          "alt": "Uma declaração dá aviso; a guerra é travada no mundo quando há jogadores por perto e fora de vista caso contrário, alternando conforme eles chegam e saem; ela termina em conquista, ataque repelido ou retirada, registrada uma única vez.",
+          "nodes": [
+            {
+              "id": "declared",
+              "label": "Declarada",
+              "item": "minecraft:bell"
+            },
+            {
+              "id": "live",
+              "label": "No mundo",
+              "item": "minecraft:iron_sword"
+            },
+            {
+              "id": "abstract",
+              "label": "Fora de vista",
+              "item": "minecraft:map"
+            },
+            {
+              "id": "outcome",
+              "label": "Um resultado",
+              "item": "minecraft:writable_book"
+            }
+          ],
+          "edges": [
+            {
+              "from": "declared",
+              "to": "live"
+            },
+            {
+              "from": "declared",
+              "to": "abstract"
+            },
+            {
+              "from": "live",
+              "to": "abstract",
+              "label": "jogadores saem"
+            },
+            {
+              "from": "abstract",
+              "to": "live",
+              "label": "jogadores voltam"
+            },
+            {
+              "from": "live",
+              "to": "outcome"
+            },
+            {
+              "from": "abstract",
+              "to": "outcome"
+            }
+          ]
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "Uma guerra permanece como um único registro, não importa quantas vezes alterne entre o mundo e a simulação, de modo que declarações, recompensas e histórico nunca se repetem. Após uma reinicialização, uma guerra que o Living Villages esqueceu continua fora de vista a partir das tropas de suas listas; nada é sorteado novamente nem concedido. Uma capital comum de IA pode ser atacada; a sede de capital protegida de um reino não pode, enquanto o servidor proteger capitais."
+        },
+        {
+          "id": "callout",
+          "type": "callout",
+          "tone": "tip",
+          "title": "Configurações do servidor",
+          "text": "As próprias opções aiWarEnabled e aiWarRequiresEnemy do Living Villages decidem se domínios de IA chegam a procurar guerras. O MCA: Kingdoms adiciona political_warfare.enabled e militaryActions, além de livingVillages.allowAiVsAiWars, playerTargetPolicy, aiRealmCapitalPolicy e minimumTruceTicks."
+        },
+        {
+          "id": "links",
+          "type": "links",
+          "links": [
+            {
+              "kind": "task",
+              "target": "warfare.realm_peace",
+              "label": "Propor paz ou uma aliança"
+            },
+            {
+              "kind": "guide",
+              "target": "living_villages_players"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "living_villages_players",
+      "category": "warfare",
+      "task": "villages.supply",
+      "title": "Participando como jogador",
+      "summary": "Entre em um exército, defenda, negocie pelo seu domínio ou reino e abasteça vilas pelos menus que você já usa.",
+      "blocks": [
+        {
+          "id": "steps",
+          "type": "steps",
+          "items": [
+            {
+              "text": "Abrir vila mostra a tela própria do Living Villages para a vila onde você está.",
+              "link": {
+                "kind": "task",
+                "target": "villages.open"
+              }
+            },
+            {
+              "text": "Entrar no exército torna você um membro. Membros não são comandantes, e entrar nunca torna ninguém governante.",
+              "link": {
+                "kind": "task",
+                "target": "villages.join"
+              }
+            },
+            {
+              "text": "Guerra e paz com um domínio propõe paz, cessar-fogo, aliança ou cessão. Um domínio de IA responde imediatamente conforme seus próprios interesses: sua opinião sobre você, sua força e suas perdas. Uma parte liderada por jogador precisa assinar.",
+              "link": {
+                "kind": "task",
+                "target": "warfare.realm_peace"
+              }
+            },
+            {
+              "text": "Fornecer suprimentos entrega moeda ou materiais de ferraria à vila onde você está; apenas o que couber nos estoques dela é recebido, e o restante fica com você.",
+              "link": {
+                "kind": "task",
+                "target": "villages.supply"
+              }
+            },
+            {
+              "text": "Por que o crescimento está pausado? mostra o que a vila está esperando: camas, dinheiro para a próxima construção, terreno ou o fim de um cerco.",
+              "link": {
+                "kind": "task",
+                "target": "villages.growth"
+              }
+            }
+          ]
+        },
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Uma paz que entra em vigor encerra as guerras entre os domínios pelo próprio Living Villages: os sobreviventes voltam para casa uma vez, as baixas já sofridas permanecem e ninguém recebe por uma conquista que não aconteceu. Em seguida, uma trégua impede que os mesmos domínios voltem a lutar por um tempo. Mudanças periódicas de opinião não podem anular um acordo em vigor; se um jogador ainda assim definir uma relação de inimizade no Recruits, o acordo é registrado como rompido e ambos os lados são avisados."
+        },
+        {
+          "id": "links",
+          "type": "links",
+          "links": [
+            {
+              "kind": "guide",
+              "target": "living_villages"
+            },
+            {
+              "kind": "guide",
+              "target": "living_villages_residents"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "living_villages_residents",
+      "category": "settlements",
+      "task": "villages.here",
+      "title": "Residentes das vilas do Living Villages",
+      "summary": "O povo de uma vila integrada continua sendo o mesmo quando você sai, quando alguém é promovido e quando a vila muda de mãos.",
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Por conta própria, o Living Villages transforma a vila de volta em números quando os jogadores saem e gera novos aldeões quando eles voltam, substitui um trabalhador toda vez que ele é promovido e remove aldeões que suas contagens não esperam. Em uma vila integrada pelo MCA: Kingdoms, os residentes permanecem no mundo e são salvos com seu chunk, um trabalhador é promovido no próprio lugar e mantém suas trocas, e uma pessoa que o provedor deixa de contar simplesmente continua morando ali. Com o MCA Reborn instalado, os novos residentes são pessoas do MCA criadas pelo próprio MCA."
+        },
+        {
+          "id": "states",
+          "type": "comparison",
+          "alt": "Descarregado, ausente e morto são situações diferentes: uma pessoa descarregada continua existindo, alguém ausente mantém sua casa e seu trabalho, e apenas uma morte confirmada encerra a vida de uma pessoa.",
+          "columns": [
+            {
+              "title": "Descarregado",
+              "points": [
+                "A área onde estão não está carregada; eles continuam existindo e ninguém os substitui."
+              ]
+            },
+            {
+              "title": "Ausente",
+              "points": [
+                "Seguindo um jogador ou em outra dimensão; casa e trabalho são mantidos."
+              ]
+            },
+            {
+              "title": "Morto",
+              "points": [
+                "Apenas uma morte confirmada; um desaparecimento sem explicação é investigado, não lamentado."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "Pessoas casadas, pais, familiares, ocupantes de cargos e companheiros não são transformados em trabalhadores ou soldados automaticamente; em vez disso, a vila recruta de sua própria mão de obra ainda não gerada. Soldados que deixam o serviço ativo e retornam às listas da vila mantêm seu nome, vida e efeitos, além do equipamento."
+        },
+        {
+          "id": "links",
+          "type": "links",
+          "links": [
+            {
+              "kind": "guide",
+              "target": "living_villages"
+            },
+            {
+              "kind": "guide",
+              "target": "living_villages_operations"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "living_villages_operations",
+      "category": "operators",
+      "task": "villages.status",
+      "operator": true,
+      "player_task": "villages.here",
+      "title": "Living Villages: importação, adoção e recuperação",
+      "summary": "Como mundos existentes são importados, como uma vila comum é colocada sob gestão intencionalmente e como registros interrompidos são recuperados.",
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Um mundo existente é importado em pequenos lotes depois que ambos os mods carregam: cada vila real é relacionada ao assentamento que ela já é (pela referência do provedor, depois pela localização, nunca pelo nome) ou se torna um novo assentamento com o nome do Living Villages. Uma facção de jogador cujo Registro ainda não foi colocado existe apenas como domínio. A importação não concede recompensas e registra o controle existente como linha de base, não como uma batalha. Uma correspondência ambígua fica aguardando sua decisão com os candidatos listados."
+        },
+        {
+          "id": "steps",
+          "type": "steps",
+          "items": [
+            {
+              "text": "Verifique a prontidão: cada recurso com seu motivo, as políticas em vigor e as filas.",
+              "link": {
+                "kind": "task",
+                "target": "villages.status",
+                "operator": true
+              }
+            },
+            {
+              "text": "Veja a prévia da importação e decida sobre as vilas ambíguas: vincule cada uma a um candidato ou mantenha-a separada.",
+              "link": {
+                "kind": "task",
+                "target": "villages.bind",
+                "operator": true
+              }
+            },
+            {
+              "text": "Ativar gestão do Living Villages aqui adota uma vila comum a partir das pessoas e camas que já existem ali, mantendo a construção pausada.",
+              "link": {
+                "kind": "task",
+                "target": "villages.adopt",
+                "operator": true
+              }
+            },
+            {
+              "text": "Registros aguardando você lista operações e guerras interrompidas; recupere cada um depois que a ponte verificar o Living Villages novamente.",
+              "link": {
+                "kind": "task",
+                "target": "villages.recover",
+                "operator": true
+              }
+            }
+          ]
+        },
+        {
+          "id": "callout",
+          "type": "callout",
+          "tone": "warning",
+          "title": "Versões incompatíveis",
+          "text": "Se um mundo já possui residentes protegidos e os ganchos de proteção não puderem ficar ativos (outra compilação do Living Villages), o servidor se recusa a iniciar antes que qualquer coisa mude, registrando o motivo no log. Instale o arquivo JAR auditado ou defina livingVillages.allowUnprotectedResidents para aceitar que o Living Villages possa substituí-los."
+        }
+      ],
+      "commands": [
+        "/kingdoms livingvillages status",
+        "/kingdoms livingvillages inspect <settlement>",
+        "/kingdoms livingvillages migration preview",
+        "/kingdoms livingvillages conflicts",
+        "/kingdoms livingvillages recover <id>"
+      ]
+    }
+  ]
+}

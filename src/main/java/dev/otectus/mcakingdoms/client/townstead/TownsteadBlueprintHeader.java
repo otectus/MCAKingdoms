@@ -120,15 +120,24 @@ public final class TownsteadBlueprintHeader {
 
     @SubscribeEvent
     public static void closing(ScreenEvent.Closing event) {
-        if (event.getScreen() == activeScreen) {
-            activeScreen = null;
-            activeKey = null;
-            header = null;
-            requestId = 0;
-            lastRequestMillis = 0;
-            responseReceived = false;
-            navigation = null;
+        if (event.getScreen() == activeScreen || isBlueprint(event.getScreen())) {
+            clearState();
         }
+    }
+
+    @SubscribeEvent
+    public static void loggingOut(net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        clearState();
+    }
+
+    private static void clearState() {
+        activeScreen = null;
+        activeKey = null;
+        header = null;
+        requestId = 0;
+        lastRequestMillis = 0;
+        responseReceived = false;
+        navigation = null;
     }
 
     private static void receive(TownsteadCivicHeaderPacket packet) {

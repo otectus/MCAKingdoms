@@ -24,6 +24,8 @@ final class SearchTextTest {
         assertTrue(SearchText.matches(SearchText.tokens("armies"), SearchText.normalize("Muster army")));
         assertTrue(SearchText.matches(SearchText.tokens("building"), SearchText.normalize("Build a bridge")));
         assertTrue(SearchText.matches(SearchText.tokens("impuestos"), SearchText.normalize("Pagar impuesto")));
+        assertTrue(SearchText.matches(SearchText.tokens("impostos"), SearchText.normalize("Pagar tributo e imposto")));
+        assertTrue(SearchText.matches(SearchText.tokens("eleições"), SearchText.normalize("Abrir eleicao e voto")));
     }
 
     @Test

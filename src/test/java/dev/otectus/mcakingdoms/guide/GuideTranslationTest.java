@@ -66,7 +66,7 @@ class GuideTranslationTest {
     void everyEnglishEntryIsTranslatedWithItsLinksIntact() throws IOException {
         var english = entries("en_us");
         Set<String> problems = new TreeSet<>();
-        for (String locale : List.of("es_es", "zh_cn")) {
+        for (String locale : List.of("es_es", "zh_cn", "pt_br")) {
             var translated = entries(locale);
             assertEquals(english.keySet(), translated.keySet(), locale + " must translate exactly the English entry ids");
             english.forEach((id, source) -> {
@@ -87,12 +87,12 @@ class GuideTranslationTest {
     @Test
     void noArticleHardCodesTheTasksKey() throws IOException {
         Set<String> problems = new TreeSet<>();
-        for (String locale : List.of("en_us", "es_es", "zh_cn")) {
+        for (String locale : List.of("en_us", "es_es", "zh_cn", "pt_br")) {
             entries(locale).forEach((id, entry) -> {
                 List<String> text = new ArrayList<>(entry.body());
                 text.add(entry.summary());
                 for (String paragraph : text)
-                    if (paragraph.matches("(?s).*(\\bPress K\\b|\\bPulsa K\\b|按K|\\bK menu\\b|\\bK tasks?\\b|K事务|K菜单).*")) problems.add(locale + " " + id);
+                    if (paragraph.matches("(?s).*(\\bPress K\\b|\\bPulsa K\\b|\\bPressione K\\b|\\bAperte K\\b|按K|\\bK menu\\b|\\bK tasks?\\b|K事务|K菜单).*")) problems.add(locale + " " + id);
             });
         }
         assertTrue(problems.isEmpty(), "Use {key:tasks}, which shows the player's own binding: " + problems);

@@ -27,6 +27,10 @@ public final class McaVillageNameSync {
     private static final ThreadLocal<Boolean> SYNC_IN_PROGRESS = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private static final Set<String> WARNED_COLLISIONS = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+    public static void clear() {
+        WARNED_COLLISIONS.clear();
+    }
+
     private McaVillageNameSync() {
     }
 

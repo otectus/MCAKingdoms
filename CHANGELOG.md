@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.1 — 2026-12-20 (Forge 1.20.1 & NeoForge 1.21.1)
+
+- **Brazilian Portuguese (`pt_br`) Localization, Hardcoded-Text Elimination & GUI Fit:**
+  - Added complete Brazilian Portuguese (`pt_br`) localization across all `7,089` language keys (`assets/mcakingdoms/lang/pt_br.json`) and all `13` Book of Kingdoms guide chapters (`assets/mcakingdoms/guide/pt_br/*.json`, including `realms.json` in the full build and `12` chapters in the standalone build), wired `"pt_br"` into `LocalizedText` and `SearchText` (with PT-BR synonyms, stop words, and `-ões` → `-ão` plural stemming), and enforced `pt_br` in `validate_resources.py`, `verify_artifacts.py`, and the language/guide test suites.
+  - Replaced remaining hardcoded player-facing English strings with translatable components across command feedback, server notifications, War Room, Living Realms, and tasks (`CivicCommands`, `FactionCommands`, `OrganizationLifecycleCommands`, `TerritoryCommands`, `WarfareCommands`, `MobilizationCommands`, `WorldContextCommands`, `WorldContextService`, `RealmCommands`, `CompanionCommands`, `CompanionContracts`, `RealmViews`, `RealmTasks`, `RealmText`, `PoliticalTasks`, `CampaignService`, `WarRoomV2Screen`, `CampaignMapWidget`, and `KingdomScreen`), fixed namespaced budget preset resolution (`mcakingdoms:balanced`) in `RealmText.budgetPreset`, and sanitized non-primitive translation arguments for NeoForge 1.21.1 `ComponentSerialization`.
+  - Fixed GUI button overlap and text clipping verified in headless Forge 1.20.1 and NeoForge 1.21.1 clients across GUI scales 1, 2, and 3 (`FieldCommandWheelScreen` compact list threshold `width < 380 || height < 288`, `WarRoomV2Screen.tabsPerRow` wrapping, `HomelandsMapScreen` dynamic `Refresh` and `Known Settlements` widths, and concise PT-BR action/filter button labels).
+- **Zero-Handoff Conversational Governance Parity (`AudienceAtlas`, `AudienceTaskRunner`, Espionage & Ambient SPIs):**
+  - Added `AudienceAtlas` (knowledge- and permission-filtered conversational Homelands & Known Settlements Atlas with compass bearings, distances, and mid-conversation settlement focus switching) and `AudienceTaskRunner` (universal in-dialogue runner over all `254` non-operator `ActionRegistry` tasks: `191 Speak`, `63 Explain`, `0 Handoff`, `0 Excluded`, with keyword-synonym search, back-one-step revision, read-only reviews, stale-revision detection, `operationId` deduplication, live `Probe` checks, and `NextStep` follow-ups) enforced by `ConversationalParityAuditTest`.
+  - Added the discretion-gated **Espionage** category (`mcakingdoms:espionage`) for authorized covert operations, active missions, intel reports, frontier scouts, and counter-intelligence alerts, three read-only ambient social dialogue SPIs on `KingdomAudienceApi` (`activeDebates`, `warfareStatus`, `attentionSignal`), and live `mcaconversations` audience status in `ProviderMatrix`.
+- **Compatibility & Lifecycle Hardening:**
+  - Validated `Townstead 0.8.2+1.20.1` alongside `MCA Reborn 7.7.5+1.20.1` on Forge 1.20.1 and expanded `en_us`, `pt_br`, `es_es`, and `zh_cn` to `7,089` validated keys.
+  - Hardened server-stop and client-logout cleanup across `McaKingdoms`, `McaVillageNameSync`, `RecruitsEvents`, `LvHooks`, `RecruitTransferService`, `TownsteadBlueprintHeader`, and `FieldCommandClient`.
+
 ## 0.6.0 — 2026-12-19 (Forge 1.20.1 & NeoForge 1.21.1)
 
 - **Governing Through Conversation (`api/conversation/KingdomAudienceApi`, `conversation/*`, `TaskWorkflowService`):**

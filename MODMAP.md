@@ -73,7 +73,7 @@ dev.otectus.mcakingdoms.compat.townstead.network     3 files
 dev.otectus.mcakingdoms.compat.townstead.v1          2 files
 dev.otectus.mcakingdoms.compat.waystones             6 files
 dev.otectus.mcakingdoms.config                       2 files
-dev.otectus.mcakingdoms.conversation                 5 files
+dev.otectus.mcakingdoms.conversation                 7 files
 dev.otectus.mcakingdoms.core                         18 files
 dev.otectus.mcakingdoms.data                         6 files
 dev.otectus.mcakingdoms.development                  15 files
@@ -209,7 +209,7 @@ _No datagen providers detected — assets and data JSON are hand-written._
 | block tags | 0 |
 | item tags | 0 |
 | biome modifiers | 0 |
-| lang files | en_us.json, es_es.json, zh_cn.json |
+| lang files | en_us.json, es_es.json, pt_br.json, zh_cn.json |
 
 Also: `sounds.json` present.
 
@@ -230,7 +230,15 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
+
+
 ## Current focus
+
+State on `0.6.1` (`main` Forge `1.20.1` & `neoforge/1.21.1`): Adds full **Brazilian Portuguese (`pt_br`)** localization (`7,089` keys + `13` Book of Kingdoms guides, hardcoded-text elimination, 1.21.1 `ComponentSerialization` arg sanitization, and GUI scale 1/2/3 clipping/overlap fixes) on top of **Conversational Governance & Staffing** across Full and Standalone editions:
+- **Zero-handoff villager dialogue governance (`api/conversation/KingdomAudienceApi`, `conversation/*`):** Standalone-safe, reflection-friendly `KingdomAudienceApi` (contract `v1`) backed by `AudienceEngine` (8 conditional categories including discretion-gated `Espionage`), `AudienceContext`, `AudienceSessionStore`, `AudienceVoice`, `AudienceAtlas` (conversational Homelands & Known Settlements Atlas), `AudienceTaskRunner` (100% parity over all `254` non-operator `ActionRegistry` tasks: `191 Speak`, `63 Explain`, `0 Handoff`, `0 Excluded`), and `AudienceRuntime`, plus read-only ambient SPIs (`activeDebates`, `warfareStatus`, `attentionSignal`) and `TaskWorkflowService` review-bound `operationId` idempotency. Verified by `ConversationalTaskMatrixTest`, `ConversationalParityAuditTest`, and `KingdomAudienceContractTest`.
+- **Universal consent offers, atomic handovers & local offices (`GovernmentService`, `PoliticalSavedData` v2, `OfficeDutyPolicy`, `PublicConcernService`):** Durable 3-day `OfficeOffer` consent across all entry points, monotonic `seatGenerations`, atomic `replaceOffice` / `transferOffice` / `resignOffice` / `CivicService.replaceContact`, three strictly settlement-scoped local offices (`mcakingdoms:registrar`, `mcakingdoms:works_reeve`, `mcakingdoms:commons_speaker`) with opt-in `politics.amend_offices`, grounded `PublicConcern` lifecycle, private `AgreementDraft`, expiring `LimitedAssignment`, opt-in civilian NPC agreement evaluation, and `[conversation]` switches in `mcakingdoms-common.toml` (`49` keys).
+- **Living Realms court parity & Companion Authority API (`RealmService`, `RealmState` v2, `api/authority/KingdomsAuthorityApi`):** All 11 ordinary `Polity.Role` seats (including Treasurer and Clerk) appointable/replaceable/dismissible/resignable with 3-day post-dismissal hiring holds (`realm.release_staffing_hold`) and human-ruler petition review (`realm.decide_petition` / `realm.withdraw_petition`), Standalone-safe `KingdomsAuthorityApi`, `Townstead 0.8.2+1.20.1` validation, and hardened server-stop/logout cache cleanup.
 
 State on `0.5.2` (`main`): Adds **Connected Homelands** in Core (Full & Standalone) across Forge `1.20.1` and NeoForge `1.21.1`:
 - **Pure Voronoi regional geometry (`territory/`):** `HomelandV1` (exact SHA-256 + 3 continuous inverse shears per spacing cell, zero chunk/registry lookups), `HomelandProfile` (monolithic world profile with SHA-256 `SeedCheck` of 8 big-endian bytes), `HomelandLayout` (cached immutable per-dimension grid & lookup), `PlacementPoint` (`(16L*cx+8, 16L*cz+8)` start-chunk normalization with round-trip structure-key verification), `HomelandEvidence`, and `TerritoryMode` (`HOMELANDS` default / `BIOME` opt-in, configured via `[territory]` in `config/mcakingdoms-common.toml`, bringing it to 44 config keys).

@@ -1,6 +1,8 @@
 # Conversational Governance & Staffing (0.6.0)
 
-MCA: Kingdoms **0.6.0** makes day-to-day staffing, council governance, public concerns, diplomacy, treasury bills, justice, and paid realm work playable directly through face-to-face villager dialogue when paired with **MCA: Conversations 2.1.0+**, while keeping every operation equally usable through **Kingdom Hub (`K`)**, the **Journal**, books, and commands when MCA: Conversations is not installed.
+MCA: Kingdoms **0.6.0** makes day-to-day staffing, council governance, public concerns, diplomacy, treasury bills, justice, defence, discretion-gated espionage, and paid realm work playable directly through face-to-face villager dialogue when paired with **MCA: Conversations 2.1.0+**, while keeping every operation equally usable through **Kingdom Hub (`K`)**, the **Journal**, books, and commands when MCA: Conversations is not installed.
+
+Every enabled non-operator player task (`254` tasks total: `191 Speak` + `63 Explain`, `0 Handoff`, `0 Excluded`) can be completed directly inside villager conversation in `FULL` mode via `AudienceTaskRunner` and `AudienceAtlas` with zero mandatory GUI handoffs. See the machine-verified inventory in [Conversational Task Matrix](CONVERSATIONAL_GOVERNANCE_TASK_MATRIX.md).
 
 ---
 
@@ -23,6 +25,35 @@ MCA: Kingdoms **0.6.0** makes day-to-day staffing, council governance, public co
 
 4. **Following up later:**
    - After any decision, select **Check status** in the conversation (read-only; never repeats a transaction) or ask another resident **"Who handles things here?"** or **"What's going on here?"** to read the committed records.
+
+---
+
+## Dialogue Categories, Conversational Atlas, and Universal Task Runner
+
+### Conditional Categories (`AudienceEngine`)
+
+Depending on the settlement, the speaker's role, and your own permissions, villager dialogue surfaces up to **8 conditional categories** (capped at 8 rows per page with stable paging and search):
+
+- **Local Affairs (`mcakingdoms:local_affairs`):** Settlement identity, regional homeland bearings, the conversational **Homelands & Known Settlements Atlas** (`AudienceAtlas`), civic residence registration, founding a government, steward briefings, public concerns, and settlement development.
+- **Politics (`mcakingdoms:politics`):** Council roster, direct appointments, atomic replacements and transfers, online/offline office offers, player resignation, local office amendments, dynasty/court titles, charters, and player-led realm petition review.
+- **Diplomacy (`mcakingdoms:diplomacy`):** Goal-based inter-kingdom agreements, pending treaty signing, private nonbinding diplomatic drafts, introduction petitions, protection pacts, and vassal charters.
+- **Treasury (`mcakingdoms:treasury`):** Living Realms tax quotes, full/partial payments, 4-day installments, grounded bill appeals, autopay, budget summaries, storehouses, strongboxes, and market stalls.
+- **Justice (`mcakingdoms:justice`):** Active warrants, lawful surrender, and posting bail.
+- **Defence (`mcakingdoms:defence`):** Native warfare enlistment, discharge, company mustering, field contracts, campaigns, accords, and Living Realms army recall.
+- **Espionage (`mcakingdoms:espionage`):** Strictly discretion-gated to authorized realm viewers; exposes covert scouting, mission planning and execution, active operations, intelligence reports, frontier scouts, and counter-intelligence alerts. Never shown to unauthorized viewers and never publicly announced.
+- **Work (`mcaconversations:work`):** Paid realm delivery jobs, guild membership and chapter contacts (introductions, hospitality, commissions, workshops, contact handovers), and active bounded local assignments.
+
+### Conversational Atlas & Universal Task Runner (`AudienceAtlas`, `AudienceTaskRunner`)
+
+- **Homelands & Known Settlements Atlas (`AudienceAtlas`):** Browse and search all discovered settlements directly in dialogue—showing regional homeland vs. cultural kingdom, compass direction and block distance, governing council, and local shortages or public works—and switch your audience focus to any known settlement mid-conversation without opening the Village Ledger or Homelands map.
+- **Universal In-Dialogue Task Runner (`AudienceTaskRunner`):** Runs every enabled non-operator `ActionRegistry` task through `TaskWorkflowService` with `CHOICE`, `MULTI`, `NUMBER`, and `TEXT` pagination, keyword-synonym search, duplicate-name disambiguation, back-one-step revision, explicit read-only review snapshots before every commit, stale-revision refresh, one-shot `operationId` deduplication, live `Probe` checks, and server-validated `NextStep` follow-ups.
+
+### Ambient Social Dialogue SPIs (`KingdomAudienceApi` v1)
+
+In addition to interactive `open` / `choose` / `check` / `close` audience sessions, `KingdomAudienceApi` exposes three read-only, server-thread ambient hooks for companion dialogue mods:
+- `activeDebates(level, settlementId)` — Public, viewer-less summary of active settlement public concerns and Living Realms council debates.
+- `warfareStatus(level, settlementId)` — Public, viewer-less settlement alert level (`calm`, `garrisoned`, `mobilized`, `contested`, `siege`), active hostilities flag, and contested routes.
+- `attentionSignal(viewer, speaker)` — Per-viewer read-only overhead prompt check for urgent pending office offers, Living Realms attention items, or active steward briefings (never mutates state).
 
 ---
 
@@ -83,7 +114,7 @@ All 11 ordinary `Polity.Role` positions—including previously unstaffed **Treas
 MCA: Conversations is strictly optional. Without MCA: Conversations (or when talking without an MCA villager, or when `conversation.access = OFF`):
 
 - Every 0.6.0 staffing, consent offer, atomic replacement, transfer, resignation, local office amendment, public concern, nonbinding diplomatic draft, limited assignment, Living Realms court staffing, and human-ruler petition decision remains **100% playable** through **Kingdom Hub (`K`)**, the **Journal** (which surfaces pending offers and decisions), books, and `/kingdoms` commands.
-- **Standalone edition** (`mcakingdoms-0.6.0-standalone.jar`) and **Full edition with Living Realms disabled** (`mcakingdoms-realms-common.toml` `[startup] enabled = false`) run all Charter Politics, diplomacy, residence, development, guild, and Native Warfare flows without loading any Living Realms classes or phantom tax/court accounts.
+- **Standalone edition** (`mcakingdoms-0.6.1-standalone.jar`) and **Full edition with Living Realms disabled** (`mcakingdoms-realms-common.toml` `[startup] enabled = false`) run all Charter Politics, diplomacy, residence, development, guild, and Native Warfare flows without loading any Living Realms classes or phantom tax/court accounts.
 
 ---
 
@@ -105,7 +136,7 @@ Under `[conversation]`:
 
 1. **Stop the server cleanly** before upgrading.
 2. **Back up the complete world directory** (including `world/data/mcakingdoms_*.dat`, player data, and MCA data) and your `config/` folder.
-3. **Install matching builds:** `mcakingdoms-0.6.0.jar` (or `mcakingdoms-0.6.0-standalone.jar`) and, if used, `mcaconversations-2.1.0.jar` (`mcaconversations-neoforge-2.1.0+1.21.1.jar` on NeoForge 1.21.1; protocol `11` requires client and server to update together).
+3. **Install matching builds:** `mcakingdoms-0.6.1.jar` (or `mcakingdoms-0.6.1-standalone.jar`) and, if used, `mcaconversations-2.1.0.jar` (`mcaconversations-neoforge-2.1.0+1.21.1.jar` on NeoForge 1.21.1; protocol `11` requires client and server to update together).
 4. **Automatic schema migration (non-destructive):**
    - `mcakingdoms_politics.dat` migrates cleanly from schema `1` → `2`, initializing existing offices to seat generation `1`, preserving all existing charters, signatures, mandates, honors, petitions, and keeping existing governments' `npcAgreementResponse` disabled until explicitly adopted.
    - Living Realms `mcakingdoms_realms.dat` migrates cleanly from schema `1` → `2`, initializing existing court seats to generation `1` and preserving all open petitions, favors, treasuries, and daily spend ledgers.

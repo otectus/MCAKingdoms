@@ -13,36 +13,52 @@ public final class SearchText {
     private static final List<Set<String>> ALIASES = List.of(
             Set.of("village", "settlement", "town", "home", "residence"),
             Set.of("aldea", "asentamiento", "pueblo", "hogar", "residencia", "casa"),
+            Set.of("vila", "aldeia", "assentamento", "povoado", "cidade", "lar", "residencia", "moradia", "casa"),
             Set.of("村庄", "聚居地", "村子", "定居点", "家园", "居住地"),
             Set.of("tax", "taxes", "taxation", "duty", "fee", "purse", "money", "coin", "gold", "pay"),
             Set.of("impuesto", "impuestos", "tasa", "bolsa", "dinero", "moneda", "pagar"),
+            Set.of("imposto", "impostos", "tributo", "taxa", "tesouro", "bolsa", "dinheiro", "moeda", "ouro", "pagar"),
             Set.of("税", "税务", "钱袋", "钱币", "金币", "缴费", "付款"),
             Set.of("market", "shop", "stall", "buy", "sell", "trade", "storehouse"),
             Set.of("mercado", "tienda", "puesto", "comprar", "vender", "comercio", "almacen"),
+            Set.of("mercado", "loja", "banca", "barraca", "comprar", "vender", "comercio", "armazem", "deposito"),
             Set.of("市场", "摊位", "商店", "购买", "出售", "贸易", "仓库"),
             Set.of("war", "battle", "siege", "army", "armies", "campaign", "fight", "attack"),
             Set.of("guerra", "batalla", "asedio", "ejercito", "campana", "luchar", "atacar"),
+            Set.of("guerra", "batalha", "cerco", "exercito", "exercitos", "campanha", "lutar", "combater", "atacar"),
             Set.of("战争", "战斗", "攻城", "军队", "战役", "宣战", "进攻"),
             Set.of("bed", "sleep", "home", "residence", "citizenship"),
             Set.of("cama", "dormir", "residencia", "ciudadania"),
+            Set.of("cama", "dormir", "residencia", "cidadania"),
             Set.of("床", "睡觉", "公民", "定居"),
             Set.of("banner", "shield", "heraldry", "seal", "charter", "press", "document"),
             Set.of("estandarte", "escudo", "heraldica", "sello", "carta", "prensa", "documento"),
+            Set.of("estandarte", "escudo", "heraldica", "selo", "foral", "carta", "prensa", "documento"),
             Set.of("旗帜", "盾牌", "纹章", "印章", "宪章", "印玺台"),
             Set.of("prison", "jail", "cell", "captive", "arrest", "warrant", "bail", "outlaw", "law"),
             Set.of("prision", "carcel", "celda", "cautivo", "arresto", "orden", "fianza", "ley"),
+            Set.of("prisao", "cadeia", "cela", "cativo", "prisioneiro", "prender", "mandado", "fianca", "fora", "lei"),
             Set.of("监狱", "牢房", "俘虏", "逮捕", "保释", "法律"),
             Set.of("guild", "organization", "organisation"),
+            Set.of("guilda", "organizacao", "ordem"),
             Set.of("election", "vote", "ballot"),
+            Set.of("eleicao", "voto", "votacao", "cedula"),
             Set.of("agreement", "treaty", "accord"),
+            Set.of("acordo", "tratado", "pacto"),
             Set.of("recruit", "troop", "soldier"),
+            Set.of("recruta", "tropa", "soldado", "companhia"),
             Set.of("government", "politics", "political"),
+            Set.of("governo", "politica", "politico", "conselho"),
             // Player vocabulary for guild work and local branches (the plan's job/commission and branch/chapter pairs).
             Set.of("job", "commission", "quest"),
             Set.of("trabajo", "encargo", "mision"),
+            Set.of("trabalho", "servico", "encomenda", "missao", "contrato"),
             Set.of("branch", "chapter"),
+            Set.of("filial", "capitulo", "sede"),
             Set.of("ruler", "leader", "monarch"),
-            Set.of("peace", "accord", "ceasefire"));
+            Set.of("governante", "lider", "monarca", "soberano", "rei", "rainha"),
+            Set.of("peace", "accord", "ceasefire"),
+            Set.of("paz", "acordo", "tregua", "cessar"));
     /**
      * Function words that carry no meaning in a goal ("why can't I join", "where am I"). They are dropped when other words
      * remain; a query made only of them must occur as a phrase instead, because single letters occur almost everywhere.
@@ -50,7 +66,8 @@ public final class SearchText {
     private static final Set<String> STOP_WORDS = Set.of(
             "a", "an", "the", "i", "me", "my", "am", "is", "are", "be", "to", "of", "for", "in", "on", "at", "do", "does", "how",
             "what", "why", "where", "who", "can", "cant", "cannot", "t", "s", "please", "want", "need", "with", "and", "or", "this",
-            "el", "la", "los", "las", "un", "una", "de", "del", "al", "en", "mi", "yo", "como", "por", "que", "puedo", "no", "y", "o");
+            "el", "la", "los", "las", "un", "una", "de", "del", "al", "en", "mi", "yo", "como", "por", "que", "puedo", "no", "y", "o",
+            "os", "as", "um", "uma", "uns", "umas", "da", "dos", "das", "em", "na", "nos", "nas", "para", "com", "eu", "meu", "minha", "onde", "quem", "qual", "posso", "nao", "e", "ou", "este", "esta", "aqui", "quero", "preciso");
     private static final Map<String, Set<String>> SYNONYMS = synonyms();
 
     /** How well a candidate matched; lower is better. {@code ALIAS} is a goal phrase written for that candidate. */
@@ -160,6 +177,9 @@ public final class SearchText {
         }
         if (token.length() >= 5 && token.endsWith("ed")) {
             return token.substring(0, token.length() - 2);
+        }
+        if (token.length() >= 6 && token.endsWith("oes")) {
+            return token.substring(0, token.length() - 3) + "ao";
         }
         if (token.endsWith("s") && !token.endsWith("ss") && !token.endsWith("us") && !token.endsWith("is")) {
             return token.substring(0, token.length() - 1);

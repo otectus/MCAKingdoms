@@ -254,13 +254,51 @@ public interface OptionalRealmsHook {
                                   List<Map<String, Object>> openPetitions, List<Map<String, Object>> openJobs,
                                   List<Map<String, Object>> favorsList, List<Map<String, Object>> unpaidBills,
                                   List<Map<String, Object>> activeWarrants, List<Map<String, Object>> knownRealms,
-                                  List<Map<String, Object>> openCharters) {
+                                  List<Map<String, Object>> openCharters,
+                                  boolean covertEnabled, boolean viewerHasRealmAffiliation,
+                                  boolean viewerCanCovertPlan, String viewerCovertSponsorName,
+                                  boolean speakerIsViewerCovertContact,
+                                  List<Map<String, Object>> activeMissions,
+                                  List<Map<String, Object>> intelReports,
+                                  List<Map<String, Object>> counterIntelAlerts) {
+
+        public RealmsAudienceSnapshot(boolean present, UUID realmId, String realmName, String origin, boolean npcRuled,
+                                      UUID rulerId, String rulerName, boolean rulerIsPlayer, boolean rulerIncapacitated,
+                                      boolean viewerCanAppoint, boolean viewerCanGovern, boolean viewerCanFiscal,
+                                      boolean viewerCanAppropriate, boolean viewerCanBuild, boolean viewerCanStoreManage,
+                                      boolean viewerCanVassalage, boolean viewerCanMilitary, boolean viewerOutlaw,
+                                      boolean speakerIsOfficial, String speakerRole, String speakerName,
+                                      int viewerCompletedJobs, int viewerFavors, long treasuryAvailable, String currencyUnit,
+                                      List<Map<String, Object>> courtSeats, List<Map<String, Object>> openOffers,
+                                      List<Map<String, Object>> openPetitions, List<Map<String, Object>> openJobs,
+                                      List<Map<String, Object>> favorsList, List<Map<String, Object>> unpaidBills,
+                                      List<Map<String, Object>> activeWarrants, List<Map<String, Object>> knownRealms,
+                                      List<Map<String, Object>> openCharters) {
+            this(present, realmId, realmName, origin, npcRuled, rulerId, rulerName, rulerIsPlayer, rulerIncapacitated,
+                    viewerCanAppoint, viewerCanGovern, viewerCanFiscal, viewerCanAppropriate, viewerCanBuild,
+                    viewerCanStoreManage, viewerCanVassalage, viewerCanMilitary, viewerOutlaw,
+                    speakerIsOfficial, speakerRole, speakerName, viewerCompletedJobs, viewerFavors, treasuryAvailable,
+                    currencyUnit, courtSeats, openOffers, openPetitions, openJobs, favorsList, unpaidBills,
+                    activeWarrants, knownRealms, openCharters,
+                    false, false, false, "", false, List.of(), List.of(), List.of());
+        }
+
         public static RealmsAudienceSnapshot absent() {
             return new RealmsAudienceSnapshot(false, null, "", "", false, null, "", false, false,
                     false, false, false, false, false, false, false, false, false,
                     false, "resident", "", 0, 0, 0L, "",
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                    false, false, false, "", false, List.of(), List.of(), List.of());
         }
+    }
+
+    default List<Map<String, Object>> activeRealmsDebates(MinecraftServer server, UUID settlementId) {
+        return List.of();
+    }
+
+    default Optional<Map<String, Object>> realmsAttentionSignal(MinecraftServer server, ServerPlayer viewer,
+                                                                net.minecraft.world.entity.Entity speaker) {
+        return Optional.empty();
     }
 
     default List<PendingRealmsDecision> pendingRealmsDecisions(MinecraftServer server, ServerPlayer player) {

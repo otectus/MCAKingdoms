@@ -1,6 +1,7 @@
 package dev.otectus.mcakingdoms.api.conversation;
 
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 
@@ -25,6 +26,9 @@ public final class KingdomAudienceApi {
                                    long pageRevision, UUID choice, String input);
         Map<String, Object> check(ServerPlayer viewer, UUID operation);
         void close(ServerPlayer viewer, UUID session);
+        default List<Map<String, Object>> activeDebates(ServerLevel level, String settlementId) { return List.of(); }
+        default Map<String, Object> warfareStatus(ServerLevel level, String settlementId) { return Map.of(); }
+        default Map<String, Object> attentionSignal(ServerPlayer viewer, Entity speaker) { return Map.of(); }
     }
 
     private static final Map<MinecraftServer, Provider> PROVIDERS = new WeakHashMap<>();
@@ -120,6 +124,50 @@ public final class KingdomAudienceApi {
         try {
             p.close(viewer, session);
         } catch (RuntimeException ignored) { }
+    }
+
+    /** Public, viewer-less settlement/realm council debate summary for ambient social dialogue SPIs. */
+    public static List<Map<String, Object>> activeDebates(ServerLevel level, String settlementId) {
+        if (level == null || level.getServer() == null || !level.getServer().isSameThread()) return List.of();
+        Provider p = provider(level.getServer());
+        if (p == null) return List.of();
+        try {
+            List<Map<String, Object>> raw = p.activeDebates(level, settlementId == null ? "" : settlementId);
+            if (raw == null || raw.isEmpty()) return List.of();
+            List<Map<String, Object>> frozen = new ArrayList<>(raw.size());
+            for (Map<String, Object> row : raw) {
+                if (row != null) frozen.add(freezeMap(row));
+            }
+            return Collections.unmodifiableList(frozen);
+        } catch (RuntimeException ignored) {
+            return List.of();
+        }
+    }
+
+    /** Public, viewer-less settlement warfare and route-alert summary for ambient social dialogue SPIs. */
+    public static Map<String, Object> warfareStatus(ServerLevel level, String settlementId) {
+        if (level == null || level.getServer() == null || !level.getServer().isSameThread()) return Map.of();
+        Provider p = provider(level.getServer());
+        if (p == null) return Map.of();
+        try {
+            return freezeMap(p.warfareStatus(level, settlementId == null ? "" : settlementId));
+        } catch (RuntimeException ignored) {
+            return Map.of();
+        }
+    }
+
+    /** Read-only per-viewer attention peek for overhead conversational prompts (never mutates state). */
+    public static Map<String, Object> attentionSignal(ServerPlayer viewer, Entity speaker) {
+        if (viewer == null || speaker == null || viewer.getServer() == null || !viewer.getServer().isSameThread()) {
+            return Map.of();
+        }
+        Provider p = provider(viewer.getServer());
+        if (p == null) return Map.of();
+        try {
+            return freezeMap(p.attentionSignal(viewer, speaker));
+        } catch (RuntimeException ignored) {
+            return Map.of();
+        }
     }
 
     private static Map<String, Object> unavailableCapabilities(String reason) {

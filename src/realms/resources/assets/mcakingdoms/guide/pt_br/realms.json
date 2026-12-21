@@ -1,0 +1,243 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "living_realms",
+      "category": "settlements",
+      "task": "realm.overview",
+      "title": "Reinos Vivos",
+      "summary": "Todo assentamento reconhecido pertence a um reino com governante, oficiais, estoques, tesouro e leis próprios; governantes NPCs governam por conta própria.",
+      "keywords": [
+        "reino",
+        "governante",
+        "economia",
+        "estoques",
+        "notícias",
+        "reinos vivos"
+      ],
+      "body": [
+        "Um reino é uma identidade política, separada da cultura: duas cidades da mesma cultura podem ser dois reinos diferentes, com governantes, impostos e tratados distintos. Assentamentos que já pertenciam ao governo de um reino permanecem no domínio desse reino, e o governo continua sendo sua única autoridade.",
+        "Os reinos dependem de bens reais. Comida, madeira, pedra, ferramentas e equipamentos são produzidos por residentes reais a partir de insumos reais em locais vistoriados, guardados em armazéns, transportados por caravanas e gastos em refeições, construções e exércitos. Nada é produzido apenas por uma construção, e uma promessa nunca é contabilizada como dinheiro.",
+        "Fome, sede e superlotação deixam as pessoas insatisfeitas e menos produtivas, podendo levá-las a partir, mas a escassez nunca mata ninguém. Os nascimentos vêm das famílias do MCA; alguns recém-chegados aparecem quando há camas e comida.",
+        "Abra Este reino e assentamento em {key:tasks} para ver quem governa, como está a população, o que está sendo produzido e construído e do que o reino precisa. Notícias do reino mostra as decisões publicadas pelo governante e seus motivos."
+      ],
+      "commands": [
+        "/kingdoms realm here",
+        "/kingdoms realm news",
+        "/kingdoms realm budget"
+      ]
+    },
+    {
+      "id": "realm_economy",
+      "category": "settlements",
+      "task": "market.buy",
+      "title": "Armazéns, bolsas e bancas de mercado",
+      "summary": "Bens sob custódia do reino são itens exatos com um lugar definido; cada movimentação do seu inventário só é contabilizada depois que seu progresso é salvo.",
+      "keywords": [
+        "armazém",
+        "cofre",
+        "mercado",
+        "banca",
+        "caravana",
+        "comércio",
+        "custódia"
+      ],
+      "commands": [
+        "/kingdoms realm here"
+      ],
+      "blocks": [
+        {
+          "id": "p0",
+          "type": "paragraph",
+          "text": "Um bloco de armazém guarda o estoque público do seu reino; oficiais escolhem o que ele armazena com Designar um armazém, e qualquer pessoa pode entregar a pilha de itens que estiver na mão. Um cofre é a sua própria bolsa, e uma banca de mercado é o seu negócio registrado: abasteça-a interagindo com ela enquanto segura mercadorias e defina os valores com Definir preço na banca."
+        },
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Qualquer pessoa pode comprar de uma banca com Comprar em banca de mercado. Visitantes não devem impostos; dentro de um reino, as vendas da banca contam como receita tributável de negócios do proprietário. Nada guardado em um bloco de armazenamento cai no chão quando ele é quebrado: o conteúdo permanece sob custódia e ainda pode ser retirado."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "Os reinos negociam seu excedente: um contrato reserva primeiro as mercadorias do vendedor e o dinheiro do comprador, uma caravana transporta os bens em tempo real por uma rota, e o comprador paga uma única vez pelo que chegar. Uma travessia danificada interrompe as caravanas até ser reparada."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "Com o Numismatic Overhaul instalado em um reino com sistema de moedas, Depositar da bolsa Numismatic transfere valores diretamente da sua bolsa pessoal para seu cofre, sua banca ou o tesouro local do assentamento (mesmo com o inventário vazio), deixando qualquer troco de bronze abaixo de uma unidade menor intacto na sua bolsa. Reinos já existentes mantêm a moeda com a qual foram fundados."
+        },
+        {
+          "id": "recipe_storehouse",
+          "type": "recipe",
+          "recipe": "mcakingdoms:storehouse",
+          "output": "mcakingdoms:storehouse"
+        },
+        {
+          "id": "recipe_strongbox",
+          "type": "recipe",
+          "recipe": "mcakingdoms:strongbox",
+          "output": "mcakingdoms:strongbox"
+        },
+        {
+          "id": "recipe_market_stall",
+          "type": "recipe",
+          "recipe": "mcakingdoms:market_stall",
+          "output": "mcakingdoms:market_stall"
+        },
+        {
+          "id": "recipe_detention_cell",
+          "type": "recipe",
+          "recipe": "mcakingdoms:detention_cell",
+          "output": "mcakingdoms:detention_cell"
+        }
+      ]
+    },
+    {
+      "id": "taxes_and_law",
+      "category": "settlements",
+      "task": "taxes.status",
+      "title": "Impostos, faturas e a lei",
+      "summary": "Residentes e negócios registrados pagam impostos publicados que correm no relógio da simulação, esteja você online ou não, com etapas claras antes de qualquer cobrança forçada.",
+      "keywords": [
+        "imposto",
+        "impostos",
+        "fatura",
+        "recurso",
+        "multa",
+        "mandado",
+        "prisão",
+        "fora da lei",
+        "pagamento automático",
+        "parcelamento"
+      ],
+      "body": [
+        "Um reino publica um decreto: taxas para residentes registrados, uma parcela da receita de negócios registrados e tributos sobre sua própria produção e comércio. As alterações passam a valer no dia seguinte; uma fatura já emitida nunca tem seu valor alterado. Cadastrar residência para impostos mostra os termos antes de você concordar.",
+        "Os impostos avançam enquanto o servidor está em execução, esteja você online ou não, e param quando ele é desligado. Cada fatura vence ao fim do seu período e então entra em período de carência. Depois disso, uma multa é aplicada uma vez por intervalo perdido, até um teto publicado. Você pode pagar parte ou o total, pagar adiantado, configurar pagamento automático a partir do seu cofre, pedir parcelamento ou entrar com recurso contra uma fatura.",
+        "Se a dívida continuar sendo ignorada, as medidas acontecem com um intervalo entre si: a cobrança é autorizada; em seguida, seus estoques registrados podem ser apreendidos (primeiro dinheiro, depois mercadorias com avaliação congelada); depois é emitido um mandado de prisão; e, por fim, o reino pode declarar você fora da lei ali. Ninguém é preso à revelia nem teleportado ao entrar no jogo: um guarda que encontrar você pede que se renda, e Entregar-se a um mandado leva você a uma cela real. Pagar, recorrer ou cumprir a pena encerra o processo.",
+        "Não foi possível pagar uma fatura de imposto: assentamentos sem um tesouro válido pausam a cobrança e a execução de forma limpa sob uma suspensão de pagamentos—nenhuma multa oculta ou escalada para prisão se acumula enquanto a suspensão durar, e faturas em aberto de um antigo lar encerrado continuam podendo ser pagas enquanto você viaja. Os pagamentos registram recibos por assentamento confirmados após o salvamento e nunca debitam reinos sem relação."
+      ],
+      "commands": [
+        "/kingdoms realm taxes",
+        "/kingdoms realm surrender"
+      ]
+    },
+    {
+      "id": "vassal_charters",
+      "category": "politics",
+      "task": "realm.charter_propose",
+      "title": "Estatutos de vassalagem",
+      "summary": "Um vassalo mantém governante, leis e tesouro próprios e deve apenas o que consta em seu estatuto selado; o suserano deve proteção em troca.",
+      "keywords": [
+        "vassalo",
+        "estatuto",
+        "tributo",
+        "proteção",
+        "suserano",
+        "independência"
+      ],
+      "body": [
+        "Um estatuto define o tributo (uma quantia fixa e uma parcela dos impostos arrecadados, nunca acima do seu limite máximo), o auxílio militar, o dever de proteção do suserano, o que permanece sob controle local e o seu prazo de vigência. Ele pode ser negociado ou imposto por uma guerra vencida, e nunca equivale a uma anexação.",
+        "O tributo viaja como dinheiro real em uma caravana, e o suserano só gasta o que efetivamente chega. Quando o povo do vassalo sofre escassez de comida, o tributo é dispensado. Tributo em atraso gera notificações e disputas, não conquista.",
+        "Quando um vassalo é atacado, seu suserano deve enviar auxílio dentro dos dias acordados. A falha é registrada como uma violação, e o vassalo pode usá-la para reivindicar independência de forma pacífica. Sem uma violação, a independência exige uma guerra."
+      ],
+      "commands": []
+    },
+    {
+      "id": "living_realms_war",
+      "category": "warfare",
+      "task": "realm.muster",
+      "title": "Exércitos do reino e grandes eventos",
+      "summary": "Os exércitos são formados por residentes reais com equipamentos reais; batalhas, revoltas e atos secretos hostis só começam quando um jogador de um dos lados está por perto.",
+      "keywords": [
+        "exército",
+        "mobilizar",
+        "cerco",
+        "batalha",
+        "ocupação",
+        "exaustão de guerra"
+      ],
+      "body": [
+        "A mobilização recruta adultos livres de um assentamento e os equipa a partir do arsenal local, mantendo uma parcela da população trabalhando. Os soldados marcham em tempo real e lutam com sua própria IA, e suas mortes são reais.",
+        "Uma nova batalha, cerco, revolta, mudança de soberania imposta ou ação secreta hostil aguarda até que um jogador com residência, cargo ou serviço em um dos lados esteja por perto. Quando isso acontece, o evento continua mesmo se o jogador sair do local e termina em um único resultado definido de antemão: ocupação, estatuto imposto ou saque. O evento seguinte exige novamente um jogador por perto.",
+        "Baixas, campanhas longas e perda de serviços desgastam um reino. Governantes exaustos recolhem seus exércitos para casa, e a paz, os reparos e o auxílio permitem que o reino se recupere."
+      ],
+      "commands": [
+        "/kingdoms realm news"
+      ]
+    },
+    {
+      "id": "covert_operations",
+      "category": "warfare",
+      "task": "covert.plan",
+      "title": "Operações secretas",
+      "summary": "Com a autoridade de um reino, você pode resgatar cativos, sabotar arsenais, roubar caravanas, sequestrar oficiais ou atacar um governante, mas apenas pessoalmente e passando pela liberação do evento.",
+      "keywords": [
+        "espião",
+        "sondar",
+        "resgate",
+        "sabotagem",
+        "roubo",
+        "sequestro",
+        "assassinato",
+        "missão",
+        "evidência"
+      ],
+      "body": [
+        "Sondar este assentamento registra o que você observa: a corte, o número aproximado de guardas, a presença de um arsenal, caravanas e cativos. Você só pode escolher como alvo aquilo de que você ou o seu reino têm conhecimento. Crianças e civis comuns nunca são alvos.",
+        "Use Planejar operação secreta, vá até o local com o equipamento necessário e acione Executar minha operação dentro do alcance. Um assassinato é uma luta por sua conta. Todo ato hostil passa primeiro pela liberação do evento. Testemunhas podem identificar você, mas não quem o enviou.",
+        "Cativos são sempre as mesmas pessoas: um resgate os devolve livres para casa; um oficial sequestrado fica preso em uma cela real e pode ser solto mediante pagamento de resgate, trocado ou resgatado; e uma morte leva à sucessão segundo a lei do reino."
+      ],
+      "commands": []
+    },
+    {
+      "id": "realm_companions",
+      "category": "settlements",
+      "task": "realm.overview",
+      "title": "Reinos e outros mods",
+      "summary": "Quando Townstead, Villager Workers, Recruits, MCA: Crime, MCA Quests, MCA Conversations ou Custom Trade Currency estão instalados, os reinos trabalham em conjunto com eles em vez de atuar em paralelo.",
+      "keywords": [
+        "townstead",
+        "trabalhadores",
+        "recruits",
+        "crime",
+        "missões",
+        "conversas",
+        "moeda",
+        "mods complementares"
+      ],
+      "body": [
+        "Com o Townstead, é o próprio Townstead que controla a fome e a sede de cada aldeão. Os reinos alimentam aldeões em crise de fome usando seus estoques de auxílio e celeiro, e aldeões afastados em serviço do reino mantêm sua rotina pausada, que é restaurada ao retornarem. Com o Custom Trade Currency, novos reinos mantêm seus tesouros nas moedas dele.",
+        "Com o Villager Workers, um oficial do reino pode emprestar um dos seus próprios trabalhadores para uma cadeia de produção. O trabalhador busca insumos em uma área de armazenamento e deixa ali o que produz; o reino contabiliza a produção assim que o mundo a salva. Com o Recruits, oficiais podem emprestar seus soldados para o exército do reino. Eles continuam seguindo as ordens do seu dono, mas contam nas batalhas do reino. A partir do Recruits 1.16, um Governador a serviço de um oficial do reino também pode contratar soldados para seus exércitos e receber financiamento do reino.",
+        "Com o MCA: Crime, os guardas dele prendem pessoas procuradas por impostos em atraso do reino e as mantêm detidas até que a dívida seja paga ou a pena cumprida. Com o MCA Quests, um trabalho do reino que pede mercadorias aparece no seu diário de missões: entregue as mercadorias ao aldeão que passou o pedido, e a recompensa reservada no tesouro é paga na entrega. Com o MCA Conversations, pergunte aos moradores de um reino quem fala por ele para apresentar uma petição, pedir audiência, cobrar um favor ou aceitar trabalho.",
+        "Sem esses mods, os reinos fazem tudo isso por conta própria. Saúde do Servidor mostra quais deles estão instalados neste servidor."
+      ],
+      "commands": [
+        "/kingdoms realm workers list",
+        "/kingdoms realm recruits claims"
+      ]
+    },
+    {
+      "id": "realm_operators",
+      "category": "operators",
+      "task": "realm.diagnostics",
+      "operator": true,
+      "player_task": "realm.overview",
+      "title": "Reinos Vivos para operadores",
+      "summary": "Configurações, saúde do armazenamento, relógio da simulação, filas e subsistemas pausados.",
+      "keywords": [
+        "status",
+        "diagnóstico",
+        "operador",
+        "reinos vivos"
+      ],
+      "body": [
+        "As configurações ficam em mcakingdoms-realms-common.toml, agrupadas por sistema. Desativar um sistema interrompe apenas novos processos: pagamentos, recursos, solturas, reembolsos e cancelamentos continuam funcionando. Todo registro de reino fica em um único arquivo de armazenamento, mcakingdoms_realms.dat. Ele é gravado de forma atômica e mantido em modo somente leitura caso esteja corrompido ou venha de uma versão mais recente.",
+        "Status dos Reinos Vivos mostra o relógio, a integração de assentamentos, eventos aguardando, transferências não confirmadas, alterações de mundo ainda pendentes em chunks descarregados e qualquer subsistema pausado após uma falha. Pacotes de dados adicionam cadeias de produção, plantas de construção, predefinições fiscais, sementes de reino, modelos de estatuto, missões e costumes em data/<namespace>/mcakingdoms_realms/."
+      ],
+      "commands": [
+        "/kingdoms realm status",
+        "/kingdoms realm enroll 8"
+      ]
+    }
+  ]
+}

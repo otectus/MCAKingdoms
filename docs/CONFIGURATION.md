@@ -1,6 +1,6 @@
 # Configuration Reference
 
-MCA: Kingdoms creates **nine TOML files** inside the instance's `config/` directory in the full build (`mcakingdoms-0.5.4.jar`) or **eight TOML files** in `mcakingdoms-0.5.4-standalone.jar` (which excludes Living Realms and omits `mcakingdoms-realms-common.toml`): eight (or seven) **common** files (authoritative on the server, and on the integrated server in single-player) plus one **client** file (`mcakingdoms-client.toml`).
+MCA: Kingdoms creates **nine TOML files** inside the instance's `config/` directory in the full build (`mcakingdoms-0.6.1.jar`) or **eight TOML files** in `mcakingdoms-0.6.1-standalone.jar` (which excludes Living Realms and omits `mcakingdoms-realms-common.toml`): eight (or seven) **common** files (authoritative on the server, and on the integrated server in single-player) plus one **client** file (`mcakingdoms-client.toml`).
 
 > [!TIP]
 > **Modpacks & Dedicated Servers:** Put pre-configured common files in your instance's `config/` folder (or `defaultconfigs/` if your pack tools synchronize `config/` defaults). Never copy `mcakingdoms-client-state.json`—that file holds each player's personal bookmarks and history.
@@ -19,9 +19,9 @@ Inspect live switches and effective settings anytime via **Server health** (`K`)
 
 ---
 
-## `mcakingdoms-common.toml` *(44 keys)*
+## `mcakingdoms-common.toml` *(49 keys)*
 
-Connected Homelands (`[territory]`), core settlement recognition, civic identity, founding, Capitals interop, heraldry, dynasty, settlement development, and Waystones timing.
+Connected Homelands (`[territory]`), core settlement recognition, civic identity, founding, Capitals interop, heraldry, dynasty, settlement development, Waystones timing, and conversational governance (`[conversation]`).
 
 ### `[territory]`
 
@@ -103,6 +103,18 @@ Connected Homelands (`[territory]`), core settlement recognition, civic identity
 | `development.dimensions` | `["minecraft:overworld"]` | Dimension IDs | `live` | Dimensions where development construction may occur |
 | `waystones.settlementNames` | `true` | `true` / `false` | `live` | Automatically name normal waystones inside recognized settlements |
 | `waystones.pendingTicks` | `6000` | `200`–`72000` | `live` | Ticks an unnamed new waystone waits for settlement recognition before keeping Waystones' name |
+
+### `[conversation]` *(0.6.0+)*
+
+Server-authoritative controls for the conversational governance bridge (`KingdomAudienceApi`), pending appointment offers, NPC clerical duties, public concerns, and opt-in civilian NPC agreement evaluation (`live`):
+
+| Key | Default | Range / Allowed | Applies | Effect |
+| --- | --- | --- | --- | --- |
+| `access` | `FULL` | `FULL`, `READ_ONLY`, `OFF` | `live` | `FULL`: review and commit governance decisions through MCA: Conversations (`AudienceTaskRunner` + `AudienceAtlas`). `READ_ONLY`: explain live facts without mutating state. `OFF`: disables the audience bridge; Kingdom Hub and commands remain usable |
+| `appointmentOffers` | `true` | `true` / `false` | `live` | Allows creating new pending appointment offers/nominations. Existing pending offers remain answerable and withdrawable when `false` |
+| `npcClericalDuties` | `true` | `true` / `false` | `live` | Enables bounded clerical maintenance by NPC officials (Registrar, Reeve of Works, Speaker for the Commons, Herald) |
+| `publicConcernIntervalTicks` | `2400` | `200`–`72000` | `live` | Ticks between bounded public-concern evaluation passes per settlement |
+| `civilianNpcResponses` | `true` | `true` / `false` | `live` | Allows governments whose charter opted into civilian NPC responses to evaluate incoming recognition and eligible nonmilitary accords |
 
 ---
 
@@ -341,7 +353,7 @@ Section `[townstead]`:
 
 ## `mcakingdoms-realms-common.toml` *(51 keys — Full edition only)*
 
-Settings for **Living Realms (omitted in `mcakingdoms-0.5.4-standalone.jar`)**. Turning a system off stops new dependent work while keeping payments, appeals, release, refunds, and cancellations functional.
+Settings for **Living Realms (omitted in `mcakingdoms-0.6.1-standalone.jar`)**. Turning a system off stops new dependent work while keeping payments, appeals, release, refunds, and cancellations functional.
 
 | Section & Key | Default | Range / Allowed | Effect |
 | --- | --- | --- | --- |
@@ -400,15 +412,3 @@ Settings for **Living Realms (omitted in `mcakingdoms-0.5.4-standalone.jar`)**. 
 **Currency Provider Notes (`economy.currencyProvider`):**
 - Existing realms keep their founded/enrolled currency ID in `mcakingdoms_realms.dat`. Changing `economy.currencyProvider` applies only to **newly created/enrolled realms** so earlier treasuries and debts are never silently revalued.
 - Setting `NUMISMATIC_OVERHAUL` binds **Numismatic Overhaul Reforged Again** (`2.0.2` on Forge `1.20.1`; `2.0.0`/`2.0.1` on NeoForge `1.21.1`) and **Numismatic Overhaul: Neoforged** (`4.0.0` on NeoForge `1.21.1`) under `numismaticoverhaul:coins` (`1:100:10000`), while **Deposit from Numismatic purse** (`economy.fund_purse`) works with an empty inventory and leaves any bronze remainder below 1 minor unit (such as under a `100`-bronze silver ladder) untouched in the player's purse.
-
-### `[conversation]` *(0.6.0+, in `config/mcakingdoms-common.toml`)*
-
-Server-authoritative controls for the 0.6.0 conversational governance bridge (`KingdomAudienceApi`), pending appointment offers, NPC clerical duties, public concerns, and opt-in civilian NPC agreement evaluation:
-
-| Key | Default | Values | Effect |
-| --- | --- | --- | --- |
-| `conversation.access` | `FULL` | `FULL`, `READ_ONLY`, `OFF` | `FULL`: review and commit governance decisions through MCA: Conversations. `READ_ONLY`: explain live facts without mutating state. `OFF`: disables the audience bridge; Kingdom Hub and commands remain usable. |
-| `conversation.appointmentOffers` | `true` | `true` / `false` | Allows creating new pending appointment offers/nominations. Existing pending offers remain answerable and withdrawable when `false`. |
-| `conversation.npcClericalDuties` | `true` | `true` / `false` | Enables bounded clerical maintenance by NPC officials (Registrar, Reeve of Works, Speaker for the Commons, Herald). |
-| `conversation.publicConcernIntervalTicks` | `2400` | `200`–`72000` | Ticks between bounded public-concern evaluation passes per settlement. |
-| `conversation.civilianNpcResponses` | `true` | `true` / `false` | Allows governments whose charter opted into civilian NPC responses to evaluate incoming recognition and eligible nonmilitary accords. |

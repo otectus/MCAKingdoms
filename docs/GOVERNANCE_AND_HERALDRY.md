@@ -29,6 +29,19 @@ A kingdom's council consists of appointed offices and delegated player mandates.
 | **Local Steward** | `mcakingdoms:local_steward` | `RECOGNIZE` | Can be scoped to one settlement |
 | **Herald** | `mcakingdoms:herald` | *(Ceremonial / notice role)* | Kingdom-wide |
 | **Keeper of Records** | `mcakingdoms:keeper_of_records` | *(Archival role)* | Kingdom-wide |
+| **Registrar** *(0.6.0)* | `mcakingdoms:registrar` | *(Clerical duty: `REGISTRAR_GUIDE`)* | Strictly settlement-scoped |
+| **Reeve of Works** *(0.6.0)* | `mcakingdoms:works_reeve` | *(Clerical duty: `WORKS_PRIORITY`)* | Strictly settlement-scoped |
+| **Speaker for the Commons** *(0.6.0)* | `mcakingdoms:commons_speaker` | *(Clerical duty: `COMMONS_SPONSOR`)* | Strictly settlement-scoped |
+
+All six bundled charters include **Registrar**, **Reeve of Works**, and **Speaker for the Commons** on newly founded governments. Existing `0.5.4` governments keep their frozen charter until an authorized native leader explicitly adopts them via **Adopt local offices** (`politics.amend_offices`).
+
+### Staffing Consent, Atomic Handovers, and Conversational Governance *(0.6.0)*
+
+- **Universal Player Consent (`OfficeOffer`):** Appointing or replacing another player creates a private **3-day durable office offer** rather than silently assigning them. The invitee can accept or decline online or offline through any adult resident witness or the **Journal** (`politics.answer_offer`), and the issuer can cancel open invitations (`politics.withdraw_offer`). Legacy synchronous `Action.APPOINT` targeting another player returns `offer_required`.
+- **Atomic Replacement, Transfer & Resignation:** Replacing an incumbent (`politics.replace_office`), transferring an official to another open seat (`politics.transfer_office`), or stepping down from a non-crown seat (`politics.resign_office`) commits in a single server transaction with monotonic ABA seat-generation guards (`seatGenerations`), preserving unrelated posts, mandates, trades, and daily budgets with no intermediate vacancy.
+- **Public Concerns, Diplomatic Drafts & Limited Assignments:** Grounded `PublicConcern` items (`RAISED → SPONSORED → REFERRED → RESOLVED/DISMISSED/SUPERSEDED`, one active priority per settlement) track verified shortages, unrest, or stalled public works (`politics.public_concerns`). Officials can prepare private nonbinding diplomatic drafts (`politics.agreement_draft`) and issue expiring 3-day local errands (`politics.limited_assignment`).
+- **Civilian NPC Agreement Evaluation (Opt-in):** Enabled on newly founded bundled charters (opt-in on upgraded worlds via `politics.amend_offices`) and gated server-wide by `conversation.civilianNpcResponses`, allowing an active verified NPC ratifier to evaluate incoming diplomatic recognition and eligible nonmilitary accords once per revision without ever signing for a human ratifier or touching war or vassalage.
+- **Face-to-Face Dialogue Parity:** With **MCA: Conversations `2.1.0+`**, every non-operator governance, staffing, diplomacy, heraldry, and development workflow is directly playable in villager conversation with zero mandatory GUI handoffs. See [Conversational Governance & Staffing](CONVERSATIONAL_GOVERNANCE.md).
 
 ### The 8 Political Permissions
 
@@ -44,7 +57,7 @@ A kingdom's council consists of appointed offices and delegated player mandates.
 ## Petitions, Institutions, Honors, and Agreements
 
 - **Petitions** (`institution_petition`, `honor_petition`, `introduction_petition`): Private to the petitioner and authorized `REVIEW` holders (maximum 3 concurrent petitions per player/kingdom by default). Requesters and nominees **cannot approve their own petition**, and approving an institution re-checks the actual building.
-- **Institutions:** Official recognition of a real building (`mcakingdoms:guild` → `workshop`, `hospitality` → `inn`, `learning` → `library`, `patronage` → `kitchen`). Stand inside or look at the building before running **Recognize a civic building**. If the building becomes incomplete later, status becomes `BUILDING_INCOMPLETE` until repaired and revalidated.
+- **Institutions:** Official recognition of a real building mapped via datapack `building_families` (e.g., `mcakingdoms:guild` → `workshop` and bundled craft workshops in `mcakingdoms_townstead/institutions/guild.json`, `hospitality` → `inn`, `learning` → `library` and scholarly buildings in `learning.json`, `patronage` → `kitchen`). Stand inside or look at the building before running **Recognize a civic building**. If the building becomes incomplete later, status becomes `BUILDING_INCOMPLETE` until repaired and revalidated.
 - **Honors:** Discretionary honors (`HONOR` permission) or receipt-backed honors (`workshop_service` from paid workshop jobs, plus cultural petition honors `open_bell`, `winter_record`, `living_craft`, `open_road`, `greenwood`, `tide_archive`). Honors never fabricate standing or military command.
 - **Agreements:** Start with **Diplomatic Recognition** (`mcakingdoms:diplomatic_recognition`). Once active, kingdoms can propose **Hospitality Accord** (`HOSPITALITY` clause—opens guild hospitality introductions and waives Waystones' contested-settlement travel rule), **Scholarly Exchange**, **Craft & Market Charter**, and **Civic Aid Compact**. Proposals freeze their terms and require `RATIFY` signatures from **both** governments.
 - **Political History:** Browse committed events on the **History** tab of the Kingdom page. Unratified agreements, private petitions, and election ballots stay filtered from unauthorized viewers.

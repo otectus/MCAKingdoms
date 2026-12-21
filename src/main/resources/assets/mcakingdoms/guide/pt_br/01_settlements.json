@@ -1,0 +1,393 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "ledger_and_discovery",
+      "task": "settlement.inspect",
+      "category": "settlements",
+      "title": "Encontrar e usar assentamentos",
+      "summary": "O Registro de Vilas é o seu ponto de partida para locais, guildas e governo.",
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "O mod examina chunks carregados em busca de estruturas de vila e agrupamentos de pontos de interesse de vila, como casas e locais de trabalho. Registros compatíveis de vilas do MCA também podem fornecer evidências de assentamento. Um operador pode registrar um local manualmente. Descobrir um local não gera uma cidade nem cola construções no mundo."
+        },
+        {
+          "id": "diagram",
+          "type": "image",
+          "texture": "mcakingdoms:textures/gui/guide/discovery_map.png",
+          "width": 192,
+          "height": 96,
+          "alt": "Um mapa: a partir da sua marca, um caminho pontilhado leva a dois assentamentos que você descobriu; o lado hachurado é terra que você ainda não descobriu, a qual o Registro nunca revela.",
+          "caption": "Você vê os assentamentos que descobriu, nunca o restante."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "Use o Registro de Vilas para navegar pelos assentamentos que você descobriu, além de quaisquer outros que o servidor tenha tornado públicos. Pesquise por nome (apelidos contam), escolha um reino com o botão de reino e ordene por nome ou por distância na sua dimensão. Selecione um assentamento para ver seu reino, dimensão e localização; Mais detalhes mostra como ele foi reconhecido. Reino abre suas páginas políticas, Guildas abre a sua visualização de serviço de guildas e Sala de Guerra mostra seu controle e suas opções civis."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "A descoberta é pessoal. Um jogador comum não recebe todas as coordenadas remotas apenas porque o servidor as conhece. Visitas e apresentações compatíveis podem expandir o que você conhece. Uma apresentação privada não é uma revelação global do mapa, e mods externos de mapa continuam gerenciando o próprio terreno explorado."
+        },
+        {
+          "id": "p4",
+          "type": "paragraph",
+          "text": "Se o registro estiver vazio, você ainda não descobriu um assentamento: entre em uma vila (abrir o registro dentro de uma também a registra) e atualize. Com um filtro de reino ou uma pesquisa, uma lista vazia significa apenas que nada do que você conhece corresponde; escolha Todos os reinos ou limpe a pesquisa. Se o aviso de entrada apareceu, mas uma página parecer desatualizada, atualize antes de tentar um reparo administrativo. Se Ver este assentamento informar que não há assentamento reconhecido, você pode estar fora dos limites salvos dele ou o assentamento pode ainda não ter sido reconhecido. Um operador pode investigar; criar uma segunda identidade às cegas pode gerar duplicatas."
+        },
+        {
+          "id": "p_scan",
+          "type": "paragraph",
+          "text": "Uma vila que você mesmo constrói é reconhecida sem precisar sair da área: colocar uma cama, um sino ou uma bancada de trabalho de vila faz com que o chunk seja verificado novamente instantes depois. Se Ver este assentamento ainda não encontrar nada, ele informa quantos pontos de interesse de vila há por perto e quantos um assentamento precisa; Procurar um assentamento ao redor pede ao servidor para verificar a área carregada ao seu redor agora (no máximo a cada 30 segundos). Nada é gerado nem carregado para isso."
+        }
+      ],
+      "commands": [
+        "/kingdoms village here",
+        "/kingdoms village info [village]",
+        "/kingdoms kingdom info mcakingdoms:serenum"
+      ]
+    },
+    {
+      "id": "kingdoms",
+      "task": "kingdom.list",
+      "category": "settlements",
+      "title": "Reinos e sua heráldica",
+      "summary": "A identidade de um reino é persistente e pode ser expandida por um datapack.",
+      "keywords": [
+        "reino",
+        "heráldica",
+        "estandarte",
+        "Serenum",
+        "Lunari",
+        "Madera",
+        "Anemosia",
+        "Yew",
+        "Shimaguni"
+      ],
+      "blocks": [
+        {
+          "id": "gallery",
+          "type": "kingdoms",
+          "caption": "Cada reino definido por este servidor, com sua heráldica e quantos de seus assentamentos você conhece."
+        },
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Os reinos incluídos são Serenum, Lunari, Madera, Anemosia, Yew e Shimaguni. Seus IDs de comando usam mcakingdoms: seguido pelo nome em letras minúsculas. Nomes, heráldica, preferências de bioma, associações de estruturas e bancos de nomes vêm das definições."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "No modo HOMELANDS (o padrão), a geografia regional atribui os reinos iniciais para assentamentos recém-reconhecidos; no modo BIOME, as regras de bioma e estilo de estrutura decidem em vez disso. Assentamentos existentes mantêm suas atribuições salvas entre atualizações, recarregamentos e mudanças de fronteira até que um operador os reclassifique ou reatribua explicitamente."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "Shimaguni baseia-se na história de império insular do pacote, no Pacto Insular e no Arquivo das Marés. Novos assentamentos em selva, selva esparsa e selva de bambu usam a preferência de bioma fornecida por ele. Akatsura fica reservado fora da nomeação aleatória para que uma capital intencional possa usá-lo; o mod não cria automaticamente essa cidade, capital ou aliança histórica."
+        },
+        {
+          "id": "p4",
+          "type": "paragraph",
+          "text": "O nome cultural de um reino não é um governo constituído. Um governo é fundado separadamente com uma capital, um estatuto e um líder. Da mesma forma, o controle militar é registrado a partir do provedor que o detém, e não inferido a partir do nome cultural de um assentamento."
+        },
+        {
+          "id": "p5",
+          "type": "paragraph",
+          "text": "Use kingdom list para ver as definições do servidor, incluindo quaisquer adições. Datapacks do servidor podem estender ou substituir os padrões incluídos; o registro atual é a descrição oficial de um assentamento salvo."
+        }
+      ],
+      "commands": [
+        "/kingdoms kingdom list",
+        "/kingdoms kingdom info mcakingdoms:serenum"
+      ]
+    },
+    {
+      "id": "connected_homelands",
+      "task": "territory.here",
+      "category": "settlements",
+      "title": "Terras Natais Conectadas",
+      "summary": "Por padrão, cada reino abrange uma terra natal regional contínua por dimensão.",
+      "keywords": [
+        "terra natal",
+        "território",
+        "fronteiras",
+        "bioma",
+        "mapa",
+        "região"
+      ],
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Por padrão (territory.mode = \"HOMELANDS\"), MCA: Kingdoms atribui novos assentamentos a partir de uma geografia regional contínua baseada na semente do mundo, em vez de bolsões isolados de bioma. As fronteiras se curvam suavemente pelos terrenos, de modo que atravessar um deserto ou uma cordilheira nevada dentro de Yew ainda mantém as vilas como pertencentes a Yew até que você cruze uma fronteira."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "O layout inicial do mundo fixa em disco sua origem no ponto inicial de surgimento da Superfície (e em (0, 0) nas outras dimensões), seu espaçamento e sua lista de reinos uma única vez, para que mudanças posteriores com /setworldspawn nunca redesenhem as fronteiras. Um assentamento usa uma coordenada fixa de posicionamento em vez de se deslocar conforme as casas crescem."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "Pressione {key:tasks} e abra Terras Natais para ver os contornos regionais, as cidades visíveis e se o seu assentamento atual corresponde ou difere da terra natal ao redor. Operadores do servidor podem inspecionar coordenadas ou voltar às regras por bioma definindo territory.mode = \"BIOME\", sem reescrever cidades existentes."
+        }
+      ],
+      "commands": [
+        "/kingdoms territory here"
+      ]
+    },
+    {
+      "id": "identity_government_control",
+      "task": "warfare.here",
+      "category": "settlements",
+      "title": "Reino, governo e controle",
+      "summary": "Três perguntas diferentes sobre um mesmo assentamento: quem é o seu povo, quem lidera e quem o controla agora.",
+      "keywords": [
+        "ocupação",
+        "conquista",
+        "dono",
+        "quem controla",
+        "lealdade",
+        "soberania",
+        "identidade"
+      ],
+      "blocks": [
+        {
+          "id": "comparison",
+          "type": "comparison",
+          "alt": "O reino de um assentamento indica quem é o seu povo. Um governo é quem lidera esse reino. O controle militar é quem detém a reivindicação do assentamento no momento. Cada um pode mudar separadamente.",
+          "columns": [
+            {
+              "title": "Reino do assentamento",
+              "points": [
+                "Quem é o seu povo; exibido no estandarte e no Registro.",
+                "Definido quando o assentamento é reconhecido; operadores podem reclassificá-lo.",
+                "A conquista não o altera."
+              ]
+            },
+            {
+              "title": "Governo",
+              "points": [
+                "Quem lidera o reino: líder, cargos e acordos.",
+                "Opcional; fundado uma vez por reino.",
+                "Consulte-o na página Reino."
+              ]
+            },
+            {
+              "title": "Controle militar",
+              "points": [
+                "Quem detém a reivindicação do assentamento agora, pelo Recruits.",
+                "Muda por meio de cercos e campanhas.",
+                "Nunca reescreve famílias, lares, reputação ou identidade."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "occupation",
+          "type": "paragraph",
+          "text": "Durante uma ocupação, o lado controlador e o governo civil reconhecido podem ser diferentes. Serviços civis de guilda e contratos de recuperação mantêm suas próprias regras, e um acordo sobre quem governa o assentamento (um acordo de soberania) é negociado separadamente."
+        },
+        {
+          "id": "links",
+          "type": "links",
+          "links": [
+            {
+              "kind": "task",
+              "target": "warfare.here",
+              "label": "Ver quem controla onde você está"
+            },
+            {
+              "kind": "guide",
+              "target": "political_pages"
+            },
+            {
+              "kind": "guide",
+              "target": "occupation_and_civilian_safety"
+            }
+          ]
+        }
+      ],
+      "commands": []
+    },
+    {
+      "id": "npc_identity",
+      "category": "settlements",
+      "title": "Residentes, origens e visitantes",
+      "summary": "A identidade cívica registra um lar sem tomar conta da vida de uma pessoa.",
+      "body": [
+        "MCA: Kingdoms adiciona registros separados de origem e residência a entidades elegíveis. Evidências concretas de um lar atual podem atualizar a residência cívica. Um primeiro lar conhecido pode estabelecer a origem; recém-nascidos em um assentamento reconhecido também podem receber esse assentamento como origem inicial.",
+        "Uma origem permanece histórica quando um residente se muda. A residência atual precisa ser comprovada; ver um NPC passando por um mercado não basta para declarar que ele se mudou para lá. Ausência de evidências de lar é diferente de falta de moradia, morte ou lealdade hostil.",
+        "Com o MCA instalado, nomes pessoais, genética, corações, família, personalidade e o lar do MCA continuam sendo dados do MCA. Renomear um assentamento do MCA: Kingdoms altera apenas o rótulo cívico, sem renomear residentes nem reescrever a história familiar. A nomeação para um cargo não substitui uma profissão nem inicia uma nova rotina de IA.",
+        "Algumas funções exigem um adulto vivo, carregado e com residência confirmada. Uma fase de vida desconhecida ou um NPC não carregado pode impedir uma nomeação sem indicar que o NPC esteja morto. Operadores podem inspecionar a identidade e fazer correções deliberadas de origem ou residência, mas esses comandos não são ferramentas comuns de realocação para jogadores. Jogadores registram ou mudam a própria residência com Registrar minha residência e Mudar minha residência."
+      ],
+      "commands": [
+        "/kingdoms citizen info <entity selector>",
+        "/kingdoms citizen setorigin <entity selector> \"<settlement name>\"",
+        "/kingdoms citizen setresidence <entity selector> \"<settlement name>\""
+      ],
+      "task": "citizen.inspect",
+      "operator": true
+    },
+    {
+      "id": "register_residence",
+      "task": "citizen.register_residence",
+      "category": "settlements",
+      "title": "Registrar sua residência",
+      "summary": "Registre um assentamento como seu lar cívico, verificado pelo servidor.",
+      "keywords": [
+        "residência",
+        "lar",
+        "cama",
+        "registrar",
+        "mudar de casa"
+      ],
+      "commands": [
+        "/kingdoms residence status",
+        "/kingdoms residence register",
+        "/kingdoms residence move"
+      ],
+      "blocks": [
+        {
+          "id": "journey_heading",
+          "type": "heading",
+          "text": "O registro em resumo"
+        },
+        {
+          "id": "journey",
+          "type": "diagram",
+          "alt": "Defina seu ponto de renascimento dormindo em uma cama dentro do assentamento, fique nesse assentamento, revise o que o servidor encontrou e sua residência cívica será registrada.",
+          "nodes": [
+            {
+              "id": "n0",
+              "label": "Durma em uma cama lá",
+              "item": "minecraft:red_bed"
+            },
+            {
+              "id": "n1",
+              "label": "Fique no assentamento",
+              "item": "minecraft:compass"
+            },
+            {
+              "id": "n2",
+              "label": "Revise as evidências",
+              "item": "minecraft:writable_book"
+            },
+            {
+              "id": "n3",
+              "label": "Residência registrada",
+              "item": "minecraft:name_tag"
+            }
+          ],
+          "edges": [
+            {
+              "from": "n0",
+              "to": "n1"
+            },
+            {
+              "from": "n1",
+              "to": "n2"
+            },
+            {
+              "from": "n2",
+              "to": "n3"
+            }
+          ]
+        },
+        {
+          "id": "text_0",
+          "type": "paragraph",
+          "text": "Uma residência cívica é o assentamento que o MCA: Kingdoms registra como seu lar. A fundação por residentes e os eleitorados de residentes a utilizam. Trata-se de um registro, não de uma propriedade: registrar-se não concede cargo, terreno, construção, lar de NPC, filiação a guilda nem dever de guerra, e não reivindica nada que pertença a outra pessoa."
+        },
+        {
+          "id": "text_1",
+          "type": "paragraph",
+          "text": "1. Durma em uma cama dentro do assentamento para que ela se torne seu ponto de renascimento; um ponto de renascimento definido por comando não conta. 2. Fique dentro do mesmo assentamento. 3. Abra Registrar minha residência em Tarefas do Reino. A revisão mostra o assentamento, a cama encontrada pelo servidor e o que mudará, incluindo sua origem caso você ainda não tenha uma. O servidor verifica tudo novamente quando você aplica."
+        },
+        {
+          "id": "text_2",
+          "type": "paragraph",
+          "text": "O servidor lê apenas chunks carregados e seus próprios registros. Se a cama estiver em uma área não carregada, tiver sido quebrada ou ficar fora de todos os assentamentos reconhecidos, ou se você não estiver dentro do assentamento, o pedido é recusado com o motivo e o próximo passo. Visitar, dormir ou negociar por si só nunca alteram sua residência; apenas o seu pedido explícito faz isso. Quando um provedor que registra um lar oficial de jogador está instalado, ele é usado no lugar da cama."
+        },
+        {
+          "id": "text_3",
+          "type": "paragraph",
+          "text": "Para mudá-la depois, defina sua cama no novo assentamento e abra Mudar minha residência. Uma mudança aguarda o tempo de espera do servidor após sua última alteração de residência (um dia de Minecraft no tempo do servidor, por padrão); sua origem permanece a mesma. Registrar o assentamento que você já possui não altera nada. Verificar minha residência mostra seu registro, as evidências atuais e qualquer tempo de espera. Mudar de residência nunca reescreve uma eleição já aberta nem um mandato já concedido."
+        },
+        {
+          "id": "operators",
+          "type": "callout",
+          "tone": "note",
+          "text": "Operadores ainda podem definir a residência de qualquer pessoa com Definir residência cívica e pular o tempo de espera na própria mudança. Um servidor pode desativar o registro por jogadores; nesse caso, apenas operadores e complementos registram residências."
+        },
+        {
+          "id": "more",
+          "type": "links",
+          "links": [
+            {
+              "kind": "guide",
+              "target": "found_a_government"
+            },
+            {
+              "kind": "guide",
+              "target": "npc_identity"
+            },
+            {
+              "kind": "task",
+              "target": "citizen.residence_status"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settlement_changes",
+      "category": "settlements",
+      "title": "Renomear, reatribuir ou mesclar locais",
+      "summary": "Ferramentas de operador alteram a identidade salva; elas não reconstroem o assentamento.",
+      "body": [
+        "Estes comandos exigem nível 2 de permissão de operador. Comece inspecionando o registro existente e fazendo backup do mundo antes de uma mesclagem ou reatribuição importante. Use o seletor real do assentamento; o novo nome pode conter espaços sem aspas.",
+        "O comando create registra uma identidade na sua localização atual, com raio de 16 a 512 blocos (padrão 64). O comando rename altera seu nome cívico exibido. O comando setkingdom atribui um reino explicitamente. O comando reclassify pede às regras atuais de classificação para reconsiderar um registro elegível. Os comandos lock e unlock controlam as travas automáticas de identidade do assentamento; inspecione a saída de debug antes de confiar em uma reclassificação.",
+        "O comando discover examina uma área limitada de chunks próximos, com raio de 1–32 chunks (padrão 8). É uma ferramenta de reconhecimento, não um comando para construir cidades. Use a exploração e a descoberta comuns no jogo do dia a dia. Reconciliar registros de vilas próximas mescla registros que acabam sendo partes de uma mesma vila gerada, para registros em chunks carregados ao seu redor; a revisão mostra quantos registros estão incluídos.",
+        "O comando merge direciona a identidade de origem para a de destino e mantém referências canônicas em vez de tratar um local renomeado como novo. Mesclar assentamentos duplicados mostra, antes de Aplicar, qual registro é mantido e qual é aposentado, eventuais travas, o que passa para o registro mantido, o que não é reescrito e qualquer referência que impeça a mesclagem. Isso é diferente de mesclar guildas ou anexar uma reivindicação militar. Referências de capital e instituições são verificadas: mova a sede antes da reatribuição, resolva conflitos entre ocupantes de cargos locais e suspenda explicitamente estatutos de instituições conflitantes antes de tentar novamente uma mesclagem bloqueada.",
+        "Alterar uma atribuição não transfere toda a reputação histórica nem os feitos para o novo reino. As evidências históricas mantêm seu contexto original. Não use reatribuições repetidas como mecanismo para reiniciar recompensas.",
+        "Para dar nome a um assentamento recém-criado no comando, informe primeiro o raio e depois o nome."
+      ],
+      "commands": [
+        "/kingdoms village create [radius [name...]]",
+        "/kingdoms village rename \"<settlement name>\" <new name...>",
+        "/kingdoms village setkingdom \"<settlement name>\" <kingdom definition id>",
+        "/kingdoms village reclassify \"<settlement name>\"",
+        "/kingdoms village lock \"<settlement name>\"",
+        "/kingdoms village unlock \"<settlement name>\"",
+        "/kingdoms village discover [radiusChunks]",
+        "/kingdoms village merge \"<source settlement name>\" \"<target settlement name>\"",
+        "/kingdoms village debug [village]"
+      ],
+      "task": "settlement.rename",
+      "operator": true,
+      "player_task": "settlement.inspect"
+    },
+    {
+      "id": "settlement_development",
+      "category": "settlements",
+      "title": "Desenvolver um assentamento com obras públicas",
+      "summary": "Desativado, a menos que o servidor o ative; obras são financiadas com entregas reais e construídas apenas onde permitido.",
+      "body": [
+        "O desenvolvimento de assentamentos fica desativado até que um operador configure development.mode. O modo Observar apenas explica o desenvolvimento de um assentamento com base nas construções reconhecidas e obras concluídas. Projetos permite que oficiais publiquem obras públicas financiadas pelos jogadores; uma obra financiada é um marco registrado e nada é construído. Crescimento gerenciado também constrói obras pequenas, e Economia completa adiciona um registro abstrato de bens. A aba Desenvolvimento da página Reino mostra o modo e cada obra; Consultar uma obra pública lê uma obra: o que ela ainda precisa, por que está aguardando e o que vem a seguir.",
+        "Um oficial com a atribuição Nomear oficiais no reino atual do assentamento abre Propor uma obra pública e depois Aprovar uma obra pública. Qualquer pessoa pode então usar Entregar para uma obra pública dentro desse assentamento: apenas itens simples de que a obra ainda precisa são recolhidos, nunca mais do que o necessário. Uma entrega conta imediatamente e é confirmada quando os dados do seu jogador são salvos; até lá, a obra não inicia nada que não possa desfazer, e se o servidor parar antes disso, seu inventário salvo decide, de modo que nada é retirado duas vezes nem perdido.",
+        "Uma obra proposta como construção continua sendo construção: ela só é construída em crescimento gerenciado, em um assentamento que permita isso (Permitir construções em um assentamento), nunca concluída como marco. Antes de cada bloco, o servidor verifica o modo, o consentimento do assentamento, a autoridade de quem aprovou, a dimensão, lares protegidos, construções reconhecidas e reivindicações de terreno; qualquer alteração interrompe o próximo bloco e informa o motivo. Retomar uma obra pública vistoria cada bloco ainda não construído. Uma obra é concluída depois que dois salvamentos do mundo confirmam todos os blocos em disco.",
+        "Vistoriar uma obra pública novamente só continua se todos os espaços restantes estiverem livres; um bloco colocado por outra pessoa, mesmo igual ao da obra, nunca é sobrescrito nem considerado parte dela. Reverter uma obra pública remove apenas blocos que ainda correspondam exatamente aos da obra e que suas permissões autorizem, encerrando-se assim que as remoções forem salvas. Cancelar antes de qualquer bloco ser construído reembolsa todas as entregas; depois que um bloco é construído, os materiais contam como usados. Pausar, cancelar, reverter, Parar construção em um assentamento e Resgatar reembolsos de desenvolvimento continuam funcionando mesmo quando o desenvolvimento é reduzido ou desativado.",
+        "Proteger seu lar contra construções mantém todas as obras longe do terreno ao redor da sua cama. Resgatar reembolsos de desenvolvimento devolve o que couber no seu inventário e mantém o restante devido; reembolsos de itens de um mod removido continuam devidos. Em economia completa, o registro abstrato e seu comércio entre assentamentos de reinos com um acordo são identificados como abstratos em toda parte: nenhum item ou moeda real é criado ou movido por eles, e não há imposto."
+      ],
+      "commands": [
+        "/kingdoms development inspect <settlement>",
+        "/kingdoms development operations",
+        "/kingdoms economy diagnose"
+      ],
+      "task": "development.read"
+    }
+  ]
+}

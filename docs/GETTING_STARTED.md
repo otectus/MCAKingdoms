@@ -1,4 +1,4 @@
-# MCA: Kingdoms (`0.5.4`) — Getting Started
+# MCA: Kingdoms (`0.6.1`) — Getting Started
 
 MCA: Kingdoms gives every village a persistent name, cultural kingdom, and optional town life—without forcing politics, guilds, or warfare onto peaceful worlds.
 
@@ -9,14 +9,15 @@ MCA: Kingdoms gives every village a persistent name, cultural kingdom, and optio
 | Requirement | Forge `1.20.1` | NeoForge `1.21.1` | Notes |
 | --- | --- | --- | --- |
 | **Minecraft** | `1.20.1` | `1.21.1` | Both client and server must match |
-| **Mod Loader** | **Forge `47.x`** *(built `47.4.23`)* | **NeoForge `21.1.x`** *(built `21.1.268`)* | Shared `0.5.4` feature parity |
+| **Mod Loader** | **Forge `47.x`** *(built `47.4.23`)* | **NeoForge `21.1.x`** *(built `21.1.268`)* | Shared `0.6.1` feature parity |
 | **Java** | **Java 17** | **Java 21** | Required runtime |
-| **MCA: Kingdoms** (`mcakingdoms`) | `0.5.4` | `0.5.4` | Install identical jar on client and server |
+| **MCA: Kingdoms** (`mcakingdoms`) | `0.6.1` | `0.6.0` | Install identical jar on client and server |
 | **MCA Reborn** (`mca`, *optional*) | `[7.6,)` *(+ Architectury `9.2.14` on `7.6.26`)* | `[7.7,)` | Adds village records, homes, marriages, and family trees |
+| **MCA: Conversations** (`mcaconversations`, *optional*) | `2.1.0+` *(for `0.6.0` audience)* | `2.1.0+` *(for `0.6.0` audience)* | Enables full in-dialogue governance, staffing, and atlas without opening Kingdom Hub |
 
 Choose **one** runtime jar to put in `mods/` on **both the client and the server**:
-- **`mcakingdoms-0.5.4.jar` *(Full Edition)*** — Settlements, Politics, Heraldry, Guilds, Standalone Native Warfare, Companion Bridges, and **Living Realms** (`9` TOML config files).
-- **`mcakingdoms-0.5.4-standalone.jar` *(Standalone Edition)*** — Everything above **except** Living Realms (`8` TOML config files). Safe to switch later without corrupting existing worlds or placed storage blocks.
+- **`mcakingdoms-0.6.1.jar` *(Full Edition)*** — Settlements, Politics, Conversational Governance, Heraldry, Guilds, Standalone Native Warfare, Companion Bridges, and **Living Realms** (`9` TOML config files).
+- **`mcakingdoms-0.6.1-standalone.jar` *(Standalone Edition)*** — Everything above **except** Living Realms (`8` TOML config files). Safe to switch later without corrupting existing worlds or placed storage blocks.
 
 *(Do not install `-api.jar` or `-sources.jar` in `mods/`—those are development artifacts.)*
 
@@ -48,6 +49,7 @@ Customize keys anytime under **Options → Controls → Key Binds → MCA: Kingd
    - **Book of Kingdoms (`1 Book + 1 Paper`, shapeless):** Illustrated manual with chapter search, server-synced crafting recipes, and buttons that jump directly into matching tasks.
    - **Village Ledger (`5 Paper + 1 Book + 1 Compass`):** Portable quick-open item for **Known Settlements** and quick tabs for Kingdom, Guilds, War Room, and Townstead pages.
 5. **Explore Deeper Systems When Ready:**
+   - **Governing & staffing face to face in villager dialogue (`0.6.0`):** [Conversational Governance & Staffing](CONVERSATIONAL_GOVERNANCE.md)
    - **Town life, stores & NPC rulers:** [Living Realms](LIVING_REALMS.md)
    - **Governments, charters, heraldry & succession:** [Governance and Heraldry](GOVERNANCE_AND_HERALDRY.md)
    - **Guilds, pacts & world events:** [Guilds, Warfare, and World Events](GUILDS_AND_EVOLVING_WORLD.md)

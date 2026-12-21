@@ -115,7 +115,7 @@ public final class RealmTasks {
         if ("mcakingdoms:emerald".equals(currency.id) && "emerald".equals(currency.unit)) {
             return amount == 1 ? r("market.emerald", "1 emerald") : r("market.emeralds", "%s emeralds", amount);
         }
-        return Component.literal(amount + " " + currency.unit);
+        return r("market.amount", "%s %s", amount, RealmText.currencyUnit(currency));
     }
 
     static List<Choice> nearbyStalls(Context c) {
@@ -1509,7 +1509,7 @@ public final class RealmTasks {
     }
 
     private static List<Choice> ordinaryRoleChoices(Context c) {
-        return Polity.Role.ORDINARY.stream().map(role -> Choice.of(role.name().toLowerCase(Locale.ROOT), Component.literal(RealmText.words(role.name())))).toList();
+        return Polity.Role.ORDINARY.stream().map(role -> Choice.of(role.name().toLowerCase(Locale.ROOT), RealmText.label(role))).toList();
     }
 
     private static List<Choice> vacantCourtRoles(Context c) {
@@ -1518,8 +1518,10 @@ public final class RealmTasks {
         if (realm == null || realm.origin == Polity.Origin.LEGACY_KINGDOM) return List.of();
         return Polity.Role.ORDINARY.stream()
                 .filter(role -> realm.court.officials.get(role) == null)
-                .map(role -> Choice.of(role.name().toLowerCase(Locale.ROOT), Component.literal(RealmText.words(role.name())),
-                        Component.literal(RealmService.hasOpenOfferForRole(state(c), rid, role) ? "Offer pending" : "Vacant")))
+                .map(role -> Choice.of(role.name().toLowerCase(Locale.ROOT), RealmText.label(role),
+                        RealmService.hasOpenOfferForRole(state(c), rid, role)
+                                ? r("court.offer_pending", "Offer pending")
+                                : r("court.vacant", "Vacant")))
                 .toList();
     }
 
@@ -1531,8 +1533,8 @@ public final class RealmTasks {
         for (Polity.Role role : Polity.Role.ORDINARY) {
             var holder = realm.court.officials.get(role);
             if (holder != null) {
-                out.add(Choice.of(role.name().toLowerCase(Locale.ROOT), Component.literal(RealmText.words(role.name())),
-                        Component.literal("Held by " + holder.name)));
+                out.add(Choice.of(role.name().toLowerCase(Locale.ROOT), RealmText.label(role),
+                        r("court.held_by", "Held by %s", holder.name)));
             }
         }
         return out;
@@ -1558,7 +1560,7 @@ public final class RealmTasks {
         var out = new ArrayList<Choice>();
         for (var e : realm.court.officials.entrySet()) {
             if (e.getKey().isOrdinary() && e.getValue() != null && e.getValue().player && pid.equals(e.getValue().id)) {
-                out.add(Choice.of(e.getKey().name().toLowerCase(Locale.ROOT), Component.literal(RealmText.words(e.getKey().name()))));
+                out.add(Choice.of(e.getKey().name().toLowerCase(Locale.ROOT), RealmText.label(e.getKey())));
             }
         }
         return out;
@@ -1572,8 +1574,10 @@ public final class RealmTasks {
             if (!o.open() || s.clock >= o.expiresAt) continue;
             if (o.candidate == null || !o.candidate.player || !pid.equals(o.candidate.id)) continue;
             var realm = s.realms.get(o.realm);
-            out.add(Choice.of(o.id.toString(), Component.literal(RealmText.words(o.role.name()) + " · " + (realm == null ? "" : realm.name)),
-                    Component.literal(o.kind.toLowerCase(Locale.ROOT))));
+            Component kind = "REPLACE".equalsIgnoreCase(o.kind)
+                    ? r("court.offer_kind.replace", "Replacement")
+                    : r("court.offer_kind.appoint", "Appointment");
+            out.add(Choice.of(o.id.toString(), r("court.offer_choice", "%s · %s", RealmText.label(o.role), realm == null ? "" : realm.name), kind));
         }
         return out;
     }
@@ -1586,8 +1590,8 @@ public final class RealmTasks {
             if (!o.open() || s.clock >= o.expiresAt) continue;
             if (!pid.equals(o.issuer) && !RealmService.can(c.server(), o.realm, pid, Polity.Power.APPOINT)) continue;
             var realm = s.realms.get(o.realm);
-            out.add(Choice.of(o.id.toString(), Component.literal(RealmText.words(o.role.name()) + " · " + (realm == null ? "" : realm.name)),
-                    Component.literal("Candidate: " + (o.candidate == null ? "?" : o.candidate.name))));
+            out.add(Choice.of(o.id.toString(), r("court.offer_choice", "%s · %s", RealmText.label(o.role), realm == null ? "" : realm.name),
+                    r("court.candidate", "Candidate: %s", o.candidate == null ? "?" : o.candidate.name)));
         }
         return out;
     }
@@ -1597,8 +1601,8 @@ public final class RealmTasks {
         var realm = RealmService.realmAt(c.player.serverLevel(), c.player.blockPosition()).orElse(null);
         if (realm == null) return List.of();
         return RealmPetitions.availableFavors(s, realm.id, c.player.getUUID()).stream()
-                .map(f -> Choice.of(f.id.toString(), Component.literal("Favour (" + f.origin + ")"),
-                        Component.literal("Expires day " + ((f.expires / RealmState.DAY) + 1))))
+                .map(f -> Choice.of(f.id.toString(), r("favor.choice", "Favour (%s)", f.origin),
+                        r("favor.expires", "Expires %s", RealmText.day(f.expires))))
                 .toList();
     }
 
@@ -1610,7 +1614,7 @@ public final class RealmTasks {
             if (p.status != Conflict.PetitionStatus.OPEN) continue;
             if (!RealmService.can(c.server(), p.realm, pid, Polity.Power.GOVERN)) continue;
             var realm = s.realms.get(p.realm);
-            out.add(Choice.of(p.id.toString(), Component.literal(RealmText.words(p.kind.name()) + " · " + p.playerName),
+            out.add(Choice.of(p.id.toString(), r("court.offer_choice", "%s · %s", enumLabel(p.kind), p.playerName),
                     Component.literal((realm == null ? "" : realm.name + ": ") + p.text)));
         }
         return out;
@@ -1623,7 +1627,7 @@ public final class RealmTasks {
         for (var p : s.petitions.values()) {
             if (p.status != Conflict.PetitionStatus.OPEN || !pid.equals(p.player)) continue;
             var realm = s.realms.get(p.realm);
-            out.add(Choice.of(p.id.toString(), Component.literal(RealmText.words(p.kind.name()) + " · " + (realm == null ? "" : realm.name)),
+            out.add(Choice.of(p.id.toString(), r("court.offer_choice", "%s · %s", enumLabel(p.kind), realm == null ? "" : realm.name),
                     Component.literal(p.text)));
         }
         return out;

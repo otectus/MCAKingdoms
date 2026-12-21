@@ -1,0 +1,68 @@
+{
+  "entries": [
+    {
+      "id": "glossary",
+      "category": "reference",
+      "title": "Glossário em linguagem simples",
+      "summary": "Explica os termos técnicos ainda usados nas telas e comandos existentes.",
+      "body": [
+        "Estatuto: as regras acordadas que estabelecem um governo ou reconhecem uma instituição. Instituição: um local cívico oficialmente reconhecido. Capítulo: uma filial local de uma organização. Contato: um residente específico que pode oferecer os serviços dela.",
+        "Reputação: uma pontuação mantida com um reino ou uma organização específica. Feito: um serviço distinto e verificado registrado para progressão. Patente: um nível de filiação com direitos definidos. Honraria: uma condecoração política, que pode ser concedida de forma discricionária ou conquistada por meio de serviço verificado.",
+        "Mandato: uma concessão explícita de permissão feita por um líder. Ratificar: assinar em nome de um governo com autoridade para isso. Soberania: domínio político reconhecido. Controlador: o detentor ou ocupante militar nativo. Interregno: um período sem líder atual. Regente: um substituto temporário autorizado segundo uma regra adotada.",
+        "Novação: transferir uma obrigação aceita seguindo o processo suportado e aprovado pelo responsável (Transferir trabalho aceito em Tarefas do Reino). Registro-lápide: um registro mantido para explicar que uma identidade antiga foi fundida ou encerrada. Redirecionamento: uma forma estável de resolver um ID antigo para a identidade atual sem copiar todo o histórico de reputação.",
+        "Provedor: o mod que realmente detém um fato ou ação, como o MCA para casamentos ou o Recruits para tropas. Comprovante: prova salva de uma operação específica concluída. Revisão: a versão de um registro que você inspecionou. Intenção: um plano salvo que registra qual operação está sendo tentada para permitir recuperação segura em caso de interrupção.",
+        "CAS ou concorrência otimista: recusar uma gravação caso o registro tenha mudado desde que você o leu. Época: a identidade de uma geração do histórico de comprovantes de um provedor. Reconciliação: o reconhecimento, por um operador, de um estado nativo existente já verificado; não é um reparo automático nem prova de que o resultado originalmente solicitado aconteceu.",
+        "Alocação de mobilização: um destaque temporário de um recruta que você já controla. Encerrar o destaque restaura as ordens originais suportadas dele; isso não significa demitir esse recruta."
+      ],
+      "commands": []
+    },
+    {
+      "id": "when_something_is_blocked",
+      "category": "reference",
+      "title": "Quando uma ação é bloqueada",
+      "summary": "Relacione a mensagem ao próximo passo útil.",
+      "body": [
+        "Registro alterado ou revisão desatualizada: reabra a tarefa de leitura ou inspeção, leia os novos termos e o status e, só então, decida se deve agir. É esperado que o servidor recuse um formulário obsoleto em vez de adivinhar sua intenção.",
+        "Autoridade ausente: verifique o reino, o cargo ou mandato, o escopo do assentamento e quem realmente está executando a ação. Peça ao líder ou titular do cargo apropriado. Patente de guilda não é comando militar, e o status de operador não concede automaticamente autoridade para assinatura diplomática.",
+        "Contato ou construção indisponível: visite o contato real nas proximidades, verifique se ele está vivo e elegível e peça ao responsável que restaure a oficina real ou a instituição reconhecida. Selecionar uma pessoa que não está mais carregada no mundo não a carrega para você. Uma nomeação válida não substitui a ausência de comprovação da construção.",
+        "Reputação ou feitos insuficientes: leia as rotas de membro e independente daquele serviço específico. Faça trabalhos elegíveis diferentes. Repetir um trabalho já creditado pode pagar normalmente, mas não gera mais feitos distintos de guilda.",
+        "Provedor indisponível ou definição ausente: peça ao operador para verificar versões, patches de mods complementares, conteúdo, configurações e diagnósticos. Seu trabalho aceito pode permanecer suspenso. Isso é diferente de ser pessoalmente inelegível; mudar de raça, divindade ou reputação não é uma solução geral.",
+        "Salvamento indisponível, confirmação pendente ou dados somente leitura: pare de repetir alterações de recompensa ou de propriedade. Inspecione a operação mantida e use a tarefa de recuperação correspondente com o executor original quando necessário. Se o status estiver ambíguo ou a contabilidade divergir, um operador precisará revisar. Não exclua arquivos auxiliares (sidecars) nem duplique um contrato para fazer o aviso desaparecer.",
+        "Sem resposta: a interface pode tentar novamente com segurança usando a solicitação mantida. Atualize e inspecione antes de fazer uma nova solicitação com consequências; a ausência de resposta não prova que a ação original falhou.",
+        "Líder ou governante ainda vê Mercador na Planta da Vila do MCA: o reconhecimento de patente por cargo do reino se aplica por vila vinculada na tela da Planta da Vila e nos controles do servidor, sem gravar progresso de missões do MCA nem definir substituições globais de patente. As tarefas de aldeão conquistadas no MCA permanecem nativas; confira Recursos deste servidor se a sincronização da Planta da Vila indicar uma compilação incompatível do MCA."
+      ],
+      "commands": [],
+      "task": "help.available"
+    },
+    {
+      "id": "privacy_and_multiplayer",
+      "category": "reference",
+      "title": "Multijogador, consentimento e privacidade",
+      "summary": "Sua visualização e suas permissões são verificadas para o seu jogador, todas as vezes.",
+      "body": [
+        "Sua página de guilda mostra sua própria reputação, seus feitos e seu histórico privado de serviço. As páginas políticas filtram petições, propostas e votos. A descoberta filtra locais. Uma captura de tela, um ID copiado ou um comando salvo de outro jogador não transfere as permissões dele.",
+        "Quando dois jogadores escolhem desfechos opostos, o servidor usa a versão registrada e a resolução salva para aceitar no máximo um resultado final compartilhado. O trabalho nativo concluído e a recompensa de cada participante permanecem com o provedor de missões. Escolhas compartilhadas do mundo e pagamento individual por serviço não são a mesma transação.",
+        "Algumas ações exigem consentimento independente: dois governos assinando um pacto de proteção, duas autoridades organizacionais aceitando uma fusão, ambas as partes concordando com a transferência de um recruta ou os participantes aceitando um cenário dramático elaborado. Não presuma que proximidade, casamento, aliança ou pertencer à mesma guilda substituam essas etapas.",
+        "Um operador do servidor tem poderes de manutenção, mas deve usar as ferramentas explícitas de reparo e registrar os motivos. A reconciliação de uma transferência por um operador confirma o estado nativo revisado; ela não confisca secretamente as tropas de outro jogador nem sobrescreve a contagem de unidades.",
+        "A identidade comum de um reino e um fato público de governo podem ficar visíveis enquanto uma petição pessoal, oportunidade familiar, questão legal ou destino ainda não descoberto permanecem privados. Use as páginas autorizadas em vez de pedir listagens globais de registros ocultos."
+      ],
+      "commands": []
+    },
+    {
+      "id": "feature_map",
+      "category": "reference",
+      "title": "Encontre a tarefa certa",
+      "summary": "Pressione {key:tasks}, busque pelo seu objetivo e escolha registros nomeados das partes do mundo que você tem permissão para conhecer.",
+      "body": [
+        "Pressione {key:tasks} e busque pelo seu objetivo. Assentamentos reúne locais próximos e conhecidos, reinos e residência cívica. Governo reúne cargos, mandatos, acordos, petições, instituições, honrarias, sucessão, casas, histórico, eleições e regência. Guildas e serviço reúne filiação a guildas, elegibilidade, apresentações, capítulos, contatos, qualificações, encomendas, hospitalidade e oficinas.",
+        "Guerra e Exploração reúne inspeção de controle militar, campanhas, acordos, ordens temporárias para recrutas, trabalho de recuperação civil, locais, rotas, encontros e acesso neutro a recursos. Os botões da Sala de Guerra abrem diretamente a tarefa correspondente no servidor; eles não montam um comando de chat.",
+        "Evolução, Proteção, Transferências e Eventos mundiais reúnem consulta e contribuições de cenários, boletins, deveres de proteção, apresentações familiares, transferências negociadas de recrutas, eventos mundiais e recuperação. Organizações reúne fundação por estatuto, consentimento de fusão, saída opcional de membros, transferência de trabalho aceito, finalização e dissolução. Cada seletor segue as mesmas regras de privacidade do serviço responsável.",
+        "Jogadores com nível de permissão 2 também veem tarefas de Administração e Reputação. Elas reúnem criação e correção de assentamentos, identidade cívica, recarregamento de definições, configuração e regiões de evolução, criação de locais e rotas, diagnósticos, correção e migração de reputação e reconciliação protegida de transferências. Tarefas de operador não aparecem no catálogo de um jogador comum.",
+        "Digite algumas palavras na busca, selecione as opções nomeadas, revise e aplique. Opções ausentes geralmente significam que o local ainda não foi descoberto, um participante está offline, falta autoridade ou consentimento, um pré-requisito está incompleto ou um provedor opcional está indisponível. Abra a tarefa de leitura ou inspeção relacionada para ver a explicação atual; Recursos deste servidor mostra quais recursos estão ativados neste servidor.",
+        "Para jogadores veteranos que procuram o índice completo de tarefas: pressione {key:tasks} para ver primeiro a página Início (a história do seu assentamento, uma ação principal, Diário e Índice). Escolha Índice ou pressione Ctrl + F (ou /) para buscar entre todas as tarefas permitidas, ou defina Tarefas do Reino abre em: Todas as tarefas em Opções."
+      ],
+      "commands": [],
+      "task": "*"
+    }
+  ]
+}

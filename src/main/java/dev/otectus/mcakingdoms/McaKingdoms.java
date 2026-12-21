@@ -505,6 +505,10 @@ public final class McaKingdoms {
     public void playerLoggedOut(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
         BED_PROMPTS.remove(event.getEntity().getUUID());
         dev.otectus.mcakingdoms.territory.HomelandMapService.forgetPlayer(event.getEntity().getUUID());
+        if (event.getEntity().getServer() != null) {
+            dev.otectus.mcakingdoms.evolution.RecruitTransferService.forgetPlayer(
+                    event.getEntity().getServer(), event.getEntity().getUUID());
+        }
     }
 
     @SubscribeEvent
@@ -515,6 +519,10 @@ public final class McaKingdoms {
     @SubscribeEvent
     public void serverStopped(ServerStoppedEvent event) {
         BED_PROMPTS.clear();
+        dev.otectus.mcakingdoms.compat.mca.McaVillageNameSync.clear();
+        dev.otectus.mcakingdoms.compat.recruits.RecruitsEvents.clear();
+        dev.otectus.mcakingdoms.compat.livingvillages.LvHooks.clear();
+        dev.otectus.mcakingdoms.evolution.RecruitTransferService.clearServer(event.getServer());
         dev.otectus.mcakingdoms.compat.mca.McaBlueprintRankService.clearAll();
         dev.otectus.mcakingdoms.steward.StewardApproachManager.clear();
         // The final save has been queued: every store write completes before the server is gone.

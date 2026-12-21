@@ -95,8 +95,10 @@ public final class HomelandsMapScreen extends Screen {
                 .bounds(leftX + (zoomW + 4) * 2, btnY, zoomW + 4, 18)
                 .tooltip(Tooltip.create(tr("zoom.16384", "Show 16,384 × 16,384 blocks across"))).build());
 
+        int refreshX = leftX + (zoomW + 4) * 3 + 6;
+        int refreshW = Math.max(54, Math.min(82, leftX + leftW - refreshX));
         refreshBtn = addRenderableWidget(BookButton.builder(tr("refresh", "Refresh"), b -> requestMap())
-                .bounds(leftX + (zoomW + 4) * 3 + 6, btnY, 54, 18).build());
+                .bounds(refreshX, btnY, refreshW, 18).build());
         patternBtn = addRenderableWidget(BookButton.builder(patternLabel(), b -> togglePatterns())
                 .bounds(spread ? rightX : leftX, spread ? btnY : folio.bottom() - 56, 92, 18)
                 .tooltip(Tooltip.create(tr("patterns.help", "Overlay distinct geometric patterns so similar heraldic colors stay distinguishable."))).build());
@@ -105,13 +107,13 @@ public final class HomelandsMapScreen extends Screen {
         if (spread) {
             ledgerBtn = addRenderableWidget(BookButton.builder(tr("open_ledger", "Known Settlements"),
                     b -> ClientPresentationState.openLedger(this))
-                    .bounds(rightX, footerY, Math.min(130, rightW - 70), 20).build());
+                    .bounds(rightX, footerY, Math.min(168, rightW - 70), 20).build());
             addRenderableWidget(BookButton.builder(tr("close", "Close"), b -> onClose())
                     .bounds(rightX + rightW - 64, footerY, 64, 20).build());
         } else {
             ledgerBtn = addRenderableWidget(BookButton.builder(tr("open_ledger", "Known Settlements"),
                     b -> ClientPresentationState.openLedger(this))
-                    .bounds(leftX, footerY, Math.min(130, leftW - 70), 20).build());
+                    .bounds(leftX, footerY, Math.min(168, leftW - 70), 20).build());
             addRenderableWidget(BookButton.builder(tr("close", "Close"), b -> onClose())
                     .bounds(leftX + leftW - 64, footerY, 64, 20).build());
         }

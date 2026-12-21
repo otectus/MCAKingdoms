@@ -68,7 +68,7 @@ public final class RealmViews {
             if (res.usableForPayment()) {
                 long money = currency.value(res.store().contents);
                 long reserved = Stores.reservedMoney(res.store());
-                out.add(t("realm.mcakingdoms.view.realm.treasury", "Treasury: %s %s held (%s reserved for commitments). Bills and promises are not counted.", money, currency.unit, reserved));
+                out.add(t("realm.mcakingdoms.view.realm.treasury", "Treasury: %s %s held (%s reserved for commitments). Bills and promises are not counted.", money, RealmText.currencyUnit(currency), reserved));
             } else {
                 out.add(t("realm.mcakingdoms.view.realm.treasury.unavailable", "Treasury: unavailable (%s).", TreasuryResolver.reasonComponent(res)).copy().withStyle(ChatFormatting.YELLOW));
             }
@@ -156,10 +156,10 @@ public final class RealmViews {
             String settName = tp.settlement == null ? "?" : dev.otectus.mcakingdoms.interaction.Names.settlement(server, tp.settlement);
             if (tp.closedAt >= 0 && tp.kind == FiscalModel.TaxpayerKind.RESIDENT && owed > 0) {
                 out.add(t("realm.mcakingdoms.view.taxes.former_residence", "Former residence in %s (%s) — owed now %s %s (closed).",
-                        realmName, settName, owed, currency.unit));
+                        realmName, settName, owed, RealmText.currencyUnit(currency)));
             } else {
                 out.add(t("realm.mcakingdoms.view.taxes.registration", "%s in %s%s — owed now %s %s.", RealmText.label(tp.kind), realmName,
-                        tp.closedAt >= 0 ? " (closed)" : "", owed, currency.unit));
+                        tp.closedAt >= 0 ? t("realm.mcakingdoms.view.taxes.closed_suffix", " (closed)") : Component.empty(), owed, RealmText.currencyUnit(currency)));
             }
             var hold = s.fiscalHolds.get(tp.id);
             if (hold != null && hold.active) {
@@ -174,7 +174,7 @@ public final class RealmViews {
             }
             if (tp.purse != null) out.add(t("realm.mcakingdoms.view.taxes.autopay", "  Autopay from your strongbox: up to %s per period.", tp.autopayCap));
             long pendingTax = Fiscal.pendingTaxPayment(s, tp.id);
-            if (pendingTax > 0) out.add(t("realm.mcakingdoms.view.taxes.pending_payment", "  Pending payment awaiting save: %s %s.", pendingTax, currency.unit));
+            if (pendingTax > 0) out.add(t("realm.mcakingdoms.view.taxes.pending_payment", "  Pending payment awaiting save: %s %s.", pendingTax, RealmText.currencyUnit(currency)));
             for (var a : s.assessments.values()) {
                 if (!tp.id.equals(a.taxpayer) || a.outstanding() == 0) continue;
                 out.add(t("realm.mcakingdoms.view.taxes.bill", "  • %s, period %s: %s due %s (principal %s, fines %s, paid %s)%s.", RealmText.label(a.basis), a.period + 1, a.outstanding(),
@@ -226,8 +226,8 @@ public final class RealmViews {
         var o = Fiscal.inForce(s, r.id, s.clock).orElse(null);
         if (o != null) {
             out.add(t("realm.mcakingdoms.view.budget.ordinance", "Ordinance v%s (%s), effective %s: production levy %s, trade tax %s, business tax %s, residence dues %s.",
-                    o.version, o.preset, RealmText.day(o.effectiveFrom), RealmText.percent(o.productionLevyBp), RealmText.percent(o.tradeTaxBp), RealmText.percent(o.businessTaxBp), o.residenceDue));
-            o.serviceShares.forEach((use, share) -> out.add(t("realm.mcakingdoms.view.budget.share", "• %s: %s of collected money.", RealmText.words(use), RealmText.percent(share))));
+                    o.version, RealmText.budgetPreset(o.preset), RealmText.day(o.effectiveFrom), RealmText.percent(o.productionLevyBp), RealmText.percent(o.tradeTaxBp), RealmText.percent(o.businessTaxBp), o.residenceDue));
+            o.serviceShares.forEach((use, share) -> out.add(t("realm.mcakingdoms.view.budget.share", "• %s: %s of collected money.", RealmText.budgetUse(use), RealmText.percent(share))));
         }
         long collected = Fiscal.collectedReceipts(s, r.id, Math.max(0, s.clock - 24 * RealmState.DAY), s.clock + 1);
         out.add(t("realm.mcakingdoms.view.budget.collected", "Collected in the last 24 days: %s (money only; goods are shown in the ledger).", collected));
@@ -261,36 +261,47 @@ public final class RealmViews {
         RealmState s = store.read();
         List<Component> out = new ArrayList<>();
         out.add(heading(t("realm.mcakingdoms.view.status.title", "Living Realms")));
-        out.add(Component.literal("Store: " + (store.writable() ? "writable" : "READ-ONLY: " + store.diagnostic()) + "; revision " + s.revision + "; clock " + s.clock
-                + " (day " + (s.day() + 1) + "); epoch " + s.epoch));
-        out.add(Component.literal("Realms " + s.realms.size() + ", enrolled settlements " + s.enrollment.size() + ", people " + s.people.size() + ", stores " + s.stores.size()));
+        Component storeState = store.writable()
+                ? t("realm.mcakingdoms.view.status.writable", "writable")
+                : t("realm.mcakingdoms.view.status.readonly", "READ-ONLY: %s", store.diagnostic());
+        out.add(t("realm.mcakingdoms.view.status.store", "Store: %s; revision %s; clock %s (day %s); epoch %s",
+                storeState, s.revision, s.clock, s.day() + 1, s.epoch));
+        out.add(t("realm.mcakingdoms.view.status.counts", "Realms %s, enrolled settlements %s, people %s, stores %s",
+                s.realms.size(), s.enrollment.size(), s.people.size(), s.stores.size()));
         long waitingOrders = s.orders.values().stream().filter(o -> o.status == Society.OrderStatus.WAITING).count();
-        out.add(Component.literal("Work orders " + s.orders.size() + " (" + waitingOrders + " waiting), projects " + s.projects.size() + ", caravans " + s.caravans.size()
-                + ", contracts " + s.contracts.size() + ", jobs " + s.jobs.size()));
+        out.add(t("realm.mcakingdoms.view.status.work", "Work orders %s (%s waiting), projects %s, caravans %s, contracts %s, jobs %s",
+                s.orders.size(), waitingOrders, s.projects.size(), s.caravans.size(), s.contracts.size(), s.jobs.size()));
         long pending = s.stores.values().stream().mapToLong(x -> x.unconfirmed.size()).sum();
-        out.add(Component.literal("Unconfirmed player transfers " + pending + ", world edits owed " + s.worldEdits.size() + ", travellers " + s.travel.size()));
+        out.add(t("realm.mcakingdoms.view.status.transfers", "Unconfirmed player transfers %s, world edits owed %s, travellers %s",
+                pending, s.worldEdits.size(), s.travel.size()));
         long waiting = s.events.values().stream().filter(e -> e.status == Conflict.EventStatus.WAITING).count();
         long admitted = s.events.values().stream().filter(e -> e.status == Conflict.EventStatus.ADMITTED).count();
-        out.add(Component.literal("Major events: " + waiting + " waiting for an affiliated player, " + admitted + " admitted and running"));
-        out.add(Component.literal("Taxpayers " + s.taxpayers.size() + ", open cases " + s.cases.values().stream().filter(c -> c.stage != FiscalModel.Stage.RESOLVED).count()
-                + ", warrants " + s.warrants.size() + ", custody " + s.custody.size() + ", charters " + s.charters.size() + ", missions " + s.missions.size()));
-        out.add(Component.literal("Currency: " + CurrencyResolver.resolve().reason() + "; scheduler pass " + RealmRuntime.lastPassMicros() + " µs (worst " + RealmRuntime.worstPassMicros() + " µs)"));
+        out.add(t("realm.mcakingdoms.view.status.events", "Major events: %s waiting for an affiliated player, %s admitted and running", waiting, admitted));
+        out.add(t("realm.mcakingdoms.view.status.fiscal", "Taxpayers %s, open cases %s, warrants %s, custody %s, charters %s, missions %s",
+                s.taxpayers.size(), s.cases.values().stream().filter(c -> c.stage != FiscalModel.Stage.RESOLVED).count(),
+                s.warrants.size(), s.custody.size(), s.charters.size(), s.missions.size()));
+        out.add(t("realm.mcakingdoms.view.status.currency", "Currency: %s; scheduler pass %s µs (worst %s µs)",
+                RealmText.currencyReason(CurrencyResolver.resolve().reason()), RealmRuntime.lastPassMicros(), RealmRuntime.worstPassMicros()));
         // 0.4.1: store files are written in the background; a pass's world effects wait for its write.
-        out.add(Component.literal("Store writes queued " + dev.otectus.mcakingdoms.persistence.StoreWriter.pending() + "; scheduler effects waiting for their write "
-                + store.waitingEffects() + (store.waitingEffects() > 0 ? " (oldest " + store.oldestWaitMillis() + " ms)" : "")));
+        Component oldest = store.waitingEffects() > 0
+                ? t("realm.mcakingdoms.view.status.writes_oldest", " (oldest %s ms)", store.oldestWaitMillis())
+                : Component.empty();
+        out.add(t("realm.mcakingdoms.view.status.writes", "Store writes queued %s; scheduler effects waiting for their write %s%s",
+                dev.otectus.mcakingdoms.persistence.StoreWriter.pending(), store.waitingEffects(), oldest));
         out.addAll(dev.otectus.mcakingdoms.compat.companions.CompanionContracts.health(server));
         var report = TreasuryResolver.diagnoseAll(s);
-        out.add(Component.literal("Treasuries (dry-run): " + report.validRealms() + " valid, " + report.repairableRealms()
-                + " repairable, " + report.pendingNoHostRealms() + " awaiting host, " + report.quarantinedRealms()
-                + " quarantined, " + report.inactiveRealms() + " inactive; " + report.heldCases() + " held cases, "
-                + report.pendingSeeds() + " pending seeds"));
+        out.add(t("realm.mcakingdoms.view.status.treasuries", "Treasuries (dry-run): %s valid, %s repairable, %s awaiting host, %s quarantined, %s inactive; %s held cases, %s pending seeds",
+                report.validRealms(), report.repairableRealms(), report.pendingNoHostRealms(),
+                report.quarantinedRealms(), report.inactiveRealms(), report.heldCases(), report.pendingSeeds()));
         for (var attn : report.attention()) {
-            out.add(Component.literal("  • Realm " + attn.realmId() + " [" + attn.status() + "] " + attn.reasonKey()
-                    + (attn.candidates().isEmpty() ? "" : " stores=" + attn.candidates())
-                    + (attn.details().isEmpty() ? "" : " — " + String.join("; ", attn.details())))
+            Component storesPart = attn.candidates().isEmpty() ? Component.empty()
+                    : t("realm.mcakingdoms.view.status.treasury_stores", " stores=%s", String.valueOf(attn.candidates()));
+            String detailsPart = attn.details().isEmpty() ? "" : " — " + String.join("; ", attn.details());
+            out.add(t("realm.mcakingdoms.view.status.treasury_attention", "  • Realm %s [%s] %s%s%s",
+                    attn.realmId().toString(), attn.status().name(), attn.reasonKey(), storesPart, detailsPart)
                     .withStyle(attn.status() == TreasuryResolver.Status.QUARANTINED ? ChatFormatting.YELLOW : ChatFormatting.GRAY));
         }
-        RealmRuntime.failures().forEach((k, v) -> out.add(Component.literal("Paused subsystem " + k + ": " + v).withStyle(ChatFormatting.RED)));
+        RealmRuntime.failures().forEach((k, v) -> out.add(t("realm.mcakingdoms.view.status.paused", "Paused subsystem %s: %s", k, v).withStyle(ChatFormatting.RED)));
         return out;
     }
 }

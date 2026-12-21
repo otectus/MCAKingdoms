@@ -1,0 +1,29 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "waystone_names",
+      "category": "settlements",
+      "task": "waystones.status",
+      "title": "Nomes de waystones",
+      "summary": "Com o Waystones instalado, uma nova waystone dentro de um assentamento adota o nome do assentamento; o nome que você der a ela é sempre mantido.",
+      "keywords": [
+        "waystones",
+        "waystone",
+        "nome",
+        "renomear",
+        "teleporte",
+        "viagem"
+      ],
+      "body": [
+        "Quando uma waystone comum dentro de um assentamento reconhecido precisa de um nome pela primeira vez, ela adota o nome do assentamento: uma waystone encontrada no mundo ao ser ativada pela primeira vez, e uma waystone que você coloca, antes que sua tela de configurações se abra, para que você possa alterá-lo imediatamente. Vilas do Millénaire e colônias do MineColonies também contam como assentamentos. Se outra waystone já tiver esse nome, a nova recebe um número, como Oakfield (2), ou, se o servidor tiver escolhido essa opção, sua direção em relação ao centro, como Oakfield North. O servidor também pode adicionar o reino ou o bioma ao nome e considerar waystones a alguns blocos fora da fronteira.",
+        "Um nome que você der a uma waystone na tela de configurações do próprio Waystones é seu para sempre: o nome do assentamento nunca é colocado de volta, mesmo que você tenha digitado as mesmas palavras. Quando um assentamento é renomeado, as waystones que ainda carregam o nome dado por ele acompanham o novo nome; uma waystone renomeada por você não muda. Uma waystone que o Waystones tenha nomeado aleatoriamente antes de sua vila ser reconhecida adota o nome do assentamento assim que a vila for reconhecida, desde que ninguém a tenha renomeado. Sharestones, placas de teleporte e portstones mantêm o comportamento próprio do Waystones.",
+        "Ativar uma waystone, ou viajar até uma, conta como descobrir seu assentamento, e a página do assentamento no Registro de Vilas lista as waystones que você ativou lá. Um servidor pode emitir um aviso, cobrar mais ou recusar viagens para um assentamento ocupado ou sob cerco; jogadores no modo Criativo e operadores nunca são afetados, e um salvo-conduto ou um acordo de hospitalidade dispensa essa restrição. Por que esta waystone tem este nome explica a waystone ao seu lado; Nomear waystone como o assentamento dá a ela esse nome quando o Waystones permite que você a edite."
+      ],
+      "commands": [
+        "/kingdoms waystones status",
+        "/kingdoms waystones backfill"
+      ]
+    }
+  ]
+}

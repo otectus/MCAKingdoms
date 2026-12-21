@@ -40,6 +40,12 @@ public final class FieldCommandClient {
                 FieldHudOverlay::receive);
         FieldCommandNetwork.setMapReceiver(WarRoomV2Screen::onMapSnapshot);
         FieldCommandNetwork.setV2Receiver(WarRoomV2Screen::onV2Snapshot);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
+                (net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut e) -> pendingWheelParent = null);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
+                (net.minecraftforge.client.event.ScreenEvent.Closing e) -> {
+                    if (e.getScreen() == pendingWheelParent) pendingWheelParent = null;
+                });
     }
 
     public static void requestOpenWheelFrom(Screen parent) {

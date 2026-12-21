@@ -1,0 +1,158 @@
+{
+  "entries": [
+    {
+      "id": "operator_overview",
+      "category": "operators",
+      "title": "Administre um mundo com segurança",
+      "summary": "Mantenha a configuração, a autoridade dos jogadores e a recuperação como tarefas separadas.",
+      "body": [
+        "Comandos de operador normalmente exigem nível de permissão 2. Tarefas do Reino exibe aos operadores tarefas adicionais de administração e reputação. Elas usam opções nomeadas de assentamento, pessoa, região, migração e reconciliação. As revisões e impressões digitais de reconciliação acompanham a seleção revisada e não podem ser digitadas nem adivinhadas na interface. Comece pela Saúde do Servidor: ela mostra as chaves de recursos, os provedores instalados, a permissão de gravação dos dados salvos, o quanto cada coleção de registros está preenchida, a última recarga de definições, a migração do Ultima nesta inicialização e a atividade de descoberta e reconciliação.",
+        "Algumas tarefas úteis ainda exigem um jogador conectado porque usam a localização desse jogador, a entidade selecionada, o conhecimento privado ou a autoridade política dele. Executar pelo console do servidor nem sempre é equivalente. Os comandos continuam sendo uma interface opcional equivalente para automação.",
+        "Comece pelas definições e integrações; depois, registre ou descubra assentamentos reais, estabeleça os governos necessários, reconheça instituições adequadas e nomeie contatos reais. Ative a evolução opcional do mundo somente quando desejar. Depois que um mundo adere a esse recurso, todo assentamento de um reino com governo passa a ser uma região elegível por padrão (autoEligibleRegions); pause os que você não quiser incluir. Não atribua a si mesmo todos os cargos políticos apenas para fazer uma verificação diagnóstica.",
+        "Antes de migrar ou reparar, interrompa o jogo normal e faça backup do mundo inteiro em conjunto: dados do nível, arquivos auxiliares de world/data, dimensões, regiões de entidades e playerdata. Missões nativas, inventários, registros políticos e tropas podem abranger vários arquivos. Restaurar apenas um registro de recibos não equivale a reverter o mundo.",
+        "Uma falha de salvamento ou de provedor deve preservar a operação pendente, em vez de simular sucesso. Leia o registro exato do proprietário e identifique se o efeito nativo já aconteceu. Use a tarefa correspondente de nova tentativa, confirmação, restauração, liberação, novação ou reconciliação administrativa. Nunca exclua as evidências apenas para remover uma mensagem de erro.",
+        "Mantenha as explicações aos jogadores curtas e privadas. Diagnósticos detalhados de versão, migração e esquema pertencem ao operador; eles não devem ser divulgados em diálogos de NPCs nem usados para revelar escolhas privadas de outro jogador."
+      ],
+      "commands": [
+        "/kingdoms health",
+        "/kingdoms help [topic]",
+        "/kingdoms integrations",
+        "/kingdoms reload",
+        "/kingdoms faction diagnostics",
+        "/kingdoms politics diagnose \"<kingdom name>\""
+      ],
+      "task": "administration.health",
+      "operator": true,
+      "player_task": "help.available"
+    },
+    {
+      "id": "configuration",
+      "category": "operators",
+      "title": "Configuração e chaves de recursos",
+      "summary": "Saiba qual configuração controla cada parte antes de diagnosticar um comportamento ausente.",
+      "body": [
+        "A configuração comum base, mcakingdoms-common.toml, controla a descoberta de assentamentos. Os padrões incluem um raio de assentamento de 64 blocos, um raio de busca de pontos de interesse de 48 blocos, cinco pontos de interesse de vila (com uma cama ou um sino entre eles, perto da superfície) para reconhecer um agrupamento fora de uma vila gerada, duas varreduras de chunks enfileiradas por tick e uma distância de 32 blocos para correspondência de candidatos fracos. Evidências positivas de moradia de NPCs são verificadas em um intervalo padrão de 200 ticks.",
+        "A seção [territory] controla se novos assentamentos usam Terras Natais Conectadas (mode = \"HOMELANDS\", padrão) ou regras de bioma e estilo (mode = \"BIOME\"), além do spacingBlocks no momento da criação (padrão 3072) e da lista de reinos congelados. Mundos existentes mantêm suas identidades salvas de assentamentos ao atualizar; revise possíveis alterações em modo somente leitura com /kingdoms territory review [page].",
+        "A configuração da sobreposição de entrada no cliente controla se os títulos de entrada aparecem, se são exibidos apenas na primeira visita de um jogador a cada assentamento (padrão) ou a cada entrada, se apenas mudanças de reino os disparam, a duração (padrão 80 ticks) e a posição vertical (padrão 54). Isso é apenas apresentação visual, não descoberta nem soberania. Um título de entrada oculto não exclui um assentamento.",
+        "A configuração comum de facções controla a sincronização de reputação e a política de migração. A configuração comum de integrações controla o conteúdo de addons restrito por reino, com a restrição ativada e a identidade desconhecida negada por padrão. Um predicado criado explicitamente pode definir sua própria política para casos desconhecidos; não trate evidências ausentes de forma global como qualificação bem-sucedida.",
+        "A configuração cívica controla a rede regional e os serviços institucionais. A configuração de guerra controla a guerra política nativa e seus recursos subordinados. Tudo isso é independente da adesão à evolução por mundo. A configuração comum de evolução define o intervalo de avaliação, o orçamento de amostragem regional, o máximo de cenários simultâneos e a cadência do resumo pessoal; os valores padrão são 1.200 ticks, quatro jogadores/regiões amostrados, oito cenários e 24.000 ticks.",
+        "Leia os comentários gerados nos próprios arquivos de configuração para ver os nomes e limites atuais; módulos diferentes usam intencionalmente seus nomes de arquivo registrados. Um arquivo de configuração salvo é recarregado enquanto o servidor está em execução e a maioria dos valores passa a valer no próximo uso; já as chaves do adaptador do Townstead só têm efeito após reiniciar o servidor. A Saúde do Servidor mostra as chaves efetivas. Uma recarga de pacotes de dados altera as definições criadas, mas não todas as configurações de inicialização nem a versão do mod instalada pelo jogador. Em layouts completos de configuração, mcakingdoms-townstead-common.toml configura as pontes do Townstead e mcakingdoms-realms-common.toml configura Reinos Vivos; as raízes de pacotes de dados são mcakingdoms/, mcakingdoms_factions/, mcakingdoms_townstead/, mcakingdoms_warfare/, mcakingdoms_realms/, evolution/ e warfare/world/."
+      ],
+      "commands": [],
+      "task": "administration.health",
+      "operator": true,
+      "player_task": "help.available"
+    },
+    {
+      "id": "capitals_interop",
+      "category": "operators",
+      "title": "MCA Capitals instalado em conjunto",
+      "summary": "O Capitals governa as coroas de suas capitais; o MCA: Kingdoms mantém a camada cívica.",
+      "body": [
+        "Com o MCA Capitals instalado, um reino cuja vila seja uma capital governante do Capitals tem sua coroa governada pelo Capitals: a fundação, a sede, o líder, a sucessão, a casa real, as eleições e a regência são gerenciados lá, e o MCA: Kingdoms recusa essas ações. Seus cargos cívicos, acordos, guildas e honrarias continuam aqui. Os demais reinos mantêm seus governos do MCA: Kingdoms.",
+        "O Capitals é apenas lido, nunca alterado. Operadores revisam os mapeamentos com Revisar mapeamentos do MCA Capitals ou /kingdoms capitals report, aceitam uma capital como a coroa de um reino ou liberam um mapeamento depois que sua capital deixar de governar ou o Capitals for removido. A configuração capitals.interop = ALL_READ_ONLY mantém todas as ações de coroa em modo somente leitura."
+      ],
+      "commands": [
+        "/kingdoms capitals report"
+      ],
+      "task": "capitals.report",
+      "operator": true
+    },
+    {
+      "id": "standing_sync",
+      "category": "operators",
+      "title": "Reputação do reino e reputação do MCA",
+      "summary": "A reputação soberana é separada do crédito em guildas e da afeição pessoal local.",
+      "body": [
+        "O sistema de reputação soberana armazena a reputação de um jogador em um reino. A reputação de guilda pertence a uma organização, e a reputação local ou os corações pessoais do MCA pertencem ao seu provedor. Use as tarefas separadas de reputação para inspecionar ou corrigir a pontuação desejada; nenhuma pontuação comprova filiação, cidadania, cargo ou autoridade de comando.",
+        "O modo padrão de sincronização de reputação é SHADOW: a integração observa e diagnostica eventos compatíveis sem tratá-los como gravações comuns de pontuação de facção. OFF desativa a sincronização. MCA_TO_FACTION pode contribuir com alterações locais compatíveis para a reputação do reino. BIDIRECTIONAL_SEMANTIC oferece suporte aos efeitos semânticos com escopo explícito da integração; não é permissão para copiar indiscriminadamente toda pontuação nos dois sentidos.",
+        "Por padrão, a contribuição local usa um fator de 0,50, e o decaimento e as alterações administrativas não se propagam. A contribuição sobreposta é limitada. A integração retém as identidades dos eventos e a jurisdição registrada para que uma entrega repetida não aplique um incidente duas vezes e uma reatribuição posterior de assentamento não reescreva onde incidentes antigos aconteceram.",
+        "O comando get de operador inspeciona a pontuação de um jogador no reino. O comando add aplica uma variação administrativa explícita, de -2.000 a 2.000. Já local_effect atua sobre uma comunidade real do MCA por dimensão e ID numérico da vila, com uma variação de -100 a 100. Trata-se de uma operação local explícita, não de um feito de guilda nem de uma recompensa de missão.",
+        "O comando pending_map atribui um evento não resolvido a um reino verificado depois que o operador corrige um mapeamento ausente. Não adivinhe o mapeamento apenas pelo bioma atual. Diagnostique primeiro o contexto do evento registrado."
+      ],
+      "commands": [
+        "/kingdoms faction diagnostics",
+        "/kingdoms faction get <player name> <kingdom definition id>",
+        "/kingdoms faction add <player name> <kingdom definition id> <delta>",
+        "/kingdoms faction local_effect <player name> <dimension> <MCA village number> <delta>",
+        "/kingdoms faction pending_map \"<event name>\" <kingdom definition id>"
+      ],
+      "task": "standing.diagnostics",
+      "operator": true
+    },
+    {
+      "id": "migration_and_backups",
+      "category": "operators",
+      "title": "Importar reputação antiga e proteger salvamentos",
+      "summary": "Pré-visualize primeiro, resolva os conflitos e só então faça uma importação deliberada.",
+      "body": [
+        "A migração de facções importa a reputação local legada compatível para as linhas de base dos reinos. Primeiro execute migration dry_run e inspecione a disponibilidade das fontes, o status de itens já importados, os grupos, as comunidades não mapeadas e os conflitos com registros existentes. A agregação padrão é MEAN; as alternativas configuráveis incluem MEDIAN, MAX, MIN e SUM.",
+        "Resolva todas as fontes indisponíveis, mapeamentos de comunidade ausentes e linhas de base conflitantes antes da importação. Um marcador de importação concluída impede que os mesmos dados antigos sejam tratados repetidamente como novos. A importação cria linhas de base sem fabricar uma sequência de incidentes históricos nem feitos de guilda.",
+        "Para qualquer migração, faça um backup completo do mundo e use uma janela de manutenção sem jogadores ativos. Fusões de assentamentos, reatribuição de reino, fusões de organizações e remoção de provedores são operações diferentes com proprietários diferentes. Escolha a ferramenta correspondente à alteração; uma operação não substitui as outras.",
+        "Dados futuros desconhecidos ou malformados são mantidos em modo somente leitura pelos registros afetados. Um arquivo de assentamentos que não puder ser lido completamente, ou uma transferência falha do Ultima, impede a inicialização do servidor em vez de iniciá-lo vazio; o log informa o nome do arquivo e o que fazer. Restaure uma versão compatível ou um backup coerente; sobrescrever esse arquivo por um vazio pode deixar órfãos efeitos nativos que já aconteceram. Os limites de capacidade também interrompem novas gravações em vez de apagar silenciosamente provas retidas; consulte Capacidade e manutenção de registros.",
+        "Remover um mod que possui entidades próprias pode fazer o Minecraft vanilla descartar tipos de entidade desconhecidos quando seus chunks forem carregados. Teste a ausência de provedores opcionais em uma cópia. Testes de reinstalação que precisem dessas entidades devem usar a cópia preservada do mundo anterior à remoção. O MCA: Kingdoms preserva seus próprios registros suspensos; ele não reconstrói mobs nativos excluídos pelo vanilla.",
+        "Assim que um perfil de Terras Natais Conectadas é salvo, mcakingdoms_settlements.dat atualiza de forma limpa para o Esquema 2 (mundos que permanecem no modo BIOME sem perfil mantêm o Esquema 1). Faça backup completo do mundo e das configurações antes de executar /kingdoms territory layout apply ou /kingdoms territory apply <token>; trocas de modo ou substituições de layout nunca desfazem reatribuições anteriores de assentamentos, portanto uma reversão exata exige restaurar o backup do mundo parado junto com sua configuração correspondente."
+      ],
+      "commands": [
+        "/kingdoms faction migration dry_run",
+        "/kingdoms faction migration import",
+        "/kingdoms territory layout preview",
+        "/kingdoms territory review [page]"
+      ],
+      "task": "standing.migration_preview",
+      "operator": true
+    },
+    {
+      "id": "capacity_and_maintenance",
+      "category": "operators",
+      "title": "Capacidade e manutenção de registros",
+      "summary": "Acompanhe os armazenamentos limitados de registros e arquive registros concluídos com segurança.",
+      "body": [
+        "Todo armazenamento do MCA: Kingdoms possui limites defensivos que mantêm salvamentos, respostas e ticks sob controle. Um registro ainda em uso nunca é excluído para abrir espaço: uma obra aberta, um reembolso ainda devido, uma entrega aguardando salvamento ou qualquer item referenciado por outro registro. Algumas coleções descartam seus registros concluídos mais antigos quando nada mais depende deles; quando restam apenas registros em uso, o serviço responsável recusa novos registros desse tipo com uma mensagem, e todo o restante continua funcionando. A seção Capacidade da Saúde do Servidor lista todas as coleções com 80% ou mais de ocupação, das mais cheias para as menos cheias; /kingdoms maintenance capacity lista todas elas indicando o que alivia cada uma.",
+        "Entre as coleções que descartam registros concluídos automaticamente estão o histórico político e os recibos de solicitações, o histórico de campanhas e o histórico de obras públicas. Uma obra pública só sai do histórico depois que seus efeitos duradouros passam a ser guardados em outro lugar: a produção e os pontos conquistados por uma obra concluída permanecem como seu ativo produtivo, portanto a poda nunca os altera. Uma solicitação de obras públicas mais antiga que os recibos mantidos para verificá-la é recusada como expirada e nunca aplicada duas vezes. Transferências de recrutas concluídas e oportunidades concluídas podem ser arquivadas por um operador. Execute primeiro o comando compact sem apply, que apenas faz a contagem; faça backup do mundo; então adicione apply. Os registros são gravados em JSON legível na pasta mcakingdoms_archive do mundo antes de saírem do armazenamento, de modo que uma falha nunca os faz se perder.",
+        "Apenas transferências concluídas, canceladas ou expiradas, com mais de três dias de Minecraft após o prazo e que nunca divergiram, são arquivadas; transferências reconciliadas e não concluídas permanecem. A compactação de oportunidades também descarta tempos de espera expirados e agendamentos de jogadores não mais inscritos. Evidências utilizadas, recibos utilizados e contatos dispensados nunca são compactados: eles impedem que o trabalho seja contabilizado duas vezes.",
+        "As demais coleções (governos, acordos, petições, reconhecimentos, honrarias, eleições, campanhas, eventos mundiais, pactos, capítulos de guilda, encomendas e descoberta) guardam registros referenciados por outros registros, portanto continuam recusando novas entradas ao atingir o limite. Antes que uma delas encha, conclua ou retire trabalhos em aberto, faça um backup completo do mundo e siga o procedimento offline na documentação do mod. Nunca edite nem exclua os arquivos salvos manualmente."
+      ],
+      "commands": [
+        "/kingdoms maintenance capacity",
+        "/kingdoms maintenance compact transfers [apply]",
+        "/kingdoms maintenance compact opportunities [apply]"
+      ],
+      "task": "administration.health",
+      "operator": true
+    },
+    {
+      "id": "datapack_authoring",
+      "category": "operators",
+      "title": "Personalizar definições e conteúdo",
+      "summary": "Use definições para criar opções; termos aceitos e salvos não são reescritos silenciosamente.",
+      "body": [
+        "O MCA: Kingdoms lê identidades de reinos, regras de bioma, estilos de estrutura, listas de nomes, definições políticas, guildas, regras cívicas, locais/rotas do mundo e modelos de evolução a partir de recursos. Copie um exemplo incluso do mesmo domínio e esquema em vez de adivinhar campos de outro recurso.",
+        "As definições principais e políticas ficam em data/<namespace>/mcakingdoms/, em pastas de domínio como kingdoms, biome_rules, governments, offices, agreements, petitions, honors e institution_charters. As definições organizacionais usam data/<namespace>/mcakingdoms_factions/factions/; as regras de contatos cívicos usam mcakingdoms_factions/civic_network/. O ID precisa corresponder ao seu caminho sempre que o carregador exigir isso.",
+        "Os cenários de evolução usam data/<namespace>/evolution/scenarios/; os modelos de eventos mundiais usam evolution/drama/. Os seletores de contexto mundial usam o domínio de recursos warfare/world. Defina pré-requisitos reais compatíveis e uma saída pacífica; um novo nome de desfecho em JSON não implementa uma nova operação nativa.",
+        "Uma recarga informa cada domínio de definição como aceito ou rejeitado. Um domínio rejeitado mantém suas definições anteriores ativas, e o relatório indica o arquivo, o campo e o valor esperado; os detalhes completos ficam no log do servidor. Referências ausentes ainda podem suspender ações dependentes, e a Saúde do Servidor guarda o último relatório de recarga. Uma missão, proposta ou cenário já aceito mantém seus termos congelados em vez de se transformar em outro acordo só porque seu modelo mudou.",
+        "Crie novas recompensas por meio do provedor de missões ou economia responsável. Defina crédito de guilda por meio de uma missão elegível exata e uma definição limitada de crédito. Nunca conceda reputação apenas porque um cliente afirma ter concluído um trabalho.",
+        "O próprio livro usa arquivos de pacote de recursos em assets/mcakingdoms/guide/<language>/*.json. O inglês atua como idioma de reserva. As entradas contêm id, category, title, summary, parágrafos em body e referências de comandos. IDs de entrada estáveis permitem que uma tradução substitua sua equivalente em inglês. Esses recursos do livro descrevem o funcionamento do jogo; eles não concedem nenhuma autoridade dentro dele."
+      ],
+      "commands": [
+        "/kingdoms reload"
+      ],
+      "task": "definitions.reload",
+      "operator": true
+    },
+    {
+      "id": "addon_api",
+      "category": "operators",
+      "title": "Para desenvolvedores de addons",
+      "summary": "Use a API pública do proprietário e o contexto autenticado do servidor em vez de editar arquivos auxiliares.",
+      "body": [
+        "O JAR normal do mod deve ser instalado tanto no cliente quanto no servidor. O arquivo separado -api.jar é uma dependência de desenvolvimento somente de classes; o -sources.jar serve para anexar o código-fonte. Não instale esses artefatos extras como mods em tempo de execução para obter mais conteúdo.",
+        "McaKingdomsApi fornece acesso a assentamentos e identidades cívicas. KingdomsPoliticsApi oferece superfícies de governo, instituições, permissões, histórico e transações políticas. KingdomsFactionsApi cuida da reputação soberana; OrganizationApi lida com organizações voluntárias; ProgressionApi avalia qualificações privadas opcionais. WarfareApi fornece sua visão militar definida. Seus registros descrevem domínios distintos.",
+        "Operações de alteração devem ser executadas no contexto compatível do servidor e usar o jogador autenticado real, as permissões atuais e a revisão vigente. Mantenha IDs de solicitação estáveis ao tentar novamente uma operação confirmada. Uma exibição no cliente ou uma notificação de evento em tempo real não é prova de que uma recompensa, transferência de tropas ou salvamento externo foi concluído.",
+        "Use resultados tipados de capacidade. Integração ausente, evidência desconhecida e qualificação negativa são estados diferentes. Mantenha classes de provedores opcionais fora de contratos públicos e fora da inicialização de cliente em servidor dedicado. Nunca faça uma consulta de exibição carregar entidades distantes nem revelar conhecimento privado.",
+        "Inspecione o código-fonte e os Javadocs incluídos para verificar as assinaturas e os limites atuais, e use o artefato de API correspondente à versão instalada. O guia explica o modelo de propriedade; ele não promete que uma definição de recurso possa adicionar uma capacidade que nenhum provedor implementa."
+      ],
+      "commands": []
+    }
+  ]
+}

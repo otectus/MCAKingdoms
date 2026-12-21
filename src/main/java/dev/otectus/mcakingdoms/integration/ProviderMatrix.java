@@ -74,7 +74,11 @@ public final class ProviderMatrix {
         }
         rows.add(new Row(dev.otectus.mcakingdoms.compat.livingvillages.LvCompat.MOD_ID, villages, "exactly 1.1.0 (audited jar) with Recruits 1.15.2", villageCaps,
                 bridge ? "bindings, realms, war preflight, agreements, residents" : "off", "Living Villages owns its villages, economy, armies and combat", villageNote));
-        rows.add(new Row("mcaconversations", version("mcaconversations"), declared("mcaconversations"), "", "kingdom gates for dialogue", "MCA Conversations owns dialogue", ""));
+        String convAccess = dev.otectus.mcakingdoms.config.McaKingdomsConfig.CONVERSATION_ACCESS.get().name().toLowerCase(Locale.ROOT);
+        rows.add(new Row("mcaconversations", version("mcaconversations"), declared("mcaconversations"),
+                "audience api v" + dev.otectus.mcakingdoms.api.conversation.KingdomAudienceApi.CONTRACT_VERSION,
+                "kingdom gates + conversational governance (" + convAccess + ")",
+                "MCA Conversations owns dialogue", ""));
         String capitals = version(dev.otectus.mcakingdoms.compat.capitals.CapitalsBridge.MOD_ID);
         String capitalsCaps = "", capitalsNote = "";
         if (!capitals.equals("absent")) {

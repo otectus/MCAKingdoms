@@ -177,7 +177,7 @@ public final class FieldCommandWheelScreen extends Screen {
     }
 
     private boolean compactList() {
-        return listMode || width < 320 || height < 240;
+        return listMode || width < 380 || height < 288;
     }
 
     @Override
@@ -265,7 +265,7 @@ public final class FieldCommandWheelScreen extends Screen {
         int barX = cx - barW / 2;
         drawWalnutPlaque(gfx, barX, 10, barW, 39);
         drawWalnutPlaque(gfx, barX, Math.max(46, height - 45), barW, 41);
-        if (!listMode && width >= 320 && height >= 240) {
+        if (!compactList()) {
             drawWalnutPlaque(gfx, cx - 44, cy - 14, 88, 28);
         }
 

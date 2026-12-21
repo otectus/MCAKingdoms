@@ -1,127 +1,84 @@
 # MCA: Kingdoms
 
-Give every village a lasting place in the world.
+Give every village in your world a permanent name, a homeland, and a place in history.
 
-MCA: Kingdoms recognizes settlements, assigns each one a permanent name and kingdom, and keeps that identity stable across restarts and datapack changes. By default (**Connected Homelands**, `territory.mode = "HOMELANDS"`), each participating kingdom spans one continuous regional homeland per dimension so villages stay unified across varied terrain; `territory.mode = "BIOME"` keeps the classic per-biome and structure-style classifier as an explicit opt-in.
+MCA: Kingdoms recognizes villages as you explore, assigns each one a lasting identity and kingdom, and keeps that record intact across restarts and modpack updates. By default, each kingdom claims a continuous regional homeland so nearby villages across mixed biomes feel connected rather than scattered. If you prefer classic biome-based borders, servers can switch to that mode in the config.
 
-## Getting started
+The core mod focuses on village identity, civic life, and optional warfare. On top of that foundation, you can turn on deeper layers like politics, conversational governance, guilds, settlement development, and Living Realms depending on the kind of world you want to play.
 
-1. Put either `mcakingdoms-0.5.4.jar` (Full edition, including Living Realms) or `mcakingdoms-0.5.4-standalone.jar` (Core + Standalone Native Warfare, without Living Realms) in the `mods` folder on both the client and the server. MCA Reborn is optional. The `-api.jar` and `-sources.jar` files are development artifacts and are not installed.
-2. Press the **Kingdom Hub key — K by default** (rebind it under Controls › MCA: Kingdoms) to open the **Homelands** map view or browse tasks. Press **V by default** (or use a crafted **Field Journal** or **War Horn**) to open **Field Command** for tactical orders and **War Room V2**.
-3. Walk into a village: the first time, a quiet title names it and its kingdom with a reminder to press K for **Kingdom Hub**.
-4. In **Kingdom Hub**, check your bearings, choose **Make this my home** after sleeping in a bed, or browse **Browse open local jobs**, **Guilds**, and **Known Settlements**. **Features on this server** shows which optional layers the server enables.
-5. Craft the books when you want them:
-   - **Book of Kingdoms** — one book and one paper, shapeless. It explains every system, includes live server-synced crafting recipes, and opens matching tasks.
-   - **Village Ledger** — paper across the top row; paper, book, paper in the middle row; a compass in the bottom middle. It lists the settlements you have discovered, by kingdom.
+## Getting Started
 
-If Read this settlement finds nothing yet, walk further into the village and try again: settlements are recognized from village structures and from clusters of beds, bells and workstations in loaded chunks.
+1. Walk into a village. The first time you arrive, a quiet title announces its name and kingdom. Settlements are detected from generated village structures as well as clusters of beds, bells, and workstations in loaded chunks.
+2. Press K (rebindable in Controls) to open the Kingdom Hub. From here you can view the Homelands map, register your residence after sleeping in a village bed, check local jobs and guilds, browse discovered settlements, and see which optional features your server has enabled.
+3. Press V (or use a crafted Field Journal or War Horn) to open Field Command for tactical orders and the War Room.
+4. Craft the two in-game books whenever you want a reference:
+   - Book of Kingdoms: one book and one paper in any crafting grid. Explains every system in the mod and shows live crafting recipes synced from your server.
+   - Village Ledger: three paper across the top row, paper-book-paper in the middle row, and a compass in the bottom center. Keeps a record of every settlement you have discovered, sorted by kingdom.
 
-## Features
+## What the Mod Adds
 
-- **Kingdom Hub (`K`):** browse and run settlements, residence, guilds, politics, diplomacy, trade, and Living Realms actions without typing UUIDs. **Features on this server** summarizes what is active.
-- Persistent settlement names, kingdom membership, territory, and discovery records
-- Register your own civic residence: the server checks that your bed-set respawn point is in the settlement and that you are there, and a cooldown applies to moves. It is a civic record, not a land claim.
-- Optional political notices for foundings, accessions, vacancies and memorials, turned on per player, plus office badges above public office holders. Names and skins are never changed.
-- Six kingdoms with distinct name pools, biome rules, colors, and heraldry
-- **Standalone Native Warfare (`0.5.4`):** independent town councils, non-royal military careers, native `Soldier` companies (including leased MCA adults and generated professionals with individual faces) across 9 roles, 9 layered uniforms, and 3 tiers, 5 craftable military site blocks (Command Standard, Muster Post, Supply Depot, Field Camp, Field Barricade) plus Field Journal and War Horn, 6-stage sieges with reversible temporary fieldworks, a 7-surface **War Room V2** (plus conditional `8. Recruits` tab) with a fog-of-war Campaign Map, the `V` Field Command wheel/list and quiet HUD, positional battlefield audio, and 4 server presets (`PEACEFUL`, `WITNESSED`, `LIVING_WORLD`, `FRONTIER`) — works with no army or economy companion required
-- **Living Realms (optional, in the full jar):** autonomous rulers, physical production chains, storehouses, strongboxes, market stalls, caravans, published taxes, vassal charters, armies, and covert operations
-- Dynasty and court: laws of succession read from MCA family trees (every government starts with Manual only, which changes nothing), ceremonial ranks in each kingdom's own style, claims, legitimacy, memorials and mourning
-- Kingdom banners, heraldic shields, court noticeboards, a seal press and charters that are official only while the record they prove holds
-- Optional settlement development (off by default): public works funded with real deliveries, small works built safely on surveyed plots, and an abstract goods ledger; no currency and no tax
-- Automatic detection of village structures and village point-of-interest clusters
-- The Book of Kingdoms guide and the Village Ledger, with kingdom filters and detail pages
-- Configurable settlement-entry titles and heraldry
-- Operator tools: Server health, companion capability checks, reload reports that name rejected definitions, village reconciliation, performance profiling, and `/kingdoms help`
-- Datapack-defined kingdoms, names, biome and structure rules, politics, guilds, realms, native warfare (`mcakingdoms_warfare/`), and world content
-- Public API for addons (including Realms v1 and `NativeWarfareApi` v1)
-- Optional Minecraft Comes Alive Reborn integration
-- English, Spanish and Simplified Chinese
+### Settlements and Homelands
+- Six default kingdoms with their own name pools, colors, heraldry, and cultural styles.
+- Persistent village names, kingdom membership, regional homelands, and personal discovery records.
+- Civic residence registration tied to your bed respawn point, with a cooldown on relocating. It acts as a civic record rather than a land claim.
+- Craftable kingdom banners, heraldic shields, court noticeboards, a seal press, and official charters that stay valid only while the record behind them holds.
+- Optional settlement development (off by default) where players fund public works with real item deliveries on surveyed plots, with no currency or taxes required.
 
-The core is durable village and civic identity. Kingdom standing, governments, guilds, standalone native warfare, Living Realms, world sites and an evolving world are optional layers built on it. Each depends on server settings and, for some, companion mods; the in-game Book of Kingdoms and **Features on this server** explain what applies on your server.
+### Politics, Courts, and Dynasties
+- Independent town councils, kingdom governments, and ceremonial titles tailored to each kingdom, including settlement-scoped local offices (Registrar, Reeve of Works, and Speaker for the Commons) alongside kingdom-wide council posts.
+- Consent-based staffing: inviting another player to office sends a private multi-day offer they can accept or decline online or offline through any adult resident or their Journal. Incumbents can be replaced or transferred between posts cleanly without leaving a gap, and players can resign from non-crown posts anytime.
+- Public concerns grounded in real village shortages, unrest, or stalled projects, private nonbinding diplomatic drafts, expiring local errands, and optional civilian NPC responses to diplomatic recognition and peaceful accords.
+- Succession laws, claims, legitimacy, memorials, and mourning. Governments start with manual succession by default so nothing changes unexpectedly.
+- Optional political notices and office badges above public office holders, toggled per player. Villager names and skins are never altered.
+- One-time steward briefings when you become a ruler or regent, delivered in person by an NPC steward, by council letter, or kept quiet in your journal depending on your settings.
+- Full conversational governance when paired with MCA: Conversations: appoint and replace officials, browse your discovered settlements, handle public concerns, diplomacy, taxes, justice, defence, discretion-gated covert work, and paid jobs directly in villager dialogue without opening menus. Everything stays equally playable through Kingdom Hub, the Journal, and commands if MCA: Conversations is not installed.
 
-## Requirements
+### Native Warfare
+- Works completely on its own without needing an army or economy mod.
+- Recruit and field native soldier companies (including leased MCA adults and generated soldiers with individual faces) across nine roles, layered uniforms, and three equipment tiers.
+- Five craftable military site blocks (Command Standard, Muster Post, Supply Depot, Field Camp, and Field Barricade), plus the Field Journal, War Horn, and positional battlefield audio.
+- Multi-stage sieges with temporary, reversible fieldworks that never overwrite player builds. Combat defaults to non-lethal wounds first and protects offline defenders and non-combatants.
+- A War Room with a fog-of-war Campaign Map, force management, logistics, council decisions, and chronicle history, paired with the Field Command wheel and minimal HUD.
+- Four built-in server presets: Peaceful, Witnessed, Living World, and Frontier.
 
-- **Forge 1.20.1:** Minecraft `1.20.1`, Forge `47.x` (built with `47.4.23`), Java `17`
-- **NeoForge 1.21.1:** Minecraft `1.21.1`, NeoForge `21.1.x` (built with `21.1.268`), Java `21`
-- Required on both client and server (use matching `0.5.4` builds on both sides)
+### Living Realms (Full Edition)
+- Autonomous rulers who run their towns and kingdoms, make their own decisions, and explain why, alongside full staffing for all eleven court roles (including Treasurer, Clerk, Steward, Collector, Magistrate, Warden, Master Builder, Quartermaster, Marshal, Envoy, and Spymaster) and direct petition review for player-led realms.
+- A physical economy built around farms, groves, quarries, mines, storehouses, strongboxes, market stalls, and caravans.
+- Separate treasuries per settlement so neighboring towns never mix or drain each other's funds.
+- Published taxes for registered residents and market stalls, complete with appeals, installments, and autopay.
+- Vassal charters, armies, uprisings, and discretion-gated covert operations.
+- Major events and battles wait until an affiliated player is nearby before starting, and villagers never die of hunger or thirst from supply shortages.
 
 ## Minecraft Comes Alive Reborn
 
-MCA Reborn is optional. MCA: Kingdoms works as a standalone settlement and warfare system when MCA is absent.
+MCA Reborn is not required. MCA: Kingdoms runs cleanly on its own if you are playing with vanilla villagers or other village mods.
 
-On Forge `1.20.1`, the optional dependency metadata accepts MCA Reborn `7.6` and later; runtime validation used `7.6.26+1.20.1`, `7.7.1-beta.5+1.20.1`, `7.7.1-beta.6+1.20.1`, `7.7.2+1.20.1`, and `7.7.5` (with Architectury API `9.2.14` when required by older MCA builds). On NeoForge `1.21.1`, it accepts MCA Reborn `7.7` and later (verified with `7.8.x`, including `7.8.2+1.21.1` and `7.8.4+1.21.1`). Newer builds are capability-probed and fail closed per capability. With MCA, MCA: Kingdoms recognizes MCA villages, records an MCA villager's civic origin and residence from positive home evidence, reads family trees for dynasty succession, and synchronizes scoped Kingdoms office/regency recognition onto linked MCA Blueprint screens and rule checks without modifying global MCA rank rules.
+When MCA Reborn is installed, the two mods work together without stepping on each other:
+- Recognizes MCA villages and keeps village names in sync both ways while respecting renames made in either mod.
+- Reads MCA family trees for dynasty succession and records civic origin and residence from villager homes.
+- Reflects Kingdoms offices and regencies on linked MCA Blueprint screens without changing MCA's own global rank rules.
+- Stores civic identity separately, so it never overwrites a villager's personal name, family, home, genetics, personality, dialogue state, or relationships.
 
-MCA: Kingdoms civic identity is stored separately from MCA identity. The integration does not overwrite a villager's personal name, family relationships, home, genetics, personality, dialogue state, or relationship values. A resident can remain the same MCA character while their settlement is renamed or administered through MCA: Kingdoms.
+## Optional Mod Compatibility
 
-## Other companions
+All companion integrations are optional and fall back cleanly when a mod is not installed. Server owners can check live integration status anytime in-game through Server Health.
 
-All optional — every integration fails closed per capability with native fallbacks, and Server health (`/kingdoms health` / `/kingdoms warfare companions`) reports live status:
+- Townstead: reads villager needs, feeds hungry villagers from realm stores, and pauses schedules while villagers are on realm duty.
+- Recruits and Recruits: Living Villages: supports lending soldiers to realm armies, governor hiring, and shared village and war handling.
+- Villager Workers: lets your own workers run realm production chains.
+- MCA Quests, MCA Reputation, MCA: Crime, and MCA Conversations: adds guild jobs, realm delivery quests, standing sync, paid workshop jobs, tax enforcement, and full face-to-face conversational governance, petitions, audiences, and ambient village awareness.
+- MCA Capitals: respects Capitals crown governance where a kingdom's village is a Capitals capital, while keeping civic offices, agreements, and guilds active here.
+- Custom Trade Currency and Numismatic Overhaul: uses their coins for realm treasuries, including direct spending and deposits with Numismatic purses.
+- Waystones: supports automatic settlement naming, optional rename syncing, and travel rules for contested settlements.
+- Millénaire and MineColonies: displays their settlements in the Village Ledger, arrival banners, and Waystones without duplicating native claims.
+- Map mods: shows discovered settlements in JourneyMap, Xaero's, Map Atlases, and Antique Atlas.
 
-- **Townstead** `0.7.6`, `0.8.0` or `0.8.1` (validated, open upper bound). With `0.8.x`, realms read its villagers' needs, feed the hungry from their stores and pause its schedules for villagers on realm duty.
-- **Recruits** `1.15.2` for legacy military actions and lending soldiers to realm armies; **Recruits `1.16`** adds a Governor module that hires and is funded for the realm. Native warfare runs with its own native soldiers even when Recruits is absent.
-- **Recruits: Living Villages** `1.1.0` (with Recruits `1.15.2`, SHA-verified) for integrated villages, persistent residents, and war arbitration.
-- **Villager Workers** `2.1.x` to run realm production with your own workers.
-- **MCA Quests** `1.6.5+` for guild jobs and commissions; `1.9.1+` (`1.9.2` and `2.0.0` supported) puts realm delivery jobs in your quest journal. Paid workshop jobs also need a Quests build with the MCA: Kingdoms institutional contract; Server health shows whether yours has it.
-- **MCA Reputation** `0.6.1+` (`0.6.6` supported) for live standing synchronization.
-- **MCA: Crime** `0.7.5+` for paid workshop jobs; `0.8.2+` (`0.9.7` supported) lets its guards arrest for unpaid realm taxes.
-- **MCA Conversations** for kingdom-gated topics; `1.8.4+` (`2.0.0` supported) adds petitions, audiences, favours and realm work in conversation.
-- **Custom Trade Currency** `0.8.1` for realm treasuries in its coins.
-- **Numismatic Overhaul** (`numismaticoverhaul`: Reforged Again `2.0.2` on Forge `1.20.1`; Reforged Again `2.0.0`/`2.0.1` and NotSosig `4.0.0` on NeoForge `1.21.1`) for realm treasuries in its gold, silver and bronze coins **and** per-player Numismatic purses with automatic coin scaling.
-- **Waystones** (`14.1.21` + Balm `7.3.44` on `1.20.1`) for automatic settlement naming, follow renames, and contested-settlement travel rules.
-- **External settlements & map mods:** **Millénaire** and **MineColonies** settlements appear in the Village Ledger, arrival banners, and Waystones without duplicating native claims; **JourneyMap**, **Xaero's**, **Map Atlases** (Moonlight), and **Antique Atlas 4** (Surveyor) display discovered settlements.
+## For Server Owners and Modpack Authors
 
-The README and the Compatibility guide in the repository separate the accepted range, the validated jar and the public source. With **MCA Capitals** installed, each kingdom whose village is a governing Capitals capital has its crown governed by Capitals, while its civic offices, agreements and guilds continue here; Capitals is only read.
-
-## For modpack authors
-
-All geography, naming, politics, guild, realm, and native warfare (`mcakingdoms_warfare/`) definitions are datapack resources. Packs can add or replace kingdom definitions, name pools, biome and biome-tag rules, structure-style rules, political definitions, guild rules, unit roles, formations, doctrines, siege layouts, war aims, scenarios, and world content without rebuilding the mod. A reload reports each definition domain as accepted or rejected, and a rejected domain keeps its previous definitions. Existing settlements retain their saved identities after a reload unless an operator explicitly changes them. Peaceful and warfare configuration presets are included in the documentation.
-
-Two runtime jars are published for `0.5.4`: `mcakingdoms-0.5.4.jar` (Full, with Living Realms) and `mcakingdoms-0.5.4-standalone.jar` (without Living Realms). Switching between them preserves existing worlds and custody blocks safely. The release also includes a classes-only `-api.jar` artifact (`McaKingdomsApi`, `KingdomsRealmsApi`, and `NativeWarfareApi` v1) for addons that need settlement lookup, civic identity, warfare hooks, or lifecycle events without depending on MCA classes.
+- Datapack driven: customize kingdoms, name pools, biome and structure rules, politics, guilds, realms, and warfare definitions without rebuilding the mod.
+- Safe reloads: reloading definitions reports which domains were accepted or rejected, keeping previous working definitions intact if a pack has an error. Existing settlements always keep their saved identities.
+- Built-in diagnostics: use /kingdoms help for settlement management, companion checks, performance profiling, and health reports.
+- Addon support: a public API is available for mods that want settlement lookups, civic identity, realms hooks, or warfare events without depending on MCA.
+- Languages: English, Brazilian Portuguese, Spanish, and Simplified Chinese.
 
 MCA: Kingdoms is All Rights Reserved.
-
-## New in 0.5.4: Settlement-Scoped Treasuries, Unified Authority, MCA Blueprint Rank Sync & Steward Briefings
-
-- **Settlement-scoped treasuries & fiscal isolation (`TreasuryResolver`, `FiscalHoldService`):** Scopes public treasuries per host settlement so split-settlement worlds never share or debit another town's treasury; pauses billing, fines, and warrants cleanly during missing or quarantined treasuries without hidden penalties; and hardens tax/bail/market/job custody transfers with save-confirmed receipts. Stop the server and back up the full world before upgrading; inspect migration readiness via `realm.diagnostics` / `realm.resolve_treasury` and `/kingdoms realm status`.
-- **Unified Server Authority & Scoped MCA Blueprint Rank Sync:** Consolidates canonical settlement, legacy government, Living Realms court/regency, and Townstead ownership checks behind `AuthorityResolver`, and synchronizes Kingdoms office/regency recognition onto linked MCA Blueprint screens and server rule checks for **MCA Universal `7.7.5`** and **MCA NeoForge `7.8.4`** without fabricating MCA tasks or permanent ranks.
-- **Redesigned Kingdom Hub (`K`) & Separated Realm Jobs:** Opens directly onto your local settlement story and at most 3 controls (**Primary**, **Journal**, **Index**) via `START` (`interactions` protocol `6`), separates `openJobs` into `[Accepted]`, `[Local]`, and `[<settlement>]`, and keeps keyboard search (`/` / `Ctrl+F`), **All tasks**, **Book of Kingdoms**, and **Settings** one step away.
-- **Steward Briefings (`mcakingdoms_steward.dat`):** Newly committed rulers/regents receive a one-time non-binding briefing from an eligible adult NPC steward (or council letter fallback) configurable between **Approach in person**, **Letters only**, and **Quiet (manual Journal only)** in **Settings → Politics**.
-
-## New in 0.5.3: Leased Companies, Layered Uniforms & Numismatic Purse Parity
-
-- **Leased MCA adult companies & 9 layered uniforms:** Military companies now deploy leased MCA adults (`/kingdoms warfare lease` / `dismiss`) and retain generated professionals by UUID across 9 layered uniforms, 3 equipment tiers, kingdom colours, shoulder crests, and individual faces.
-- **Hardened Numismatic Overhaul purse bridge:** Full Forge `1.20.1` (`2.0.2`) and NeoForge `1.21.1` (`2.0.0`/`2.0.1` & `4.0.0`) purse parity with exact coin scaling and zero partial debits.
-
-## New in 0.5.2: Connected Homelands, War Room & Name Sync
-
-- **Continuous regional homelands by default (`territory.mode = "HOMELANDS"`):** Each kingdom receives one seeded, smoothly bent homeland region per dimension so nearby villages across mixed biomes share a coherent frontier instead of shifting settlement cultures per biome patch. Existing settlements retain their saved kingdoms on update; `territory.mode = "BIOME"` restores legacy biome classification cleanly.
-- **In-game Homelands map view (`K` › Homelands):** Player-centered north-up contour map (`4,096` / `8,192` / `16,384` block windows), accessible geometric patterns and directions legend, knowledge-filtered town markers (highlighting differing historical exceptions), and separated local homeland, saved settlement, government, and permission-checked controller context.
-- **Safe operator migration & tools:** Stable start-chunk placement coordinates (`PlacementPoint`), Schema 2 world profiles (`mcakingdoms_settlements.dat`) reserving polygons cleanly if a pack removes a frozen ID, `/kingdoms territory here|inspect|layout|review|apply`, Kingdom Tasks parity, and serialized page reviews with backup reminders and single-use bound confirmation tokens.
-- **War Room V2 handshake & MCA Village Name Sync (`Forge 1.20.1 & NeoForge 1.21.1`):** Fixed War Room V2 opening crashes and incomplete-snapshot states with explicit request/response synchronization, keeps optional `MCA: Quests` guild commissions working without NeoForge commission boards, and synchronizes village/blueprint names bidirectionally with MCA Reborn (`McaVillageNameSync`, per-village `LastSyncedMcaNames` watermark) while preserving deliberate renames in either mod.
-- **Civic Manuscript UI, Field HUD & Market Polish:** Unified manuscript controls (`BookSkin`/`BookButton`), updated `Field Journal` and `War Horn` textures, clearer market stall item/price/stock rows with quantity review, refined Field Command HUD and wheel layout, and smoother Homelands map pan/zoom controls.
-
-## New in 0.5.x: Standalone Native Warfare & 0.5.1 Usability Update
-
-- **Full Forge `1.20.1` & NeoForge `1.21.1` parity:** Both loaders ship the `0.5.4` release in Full (`mcakingdoms-0.5.4.jar`) and Standalone (`mcakingdoms-0.5.4-standalone.jar`) editions, with Living Realms cleanly decoupled behind an optional bridge so native warfare runs with or without Living Realms, Recruits, Living Villages, or MCA Reborn.
-- **Native armies, sites & field gear:** Vanilla-AI native `Soldier` entities across 9 roles × 3 tiers (`Watch`, `Guard`, `Marksman`, `Outrider`, `Scout`, `Pioneer`, `Medic`, `Carrier`, `Standard`), 5 craftable military site blocks (`Command Standard`, `Muster Post`, `Supply Depot`, `Field Camp`, `Field Barricade`), `Field Journal` & `War Horn` items, and positional horns/chimes/cadence sounds with subtitles.
-- **War Room V2 & Field Command (`V`):** A 7-surface War Room V2 folio (`Overview`, `Campaign Map` with server-side fog-of-war sightings, `Forces`, `Logistics`, `Council`, `Field`, `Chronicle`) plus the `V` Field Command wheel/list screen, quiet HUD overlay, formations, and 19 tactical order types.
-- **Independent councils, 6-stage sieges & reversible fieldworks:** Same-culture towns enroll as independent councils unless federated; wars freeze declared goals (`8` war goals, `10` treaty clauses), reject instant flag-only capture in favor of 6-stage sieges with reversible block-journal fieldworks that never overwrite player edits, default to reversible wounds first, and enforce offline defender & non-combatant protections.
-- **Presets, migration & Public API v1:** Four ruleset presets (`PEACEFUL`, `WITNESSED`, `LIVING_WORLD`, `FRONTIER`), idempotent `0.3.x`/`0.4.2` world migration preview/apply, `/kingdoms warfare` player and audited operator commands, `CompanionHealthService`, and `NativeWarfareApi` v1 / `WarfareEvents`.
-
-## New in 0.4.2
-
-- Open lower-bound companion compatibility for newer MCA companion updates (MCA Quests `1.9.2+`, MCA: Crime `0.9.0+`, MCA Conversations `1.8.6+`, MCA Reputation `0.6.5+`) and broadened Runic progression probes.
-- Direct **Numismatic Overhaul purse** spending and deposits (with automatic bronze/silver/gold scaling across taxes, bail, markets, strongboxes, and seizures, plus the *Fund strongbox or treasury from purse* task).
-- Full modded pack support: `MCACorpses` villager revival, `MCAMobCompatibility` / `FakePlayer` filtering, double chests & `Sophisticated Storage` (`Lootr` & `Locks Reforged` safely skipped), safe placement checks, underground/Nether/End resource scans, and expanded biome/village/workstation datapacks (`Regions Unexplored`, `Traverse`, `Ars Nouveau`, `JNE`, `Deeper and Darker`, `Lio's Outlandish Villages`, `More Villagers`, `VillagersPlus`).
-- Reliability & UI fixes across background saving, tax reopen windows, settlement merges, war casualties, politics/dynasty/protection checks, Kingdom Tasks choice prompts, and the Village Ledger.
-
-## New in 0.4.0: Living Realms
-
-- Independent towns and established kingdoms with rulers who decide for themselves, and tell you why.
-- A physical economy: farms, groves, quarries and mines worked by villagers, storehouses, market stalls and caravans.
-- Published taxes for registered residents and stalls, with appeals, installments, autopay and gradual, lawful collection.
-- Vassal charters with tribute and protection, armies of real villagers, uprisings, and covert operations.
-- Battles and other major events start only when a player of one side is near, and then see their result through.
-- Villagers never die of hunger or thirst from shortages.
-- Works with Recruits, Villager Workers, MCA Quests, MCA: Crime, MCA Conversations, Townstead, Custom Trade Currency, and Numismatic Overhaul when they are installed, and without them when they are not.
-

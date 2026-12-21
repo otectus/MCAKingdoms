@@ -69,7 +69,8 @@ public final class TerritoryCommands {
         KingdomsService service = McaKingdomsApi.get(source.getServer());
         if (!(service instanceof KingdomsServiceImpl impl)) {
             source.sendFailure(Component.translatable("command.mcakingdoms.error.operation",
-                    "Territory service is unavailable on this server"));
+                    Component.translatableWithFallback("command.mcakingdoms.territory.service_unavailable",
+                            "Territory service is unavailable on this server")));
             return 0;
         }
         ServerLevel level = source.getLevel();
@@ -95,7 +96,8 @@ public final class TerritoryCommands {
             default -> source.sendFailure(Component.translatable(
                     "command.mcakingdoms.territory.unavailable",
                     lookup.state().name(),
-                    lookup.detail().orElse("No detail")));
+                    lookup.detail().<Object>map(Component::literal).orElseGet(() -> Component.translatableWithFallback(
+                            "command.mcakingdoms.territory.no_detail", "No detail"))));
         }
 
         Optional<SettlementView> hereSettlement = service.getSettlementAt(level, pos);
@@ -141,7 +143,8 @@ public final class TerritoryCommands {
             source.sendFailure(Component.translatable(
                     "command.mcakingdoms.territory.unavailable",
                     lookup.state().name(),
-                    lookup.detail().orElse("Unavailable")));
+                    lookup.detail().<Object>map(Component::literal).orElseGet(() -> Component.translatableWithFallback(
+                            "command.mcakingdoms.territory.detail_unavailable", "Unavailable"))));
             return 0;
         }
         if (lookup.defined() && lookup.kingdomId().isPresent()) {
@@ -316,7 +319,8 @@ public final class TerritoryCommands {
             return impl;
         }
         source.sendFailure(Component.translatable("command.mcakingdoms.error.operation",
-                "Territory service is unavailable on this server"));
+                Component.translatableWithFallback("command.mcakingdoms.territory.service_unavailable",
+                        "Territory service is unavailable on this server")));
         return null;
     }
 

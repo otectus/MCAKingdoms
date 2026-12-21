@@ -13,15 +13,15 @@ for path in sorted((ROOT / 'src/main/resources').rglob('*.json')) + sorted((ROOT
     if '/invalid/' in path.as_posix(): continue  # the invalid examples are meant to fail their loaders, not JSON parsing
     try: json.loads(path.read_text(encoding='utf-8'))
     except (ValueError, UnicodeDecodeError) as failure: problems.append(f'{path.relative_to(ROOT)}: {failure}')
-lang = {l: json.loads((ROOT / f'src/main/resources/assets/mcakingdoms/lang/{l}.json').read_text(encoding='utf-8')) for l in ('en_us', 'es_es', 'zh_cn')}
+lang = {l: json.loads((ROOT / f'src/main/resources/assets/mcakingdoms/lang/{l}.json').read_text(encoding='utf-8')) for l in ('en_us', 'es_es', 'zh_cn', 'pt_br')}
 placeholder = re.compile(r'%(?:\d+\$)?s')
 for key, english in lang['en_us'].items():
-    for locale in ('es_es', 'zh_cn'):
+    for locale in ('es_es', 'zh_cn', 'pt_br'):
         other = lang[locale].get(key)
         if other is None: problems.append(f'{locale} lacks {key}'); continue
         if len(placeholder.findall(other.replace('%%', ''))) != len(placeholder.findall(english.replace('%%', ''))):
             problems.append(f'{locale} {key}: placeholder count differs from en_us')
-for locale in ('es_es', 'zh_cn'):
+for locale in ('es_es', 'zh_cn', 'pt_br'):
     problems.extend(f'{locale} has extra key {key}' for key in lang[locale] if key not in lang['en_us'])
 # A key is a literal, or a file's own prefix constant plus a literal (static final String P = "a.b."; P + "c"). A prefix
 # constant may be built on another class's constant (P = DynastyService.P + "page.") or be that constant

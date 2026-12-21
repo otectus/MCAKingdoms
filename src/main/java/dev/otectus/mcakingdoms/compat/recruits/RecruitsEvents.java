@@ -10,6 +10,10 @@ import java.util.*;
 public final class RecruitsEvents {
     private static boolean registered;
     private static final Set<String> LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    public static void clear() {
+        LOGGED.clear();
+    }
     /** Fail-closed hooks stay silent by design; one line per failure kind tells operators why sieges are refused. */
     private static void failedClosed(String where, Throwable failure) {
         if (LOGGED.add(where + ":" + failure.getClass().getName()))

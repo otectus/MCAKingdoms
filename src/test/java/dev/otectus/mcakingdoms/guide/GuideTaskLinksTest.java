@@ -81,7 +81,7 @@ class GuideTaskLinksTest {
     void articleLinksResolveAndRespectAccess() throws IOException {
         var problems = new TreeSet<String>();
         int checked = 0;
-        for (String locale : List.of("en_us", "es_es", "zh_cn")) {
+        for (String locale : List.of("en_us", "es_es", "zh_cn", "pt_br")) {
             var topics = new java.util.HashMap<String, KingdomGuide.Entry>();
             for (Path file : guideFiles()) {
                 if (!file.getParent().getFileName().toString().equals(locale)) continue;

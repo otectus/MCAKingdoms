@@ -161,7 +161,7 @@ public final class WarRoomV2Screen extends Screen {
     }
 
     private int tabsPerRow(int usableW, int count) {
-        return usableW >= 360 ? count : Math.min(count, Math.max(2, usableW / 68));
+        return usableW >= count * 68 ? count : Math.min(count, Math.max(2, usableW / 66));
     }
 
     private int tabRows(int usableW, int count) {
@@ -231,7 +231,7 @@ public final class WarRoomV2Screen extends Screen {
                         v2.activeWars(), v2.activePacts());
             }
             case FORCES -> t("summary.forces", "Companies: %s · Ready soldiers: %s · Rank: %s (%s merit, %s gear owed)",
-                    v2.companyCount(), v2.activeSoldiers(), v2.careerRank(), v2.careerMerit(), v2.borrowedGear());
+                    v2.companyCount(), v2.activeSoldiers(), formatCareerRank(v2.careerRank()), v2.careerMerit(), v2.borrowedGear());
             case LOGISTICS -> t("summary.logistics", "Service credits: %s · Food reserves: %s",
                     v2.serviceCredits(), v2.foodReserve());
             case DIPLOMACY -> {
@@ -245,7 +245,7 @@ public final class WarRoomV2Screen extends Screen {
                     v2.nativeActive() ? t("status.active", "Active").getString() : t("status.off", "Inactive").getString(),
                     v2.activeSoldiers());
             case CHRONICLE -> t("summary.chronicle", "State record #%s · %s",
-                    v2.revision(), v2.presetSource());
+                    v2.revision(), formatPresetSource(v2.presetSource()));
             case LEGACY -> {
                 if (legacySnapshot == null) yield t("summary.legacy.loading", "Requesting Recruits control and campaign details…");
                 var sb = new StringBuilder();
@@ -350,7 +350,8 @@ public final class WarRoomV2Screen extends Screen {
                 if (legacySnapshot != null) {
                     for (var cmd : legacySnapshot.commands()) {
                         if (actions.size() >= 6) break;
-                        actions.add(taskAction("action.legacy_" + actions.size(), cmd.label(), cmd.value(), settlementPrefill()));
+                        Component label = Component.translatableWithFallback("menu.mcakingdoms.war_room.command." + cmd.value(), cmd.label());
+                        actions.add(new ActionSpec(label, () -> InteractionClient.open(this, cmd.value(), "", settlementPrefill())));
                     }
                 } else if (settlementId != null) {
                     actions.add(new ActionSpec(t("action.legacy_screen", "Open Classic War Room"),
@@ -473,10 +474,11 @@ public final class WarRoomV2Screen extends Screen {
         int usableW = Math.max(180, folio.width() - 36);
         BookSkin.title(gfx, font, getTitle(), lx, folio.y() + 14, usableW);
         var v2 = snapshot;
-        String presetName = v2 != null ? v2.effectivePreset()
+        String presetRaw = v2 != null ? v2.effectivePreset()
                 : WarfareConfig.get(WarfareConfig.Presets.PRESET, WarfareConfig.Presets.WarfarePreset.LIVING_WORLD).name();
-        Component subtitle = settlementName.isEmpty() ? t("preset_line", "Ruleset preset: %s", presetName)
-                : t("selected_settlement", "%s · Ruleset: %s", settlementName, presetName);
+        Component presetLabel = formatPreset(presetRaw);
+        Component subtitle = settlementName.isEmpty() ? t("preset_line", "Ruleset preset: %s", presetLabel)
+                : t("selected_settlement", "%s · Ruleset: %s", settlementName, presetLabel);
         BookSkin.title(gfx, font, subtitle, lx, folio.y() + 28, usableW);
 
         int tabCount = visibleTabs().length;
@@ -499,6 +501,43 @@ public final class WarRoomV2Screen extends Screen {
         }
 
         super.render(gfx, mouseX, mouseY, partialTick);
+    }
+
+    private static Component formatPreset(String raw) {
+        if (raw == null || raw.isBlank()) return Component.literal("-");
+        String lower = raw.toLowerCase(Locale.ROOT);
+        return switch (lower) {
+            case "peaceful" -> t("preset.peaceful", "Peaceful");
+            case "witnessed" -> t("preset.witnessed", "Witnessed");
+            case "living_world" -> t("preset.living_world", "Living World");
+            case "frontier" -> t("preset.frontier", "Frontier");
+            default -> Component.literal(raw);
+        };
+    }
+
+    private static Component formatCareerRank(String raw) {
+        if (raw == null || raw.isBlank()) return t("career_rank.none", "None");
+        String lower = raw.toLowerCase(Locale.ROOT);
+        return switch (lower) {
+            case "none" -> t("career_rank.none", "None");
+            case "volunteer" -> t("career_rank.volunteer", "Volunteer");
+            case "regular" -> t("career_rank.regular", "Regular");
+            case "officer_candidate" -> t("career_rank.officer_candidate", "Officer Candidate");
+            case "commissioned_captain" -> t("career_rank.commissioned_captain", "Commissioned Captain");
+            case "marshal_recommended" -> t("career_rank.marshal_recommended", "Marshal-Recommended");
+            default -> Component.literal(raw);
+        };
+    }
+
+    private static Component formatPresetSource(String raw) {
+        if (raw == null || raw.isBlank() || "unavailable".equalsIgnoreCase(raw)) return t("source.unavailable", "Unavailable");
+        if ("server_veto:disabled".equals(raw)) return t("source.server_veto_disabled", "Server disabled");
+        if ("upgrade_review:peaceful_hold".equals(raw)) return t("source.upgrade_review_peaceful_hold", "Upgrade review hold");
+        if ("world_choice:military_disabled".equals(raw)) return t("source.world_choice_military_disabled", "World military disabled");
+        if (raw.startsWith("world_choice:")) return t("source.world_choice", "World setting: %s", formatPreset(raw.substring("world_choice:".length())));
+        if (raw.startsWith("upgrade_default:")) return t("source.upgrade_default", "Upgrade default: %s", formatPreset(raw.substring("upgrade_default:".length())));
+        if (raw.startsWith("preset:")) return t("source.preset", "Preset: %s", formatPreset(raw.substring("preset:".length())));
+        return Component.literal(raw);
     }
 
     private static String capitalize(String id) {

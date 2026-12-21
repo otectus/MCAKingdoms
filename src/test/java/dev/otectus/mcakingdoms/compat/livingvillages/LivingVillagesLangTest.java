@@ -38,7 +38,7 @@ class LivingVillagesLangTest {
         for (String family : List.of("capability.", "readiness.", "reason.", "phase.", "ai.", "realm.status."))
             assertTrue(lang("en_us").keySet().stream().anyMatch(k -> k.startsWith(LvText.PREFIX + family)), family);
         var problems = new TreeSet<String>();
-        for (String locale : List.of("en_us", "es_es", "zh_cn")) {
+        for (String locale : List.of("en_us", "es_es", "zh_cn", "pt_br")) {
             var table = lang(locale);
             english.forEach((key, fallback) -> {
                 if (!table.has(key)) problems.add(locale + " lacks " + key);
@@ -59,7 +59,7 @@ class LivingVillagesLangTest {
         for (String code : List.of("no_quarrel", "hostile", "winning", "losses", "outmatched", "opinion", "at_war", "friendship", "not_friendly", "gains", "refuses_cession"))
             keys.add(LvText.PREFIX + "ai." + code);
         var problems = new TreeSet<String>();
-        for (String locale : List.of("en_us", "es_es", "zh_cn")) {
+        for (String locale : List.of("en_us", "es_es", "zh_cn", "pt_br")) {
             var table = lang(locale);
             for (String key : keys) if (!table.has(key)) problems.add(locale + " lacks " + key);
         }

@@ -159,9 +159,32 @@ public final class AudienceVoice {
             };
         }
         return switch (r) {
-            case PRACTICAL -> "The roads need watching. Want to hear about safety, enlist, or lend a hand as a civilian?";
-            case NEIGHBORLY -> "You don't have to sign up to help keep the crossing safe. Want to hear what's needed?";
-            case OFFICIAL -> "Public defence status and enlistment terms are open for inquiry.";
+            case PRACTICAL -> "The roads need watching. Want to hear about garrison readiness, enlist, or check active fronts?";
+            case NEIGHBORLY -> "You don't have to sign up to care if the gates hold. Want to hear how the watch is standing?";
+            case OFFICIAL -> "Public garrison readiness and enlistment terms are open for inquiry.";
+        };
+    }
+
+    public static String espionageOpening(Register r, boolean hasActiveMission, boolean handlerContact, int intelCount) {
+        if (hasActiveMission) {
+            return switch (r) {
+                case PRACTICAL -> "Keep your voice low—you've got an operation in motion. Need to check your brief, act here, or burn it?";
+                case NEIGHBORLY -> "Easy now, ears everywhere. Your mission's still live—how do you want to play it?";
+                case OFFICIAL -> "Your covert directive remains active. Review field requirements, execute in reach, or abort cleanly.";
+            };
+        }
+        if (handlerContact) {
+            return switch (r) {
+                case PRACTICAL -> "We can speak plainly out of earshot. Looking for scouted intel, frontier routes, or an authorized operation?";
+                case NEIGHBORLY -> "Step out of the draft a moment. Want to go over what our scouts brought back, or plan quiet work?";
+                case OFFICIAL -> "Authorized intelligence reports, frontier reconnaissance, and covert directives are available.";
+            };
+        }
+        String suffix = intelCount > 0 ? " You've got " + intelCount + " field report(s) on record." : "";
+        return switch (r) {
+            case PRACTICAL -> "Keep it quiet." + suffix + " Looking to size up this place, check whispers, or walk a frontier route?";
+            case NEIGHBORLY -> "Folks notice more than they say aloud." + suffix + " Want to listen in, case the watch, or check the roads?";
+            case OFFICIAL -> "Discreet observation and frontier reconnaissance records are open to you." + suffix;
         };
     }
 }
