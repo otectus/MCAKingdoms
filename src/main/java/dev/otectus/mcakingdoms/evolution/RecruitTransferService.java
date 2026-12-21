@@ -101,6 +101,16 @@ public final class RecruitTransferService {
     /** Disk verification is bounded per transfer so repeated confirm/restore requests cannot flood the server with flushes. */
     static final long VERIFICATION_COOLDOWN = 200L;
     private static final Map<MinecraftServer, Map<UUID, Long>> LAST_VERIFICATION = new WeakHashMap<>();
+
+    public static void clearServer(MinecraftServer server) {
+        if (server != null) LAST_VERIFICATION.remove(server);
+    }
+
+    public static void forgetPlayer(MinecraftServer server, UUID playerId) {
+        if (server == null || playerId == null) return;
+        var attempts = LAST_VERIFICATION.get(server);
+        if (attempts != null) attempts.remove(playerId);
+    }
     private void throttleVerification(UUID id) {
         long now = server.overworld().getGameTime();
         var attempts = LAST_VERIFICATION.computeIfAbsent(server, ignored -> new HashMap<>());

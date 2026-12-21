@@ -107,8 +107,11 @@ public final class CompanionCommands {
         recruits.then(Commands.literal("claims").executes(c -> guarded(c, x -> {
             List<Component> out = new ArrayList<>();
             for (var claim : RealmService.state(x.getSource().getServer()).governedClaims.values())
-                out.add(Component.literal(claim.claim + " " + claim.name + " " + claim.state + (claim.reason.isEmpty() ? "" : " (" + claim.reason + ")")
-                        + ", hired " + claim.hired + ", funded " + claim.funded + ", pending " + claim.fundPending));
+                out.add(Component.translatableWithFallback("command.mcakingdoms.realm.recruits.claim_line",
+                        "%s %s %s%s, hired %s, funded %s, pending %s",
+                        claim.claim.toString(), claim.name, claim.state,
+                        claim.reason.isEmpty() ? "" : " (" + claim.reason + ")",
+                        claim.hired, claim.funded, claim.fundPending));
             if (out.isEmpty()) out.add(Component.translatableWithFallback("realm.mcakingdoms.recruits.no_claims", "No Recruits claim is bound to a realm."));
             out.add(Component.literal(dev.otectus.mcakingdoms.realm.world.RecruitsRealms.status(x.getSource().getServer())));
             return RealmCommands.lines(x.getSource(), out);
@@ -124,7 +127,10 @@ public final class CompanionCommands {
 
     static Component line(Companions.WorkerJob j) {
         String cycles = j.cyclesWanted > 0 ? j.cyclesCredited + "/" + j.cyclesWanted : String.valueOf(j.cyclesCredited);
-        return Component.literal(j.id + " " + j.chain + " " + j.state + (j.reason.isEmpty() ? "" : " (" + j.reason + ")") + ", cycles " + cycles
-                + ", collected " + Stack.totalCount(j.collected));
+        return Component.translatableWithFallback("command.mcakingdoms.realm.workers.job_line",
+                "%s %s %s%s, cycles %s, collected %s",
+                j.id.toString(), j.chain, j.state.name(),
+                j.reason.isEmpty() ? "" : " (" + j.reason + ")",
+                cycles, Stack.totalCount(j.collected));
     }
 }

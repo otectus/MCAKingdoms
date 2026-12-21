@@ -109,7 +109,9 @@ public final class WorldContextService implements WorldContextApi.Provider {
             if(next==null)next=data.snapshot();next.journeys.put(WorldContextSavedData.journeyKey(player.getUUID(),journey.route()),update);advanced.add(update);
         }
         if(next==null)return;next.revision++;if(!data.commit(server,next,WorldContextSavedData.Index.JOURNEYS))return;
-        for(var journey:advanced)player.sendSystemMessage(net.minecraft.network.chat.Component.literal(journey.complete()?"Route completed safely.":"Route checkpoint "+journey.next()+" reached."));
+        for(var journey:advanced)player.sendSystemMessage(journey.complete()
+                ?net.minecraft.network.chat.Component.translatableWithFallback("command.mcakingdoms.world.route_completed","Route completed safely.")
+                :net.minecraft.network.chat.Component.translatableWithFallback("command.mcakingdoms.world.route_checkpoint","Route checkpoint %s reached.",journey.next()));
     }
     static int progressStart(int playerTickCount,int journeys){
         if(journeys<1)throw new IllegalArgumentException("journey count must be positive");

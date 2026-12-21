@@ -18,7 +18,7 @@ class KingdomsHelpCommandsTest {
     @Test
     void everyTopicSummaryIsTranslated() throws IOException {
         Set<String> problems = new TreeSet<>();
-        for (String locale : List.of("en_us", "es_es", "zh_cn")) {
+        for (String locale : List.of("en_us", "es_es", "zh_cn", "pt_br")) {
             JsonObject lang = JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/mcakingdoms/lang/" + locale + ".json")))
                     .getAsJsonObject();
             KingdomsHelpCommands.topicSummaries().forEach((name, summary) -> {

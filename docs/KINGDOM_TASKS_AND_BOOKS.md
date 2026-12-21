@@ -1,6 +1,6 @@
 # Kingdom Hub, Books, and Blocks
 
-MCA: Kingdoms provides interactive manuscript and tactical interfaces—**Kingdom Hub**, the **Book of Kingdoms**, the **Village Ledger**, **War Room V2**, and the **Field Command Wheel**—along with **18 items and 13 blocks** on both Forge `1.20.1` and NeoForge `1.21.1` (`0.5.4`) for heraldry, charters, custody, law enforcement, and field camps.
+MCA: Kingdoms provides interactive manuscript and tactical interfaces—**Kingdom Hub**, the **Book of Kingdoms**, the **Village Ledger**, **War Room V2**, and the **Field Command Wheel**—along with **18 items and 13 blocks** on both Forge `1.20.1` and NeoForge `1.21.1` (`0.6.0`) for heraldry, charters, custody, law enforcement, and field camps. When paired with **MCA: Conversations `2.1.0+`**, all `254` non-operator player tasks (`191 Speak` + `63 Explain`, `0 Handoff`) and a conversational **Homelands & Known Settlements Atlas** (`AudienceAtlas`) are also directly usable in villager dialogue via `AudienceTaskRunner`; see [Conversational Governance & Staffing](CONVERSATIONAL_GOVERNANCE.md).
 
 ## Kingdom Hub (`K`)
 
@@ -8,7 +8,7 @@ Press **`K`** (**Open Kingdom Hub**, rebindable under Controls → **MCA: Kingdo
 
 ### Hub View, Search, and Categories
 
-- **Kingdom Hub Start View (`0.5.4`):** Quiet opening spread built directly on server `START` (**Protocol `6`**), showing your settlement heading, governing officeholder line, permitted recent story, and at most **3** opening controls (**Primary** contextual action, **Journal** for pending responsibilities & local info, and **Index** for browsing the catalogue, Book of Kingdoms, and Settings). Returning players can press `/` or `Ctrl + F` right from Start/Journal to search, open **Index**, or switch **Kingdom Tasks opens to: All tasks** in Settings.
+- **Kingdom Hub Start View (`0.5.4+`):** Quiet opening spread built directly on server `START` (**Protocol `6`**), showing your settlement heading, governing officeholder line, permitted recent story, and at most **3** opening controls (**Primary** contextual action, **Journal** for pending responsibilities, pending `0.6.0` office offers, and local info, and **Index** for browsing the catalogue, Book of Kingdoms, and Settings). Returning players can press `/` or `Ctrl + F` right from Start/Journal to search, open **Index**, or switch **Kingdom Tasks opens to: All tasks** in Settings.
 - **Steward Briefings (`0.5.4`):** Newly committed rulers/regents see a non-binding **Hear your steward** / **Read council letter** prompt with at most one recommended next step (`steward.briefing`), non-binding deferral (`steward.defer`), and preference controls (`steward.preferences`).
 - **Homelands Map View (`K` › `Homelands`):** Player-centered north-up regional map across `4,096` / `8,192` / `16,384` block windows with smooth diagonal border rendering, an accessible geometric pattern overlay, clipped labels and readable direction/distance list, and strictly knowledge-filtered town markers highlighting saved cultural exceptions (in `BIOME` mode, explains per-settlement assignment and links straight to Known Settlements).
 - **Search (`Ctrl + F`):** Search by words in any order or by goal phrases (such as *"join guild"*, *"rename village"*, *"paid work"*, *"make peace"*, or *"where am I"*) in English, Spanish, or Simplified Chinese.
@@ -27,7 +27,7 @@ Press **`K`** (**Open Kingdom Hub**, rebindable under Controls → **MCA: Kingdo
 1. **Availability Pre-Check:** A task that is turned off in config or missing a required companion mod explains why directly in the task list instead of letting you fill out a form and fail at the end. (Inspect, cancel, verify, and restore tasks remain available even when creation switches are off.)
 2. **Pre-Condition Checklist:** Requirements are evaluated up front and marked **`✓ Ready`**, **`✗ Needed`**, or **`? Could not check`**. The server re-checks everything at commit time.
 3. **Named Choices:** Pick players, villagers, settlements, treaties, and jobs by readable name—never by typing raw UUIDs.
-4. **Review & Confirm:** Tasks that modify state end on a **Review** page summarizing every choice and consequence. Nothing changes until you press the action button (e.g., *Join Lamplighters* or *Register Bellmeadow as my residence*). Backing out changes nothing.
+4. **Review & Confirm:** Tasks that modify state end on a **Review** page backed by `TaskWorkflowService` with a review-bound `operationId` (guaranteeing retry idempotency across both Kingdom Hub and villager conversation) summarizing every choice and consequence. Nothing changes until you press the action button (e.g., *Join Lamplighters* or *Register Bellmeadow as my residence*). Backing out changes nothing.
 5. **Typed Outcomes:** Results clearly report **done**, **waiting** (awaiting a save or partner), **refused** (with exact reason), **unknown**, or **read**. If a reply is delayed, **Check this action** queries current server state without re-running the action.
 
 ## Book of Kingdoms
@@ -68,7 +68,7 @@ Open **Kingdom Hub → Settings** (or **Mods → MCA: Kingdoms → Config**):
 
 ## Items, Blocks, and Crafting Recipes
 
-MCA: Kingdoms registers **18 items and 13 blocks** across `0.5.x` on both Forge `1.20.1` and NeoForge `1.21.1`—the 11 core/custody items (`8` blocks) plus **5 military site blocks and 2 field items**.
+MCA: Kingdoms registers **18 items and 13 blocks** across `0.5.x`–`0.6.0` on both Forge `1.20.1` and NeoForge `1.21.1`—the 11 core/custody items (`8` blocks) plus **5 military site blocks and 2 field items**.
 
 ### Reference Books & Heraldic Blocks
 
@@ -132,7 +132,7 @@ Any Planks  Any Planks  Any Planks
 
 ### Living Realms Custody & Justice Blocks
 
-These four blocks act as **mediated custody anchors** for Living Realms—their contents are stored in `mcakingdoms_realms.dat`, not inside block entity inventories, so breaking a block **never drops or duplicates** stock. In `mcakingdoms-0.5.3-standalone.jar`, the blocks remain registered to preserve existing worlds, while their crafting recipes and Creative tab entries are omitted.
+These four blocks act as **mediated custody anchors** for Living Realms—their contents are stored in `mcakingdoms_realms.dat`, not inside block entity inventories, so breaking a block **never drops or duplicates** stock. In `mcakingdoms-0.6.0-standalone.jar`, the blocks remain registered to preserve existing worlds, while their crafting recipes and Creative tab entries are omitted.
 
 | Block | Registry ID | Stack | Tab | Purpose |
 | --- | --- | ---: | --- | --- |

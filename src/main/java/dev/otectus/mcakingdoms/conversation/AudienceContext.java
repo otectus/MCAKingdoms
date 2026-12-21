@@ -61,9 +61,57 @@ public record AudienceContext(
         boolean viewerHasPendingRealmsOffers,
         boolean viewerIsEnlisted,
         boolean speakerEligibleWitness,
-        AudienceVoice.Register voiceRegister
+        AudienceVoice.Register voiceRegister,
+        boolean viewerQualifiesForEspionage,
+        int viewerNativeIntelCount,
+        int viewerDiscoveredWorldCount
 ) {
+    public AudienceContext(
+            MinecraftServer server,
+            ServerPlayer viewer,
+            Entity speaker,
+            UUID speakerId,
+            String speakerName,
+            boolean speakerIsAdultNpc,
+            NpcWillingnessPolicy.Evaluation speakerWillingness,
+            SettlementView playerLocation,
+            SettlementView speakerResidence,
+            SettlementView contextSettlement,
+            String representedKingdomId,
+            String representedKingdomName,
+            String actingKingdomId,
+            String actingKingdomName,
+            Politics.Government representedGovernment,
+            Politics.Government actingGovernment,
+            AuthorityResolver.Snapshot authority,
+            OptionalRealmsHook.RealmsAudienceSnapshot realms,
+            Optional<CivicContactContext> civicContact,
+            List<Politics.Office> speakerCharterOffices,
+            boolean viewerCanAppointCharter,
+            boolean viewerCanProposeCharter,
+            boolean viewerCanRatifyCharter,
+            boolean viewerCanReviewCharter,
+            boolean viewerCanRecognizeLocal,
+            boolean viewerCanFoundHere,
+            boolean viewerIsServingCharterOfficial,
+            boolean viewerHasPendingCharterOffers,
+            boolean viewerHasPendingRealmsOffers,
+            boolean viewerIsEnlisted,
+            boolean speakerEligibleWitness,
+            AudienceVoice.Register voiceRegister) {
+        this(server, viewer, speaker, speakerId, speakerName, speakerIsAdultNpc, speakerWillingness,
+                playerLocation, speakerResidence, contextSettlement, representedKingdomId, representedKingdomName,
+                actingKingdomId, actingKingdomName, representedGovernment, actingGovernment, authority, realms,
+                civicContact, speakerCharterOffices, viewerCanAppointCharter, viewerCanProposeCharter,
+                viewerCanRatifyCharter, viewerCanReviewCharter, viewerCanRecognizeLocal, viewerCanFoundHere,
+                viewerIsServingCharterOfficial, viewerHasPendingCharterOffers, viewerHasPendingRealmsOffers,
+                viewerIsEnlisted, speakerEligibleWitness, voiceRegister, false, 0, 0);
+    }
     public static AudienceContext resolve(ServerPlayer viewer, Entity speaker) {
+        return resolve(viewer, speaker, null);
+    }
+
+    public static AudienceContext resolve(ServerPlayer viewer, Entity speaker, UUID focusedSettlementId) {
         MinecraftServer server = viewer.getServer();
         KingdomsService api = McaKingdomsApi.get(server);
         GovernmentService politics = KingdomsPoliticsApi.get(server) instanceof GovernmentService gs ? gs : null;
@@ -74,7 +122,14 @@ public record AudienceContext(
                 .map(api::resolveSettlementId)
                 .flatMap(api::getSettlement)
                 .orElse(null);
-        SettlementView contextSeat = speakerRes != null ? speakerRes : playerLoc;
+        SettlementView focused = null;
+        if (focusedSettlementId != null) {
+            UUID resolvedFocus = api.resolveSettlementId(focusedSettlementId);
+            if (dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.get(server).visible(viewer, resolvedFocus)) {
+                focused = api.getSettlement(resolvedFocus).orElse(null);
+            }
+        }
+        SettlementView contextSeat = focused != null ? focused : (speakerRes != null ? speakerRes : playerLoc);
 
         // Determine whom the speaker represents (official seat first, then residence kingdom, then location).
         String repKingdom = "";
@@ -135,7 +190,9 @@ public record AudienceContext(
         boolean canRecognize = politics != null && contextSeat != null && politics.canRecognize(viewer, contextSeat.id());
 
         boolean canFound = false;
-        if (politics != null && contextSeat != null && politics.government(contextSeat.kingdomId().toString()).isEmpty()
+        boolean governedByNativeRealm = realms.present() && !"LEGACY_KINGDOM".equals(realms.origin());
+        if (politics != null && contextSeat != null && !governedByNativeRealm
+                && politics.government(contextSeat.kingdomId().toString()).isEmpty()
                 && politics.sovereignty(contextSeat.kingdomId().toString()).native_()) {
             if (viewer.hasPermissions(2)) {
                 canFound = true;
@@ -151,9 +208,46 @@ public record AudienceContext(
         boolean pendingRealmsOffers = realms.present() && !realms.openOffers().isEmpty();
 
         boolean enlisted = false;
+        int nativeIntelCount = 0;
         try {
-            enlisted = dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(server).current().careers.containsKey(viewer.getUUID());
+            var wState = dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(server).current();
+            enlisted = wState.careers.containsKey(viewer.getUUID());
+            UUID viewerPolityId = null;
+            var career = wState.careers.get(viewer.getUUID());
+            if (career != null && career.homeSettlementId() != null) {
+                var prof = wState.settlements.get(career.homeSettlementId());
+                if (prof != null) viewerPolityId = prof.sovereignPolityId();
+            }
+            if (viewerPolityId == null && contextSeat != null && (servingOfficial || realms.viewerHasRealmAffiliation())) {
+                var prof = wState.settlements.get(contextSeat.id());
+                if (prof != null) viewerPolityId = prof.sovereignPolityId();
+            }
+            if (viewerPolityId != null) {
+                nativeIntelCount = dev.otectus.mcakingdoms.warfare.domain.IntelSnapshot
+                        .forViewer(wState, viewerPolityId, false).sightings().size();
+            }
         } catch (RuntimeException ignored) { }
+
+        int worldReconCount = 0;
+        try {
+            var worldOpt = dev.otectus.mcakingdoms.api.worldcontext.WorldContextApi.get(server);
+            if (worldOpt.isPresent()) {
+                worldReconCount = worldOpt.get().sites(viewer, 0, 8).size()
+                        + worldOpt.get().routes(viewer, 0, 8).size();
+            }
+        } catch (RuntimeException ignored) { }
+
+        boolean hasCharterAffiliation = servingOfficial
+                || (politics != null && !actKingdom.isEmpty() && hasAnyAuthority(politics, viewer, actKingdom))
+                || (politics != null && api.getResidence(viewer)
+                        .map(s -> politics.government(s.kingdomId().toString()).isPresent()).orElse(false));
+        boolean hasRealmOrKingdomAffiliation = realms.viewerHasRealmAffiliation() || hasCharterAffiliation || enlisted;
+        boolean hasActiveIntel = !realms.intelReports().isEmpty()
+                || !realms.activeMissions().isEmpty()
+                || nativeIntelCount > 0
+                || worldReconCount > 0;
+        boolean hasSpymasterContact = realms.viewerCanCovertPlan() || realms.speakerIsViewerCovertContact();
+        boolean qualifiesForEspionage = hasRealmOrKingdomAffiliation || hasActiveIntel || hasSpymasterContact;
 
         boolean witness = adultNpc && contextSeat != null;
         boolean speakerHoldsPublicRole = !speakerOffices.isEmpty()
@@ -164,7 +258,8 @@ public record AudienceContext(
                 adultNpc, willingness, playerLoc, speakerRes, contextSeat, repKingdom, repName, actKingdom, actName,
                 repGov, actGov, authority, realms, civic, List.copyOf(speakerOffices),
                 canAppoint, canPropose, canRatify, canReview, canRecognize, canFound,
-                servingOfficial, pendingCharterOffers, pendingRealmsOffers, enlisted, witness, reg);
+                servingOfficial, pendingCharterOffers, pendingRealmsOffers, enlisted, witness, reg,
+                qualifiesForEspionage, nativeIntelCount, worldReconCount);
     }
 
     public String primarySpeakerRoleTitle() {
@@ -175,8 +270,14 @@ public record AudienceContext(
                     : OfficeDutyPolicy.COMMONS_SPEAKER.equals(def) ? "Speaker for the Commons"
                     : dev.otectus.mcakingdoms.interaction.ActionRegistry.words(def.replace("mcakingdoms:", ""));
         }
-        if (realms.present() && realms.speakerIsOfficial() && !realms.speakerRole().contains("spymaster")) {
-            return dev.otectus.mcakingdoms.interaction.ActionRegistry.words(realms.speakerRole().replace("official:", ""));
+        if (realms.present() && realms.speakerIsOfficial()) {
+            String raw = realms.speakerRole();
+            if (raw.contains("spymaster")) {
+                return realms.speakerIsViewerCovertContact() ? "Spymaster" : "";
+            }
+            if ("ruler".equals(raw)) return "Ruler";
+            if ("regent".equals(raw)) return "Regent";
+            return dev.otectus.mcakingdoms.interaction.ActionRegistry.words(raw.replace("official:", ""));
         }
         return "";
     }

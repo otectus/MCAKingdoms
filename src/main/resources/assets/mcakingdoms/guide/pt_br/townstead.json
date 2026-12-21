@@ -1,0 +1,222 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "townstead_village_life",
+      "category": "settlements",
+      "task": "townstead.life",
+      "title": "Vida da vila no Townstead",
+      "summary": "Com o Townstead 0.8.0, a página de um assentamento mostra como estão seus residentes, o que foi pedido para seus trabalhadores produzirem e as notícias da vila, sem alterar nada.",
+      "keywords": [
+        "townstead",
+        "necessidades",
+        "espírito",
+        "cultura",
+        "ordens de serviço",
+        "notícias da vila"
+      ],
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Vida na vila lê os próprios registros do Townstead para o assentamento que você escolher: quantos residentes o Townstead conhece e quão recentes são suas leituras, as necessidades que ele simula, o espírito comunitário, a cultura e a data de hoje. Todos os leitores compartilham uma única leitura, atualizada quando o Townstead informa uma alteração."
+        },
+        {
+          "id": "four",
+          "type": "comparison",
+          "alt": "Quatro nomes distintos: o assentamento é o lugar; o reino é quem é o seu povo; a cultura do Townstead é como a vila vive; uma facção do Townstead é um órgão político. Nenhum substitui o outro.",
+          "columns": [
+            {
+              "title": "Assentamento",
+              "points": [
+                "O lugar que o MCA: Kingdoms registra, com seu nome cívico.",
+                "Sua identidade sobrevive a renomeações e fusões."
+              ]
+            },
+            {
+              "title": "Reino",
+              "points": [
+                "Quem é o seu povo: identidade cívica, governo e heráldica.",
+                "Nunca é alterado por uma cultura."
+              ]
+            },
+            {
+              "title": "Cultura do Townstead",
+              "points": [
+                "Como a vila vive: nomes, construções e costumes.",
+                "Nunca é alterada por conquista nem por um novo reino."
+              ]
+            },
+            {
+              "title": "Facção do Townstead",
+              "points": [
+                "Um conselho ou associação dentro do Townstead.",
+                "Não é um reino nem um capítulo de guilda."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "As leituras são transparentes: uma necessidade que ninguém simula aparece como não simulado, nunca como satisfeita; quando o Townstead conhece poucos residentes ou suas leituras estão antigas, a página exibe informações atuais insuficientes; tanto o calor quanto o frio contam como estresse térmico. Trabalho da vila separa produção solicitada de bens disponíveis e bens entregues: somente uma entrega para uma encomenda gera pagamento, uma única vez."
+        },
+        {
+          "id": "callout",
+          "type": "callout",
+          "tone": "note",
+          "title": "As sugestões são opcionais",
+          "text": "Quando uma necessidade é contínua e bem amostrada, a página pode sugerir uma tarefa existente, como uma obra pública. Nada é obrigatório, penalizado ou automático, e nenhuma sugestão aparece para uma necessidade que o mundo não simula."
+        },
+        {
+          "id": "links",
+          "type": "links",
+          "links": [
+            {
+              "kind": "task",
+              "target": "townstead.life",
+              "label": "Consultar vida na vila"
+            },
+            {
+              "kind": "task",
+              "target": "townstead.work",
+              "label": "Consultar trabalho da vila"
+            },
+            {
+              "kind": "task",
+              "target": "townstead.news",
+              "label": "Ler notícias da vila"
+            },
+            {
+              "kind": "guide",
+              "target": "townstead_government"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "townstead_government",
+      "category": "politics",
+      "task": "townstead.government",
+      "title": "Quem governa uma vila do Townstead",
+      "summary": "A coroa, o governo local, as guildas, os nomes e os brasões podem pertencer ao MCA: Kingdoms, ao MCA Capitals ou ao Townstead; a página Governo e serviços indica cada um e onde agir.",
+      "keywords": [
+        "townstead",
+        "conselho",
+        "autoridade",
+        "conflito",
+        "capitals"
+      ],
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "A política de coroa existente do MCA Capitals vem primeiro. O MCA: Kingdoms governa os cargos cívicos de assentamentos em reinos que ele governa; o Townstead governa seus próprios conselhos onde nenhum governo do MCA: Kingdoms cobre a vila. Uma guilda do Townstead nunca se torna automaticamente um capítulo de guilda aqui, e nenhum dos dois mods importa ou exclui os registros do outro."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "Quando ambos mantêm registros preenchidos para o mesmo assentamento, a página relata um conflito e ambos continuam funcionando: nada é mesclado, escolhido ou apagado. Um operador pode adotar o MCA: Kingdoms para esse assentamento ou ceder o governo local ao Townstead, após o que o MCA: Kingdoms passa a recusar novos cargos e reconhecimentos do assentamento ali."
+        },
+        {
+          "id": "callout",
+          "type": "callout",
+          "tone": "note",
+          "title": "Delegação política indisponível",
+          "text": "O Townstead 0.8.0 não aceita governo externo, portanto o MCA: Kingdoms não pode ordenar que o conselho do Townstead se retire. Ele relata a titularidade e os conflitos de forma transparente e nunca altera a política do Townstead."
+        },
+        {
+          "id": "links",
+          "type": "links",
+          "links": [
+            {
+              "kind": "task",
+              "target": "townstead.government",
+              "label": "Ver quem governa um assentamento"
+            },
+            {
+              "kind": "task",
+              "target": "townstead.qualify",
+              "label": "Verificar sua carreira no Townstead"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "townstead_operations",
+      "category": "operators",
+      "task": "townstead.status",
+      "operator": true,
+      "player_task": "townstead.government",
+      "title": "Townstead: status, autoridade e recuperação",
+      "summary": "Como operadores consultam o estado da integração, decidem um governo local contestado e fazem a recuperação após um backup restaurado.",
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "O status informa a versão do Townstead, o backend em uso (a api.v1 pública na 0.8.0, a fachada antiga na 0.7.x ou as próprias construções do MCA sem o Townstead), cada recurso com seu estado e motivo, as chaves do Townstead no mundo e as verificações de mapeamento de pacotes de dados. Nada aqui altera o Townstead."
+        },
+        {
+          "id": "steps",
+          "type": "steps",
+          "items": [
+            {
+              "text": "Verifique a integração: versões, backend, recursos e mapeamentos.",
+              "link": {
+                "kind": "task",
+                "target": "townstead.status",
+                "operator": true
+              }
+            },
+            {
+              "text": "Inspecione uma vila: suas referências do MCA, construções com status de conclusão e quem governa cada domínio com as evidências.",
+              "link": {
+                "kind": "task",
+                "target": "townstead.inspect",
+                "operator": true
+              }
+            },
+            {
+              "text": "Decida um governo local contestado: faça uma prévia e depois adote o MCA: Kingdoms ou ceda o governo ao Townstead; limpe uma decisão para que as evidências voltem a decidir.",
+              "link": {
+                "kind": "task",
+                "target": "townstead.adopt",
+                "operator": true
+              }
+            },
+            {
+              "text": "Após restaurar um backup do Townstead, revise os assentamentos listados como aguardando um operador e então aceite os dados atuais do Townstead como linha de base.",
+              "link": {
+                "kind": "task",
+                "target": "townstead.acknowledge",
+                "operator": true
+              }
+            }
+          ]
+        },
+        {
+          "id": "callout",
+          "type": "callout",
+          "tone": "warning",
+          "title": "Removendo o Townstead",
+          "text": "Um governo local cedido ao Townstead permanece cedido enquanto o Townstead estiver ausente: o MCA: Kingdoms o relata como indisponível e não o retoma por conta própria. Instituições baseadas em construções aguardam em vez de mudar de lugar, e nada é destruído ou concedido quando o Townstead retorna."
+        }
+      ],
+      "commands": [
+        "/kingdoms compat townstead status",
+        "/kingdoms compat townstead village <settlement>",
+        "/kingdoms compat townstead buildings <settlement>",
+        "/kingdoms compat townstead authority <settlement>",
+        "/kingdoms compat townstead authority <settlement> preview adopt",
+        "/kingdoms compat townstead authority <settlement> adopt",
+        "/kingdoms compat townstead authority <settlement> release",
+        "/kingdoms compat townstead authority <settlement> clear",
+        "/kingdoms compat townstead authority <settlement> acknowledge",
+        "/kingdoms compat townstead queues",
+        "/kingdoms compat townstead reconcile <settlement>"
+      ]
+    }
+  ]
+}

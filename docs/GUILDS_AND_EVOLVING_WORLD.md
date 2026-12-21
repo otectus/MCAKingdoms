@@ -34,11 +34,12 @@ When **MCA Quests** is installed, completing eligible pack quests awards guild c
 
 ### Chapter Services and Paid Workshop Jobs
 
-Stand within `contactRange` (`8` blocks, clear line of sight) of an appointed adult chapter contact at a valid `workshop` building (verified by Townstead or MCA Reborn):
+Stand within `contactRange` (`8` blocks, clear line of sight) of an appointed adult chapter contact at a valid `workshop` or guild-family building (`civic_network/lamplighters.json` and `mcakingdoms_townstead/institutions/guild.json`, verified by Townstead or MCA Reborn)—or speak directly to the chapter contact in the **Work** dialogue tab with **MCA: Conversations `2.1.0+`**:
 - **Introductions:** Privately reveals coordinates of one neighboring chapter within `introductionRadius` (`4,096` blocks; `24,000`-tick cooldown per player and guild). Does not reveal the whole map.
 - **Hospitality Introductions:** Available when two kingdoms share an active **Hospitality Accord** (`HOSPITALITY` clause) and no local **MCA: Crime** restriction blocks you—grants a chapter introduction without needing guild membership or standing.
 - **Curated Commissions:** Opens eligible native MCA Quests commissions from that chapter.
 - **Paid Workshop Jobs:** Available at a politically recognized `workshop` institution chartered to a chapter, requiring **MCA Quests** with its institutional completion contract and **MCA: Crime** legality approval. Acceptance freezes terms and pays the quest reward (e.g., 4 lanterns → 6 emeralds) plus a durable **`workshop_service` honor**.
+- **Atomic Chapter Contact Handover (`0.6.0`):** Authorized officials can replace a chapter contact atomically (`civic.replace_contact` / `CivicService.replaceContact`) without creating an intermediate vacancy.
 
 ### Personal Qualifications & Dynamic Guild Lifecycle
 
@@ -49,7 +50,7 @@ Stand within `contactRange` (`8` blocks, clear line of sight) of an appointed ad
 
 Warfare settings live in `mcakingdoms-warfare-common.toml` (native warfare runs standalone out of the box under `[warfare_presets]` `LIVING_WORLD`, while optional **Recruits 1.15.2** and **Living Realms** add legacy claim/realm synchronization when installed).
 
-### Standalone Native Warfare & Campaigns (`0.5.4`)
+### Standalone Native Warfare & Campaigns (`0.6.0`)
 
 *(See [Standalone Native Warfare](NATIVE_WARFARE.md) for full `mcakingdoms:soldier` mechanics, leased MCA adult deployments with 9 layered uniforms and shoulder crests, War Room V2, `V` Field Command wheel, 6-stage sieges, and presets across Forge `1.20.1` and NeoForge `1.21.1`, and [Compatibility](COMPATIBILITY.md) for optional **Recruits `1.15.2`** legacy claim/accord bridges.)*
 

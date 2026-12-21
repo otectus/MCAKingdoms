@@ -1,0 +1,55 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "other_settlements",
+      "category": "settlements",
+      "task": "external.here",
+      "title": "Assentamentos de outros povos",
+      "summary": "Vilas do Millénaire e colônias do MineColonies também são assentamentos: têm nome, aparecem no Registro e nos mapas, mas são governadas por seus próprios mods.",
+      "keywords": [
+        "millenaire",
+        "minecolonies",
+        "colônia",
+        "vila",
+        "cultura",
+        "vincular",
+        "reputação"
+      ],
+      "body": [
+        "Com o Millénaire ou o MineColonies instalado, suas vilas e colônias contam como assentamentos sempre que o MCA: Kingdoms verifica qual assentamento há no local: nomes de waystones, o aviso de chegada, o Registro de Vilas (em Assentamentos de outros povos no seletor de reinos) e marcadores de mapa. Cada assentamento mantém o nome dado pelo seu próprio mod, seu povo, seus líderes e suas próprias regras.",
+        "Eles nunca são governados pelo MCA: Kingdoms: nenhum assentamento é reconhecido automaticamente dentro deles, nenhum governo, petição ou obra pública funciona ali, e nenhum terreno de desenvolvimento pode ser vistoriado ali. Uma vila do Millénaire é afiliada a um reino por sua cultura (vilas japonesas a Shimaguni, por exemplo; pacotes de dados podem alterar isso) ou por sua terra; uma colônia é afiliada ao reino ao qual seu dono a vincula, ou ao reino da residência do dono. Uma afiliação é um vínculo cultural, não governo.",
+        "Assentamento aqui (qualquer origem) informa quem mantém o local onde você está, seu reino, seus líderes e sua reputação ali. Vincular uma colônia permite que o dono de uma colônia escolha o reino dela. Um servidor pode permitir que a reputação no Millénaire conte para o seu prestígio com o reino daquela cultura, e vice-versa; ambos têm limite, e nenhum alimenta o outro duas vezes."
+      ],
+      "commands": [
+        "/kingdoms external status",
+        "/kingdoms external list"
+      ]
+    },
+    {
+      "id": "maps_and_quest_triggers",
+      "category": "reference",
+      "task": "*",
+      "title": "Mapas e pacotes de missões",
+      "summary": "Assentamentos que você descobriu aparecem em mapas e atlas, e pacotes de missões podem acompanhar suas descobertas, reputação, cargos e acordos.",
+      "keywords": [
+        "mapa",
+        "atlas",
+        "map atlases",
+        "journeymap",
+        "xaero",
+        "antique atlas",
+        "marcador",
+        "waypoint",
+        "missão",
+        "ftb quests",
+        "progresso"
+      ],
+      "body": [
+        "Todo assentamento que você descobriu, de qualquer origem, aparece como um pequeno estandarte na cor do seu reino com o seu nome: em mapas e no Map Atlases (com o Moonlight), no mapa e no minimapa do JourneyMap e no Antique Atlas. Nada é gravado nos seus mapas nem nos dados do seu mod de mapa, e ninguém vê um assentamento que ainda não encontrou. Na página de um assentamento no Registro, Adicionar marcador adiciona um marcador no JourneyMap ou abre a tela Novo Waypoint do Xaero's Minimap já preenchida para você confirmar.",
+        "Pacotes de missões podem acompanhar o MCA: Kingdoms por meio de progressos comuns: o critério mcakingdoms:kingdoms_event informa um assentamento descoberto (de qualquer origem), reputação com um reino, um cargo ocupado e um acordo assinado. Progressos ocultos como mcakingdoms:integration/discovered_settlement já vêm incluídos, para que uma missão possa usá-los diretamente; eles nunca exibem notificação na tela."
+      ],
+      "commands": []
+    }
+  ]
+}

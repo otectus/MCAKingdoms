@@ -1,0 +1,320 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "first_guild_steps",
+      "task": "civic.status",
+      "category": "civic",
+      "title": "Ajudar os Lampioneiros",
+      "summary": "Ganhe crédito de serviço com trabalho real, seja se filiando ou seguindo de forma independente.",
+      "commands": [
+        "/kingdoms guild",
+        "/kingdoms guild join mcakingdoms:lamplighters",
+        "/kingdoms guild leave mcakingdoms:lamplighters"
+      ],
+      "blocks": [
+        {
+          "id": "journey_heading",
+          "type": "heading",
+          "text": "Um caminho de serviço"
+        },
+        {
+          "id": "journey",
+          "type": "diagram",
+          "alt": "Um trabalho oficial elegível gera uma conclusão salva. Feitos verificados e reputação qualificam você para os serviços da guilda.",
+          "nodes": [
+            {
+              "id": "n0",
+              "label": "Trabalho elegível",
+              "item": "minecraft:lantern"
+            },
+            {
+              "id": "n1",
+              "label": "Conclusão salva",
+              "item": "minecraft:writable_book"
+            },
+            {
+              "id": "n2",
+              "label": "Feito verificado",
+              "item": "minecraft:paper"
+            },
+            {
+              "id": "n3",
+              "label": "Serviços da guilda",
+              "item": "minecraft:emerald"
+            }
+          ],
+          "edges": [
+            {
+              "from": "n0",
+              "to": "n1"
+            },
+            {
+              "from": "n1",
+              "to": "n2"
+            },
+            {
+              "from": "n2",
+              "to": "n3"
+            }
+          ]
+        },
+        {
+          "id": "text_0",
+          "type": "paragraph",
+          "text": "Os Lampioneiros são a primeira guilda pacífica incluída. Quando o conteúdo de missões correspondente e a integração com MCA Quests estiverem disponíveis, conclua um trabalho de serviço oficial dos Lampioneiros por meio do seu ofertante normal. O MCA: Kingdoms registra a conclusão salva como um feito verificado e concede a reputação de guilda configurada."
+        },
+        {
+          "id": "text_1",
+          "type": "paragraph",
+          "text": "Abra Registro de Vilas → Guildas e consulte filiação, reputação, feitos, progresso de posto e explicações dos serviços. Entrar inscreve você voluntariamente. Sair encerra a filiação ativa sem apagar o histórico de serviço conquistado, habilidades, família, inventário ou relacionamentos pessoais. É possível pertencer a várias organizações, a menos que suas definições declarem conflito."
+        },
+        {
+          "id": "text_2",
+          "type": "paragraph",
+          "text": "Uma missão repetível pode continuar pagando sua recompensa nativa comum, mas a mesma missão oficial não continua concedendo novo crédito dos Lampioneiros. Um feito verificado é uma conclusão distinta e elegível creditada por este sistema, não cada item entregue ou inimigo derrotado."
+        },
+        {
+          "id": "text_3",
+          "type": "paragraph",
+          "text": "Para uma rota pacífica simples, ajude em vários trabalhos diferentes de oficina e assistência e, depois, peça a um contato elegível próximo uma apresentação ou trabalho selecionado. Apenas entrar na guilda não pula os requisitos de reputação e feitos. Permanecer independente é uma alternativa suportada, com limites de serviço mais altos."
+        },
+        {
+          "id": "text_4",
+          "type": "paragraph",
+          "text": "Se você concluiu um trabalho mas não vê crédito, atualize sua página e verifique se essa missão é um feito oficial elegível. A conclusão precisa ser salva e entregue pela integração de missões suportada. Não abandone nem refaça o mesmo trabalho esperando forçar crédito duplicado."
+        }
+      ]
+    },
+    {
+      "id": "guild_requirements",
+      "task": "civic.explain",
+      "category": "civic",
+      "title": "Reputação, trabalhos e posto",
+      "summary": "Encare um requisito de serviço como várias verificações, não como uma única barra de progresso.",
+      "keywords": [
+        "requisitos",
+        "reputação",
+        "feitos",
+        "posto",
+        "independente",
+        "membro",
+        "por que não consigo",
+        "qualificar"
+      ],
+      "blocks": [
+        {
+          "id": "checks",
+          "type": "paragraph",
+          "text": "Cada serviço da guilda verifica vários fatores separadamente: sua reputação na guilda (prestígio), quantos trabalhos de serviço diferentes você concluiu (feitos verificados), seu posto caso seja membro, um contato válido próximo e qualquer edifício ou mod complementar de que o serviço precise. Uma reputação alta obtida com poucos trabalhos diferentes ainda pode deixar um serviço indisponível."
+        },
+        {
+          "id": "routes",
+          "type": "paragraph",
+          "text": "A maioria dos serviços tem duas vias. Membros se qualificam com seu posto e os limites de membro. Colaboradores independentes, que não se filiaram, podem se qualificar por meio de limites mais altos. Você precisa cumprir uma via, não ambas."
+        },
+        {
+          "id": "defaults",
+          "type": "requirements",
+          "title": "Limites padrão dos Lampioneiros",
+          "rows": [
+            {
+              "label": "Apresentações a outra filial, como membro",
+              "state": "example",
+              "detail": "Padrão: 20 de reputação, 1 trabalho diferente, posto de Voluntário."
+            },
+            {
+              "label": "Apresentações, como colaborador independente",
+              "state": "example",
+              "detail": "Padrão: 40 de reputação, 2 trabalhos diferentes."
+            },
+            {
+              "label": "Trabalhos pagos da guilda (encomendas), como membro",
+              "state": "example",
+              "detail": "Padrão: 60 de reputação, 3 trabalhos diferentes, posto de Lampioneiro."
+            },
+            {
+              "label": "Trabalhos pagos da guilda, como colaborador independente",
+              "state": "example",
+              "detail": "Padrão: 100 de reputação, 5 trabalhos diferentes."
+            }
+          ],
+          "note": "Postos: Voluntário a partir de 0 de reputação, Lampioneiro a partir de 60, Guardião de rotas a partir de 100. Seu servidor pode alterar qualquer valor."
+        },
+        {
+          "id": "live",
+          "type": "callout",
+          "tone": "tip",
+          "text": "A tela Guildas mostra os limites reais do seu servidor, seu progresso em cada um deles e qual via se aplica a você."
+        },
+        {
+          "id": "ids",
+          "type": "paragraph",
+          "text": "Os IDs de permissão usados pelos comandos são mcakingdoms:route_introductions e mcakingdoms:commission_access. Uma explicação de qualificação não concede um feito nem libera uma função militar."
+        },
+        {
+          "id": "links",
+          "type": "links",
+          "links": [
+            {
+              "kind": "task",
+              "target": "civic.explain",
+              "label": "Verificar os requisitos de um serviço"
+            },
+            {
+              "kind": "task",
+              "target": "civic.status"
+            },
+            {
+              "kind": "guide",
+              "target": "first_guild_steps"
+            }
+          ]
+        }
+      ],
+      "commands": [
+        "/kingdoms guild explain mcakingdoms:lamplighters mcakingdoms:route_introductions",
+        "/kingdoms guild explain mcakingdoms:lamplighters mcakingdoms:commission_access"
+      ]
+    },
+    {
+      "id": "eligible_deeds",
+      "category": "civic",
+      "title": "Quais trabalhos dão crédito na guilda?",
+      "summary": "A lista de crédito incluída recompensa serviços diferentes, não repetição infinita.",
+      "body": [
+        "A lista pacífica padrão dos Lampioneiros concede 10 de crédito para cada um destes trabalhos: Fire in Poor Hands, Mesh for the Glass, Sootward Plaster, Twist the First Cord e Weather Eye; e 20 para cada um destes: Charters Night, Reinforce the Ladder e Warmth at the Gate. Juntos, esses oito trabalhos distintos fornecem 110 de reputação, o suficiente para a via independente padrão quando o requisito de feitos também for cumprido.",
+        "Quatro trabalhos oficiais adicionais concedem 20 cada um: Wood and Stone That Live e Source for the Seed Vault, na linha arcana de Green Compact; Rations for the Upper Stair, em Border Watch; e Teeth in the Lamplight, na linha de expedição Fieldbook. Seus pré-requisitos e objetivos nativos de missão continuam valendo.",
+        "Os IDs exatos das missões são ultima:civic/lamplighters/ seguido pelo título correspondente em snake_case para os oito trabalhos cívicos; ultima:arcana/green_compact/wood_and_stone_that_live; ultima:arcana/green_compact/source_for_the_seed_vault; ultima:expeditions/border_watch/rations_for_the_upper_stair; e ultima:expeditions/fieldbook/teeth_in_the_lamplight.",
+        "Essas são referências a missões criadas para o modpack. Uma instalação isolada do MCA: Kingdoms não faz todas elas aparecerem no menu de um ofertante. Cumpra os objetivos descritos pelo MCA Quests; o MCA: Kingdoms não fornece uma entrega alternativa, não altera a recompensa nem ignora o tempo de recarga nativo. As definições do servidor podem alterar a lista permitida e o crédito."
+      ],
+      "commands": [],
+      "task": "civic.status"
+    },
+    {
+      "id": "contacts_and_introductions",
+      "task": "civic.introduction",
+      "category": "civic",
+      "title": "Encontrar um contato da guilda",
+      "summary": "Um contato é um residente real em um capítulo local em funcionamento.",
+      "body": [
+        "Um capítulo é uma filial local de uma organização. Um contato é um residente oficial ou formalmente nomeado que pode oferecer os serviços desse capítulo. Aldeões comuns não se tornam membros da guilda apenas por causa de sua profissão.",
+        "Para usar uma apresentação ou encomendas selecionadas, fique perto de um contato elegível e carregado no mundo. O serviço verifica sua reputação e seus feitos atuais, o interlocutor real, a residência, a maioridade quando exigida e a oficina mantida pelo provedor. Uma oficina danificada, alterada ou indisponível pode suspender o serviço até que o edifício real seja restaurado.",
+        "Uma apresentação revela a você, de forma privada, um capítulo vizinho existente dentro do alcance de busca configurado. Ela não gera um novo capítulo, não revela todas as vilas nem altera o mapa de outro jogador. Se nenhum destino estiver disponível, explore mais ou pergunte ao operador se um capítulo vizinho realmente foi fundado.",
+        "As encomendas selecionadas abrem uma seleção relevante de missões nativas existentes. Elas são um acesso prático, não um segundo sistema de missões nem controle exclusivo sobre o conteúdo comum de magia, fabricação e exploração. As restrições nativas do ofertante, progressão, aceitação e tempos de recarga continuam em vigor.",
+        "Os comandos usam o contato elegível mais próximo da organização indicada. Se informarem que não há contato, verifique a distância e o capítulo em vez de tentar adivinhar a identidade de um NPC distante. Quando a integração correspondente está instalada, o MCA Conversations oferece opções cívicas privadas equivalentes."
+      ],
+      "commands": [
+        "/kingdoms guild chapters",
+        "/kingdoms guild introduction <organization definition id>",
+        "/kingdoms guild commissions <organization definition id>"
+      ]
+    },
+    {
+      "id": "workshop_commissions",
+      "category": "civic",
+      "title": "Concluir uma encomenda paga de oficina",
+      "summary": "Trabalhos institucionais reconhecidos podem pagar normalmente e registrar uma honraria cívica.",
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Esta rota exige uma instituição reconhecida em funcionamento, um capítulo com estatuto, um contato nomeado, a integração nativa de missões correspondente e a configuração de serviços institucionais ativada no servidor. Ela é mais específica do que o trabalho selecionado comum de guilda."
+        },
+        {
+          "id": "diagram",
+          "type": "image",
+          "texture": "mcakingdoms:textures/gui/guide/commissions.png",
+          "width": 192,
+          "height": 96,
+          "alt": "Uma bigorna, depois um pergaminho de encomenda e, por fim, uma estrela dourada: a encomenda de uma oficina, depois de realizada e confirmada, rende reputação na guilda.",
+          "caption": "Oficina, encomenda, reputação."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "1. Visite o contato real e escolha Oficina remunerada (em Tarefas do Reino, Explorar trabalhos pagos de oficina). Leia a oferta nativa antes de aceitar. A aceitação fixa o jogador, o ofertante, a instituição, o edifício, a instância da missão, os objetivos, as recompensas e os termos da honraria. No exemplo de oficina incluído, quatro lampiões pagam seis esmeraldas pelo MCA Quests; não presuma que toda encomenda usa essa recompensa."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "2. Realize o trabalho descrito. Volte ao ofertante exigido e conclua-o pelo MCA Quests. O mod de missões consome os itens necessários e paga a recompensa. Em seguida, o MCA: Kingdoms registra a honraria cívica verificada a partir da conclusão salva. A honraria não é um novo cargo e não altera automaticamente a reputação soberana."
+        },
+        {
+          "id": "p4",
+          "type": "paragraph",
+          "text": "3. Atualize o histórico e as honrarias correspondentes após a conclusão. Um comprovante repetido não pode pagar nem conceder essa honraria novamente. Mudar sua filiação na guilda não reescreve silenciosamente os termos do trabalho já aceito."
+        },
+        {
+          "id": "p5",
+          "type": "paragraph",
+          "text": "Se o edifício, o emissor, a definição ou a elegibilidade legal ficarem indisponíveis, o trabalho institucional aceito pode ser suspenso em vez de redirecionado silenciosamente. Restaure o pré-requisito real ou use o cancelamento suportado da missão nativa. Não exclua um registro de conclusão para tentar obter a recompensa de novo; salvamentos não resolvidos precisam de investigação de um operador."
+        },
+        {
+          "id": "p6",
+          "type": "paragraph",
+          "text": "Você deve se qualificar para encomendas dos Lampioneiros em um capítulo dos Lampioneiros, e o serviço suportado do MCA Crime precisa confirmar sua elegibilidade para serviços institucionais. A ausência da integração com Crime não ignora esse requisito."
+        }
+      ],
+      "commands": [
+        "/kingdoms guild workshop <organization definition id>",
+        "/kingdoms guild institutions"
+      ],
+      "task": "civic.workshop"
+    },
+    {
+      "id": "hospitality_and_legal_access",
+      "task": "civic.hospitality",
+      "category": "civic",
+      "title": "Hospitalidade e restrições locais",
+      "summary": "A diplomacia pode abrir apresentações; um problema legal local ainda pode bloquear o serviço.",
+      "body": [
+        "A Hospitalidade usa um acordo realmente ativo e um contato institucional disponível para oferecer uma apresentação cívica privada. Não se trata de teletransporte, reserva gratuita de cama, imunidade à fome ou permissão geral para entrar em qualquer área protegida. O outro local precisa existir e atender aos requisitos.",
+        "No contato, peça Hospitalidade. O servidor verifica novamente o acordo, o contato, a instituição, o destino e sua elegibilidade. Um acordo expirado ou encerrado impede o uso futuro. O conhecimento privado que você já possui não constitui um novo tratado nem prova de que o serviço continua disponível.",
+        "Quando a integração com o MCA Crime está disponível, casos locais relevantes podem suspender o serviço institucional. A reputação pública não apaga uma obrigação legal local, e nenhuma tela deve expor acusações privadas de outra pessoa. A ocupação por si só não é prova de que um civil neutro cometeu um crime.",
+        "Resolva o caso usando a própria via suportada de reparação ou restituição do MCA Crime, depois volte e atualize. O MCA: Kingdoms não aplica uma segunda multa, não inventa um crime nem encerra o caso nativo por conta própria. Se o provedor legal estiver indisponível, o serviço pode ser suspenso em vez de fingir que você foi inocentado."
+      ],
+      "commands": [
+        "/kingdoms guild hospitality <organization definition id>"
+      ]
+    },
+    {
+      "id": "establish_a_chapter",
+      "task": "civic.charter",
+      "category": "civic",
+      "title": "Fundar um capítulo local de guilda",
+      "summary": "Para titulares de cargo: reconheça o edifício, oficialize a filial e nomeie um residente.",
+      "body": [
+        "Você precisa de autoridade ativa de reconhecimento institucional para o assentamento em questão, ou de uma via suportada de configuração de operador. Apenas ser membro da guilda não basta. Primeiro, certifique-se de que o Townstead reconhece o edifício real e de que o assentamento pertence ao reino correto.",
+        "1. Fique junto ao edifício desejado e olhe para ele antes de abrir Reino. Em Ações, escolha a ação de reconhecimento de instituição e o tipo de estatuto correspondente. Envie com a localização correta. O responsável político valida esse edifício original; ele não escolhe silenciosamente um substituto próximo.",
+        "2. Abra Fundar um capítulo de guilda em Tarefas do Reino. Escolha a organização e uma instituição reconhecida nomeada na lista do servidor. O capítulo se torna uma filial local da organização vinculada a essa instituição; nenhuma identidade técnica é copiada.",
+        "3. Inspecione os capítulos e depois nomeie um residente adulto elegível próximo para o capítulo. A nomeação verifica a residência real e o contexto do edifício. Transferir um contato de outro capítulo também exige autoridade sobre o capítulo anterior.",
+        "Dispensar revoga de forma permanente a função daquele NPC, inclusive a reativação automática a partir de evidências anteriores de contato oficial. A ação política suspend_recognition suspende a instituição; revalidate verifica suas evidências originais antes de restaurá-la. Essas operações não movem o NPC, não alteram sua família nem reconstroem uma oficina.",
+        "Se você só quer fazer trabalhos da guilda, não precisa fundar um capítulo por conta própria. Encontre um capítulo existente em funcionamento e seu contato."
+      ],
+      "commands": [
+        "/kingdoms guild charter <organization definition id> \"<institution name>\"",
+        "/kingdoms guild appoint \"<chapter name>\" <entity selector>",
+        "/kingdoms guild dismiss \"<contact name>\"",
+        "/kingdoms guild chapters",
+        "/kingdoms guild institutions"
+      ]
+    },
+    {
+      "id": "personal_qualifications",
+      "category": "civic",
+      "title": "Habilidades, fé, raça e lore",
+      "summary": "Verificações opcionais leem sua progressão atual sem alterá-la.",
+      "body": [
+        "Alguns conteúdos oficiais podem exigir um nível de habilidade, divindade, raça ou livro de lore coletado. A integração suportada lê o valor diretamente do mod responsável. Ela não consome experiência de habilidade, não vincula uma divindade, não muda sua raça, não reescreve genética nem concede uma entrada de coleção de lore.",
+        "O comando qualify é um diagnóstico privado da sua própria progressão. Para skill_level, informe o nome da habilidade do provedor, como building, e um nível mínimo. Para deity e race, informe o ID do provedor. Para lore_collected, use um ID real de livro do RPG Lore. O argumento minimum é obrigatório no comando mesmo quando uma comparação que não envolve nível usa sua própria regra de correspondência.",
+        "AVAILABLE significa que a integração respondeu à consulta; isso não significa necessariamente que você se qualificou. UNAVAILABLE significa que o provedor ou o recurso suportado não pôde responder. Evidência desconhecida não deve ser tratada como sucesso.",
+        "Essas qualificações são separadas do posto na guilda e da lealdade militar. Leia o requisito real no conteúdo oferecido; a existência de um comando de qualificação não torna todos os feitiços, receitas, raças ou deuses exclusivos de guildas."
+      ],
+      "commands": [
+        "/kingdoms guild qualify <skill_level|deity|race|lore_collected> \"<qualification name>\" <minimum>"
+      ],
+      "task": "civic.qualify"
+    }
+  ]
+}

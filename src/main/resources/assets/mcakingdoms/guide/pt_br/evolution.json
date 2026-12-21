@@ -1,0 +1,493 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "evolution_world_opt_in",
+      "category": "evolution",
+      "title": "Ativar um mundo em evolução",
+      "summary": "Operadores ativam o mundo antes que oportunidades estruturadas possam surgir; regiões elegíveis entram automaticamente, salvo se pausadas.",
+      "commands": [
+        "/kingdoms-evolution configure <enabled:true|false> <drama:true|false>",
+        "/kingdoms-evolution region \"<settlement name>\" <enabled:true|false>"
+      ],
+      "task": "evolution.configure",
+      "operator": true,
+      "player_task": "evolution.overview",
+      "blocks": [
+        {
+          "id": "journey_heading",
+          "type": "heading",
+          "text": "Como o mundo desperta"
+        },
+        {
+          "id": "journey",
+          "type": "diagram",
+          "alt": "Um operador ativa a evolução. Assentamentos elegíveis ficam ativos quando há um visitante online; somente evidências suportadas criam oportunidades.",
+          "nodes": [
+            {
+              "id": "n0",
+              "label": "Mundo ativado",
+              "item": "minecraft:redstone_torch"
+            },
+            {
+              "id": "n1",
+              "label": "Assentamento elegível",
+              "item": "minecraft:oak_door"
+            },
+            {
+              "id": "n2",
+              "label": "Um visitante online",
+              "item": "minecraft:compass"
+            },
+            {
+              "id": "n3",
+              "label": "Oportunidades reais",
+              "item": "minecraft:writable_book"
+            }
+          ],
+          "edges": [
+            {
+              "from": "n0",
+              "to": "n1"
+            },
+            {
+              "from": "n1",
+              "to": "n2"
+            },
+            {
+              "from": "n2",
+              "to": "n3"
+            }
+          ]
+        },
+        {
+          "id": "text_0",
+          "type": "paragraph",
+          "text": "A evolução começa pausada em todo mundo. Um operador abre Configurar evolução do mundo para ativar cenários comuns e escolher separadamente os eventos do mundo (drama estruturado) e as transferências negociadas de recrutas. Por padrão (autoEligibleRegions), todo assentamento de um reino com governo torna-se então uma região elegível; Configurar região de evolução pausa um assentamento pelo nome ou o torna elegível explicitamente. Desativar o mundo limpa o conjunto de amostragem atual, mas mantém os cenários salvos. Desativar uma região a remove da elegibilidade e pausa a amostragem ativa em vez de apagar o histórico."
+        },
+        {
+          "id": "text_1",
+          "type": "paragraph",
+          "text": "Somente um visitante online presente em um assentamento elegível torna essa região ativa. A avaliação nunca carrega chunks. Os padrões avaliam a cada 1.200 ticks, inspecionam no máximo quatro jogadores online ou regiões por passagem e permitem oito cenários comuns e dramas simultâneos em todo o mundo. A configuração do servidor pode alterar esses valores dentro de faixas limitadas. Os prazos pausam fora da amostra ativa, de modo que uma cidade offline não recebe compensação simulada."
+        },
+        {
+          "id": "text_2",
+          "type": "paragraph",
+          "text": "A opção de drama é uma barreira adicional de consentimento. A evolução comum pode ficar ativada enquanto modelos dramáticos e transferências do Recruits permanecem indisponíveis. Pacotes de dados instalados fornecem os modelos de cenários e dramas; ativar a evolução não garante que existam evidências reais para cada modelo. A ausência de fatos políticos, familiares, de ocupação, de instituição ou de provedor simplesmente impede que aquela oportunidade seja criada."
+        }
+      ]
+    },
+    {
+      "id": "scenario_browser_and_digest",
+      "task": "evolution.overview",
+      "category": "evolution",
+      "title": "Consultar cenários e resumos",
+      "summary": "Veja somente oportunidades respaldadas pelo seu conhecimento de assentamentos e gerencie avisos periódicos.",
+      "body": [
+        "Abra Status da evolução do mundo para ver os cenários visíveis pelo seu conhecimento de assentamentos, ou Inspecionar oportunidade para consultar um registro pelo nome. A inspeção exibe o título fixado, as evidências da causa, os desfechos permitidos, o prazo, as contribuições, a intenção selecionada, a fase atual e o próximo agente responsável. Um cenário de um assentamento desconhecido pertencente a outra pessoa não é revelado.",
+        "A inscrição no resumo político é uma configuração pessoal. Quando ativada, o servidor informa periodicamente as mudanças visíveis usando o intervalo de resumo configurado, que tem padrão de 24.000 ticks. Ele salva o cursor do resumo antes de enviar o aviso para que uma reinicialização não repita intencionalmente o mesmo intervalo. Desativar o resumo não retira contribuições nem encerra cenários.",
+        "Os modelos padrão de cenário instalados incluem apresentações diplomáticas e familiares, sucessão nomeada, auxílio contra ocupação, disputa comercial e ajuda voluntária. Pacotes de dados podem fornecer modelos limitados com seus próprios desfechos, durações, tempos de recarga e gatilhos de evidência. O registro fixa os termos do modelo escolhido ao ser criado; recarregar pacotes de dados depois não reescreve silenciosamente uma escolha já existente."
+      ],
+      "commands": [
+        "/kingdoms-evolution digest <enabled:true|false>",
+        "/kingdoms-evolution list",
+        "/kingdoms-evolution list <offset multiple of 10>",
+        "/kingdoms-evolution inspect \"<opportunity name>\""
+      ]
+    },
+    {
+      "id": "scenario_contributions_and_service",
+      "task": "evolution.contribute",
+      "category": "evolution",
+      "title": "Contribuições e serviço com escopo",
+      "summary": "Apoie uma escolha estruturada com as evidências exatas ou com o serviço com escopo do MCA Quests exigido.",
+      "body": [
+        "Abra Inspecionar oportunidade primeiro e depois Contribuir para oportunidade. A tarefa oferece apenas os desfechos fixados no modelo: auxiliar (aid), mediar (mediate), apresentar (introduce), negociar (negotiate) ou suceder (succeed), conforme aplicável. As contribuições pertencem ao jogador conectado e são limitadas pela quantidade exigida. Escolhas alteradas, expiradas, invisíveis ou indisponíveis são recusadas na revisão ou na aplicação.",
+        "Auxílio, mediação e negociação de autonomia normalmente exigem um contrato concluído com escopo do MCA Quests. Apresentações familiares e sucessão revalidam suas evidências nativas ou políticas no momento da contribuição. O comando por si só não concede recompensa, não nomeia sucessor nem altera o governo; ele registra uma escolha respaldada para resolução posterior.",
+        "Quem contribuiu pode retirar a contribuição enquanto o cenário permanecer editável. A retirada remove essa escolha ativa, mas mantém consumido qualquer comprovante de serviço concluído, impedindo que uma única conclusão de missão sirva de base para outra escolha futura. Um cenário alterado precisa ser inspecionado novamente antes de outra modificação. Essa regra de revisão também resolve disputas em multijugador de forma determinística: apenas a operação feita contra a revisão salva atual pode vencer.",
+        "Um cenário ou obrigação em aberto pode autorizar exatamente um tipo de serviço com escopo: auxílio (aid), mediação (mediation), autonomia (autonomy) ou defesa (defense). Abra a tarefa Abrir serviço de oportunidade e escolha a oportunidade ou dever visível, um ofertante nomeado próximo e o tipo permitido. O ofertante precisa estar carregado, vivo, visível e reconhecido na instituição correta. Escopo, assentamento, desfecho ou dever, prazo, jogador e vínculo com o provedor precisam coincidir.",
+        "O MCA Quests controla a aceitação, os objetivos, o consumo de itens e o pagamento. O MCA: Kingdoms registra qual instância de missão nativa pertence ao escopo e depois consome uma única vez sua época persistente do provedor e seu comprovante. Um registro sem relação, um escopo concluído ou encerrado, o tipo de serviço errado ou um comprovante de outra pessoa não podem satisfazer o requisito. Repetir a conclusão não pode conceder outra recompensa.",
+        "O complemento compatível MCA Quests é opcional para a inicialização principal e obrigatório para este fluxo. Se ele estiver ausente, o comando recusa a ação sem inventar conclusão. Restaure o provedor compatível e o mundo preservado antes de continuar. Contratos com escopo aceitos também bloqueiam a fusão ou dissolução de organizações até serem concluídos, cancelados explicitamente pelo responsável ou movidos com Transferir trabalho aceito."
+      ],
+      "commands": [
+        "/kingdoms-evolution contribute aid \"<opportunity name>\" <revision>",
+        "/kingdoms-evolution contribute mediate \"<opportunity name>\" <revision>",
+        "/kingdoms-evolution contribute introduce \"<opportunity name>\" <revision>",
+        "/kingdoms-evolution contribute negotiate \"<opportunity name>\" <revision>",
+        "/kingdoms-evolution contribute succeed \"<opportunity name>\" <revision>",
+        "/kingdoms-evolution withdraw \"<opportunity name>\" <revision>",
+        "/kingdoms-evolution contract \"<opportunity or obligation name>\" \"<contact name>\" aid",
+        "/kingdoms-evolution contract \"<opportunity or obligation name>\" \"<contact name>\" mediation",
+        "/kingdoms-evolution contract \"<opportunity or obligation name>\" \"<contact name>\" autonomy",
+        "/kingdoms-evolution contract \"<opportunity or obligation name>\" \"<contact name>\" defense"
+      ]
+    },
+    {
+      "id": "scenario_resolution_and_recovery",
+      "task": "evolution.resolve",
+      "category": "evolution",
+      "title": "Resolver, recusar ou recuperar",
+      "summary": "Efetive um desfecho compatível por meio do responsável político ou encerre a oportunidade pacificamente.",
+      "body": [
+        "Quando houver contribuições exigidas suficientes, um jogador autorizado abre Resolver oportunidade e seleciona um dos desfechos oferecidos. Apresentações também podem exigir a contraparte exata pelo nome mostrada nas evidências. Recusar (decline) é uma escolha final pacífica quando oferecida e não consome serviço inventado nem impõe penalidade política.",
+        "A resolução salva uma intenção persistente antes de pedir ao responsável político que aja. Em caso de sucesso, registra o comprovante do responsável e encerra o cenário. Se o responsável mudou após a pré-visualização, recusa a autoridade ou não consegue confirmar, o registro permanece explícito em vez de fingir sucesso. A tentativa de retomada (retry) reutiliza o agente fixado, a chave de solicitação estável, a revisão política e os termos selecionados após uma confirmação interrompida.",
+        "Use release_rejected apenas quando o responsável político confirmar que a solicitação salva nunca foi efetivada. Isso reabre essa intenção rejeitada; não reverte uma mudança de governo já concluída. Os prazos de cenários avançam somente enquanto a região participa da amostra ativa limitada. Não há compensação offline, carregamento forçado de chunks, morte presumida ou escolha automática ao atingir o tempo limite."
+      ],
+      "commands": [
+        "/kingdoms-evolution resolve aid \"<opportunity name>\" <revision>",
+        "/kingdoms-evolution resolve mediate \"<opportunity name>\" <revision>",
+        "/kingdoms-evolution resolve introduce \"<opportunity name>\" <revision> <counterpart kingdom id>",
+        "/kingdoms-evolution resolve negotiate \"<opportunity name>\" <revision> <counterpart kingdom id>",
+        "/kingdoms-evolution resolve succeed \"<opportunity name>\" <revision>",
+        "/kingdoms-evolution resolve decline \"<opportunity name>\" <revision>",
+        "/kingdoms-evolution retry \"<opportunity name>\"",
+        "/kingdoms-evolution release_rejected \"<opportunity name>\""
+      ]
+    },
+    {
+      "id": "political_history",
+      "category": "evolution",
+      "title": "Ler o histórico político",
+      "summary": "Consulte um registro limitado e atribuído cujos fatos privados permanecem restritos a visualizadores autorizados.",
+      "body": [
+        "A aba Histórico da tela do reino e seu comando equivalente exibem a primeira página filtrada para quem visualiza, com até 20 linhas. Cada fato possui um comprovante de origem estável, atribuição de agente, reinos e jogadores afetados, ordem por tick de jogo e revisão, visibilidade e estado de correção. Fatos do ciclo de vida de acordos ou petições substituídos são marcados como SUPERSEDED, enquanto fatos cujo prazo terminou são marcados como EXPIRED em vez de serem removidos silenciosamente.",
+        "Fatos públicos são visíveis para todos. Fatos de partes exigem ser um jogador afetado ou possuir autoridade PROPOSE ou RATIFY vigente em um reino afetado. Petições privadas exigem ser um jogador afetado ou possuir autoridade REVIEW vigente no respectivo reino. Um voto é visível apenas para o próprio eleitor. Observadores externos não recebem marcadores ocultados que revelem a existência de um registro privado.",
+        "O estado político é confirmado de forma persistente antes de seu aviso ser publicado. Morte confirmada de NPC, abdicação, sucessão, prazos, eleições e regência podem, portanto, deixar fatos estáveis. Descarregamento de NPC, ausência, renascimento de jogador e reinicialização nunca contam como morte. O Townstead 0.7.6 não expõe nenhum comprovante compatível de arquivo do Chronicles, portanto este registro não fabrica uma entrada de arquivo do Townstead nem um link direto."
+      ],
+      "commands": [
+        "/kingdoms politics inspect \"<kingdom name>\" history"
+      ],
+      "task": "politics.read_history"
+    },
+    {
+      "id": "protection_pacts_and_duties",
+      "task": "protection.overview",
+      "category": "evolution",
+      "title": "Pactos de proteção e deveres",
+      "summary": "Crie um pacto entre dois reinos, cumpra os deveres acordados e saia após dar aviso prévio.",
+      "body": [
+        "Uma proposta de proteção nomeia reinos protetor e subordinado distintos, um assentamento beneficiário, um ou mais deveres, uma duração, um aviso prévio de saída e termos por escrito. Abra Propor pacto de proteção e escolha os registros pelo nome. Os deveres válidos são auxílio cívico, assistência de defesa e mediação. Duração e aviso prévio permanecem dentro de limites definidos, e o proponente precisa ter autoridade PROPOSE vigente no reino protetor.",
+        "Ambos os governos assinam os termos fixados com autoridade RATIFY vigente. As assinaturas devem vir de jogadores autorizados distintos. Quando a segunda assinatura ativa o pacto, ambas as autoridades devem estar online e continuar válidas. A hierarquia de proteção é verificada e limitada à profundidade quatro, evitando ciclos e cadeias sem limite.",
+        "Abra Ver pactos de proteção ou Inspecionar pacto de proteção para revisar pelo nome as assinaturas, o prazo, os deveres e as obrigações em aberto. Um pacto concede apenas o conjunto de deveres escrito nele. Ele não transfere cargos, tropas, construções, propriedades, reputação nem controle nativo de reivindicações. Se a autoridade ou o estado do pacto mudar durante a revisão, reabra a tarefa.",
+        "Um jogador com autoridade REVIEW no reino protetor solicita apenas um dever listado no pacto ativo. A solicitação cria uma obrigação limitada com identidade e revisão salvas próprias. Qualquer voluntário elegível que conheça o beneficiário pode concluir o contrato nativo com escopo correspondente e depois cumprir a obrigação; o serviço consome uma única vez o comprovante persistente exato de conclusão daquele jogador. Tipo de missão, escopo, assentamento, época do provedor incorretos ou comprovante já utilizado são recusados.",
+        "Um jogador com autoridade REVIEW no reino subordinado pode recusar com um motivo registrado. A recusa é uma queixa factual que pode embasar posteriormente evidências de negociação ou rebelião estruturada, mas não declara guerra, não transfere propriedades, não altera relações nativas nem cumpre o dever. Inspecione o pacto após qualquer solicitação, pois sua revisão muda.",
+        "Qualquer signatário pode anunciar a saída após a verificação da autoridade RATIFY vigente. O pacto entra em aviso prévio de saída e os deveres terminam após o período de aviso configurado. Os registros existentes permanecem para atribuição histórica. A saída não confisca tropas, cargos, bens, construções, filiações nem reputação. Se ninguém estiver online, a manutenção dependente de tempo não inventa cumprimento nem recusa."
+      ],
+      "commands": [
+        "/kingdoms-protection propose <protector kingdom id> <subordinate kingdom id> \"<beneficiary settlement name>\" <comma-separated duties> <duration ticks> <notice ticks> <terms...>",
+        "/kingdoms-protection sign \"<pact name>\" <kingdom id> <revision>",
+        "/kingdoms-protection list",
+        "/kingdoms-protection inspect \"<pact name>\"",
+        "/kingdoms-protection request \"<pact name>\" <civic_aid|defense_assistance|mediation> <revision>",
+        "/kingdoms-protection fulfill \"<obligation name>\" <revision>",
+        "/kingdoms-protection refuse \"<obligation name>\" <revision> <reason...>",
+        "/kingdoms-protection exit \"<pact name>\" <kingdom id> <revision>"
+      ]
+    },
+    {
+      "id": "family_introductions",
+      "task": "evolution.family",
+      "category": "evolution",
+      "title": "Fazer uma apresentação familiar",
+      "summary": "Use um casamento recíproco verificado do MCA para uma apresentação diplomática privada entre reinos.",
+      "body": [
+        "O ponto de entrada explícito verifica um registro de casamento do MCA recíproco e sem falecimento. Seu cônjuge precisa estar carregado, ambas as residências devem ser verificadas em reinos diferentes, o governo contraparte precisa ser conhecido e a região do seu assentamento atual deve estar ativada. A verificação nunca força o carregamento de um cônjuge ou chunk. O casamento fornece evidência para uma apresentação; ele não concede cargo, posse, mandato nem reivindicação.",
+        "O sucesso cria um cenário familiar privado visível para o jogador solicitante. Inspecione-o, contribua com apresentar (introduce) usando a revisão atual e depois resolva com apresentar (introduce) usando o reino contraparte exato fixado pelo contexto de residência verificado. O responsável político recebe uma petição normal de apresentação, sujeita às suas regras comuns de autoridade e privacidade.",
+        "O casamento é revalidado na criação do cenário, na contribuição, na resolução e na recuperação. Divórcio, morte, vínculo nativo não recíproco, cônjuge descarregado, residência ausente ou evidência do MCA indisponível pausam ou recusam a operação. O sistema nunca converte ausência em morte nem presume que o relacionamento anterior ainda existe. Uma instalação compatível do Minecraft Comes Alive fornece esses fatos nativos; o MCA: Kingdoms apenas os lê."
+      ],
+      "commands": [
+        "/kingdoms-evolution family_introduction",
+        "/kingdoms-evolution inspect \"<opportunity name>\"",
+        "/kingdoms-evolution contribute introduce \"<opportunity name>\" <revision>",
+        "/kingdoms-evolution resolve introduce \"<opportunity name>\" <revision> <counterpart kingdom id>"
+      ]
+    },
+    {
+      "id": "recruit_transfer_workflow",
+      "task": "transfer.propose",
+      "category": "evolution",
+      "title": "Transferências bilaterais de recrutas",
+      "summary": "Fixe um recruta, obtenha consentimento informado, aplique pelo Recruits e recupere confirmações interrompidas.",
+      "blocks": [
+        {
+          "id": "stages",
+          "type": "diagram",
+          "layout": "column",
+          "alt": "Uma transferência de recruta tem cinco etapas: o destinatário compartilha um destino, o dono original propõe, o destinatário consente, o período de aviso passa e o dono original aplica a transferência.",
+          "nodes": [
+            {
+              "id": "share",
+              "label": "Compartilhar um destino",
+              "note": "Destinatário: um grupo próprio, para um remetente específico"
+            },
+            {
+              "id": "propose",
+              "label": "Propor",
+              "note": "Dono original: recruta, destinatário, grupo, termos"
+            },
+            {
+              "id": "consent",
+              "label": "Consentir",
+              "note": "Destinatário revisa e concorda"
+            },
+            {
+              "id": "notice",
+              "label": "Aviso",
+              "note": "Cerca de um minuto de tempo do servidor precisa passar"
+            },
+            {
+              "id": "apply",
+              "label": "Aplicar",
+              "note": "Dono original aplica antes do prazo"
+            }
+          ],
+          "edges": [
+            {
+              "from": "share",
+              "to": "propose"
+            },
+            {
+              "from": "propose",
+              "to": "consent"
+            },
+            {
+              "from": "consent",
+              "to": "notice"
+            },
+            {
+              "from": "notice",
+              "to": "apply"
+            }
+          ]
+        },
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "A transferência negociada exige que o drama do mundo esteja ativado e que o provedor Recruits auditado exato esteja pronto. Ela é privada para o dono original, o destinatário e a equipe autorizada de recuperação. O menu de tarefas nunca lista grupos nativos não compartilhados nem contagens de tropas de outro jogador."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "O destinatário começa com Compartilhar destino de transferência. Ele escolhe um de seus próprios grupos nativos pelo nome e um remetente online pelo nome. Somente esse remetente poderá então selecionar o grupo compartilhado ao propor uma transferência para aquele destinatário. O compartilhamento dura enquanto a conexão atual com o servidor permanecer ativa, pode ser revogado pelo destinatário e é limpo quando qualquer participante sair ou o servidor parar."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "O dono original abre Propor transferência de recruta, escolhe um recruta próprio que esteja carregado, o destinatário, o grupo de destino compartilhado pelo destinatário e se evidência familiar é exigida. A revisão indica o recruta, o dono original, o destinatário, o grupo de destino, o aviso prévio, o prazo, as evidências de equipamento e os termos familiares. Nenhuma identidade técnica ou assinatura digital (fingerprint) precisa ser digitada."
+        },
+        {
+          "id": "p4",
+          "type": "paragraph",
+          "text": "O destinatário abre Inspecionar transferência de recruta e depois Consentir com transferência de recruta. O consentimento é obrigatório mesmo que o grupo de destino já tenha sido compartilhado. Revogar o compartilhamento de um grupo impede novas propostas, mas não cancela silenciosamente uma proposta persistente já revisada; use o caminho neutro de cancelamento da proposta enquanto sua fase permitir."
+        },
+        {
+          "id": "p5",
+          "type": "paragraph",
+          "text": "Se vínculo familiar for exigido, os dois jogadores precisam de um casamento recíproco do MCA sempre que o acordo for usado. O consentimento não altera nenhum dono nativo. Ele inicia um aviso prévio de 1.200 ticks, e a proposta inteira expira em 72.000 ticks. Uma oferta ou consentimento que ninguém aplicar antes desse prazo expira por conta própria: posse e equipamento permanecem inalterados, ambos os jogadores são avisados e o recruta pode ser oferecido novamente."
+        },
+        {
+          "id": "p6",
+          "type": "paragraph",
+          "text": "A inspeção mostra a fase, o aviso prévio, o prazo, o requisito familiar, os participantes e o grupo nomeados, as evidências de equipamento preservadas e os detalhes de recuperação somente aos participantes ou operadores autorizados. O mesmo recruta não pode ser mobilizado enquanto sua transferência não for concluída. Entidades ausentes, participantes offline, equipamento alterado, posse perdida, revisão desatualizada ou consentimento expirado bloqueiam o avanço sem mover o recruta."
+        },
+        {
+          "id": "p7",
+          "type": "paragraph",
+          "text": "Após o aviso prévio, o dono original pode aplicar a transferência antes do prazo enquanto o destinatário e o recruta estiverem carregados. O MCA: Kingdoms primeiro salva o grupo de origem, o temporizador de salário restante, as ordens originais, o equipamento, as contagens de donos e o estado do placar (scoreboard). Depois solicita a liberação e a contratação por meio do Recruits e verifica a entidade, os grupos, as contagens, o estado do provedor em disco e a confirmação. Residência cívica e identidade política não são alteradas."
+        },
+        {
+          "id": "p8",
+          "type": "paragraph",
+          "text": "Se a alteração nativa aconteceu, mas a confirmação final foi interrompida, Confirmar transferência nativa tenta novamente a verificação em disco sem repetir mudanças de posse. Restaurar posse original é uma solicitação protegida de recuperação que usa o instantâneo original preservado e exige ambas as partes originais online. Ela fica disponível apenas nas fases de falha não terminais apropriadas e é recusada quando o estado nativo atual não atende mais às condições seguras de recuperação."
+        },
+        {
+          "id": "p9",
+          "type": "paragraph",
+          "text": "Não tente aplicar novamente às cegas nem apague o registro da transferência. A intenção salva impede liberação, contratação, reinício de salário ou alteração de contagem duplicados após uma reinicialização. Uma conclusão definitiva mantém seu comprovante. Uma operação restaurada ou cancelada também permanece no histórico em vez de fingir que nenhuma proposta ocorreu."
+        },
+        {
+          "id": "links",
+          "type": "links",
+          "links": [
+            {
+              "kind": "task",
+              "target": "transfer.share_destination"
+            },
+            {
+              "kind": "task",
+              "target": "transfer.propose"
+            },
+            {
+              "kind": "task",
+              "target": "transfer.consent"
+            },
+            {
+              "kind": "task",
+              "target": "transfer.apply"
+            }
+          ]
+        }
+      ],
+      "commands": []
+    },
+    {
+      "id": "transfer_reconciliation",
+      "category": "evolution",
+      "title": "Reconciliar contagens divergentes de recrutas",
+      "summary": "Reconheça um estado nativo revisado por operador quando alterações externas de recrutas tornam o reparo automático inseguro.",
+      "body": [
+        "Uma transferência pendente entra em accountingDiverged quando recrutamentos, mortes ou recontagens nativas sem relação alteram os totais do dono em torno do instantâneo salvo. Mesmo que os totais voltem a coincidir por acaso depois, a confirmação e a restauração automáticas permanecem bloqueadas. A transferência preserva a intenção, as evidências de antes e depois e o comprovante do provedor para que um operador possa distinguir um repasse real de uma contagem coincidente.",
+        "Um operador com nível de permissão 2 abre Revisar reconciliação nativa. Ela informa o dono atual, o grupo, as evidências de equipamento e ambas as contagens nativas. Após conferir de forma independente o salvamento do Recruits, o operador abre Confirmar reconciliação nativa, seleciona a transferência revisada pelo nome e escreve um motivo. O servidor carrega a assinatura (fingerprint) e a revisão exatas revisadas como metadados ocultos da escolha e verifica novamente o estado nativo em disco.",
+        "A reconciliação não grava nenhuma mudança de posse, grupo, equipamento ou contagem. Ela encerra o registro com um comprovante RECONCILED distinto e preserva as evidências de divergência. RECONCILED não afirma que a transferência proposta foi concluída. Se o estado nativo mudar após a pré-visualização, a escolha revisada é recusada; abra uma nova revisão em vez de forçar evidências desatualizadas."
+      ],
+      "commands": [
+        "/kingdoms-transfer reconciliation_preview \"<transfer name>\"",
+        "/kingdoms-transfer reconcile \"<transfer name>\" <revision> <fingerprint> <reason...>"
+      ],
+      "task": "transfer.reconcile",
+      "operator": true,
+      "player_task": "transfer.overview"
+    },
+    {
+      "id": "organization_founding",
+      "task": "organization.found",
+      "category": "evolution",
+      "title": "Fundar uma organização dinâmica",
+      "summary": "Crie um estatuto durável a partir de um modelo limitado instalado sob autoridade de reconhecimento vigente.",
+      "body": [
+        "Abra Fundar organização com estatuto. Escolha um modelo de estatuto instalado, um reino patrocinador pelo nome e um nome legível para a organização. O servidor cria o ID estável da organização a partir desse nome. O fundador precisa possuir autoridade RECOGNIZE vigente no patrocinador e ser compatível com a política de filiação do modelo. A fundação inscreve apenas o fundador; ela não recruta residentes automaticamente.",
+        "A nova definição é copiada para o estado persistente do mundo. Recarregamentos posteriores de pacotes de dados, edições do modelo ou sua remoção não alteram o estatuto fixado. Os modelos dos pacotes de dados instalados determinam os cargos, missões, incompatibilidades e benefícios disponíveis. O conteúdo padrão inclui os Lampioneiros, mas um pacote do servidor pode instalar outros modelos válidos.",
+        "Use Histórico e status de organizações e Inspecionar histórico e status de organização para resolver apelidos (aliases) e ver o estado ACTIVE, MERGED ou DISSOLVED. A fundação não reescreve fé, divindade, residência, reino, reputação em outra organização nem comprovantes de missões concluídas. Filiações conflitantes e uma revisão alterada falham antes que a definição seja salva."
+      ],
+      "commands": []
+    },
+    {
+      "id": "organization_merge_and_dissolution",
+      "task": "organization.merge_propose",
+      "category": "evolution",
+      "title": "Fundir ou dissolver organizações",
+      "summary": "Exija autoridade bilateral, respeite a recusa de membros e resolva obrigações aceitas antes do encerramento.",
+      "body": [
+        "Abra Propor fusão de organizações e escolha a origem e o destino pelo nome. A fusão permanece pendente até que um representante do destino autorizado de forma independente use Consentir com fusão de organizações. Membros ativos da organização de origem podem escolher Não aderir à fusão de organizações antes da finalização. Nenhum participante precisa digitar um ID ou revisão de fusão.",
+        "Antes da finalização, encomendas cívicas aceitas e contratos civis com escopo aparecem como bloqueios nomeados apenas para quem possui a autoridade real de novação e os consentimentos necessários. Conclua ou cancele-os explicitamente, ou use Transferir trabalho aceito quando aquele trabalho aceito suportar transferência confirmada para o destino. Membros comuns da origem não podem consultar o dono nem a missão de uma encomenda privada de outro jogador.",
+        "Finalizar fusão de organizações encerra as filiações da origem e inscreve somente os membros compatíveis que não optaram por ficar de fora. Nunca copia a reputação da origem às cegas para o destino. A origem se torna um registro encerrado (tombstone) MERGED com um apelido estável para consultas atuais, enquanto IDs históricos fixados de missões, comprovantes, feitos e reputação anterior continuam indicando a organização original.",
+        "Dissolver organização também é recusada enquanto restarem obrigações não resolvidas. Em caso de sucesso, encerra as filiações e fixa um registro encerrado DISSOLVED para que os benefícios cessem. Isso não apaga feitos, missões concluídas nem reputação histórica. Reabra o ciclo de vida após consentimento, não adesão, novação ou alteração de bloqueios; uma finalização desatualizada é recusada e tentativas concorrentes não podem ser aplicadas ao mesmo tempo."
+      ],
+      "commands": []
+    },
+    {
+      "id": "constitutional_elections",
+      "task": "politics.election_open",
+      "category": "evolution",
+      "title": "Adotar regras e realizar uma eleição",
+      "summary": "Permita que um governo legítimo adote explicitamente uma votação privada e determinística de sucessão.",
+      "body": [
+        "A sucessão existente permanece inalterada até que o líder atual adote uma regra de transição. A regra ativa separadamente eleições e regência, define as durações da eleição, do período de carência e da regência e lista as permissões do regente. As durações de eleição e regência devem ficar entre 1.200 e 2.419.200 ticks; o período de carência deve ficar entre 200 e 172.800 ticks.",
+        "Abra as tarefas correspondentes em Tarefas do Reino: Definir regras de eleição e regência, Abrir eleição de liderança, Votar em uma eleição, Encerrar e apurar eleição e Ver uma eleição. Candidatos nomeados e eleições elegíveis são escolhas fornecidas pelo servidor; jogadores nunca digitam uma identidade técnica de eleição nem o voto de outro jogador. A página de revisão fixa a versão relevante do governo antes da aplicação.",
+        "A abertura fixa os candidatos e o eleitorado elegível a partir dos jogadores atuais ocupantes de cargos e mandatos, mais um regente ativo não expirado. A inspeção mostra o estado público da eleição sem expor como outras pessoas votaram. Cada eleitor elegível deposita um voto privado autenticado para um candidato fixado.",
+        "Um encerramento autorizado é concluído depois que todos os votos elegíveis chegam ou o prazo da eleição passa. Um vencedor único torna-se o sucessor nomeado enquanto o governo continuar ativo, ou o líder legítimo durante um interregno. Um empate entra em período de carência. Após o término da carência, a eleição expira sem empossar ninguém, mesmo que sua última contagem salva pareça única. Revisões desatualizadas e solicitações duplicadas de aplicação não podem empossar dois resultados."
+      ],
+      "commands": []
+    },
+    {
+      "id": "constitutional_regency",
+      "task": "politics.appoint_regent",
+      "category": "evolution",
+      "title": "Nomear um regente com poderes limitados",
+      "summary": "Conceda autoridade temporária e enumerada preservando o sucessor nomeado do governo.",
+      "body": [
+        "A regência precisa estar ativada pela regra constitucional vigente. Uma nomeação autorizada designa um jogador online e fixa o sucessor nomeado já existente do governo. O regente recebe apenas as responsabilidades enumeradas nessa regra e somente até o prazo registrado. Uma lista vazia de permissões não se transforma em autoridade ampla.",
+        "Use as tarefas de Tarefas do Reino Nomear regente temporário e Encerrar regência. O servidor fornece as opções nomeadas de reino e jogador e mostra na revisão o conjunto configurado de responsabilidades e o vencimento. A regência não é enviada por um formulário político genérico.",
+        "Um regente não pode substituir o sucessor preservado apenas por atuar como regente. Encerrar a regência remove a concessão interina antes do prazo; o vencimento automático a remove ao final do prazo. Ambos os caminhos mantêm o sucessor nomeado e deixam um fato político durável. Uma eleição pode incluir um regente ativo não expirado no eleitorado fixado, mas uma regência expirada não confere autoridade alguma.",
+        "Ausência de NPC, descarregamento de chunk, reinicialização do servidor e saída de jogador nunca são motivos para nomear um regente ou abrir uma eleição. Use o estado confirmado do governo e a regra explícita. Se o perfil do governo estiver inativo ou indisponível, as ações de transição são recusadas em vez de reativá-lo por um caminho paralelo."
+      ],
+      "commands": []
+    },
+    {
+      "id": "authored_drama_workflow",
+      "task": "drama.propose",
+      "category": "evolution",
+      "title": "Propor um evento do mundo",
+      "summary": "Inicie uma operação opcional e limitada com base em evidências instaladas e exija o consentimento independente dos participantes.",
+      "body": [
+        "O drama exige que a opção de drama do mundo esteja ativada. Abra Propor evento do mundo, escolha um modelo instalado, um assentamento conhecido e qualquer sujeito elegível pelo nome. Os modelos instalados abrangem campanha de fronteira, rebelião em território ocupado, invasão de fronteira e cisma da concórdia. Pacotes de dados controlam esse conteúdo estruturado e limitado; um modelo desconhecido ou indisponível é recusado.",
+        "A revisão da proposta fixa os termos do modelo, as evidências de pré-requisito, os participantes, a duração, o objetivo e o orçamento da operação. Dramas militares exigem um vínculo de reivindicação salvo pelo provedor, uma facção mapeada comandada pelo proponente e um oponente sob comando independente. O outro participante usa Consentir com um evento mundial. O tempo restante avança apenas enquanto todos os participantes registrados estiverem online e desconta no máximo 1.200 ticks por avaliação.",
+        "Inspecione após cada etapa. Executar aciona um responsável já existente e validado por autoridade de organização, campanha, acordo ou retirada; isso não implementa um segundo sistema oculto. Negociar oferece um caminho não violento pelo provedor, sair encerra sem alterar o controle nem os bens cívicos, e recuperar tenta novamente apenas a operação limitada salva após uma confirmação ausente do provedor."
+      ],
+      "commands": [
+        "/kingdoms-drama list",
+        "/kingdoms-drama list <offset>",
+        "/kingdoms-drama inspect \"<drama name>\"",
+        "/kingdoms-drama propose \"<request key>\" <global drama revision> <template definition id> \"<settlement name>\" [<organization definition id>]",
+        "/kingdoms-drama consent \"<drama name>\" <record revision>",
+        "/kingdoms-drama execute \"<drama name>\" <record revision>",
+        "/kingdoms-drama negotiate \"<drama name>\" <record revision>",
+        "/kingdoms-drama exit \"<drama name>\" <record revision>",
+        "/kingdoms-drama recover \"<drama name>\" <record revision>"
+      ]
+    },
+    {
+      "id": "campaign_rebellion_and_invasion",
+      "category": "evolution",
+      "title": "Drama de campanha, rebelião e invasão",
+      "summary": "Use liderança nativa real, queixa de ocupação e consentimento bilateral para histórias militares.",
+      "body": [
+        "A campanha de fronteira usa o objetivo de campanha DEFEND e duração de drama de 144.000 ticks. A rebelião em território ocupado usa AUTONOMY por 216.000 ticks e exige ainda uma queixa de ocupação atual salva, como uma obrigação estruturada recusada e respaldada pelos registros de proteção e controle. A invasão de fronteira usa TRANSFER por 144.000 ticks e exige adesão explícita de ambos os líderes nativos envolvidos em torno do alvo definido.",
+        "A execução delega à declaração de campanha de guerra existente e herda suas verificações atuais de mandato, mapeamento, aviso prévio, reivindicação, líder, capital, defensor e provedor. O consentimento do drama por si só não pode contornar a autoridade política. O combate nativo do Recruits continua sendo a única fonte de progresso de cerco, vitória e controle. Nenhum modelo apaga a cidade, move civis, destrói construções, reescreve a cultura nem transfere propriedades cívicas.",
+        "A negociação aciona o caminho de acordo existente quando a operação salva permite. A saída é sempre não violenta e preserva o controle nativo, a identidade cívica, os residentes, as instituições, os bens e a reputação. Uma recusa do provedor ou ausência de confirmação deixa um registro suspenso e recuperável. Restaure a disponibilidade do provedor e recupere a mesma solicitação; não proponha chaves de solicitação estáveis repetidas para obter campanhas duplicadas."
+      ],
+      "commands": [
+        "/kingdoms-drama propose \"<request key>\" <global drama revision> mcakingdoms:border_campaign \"<settlement name>\"",
+        "/kingdoms-drama propose \"<request key>\" <global drama revision> mcakingdoms:occupied_rebellion \"<settlement name>\"",
+        "/kingdoms-drama propose \"<request key>\" <global drama revision> mcakingdoms:frontier_invasion \"<settlement name>\"",
+        "/kingdoms-drama consent \"<drama name>\" <record revision>",
+        "/kingdoms-drama execute \"<drama name>\" <record revision>",
+        "/kingdoms-drama negotiate \"<drama name>\" <record revision>",
+        "/kingdoms-drama exit \"<drama name>\" <record revision>"
+      ],
+      "task": "drama.overview"
+    },
+    {
+      "id": "peaceful_organization_schism",
+      "category": "evolution",
+      "title": "Resolver um cisma pacífico de estatuto",
+      "summary": "Crie uma organização separada por consentimento dos membros sem reescrever aspectos militares ou religiosos.",
+      "body": [
+        "Para concord_schism, o sujeito da proposta é o ID de recurso da organização de origem. O proponente precisa ser um membro ativo, estar dentro de um assentamento cívico conhecido e possuir autoridade RECOGNIZE vigente de estatuto. Outro membro ativo da origem fornece consentimento independente. Nenhuma reivindicação militar nativa, comando de facção ou evidência de cerco é necessária para esse fluxo organizacional pacífico.",
+        "A execução usa o responsável pelo ciclo de vida das organizações para fundar o estatuto Concord Fellowship instalado, baseado nos Lampioneiros, sob um novo ID estável. Ela obedece às verificações de disponibilidade de modelo, autoridade do patrocinador, compatibilidade de filiação, revisão e salvamento persistente. Se o modelo configurado estiver ausente do conteúdo dos pacotes de dados instalados, o cisma não pode inventar uma definição substituta.",
+        "Ninguém é transferido automaticamente. A filiação e a reputação na origem permanecem, e cada participante escolhe qualquer nova filiação pelas regras normais de organizações. A operação não reescreve divindade, fé, casamento, residência, reino, propriedades, missões nem identidade cívica. A saída deixa a organização de origem intocada, enquanto uma falha salva do provedor ou do responsável permanece disponível apenas por seu caminho limitado de recuperação."
+      ],
+      "commands": [
+        "/kingdoms-drama propose \"<request key>\" <global drama revision> mcakingdoms:concord_schism \"<settlement name>\" <organization definition id>",
+        "/kingdoms-drama consent \"<drama name>\" <record revision>",
+        "/kingdoms-drama execute \"<drama name>\" <record revision>",
+        "/kingdoms-drama exit \"<drama name>\" <record revision>",
+        "/kingdoms-drama recover \"<drama name>\" <record revision>"
+      ],
+      "task": "drama.overview"
+    },
+    {
+      "id": "evolution_saved_data_recovery",
+      "category": "evolution",
+      "title": "Recuperar registros do mundo em evolução",
+      "summary": "Preserve arquivos auxiliares (sidecars) e restaure provedores compatíveis antes de usar comandos explícitos de recuperação.",
+      "body": [
+        "Evolução, proteção, transferências, drama, organizações, política e contratos civis mantêm cada um dados salvos limitados na pasta de dados (data) do mundo. Esquemas futuros, não suportados ou parciais são preservados em modo somente leitura. O estado anterior a uma chamada externa é salvo de forma persistente primeiro, para que uma falha possa deixar uma operação pendente fiel para retomada em vez de uma duplicata sem rastreio.",
+        "Não apague um arquivo auxiliar (sidecar) para limpar um registro bloqueado. Faça backup do mundo, inspecione o registro pelo nome e o estado atual do provedor, restaure a versão compatível do provedor e então escolha a tarefa aplicável de retomada, confirmação, restauração, liberação, saída, recuperação, reconciliação ou novação. Uma falha ao salvar recusa a ação. A recuperação nunca amplia a autoridade nem altera os participantes fixados.",
+        "Os contratos nativos atuais são MCA 7.6.26 para fatos recíprocos de família e residência, MCA Quests 1.7.1 para objetivos, comprovantes e encomendas (1.6.5 fornece apenas a condição de missão de reino), MCA Crime 0.7.5 para legalidade e jurisdição de oficinas, MCA Reputation 0.6.1 para sincronização de facção ao vivo (0.6.0 oferece reputação local somente leitura), Townstead 0.7.6 para evidências de estágio de vida político e construções, e Recruits 1.15.2 para operações de guerra e transferência. Não existe adaptador de arquivo do Townstead Chronicles. Teste a ausência de provedores apenas em uma cópia isolada; o jogo base pode remover entidades de mods desconhecidos, portanto a recuperação após reinstalação deve começar pelo instantâneo intocado do mundo com o provedor."
+      ],
+      "commands": [
+        "/kingdoms-evolution inspect \"<opportunity name>\"",
+        "/kingdoms-evolution retry \"<opportunity name>\"",
+        "/kingdoms-evolution release_rejected \"<opportunity name>\"",
+        "/kingdoms-transfer inspect \"<transfer name>\"",
+        "/kingdoms-transfer confirm \"<transfer name>\"",
+        "/kingdoms-transfer restore \"<transfer name>\"",
+        "/kingdoms-drama inspect \"<drama name>\"",
+        "/kingdoms-drama recover \"<drama name>\" <record revision>",
+        "/kingdoms guild lifecycle status <organization definition id>"
+      ],
+      "task": "evolution.overview"
+    }
+  ]
+}

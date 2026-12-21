@@ -47,7 +47,8 @@ public final class RealmCommands {
         }));
         root.then(Commands.literal("enroll").requires(s -> s.hasPermission(2)).then(Commands.argument("count", IntegerArgumentType.integer(1, 64)).executes(c -> {
             int n = RealmService.enroll(c.getSource().getServer(), IntegerArgumentType.getInteger(c, "count"));
-            return lines(c.getSource(), List.of(Component.literal("Enrolled " + n + " settlement(s) this run; enrollment is resumable and never repeats.")));
+            return lines(c.getSource(), List.of(Component.translatableWithFallback("command.mcakingdoms.realm.enrolled",
+                    "Enrolled %s settlement(s) this run; enrollment is resumable and never repeats.", n)));
         })));
         root.then(Commands.literal("surrender").executes(c -> {
             try {

@@ -174,7 +174,7 @@ public final class KingdomScreen extends Screen {
                 prefill.addProperty("target", settlement);
                 prefill.addProperty("settlement", settlement);
             }
-            InteractionClient.open(this, "", "Government", prefill.size() == 0 ? "" : prefill.toString());
+            InteractionClient.open(this, "", Component.translatableWithFallback("task.mcakingdoms.category.government", "Government").getString(), prefill.size() == 0 ? "" : prefill.toString());
         })
                 .bounds(contentLeft(), footerY(), footerWidth, 20).tooltip(Tooltip.create(t("actions.help", "Government tasks in Kingdom Tasks; each checks your responsibilities and ends on a review."))).build());
         actions.active = page != null && pending == null;

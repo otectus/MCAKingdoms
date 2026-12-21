@@ -24,6 +24,7 @@ import dev.otectus.mcakingdoms.warfare.service.WarfareStateData;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 
@@ -44,6 +45,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
     public static final String CAT_TREASURY = "mcakingdoms:treasury";
     public static final String CAT_JUSTICE = "mcakingdoms:justice";
     public static final String CAT_DEFENCE = "mcakingdoms:defence";
+    public static final String CAT_ESPIONAGE = "mcakingdoms:espionage";
     public static final String CAT_WORK = "mcaconversations:work";
     public static final int MAX_ROWS_PER_PAGE = 8;
 
@@ -81,7 +83,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         out.put("appointmentOffers", McaKingdomsConfig.APPOINTMENT_OFFERS.get());
         out.put("npcClericalDuties", McaKingdomsConfig.NPC_CLERICAL_DUTIES.get());
         out.put("civilianNpcResponses", McaKingdomsConfig.CIVILIAN_NPC_RESPONSES.get());
-        out.put("categories", List.of(CAT_LOCAL_AFFAIRS, CAT_POLITICS, CAT_DIPLOMACY, CAT_TREASURY, CAT_JUSTICE, CAT_DEFENCE, CAT_WORK));
+        out.put("categories", List.of(CAT_LOCAL_AFFAIRS, CAT_POLITICS, CAT_DIPLOMACY, CAT_TREASURY, CAT_JUSTICE, CAT_DEFENCE, CAT_ESPIONAGE, CAT_WORK));
         out.put("diagnostics", store.diagnostics());
         return out;
     }
@@ -96,7 +98,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             store.recordRefusal();
             return refused("too_far", "Move closer to speak about kingdom business.");
         }
-        AudienceContext ctx = AudienceContext.resolve(viewer, speaker);
+        AudienceContext ctx = AudienceContext.resolve(viewer, speaker, null);
         List<Map<String, Object>> categories = qualifyCategories(ctx);
         if (categories.isEmpty()) {
             return emptyPage(sessionId, 1L, "", "none", "", List.of(), List.of());
@@ -108,6 +110,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         String defaultCategory = String.valueOf(categories.get(0).get("id"));
         session.activeCategoryId = defaultCategory;
         session.activeSubjectKey = "root";
+        session.activeParams = Map.of();
         return renderSubject(ctx, session, defaultCategory, "root", Map.of(), "", categories);
     }
 
@@ -129,27 +132,37 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             store.recordStale();
             return refused("session_expired", "This conversation moved on; start again to review current records.");
         }
-        if (session.pageRevision != pageRevision) {
-            store.recordStale();
-            return refused("stale_page", "Those choices changed; review the current page first.");
+        AudienceSessionStore.BoundChoice bound = null;
+        if (session.pageRevision == pageRevision) {
+            bound = session.choices.get(choiceHandle);
+        } else if (session.prevSwitchRevision == pageRevision) {
+            bound = session.prevSwitchChoices.get(choiceHandle);
         }
-        AudienceSessionStore.BoundChoice bound = session.choices.get(choiceHandle);
         if (bound == null) {
             store.recordStale();
+            if (session.pageRevision != pageRevision) {
+                return refused("stale_page", "Those choices changed; review the current page first.");
+            }
             return refused("stale_choice", "That option is no longer on this page.");
         }
         session.lastActiveTick = server.overworld().getGameTime();
-        AudienceContext ctx = AudienceContext.resolve(viewer, speaker);
+        AudienceContext ctx = AudienceContext.resolve(viewer, speaker, session.focusedSettlementId);
         List<Map<String, Object>> categories = qualifyCategories(ctx);
         String cleanInput = sanitizeInput(input);
+
+        if (bound.actionKind().startsWith("task_")) {
+            return AudienceTaskRunner.handleAction(this, ctx, session, bound, cleanInput, categories);
+        }
 
         // Navigation & special meta actions.
         switch (bound.actionKind()) {
             case "close" -> {
+                session.activeTask = null;
                 store.close(viewer.getUUID(), sessionId);
                 return closedPage(sessionId, session.pageRevision + 1, "That's all for now.");
             }
             case "back" -> {
+                session.activeTask = null;
                 AudienceSessionStore.NavState prev = session.history.pollLast();
                 if (prev == null) {
                     return renderSubject(ctx, session, session.activeCategoryId, "root", Map.of(), "", categories);
@@ -157,13 +170,34 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 return renderSubject(ctx, session, prev.categoryId(), prev.subjectKey(), prev.params(), "", categories);
             }
             case "switch_category" -> {
+                session.activeTask = null;
                 session.history.clear();
+                long prevRev = session.pageRevision;
+                Map<UUID, AudienceSessionStore.BoundChoice> prevChoices = new LinkedHashMap<>(session.choices);
                 String nextCat = bound.params().getOrDefault("category", session.activeCategoryId);
                 session.activeCategoryId = nextCat;
-                return renderSubject(ctx, session, nextCat, "root", Map.of(), "", categories);
+                Map<String, Object> switched = renderSubject(ctx, session, nextCat, "root", Map.of(), "", categories);
+                session.prevSwitchRevision = prevRev;
+                session.prevSwitchChoices.putAll(prevChoices);
+                return switched;
+            }
+            case "focus_settlement" -> {
+                session.activeTask = null;
+                session.history.clear();
+                UUID newFocus = parseUuid(bound.params().get("settlementId"));
+                session.focusedSettlementId = newFocus;
+                AudienceContext refocused = AudienceContext.resolve(viewer, speaker, session.focusedSettlementId);
+                List<Map<String, Object>> refocusedCats = qualifyCategories(refocused);
+                String targetCat = bound.params().getOrDefault("category", CAT_LOCAL_AFFAIRS);
+                String focusName = refocused.contextSettlement() == null ? refocused.placeLabel() : refocused.contextSettlement().displayName();
+                return renderSubject(refocused, session, targetCat, "root", Map.of(),
+                        "Focused conversation on " + focusName + ".", refocusedCats);
             }
             case "nav" -> {
-                session.history.addLast(new AudienceSessionStore.NavState(session.activeCategoryId, session.activeSubjectKey, Map.of()));
+                session.activeTask = null;
+                session.history.addLast(new AudienceSessionStore.NavState(
+                        session.activeCategoryId, session.activeSubjectKey,
+                        session.activeParams == null ? Map.of() : Map.copyOf(session.activeParams)));
                 while (session.history.size() > 12) session.history.removeFirst();
                 String targetCat = bound.params().getOrDefault("category", session.activeCategoryId);
                 String targetSubj = bound.params().getOrDefault("subject", "root");
@@ -171,9 +205,6 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 if (!cleanInput.isEmpty()) nextParams.put("input", cleanInput);
                 session.activeCategoryId = targetCat;
                 return renderSubject(ctx, session, targetCat, targetSubj, nextParams, "", categories);
-            }
-            case "handoff" -> {
-                return handoffPage(session, bound.categoryId(), bound.params(), categories);
             }
             case "check_op" -> {
                 UUID op = parseUuid(bound.params().get("operation"));
@@ -225,9 +256,172 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         if (viewer != null && sessionId != null) store.close(viewer.getUUID(), sessionId);
     }
 
+    @Override
+    public List<Map<String, Object>> activeDebates(ServerLevel level, String settlementId) {
+        if (McaKingdomsConfig.CONVERSATION_ACCESS.get() == McaKingdomsConfig.ConversationAccess.OFF) {
+            return List.of();
+        }
+        UUID sid = parseUuid(settlementId);
+        KingdomsService api = McaKingdomsApi.get(server);
+        if (sid != null) {
+            sid = api.resolveSettlementId(sid);
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        GovernmentService gs = politicsService();
+        if (gs != null && sid != null) {
+            for (Politics.PublicConcern c : gs.concernsForSettlement(sid)) {
+                if (!c.active()) continue;
+                String tagSlug = c.sourceKind().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_./-]", "_");
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("debateId", "concern:" + c.id());
+                row.put("settlementId", c.settlement().toString());
+                row.put("subjectTag", "mcakingdoms:concern_" + (tagSlug.isBlank() ? "civic" : tagSlug));
+                row.put("motionKey", c.summaryKey().isBlank() ? "politics.mcakingdoms.concern." + c.sourceKind() : c.summaryKey());
+                row.put("activeFactions", c.kingdom().isBlank() ? List.of() : List.of(c.kingdom()));
+                row.put("openedBusinessDay", Math.max(0L, c.createdAt() / 24_000L));
+                row.put("activeSession", true);
+                out.add(Map.copyOf(row));
+                if (out.size() >= 4) break;
+            }
+        }
+        for (Map<String, Object> realmDebate : OptionalRealmsHook.get().activeRealmsDebates(server, sid)) {
+            out.add(realmDebate);
+            if (out.size() >= 8) break;
+        }
+        return List.copyOf(out);
+    }
+
+    @Override
+    public Map<String, Object> warfareStatus(ServerLevel level, String settlementId) {
+        if (!FieldCommandNetwork.activeNativeWarfare()) return Map.of();
+        try {
+            var state = WarfareStateData.get(server).current();
+            UUID sid = parseUuid(settlementId);
+            if (sid != null) {
+                sid = McaKingdomsApi.get(server).resolveSettlementId(sid);
+            }
+            final UUID targetSid = sid;
+            long activeWars = state.wars.values().stream()
+                    .filter(w -> w.phase() != dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarPhase.CLOSED)
+                    .count();
+            boolean localSiege = false;
+            long activeSieges = 0L;
+            for (var s : state.sieges.values()) {
+                if (s.concluded()) continue;
+                activeSieges++;
+                if (targetSid != null && targetSid.equals(s.settlementId())) {
+                    localSiege = true;
+                }
+            }
+            long localCompanies = targetSid == null ? 0L : state.companies.values().stream()
+                    .filter(c -> {
+                        if (targetSid.equals(c.homeSettlementId())) return true;
+                        var node = c.currentNodeId() == null ? null : state.routes.get(c.currentNodeId());
+                        return node != null && targetSid.equals(node.settlementId());
+                    })
+                    .count();
+            List<String> contestedRoutes = new ArrayList<>();
+            for (var node : state.routes.values()) {
+                if (!node.accessOpen() && !node.name().isBlank()) {
+                    contestedRoutes.add(node.name());
+                    if (contestedRoutes.size() >= 4) break;
+                }
+            }
+            if (contestedRoutes.size() < 4) {
+                for (var edge : state.routeEdges.values()) {
+                    if (edge.traversable()) continue;
+                    var from = state.routes.get(edge.fromNodeId());
+                    var to = state.routes.get(edge.toNodeId());
+                    if (from != null && to != null) {
+                        contestedRoutes.add(from.name() + " - " + to.name());
+                        if (contestedRoutes.size() >= 4) break;
+                    }
+                }
+            }
+            boolean activeHostilities = localSiege || activeWars > 0 || activeSieges > 0 || !state.engagements.isEmpty();
+            String alertLevelKey = localSiege ? "siege"
+                    : (!state.engagements.isEmpty() || activeSieges > 0 || !contestedRoutes.isEmpty()) ? "contested"
+                    : activeWars > 0 ? "mobilized"
+                    : localCompanies > 0 ? "garrisoned"
+                    : "calm";
+            long businessDay = Math.max(0L, server.overworld().getDayTime() / 24_000L);
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("settlementId", targetSid == null ? "" : targetSid.toString());
+            out.put("activeHostilities", activeHostilities);
+            out.put("alertLevelKey", alertLevelKey);
+            out.put("contestedRoutes", List.copyOf(contestedRoutes));
+            out.put("updatedBusinessDay", businessDay);
+            return Map.copyOf(out);
+        } catch (RuntimeException ignored) {
+            return Map.of();
+        }
+    }
+
+    @Override
+    public Map<String, Object> attentionSignal(ServerPlayer viewer, Entity speaker) {
+        if (McaKingdomsConfig.CONVERSATION_ACCESS.get() == McaKingdomsConfig.ConversationAccess.OFF) {
+            return Map.of();
+        }
+        if (viewer == null || speaker == null || !speaker.isAlive()
+                || dev.otectus.mcakingdoms.compat.EntityFilters.isExcluded(speaker)) {
+            return Map.of();
+        }
+        if (!dev.otectus.mcakingdoms.citizen.NpcAdulthood.evaluate(server, speaker).adult()) {
+            return Map.of();
+        }
+        GovernmentService gs = politicsService();
+        KingdomsService api = McaKingdomsApi.get(server);
+        Optional<SettlementView> speakerRes = api.getResidence(speaker);
+        String speakerKingdom = speakerRes.map(s -> s.kingdomId().toString()).orElse("");
+
+        if (gs != null) {
+            for (Politics.OfficeOffer o : gs.openOffersForViewer(viewer)) {
+                boolean forMe = o.candidate().kind() == Politics.Kind.PLAYER && o.candidate().id().equals(viewer.getUUID());
+                boolean speakerIsNominee = o.kind() == Politics.OfferKind.NOMINATION
+                        && o.issuer().equals(viewer.getUUID())
+                        && o.candidate().id().equals(speaker.getUUID());
+                if (speakerIsNominee || (forMe && (speakerKingdom.isEmpty() || speakerKingdom.equals(o.kingdom())))) {
+                    Map<String, Object> sig = new LinkedHashMap<>();
+                    sig.put("hasSignal", true);
+                    sig.put("sourceKey", "kingdoms_charter_offer:" + o.id());
+                    sig.put("revision", 1L);
+                    sig.put("urgent", true);
+                    sig.put("category", CAT_POLITICS);
+                    sig.put("labelKey", "mcaconversations.attention.kingdoms.office_offer");
+                    return Map.copyOf(sig);
+                }
+            }
+        }
+
+        Optional<Map<String, Object>> realmsSig = OptionalRealmsHook.get().realmsAttentionSignal(server, viewer, speaker);
+        if (realmsSig.isPresent()) {
+            return realmsSig.get();
+        }
+
+        if (gs != null && speakerRes.isPresent() && !speakerKingdom.isEmpty()) {
+            boolean speakerHoldsCharterPost = gs.government(speakerKingdom)
+                    .map(g -> g.offices().values().stream().anyMatch(off -> off.holder().id().equals(speaker.getUUID())))
+                    .orElse(false);
+            if (speakerHoldsCharterPost) {
+                StewardService.Briefing b = StewardService.assembleBriefing(server, viewer, speakerRes.get().id(), false);
+                if (b.active()) {
+                    Map<String, Object> sig = new LinkedHashMap<>();
+                    sig.put("hasSignal", true);
+                    sig.put("sourceKey", "kingdoms_steward_briefing:" + b.bodyKey());
+                    sig.put("revision", 1L);
+                    sig.put("urgent", false);
+                    sig.put("category", CAT_LOCAL_AFFAIRS);
+                    sig.put("labelKey", "mcaconversations.attention.kingdoms.steward_briefing");
+                    return Map.copyOf(sig);
+                }
+            }
+        }
+        return Map.of();
+    }
+
     // --------------------------------------------------------------------------------------------- Category Qualification (§5)
 
-    private List<Map<String, Object>> qualifyCategories(AudienceContext ctx) {
+    List<Map<String, Object>> qualifyCategories(AudienceContext ctx) {
         if (!ctx.speakerIsAdultNpc() && ctx.civicContact().isEmpty() && !ctx.realms().speakerIsOfficial()
                 && ctx.speakerCharterOffices().isEmpty()) {
             return List.of();
@@ -268,6 +462,10 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 || (ctx.realms().present() && (ctx.realms().viewerCanMilitary() || ctx.realms().speakerRole().contains("marshal")))) {
             out.add(catSpec(CAT_DEFENCE, "mcakingdoms.audience.tab.defence", "defence", 86, false, ""));
         }
+        if (ctx.viewerQualifiesForEspionage()) {
+            boolean hasLiveOp = !ctx.realms().activeMissions().isEmpty() || !ctx.realms().counterIntelAlerts().isEmpty();
+            out.add(catSpec(CAT_ESPIONAGE, "mcakingdoms.audience.tab.espionage", "espionage", 87, hasLiveOp, hasLiveOp ? "!" : ""));
+        }
         boolean hasWork = ctx.civicContact().isPresent() || (ctx.realms().present() && !ctx.realms().openJobs().isEmpty())
                 || hasActiveAssignments(ctx) || hasActiveProjects(ctx);
         if (hasWork) {
@@ -290,13 +488,16 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
 
     // --------------------------------------------------------------------------------------------- Page Router
 
-    private Map<String, Object> renderSubject(AudienceContext ctx, AudienceSessionStore.Session session,
-                                              String categoryId, String subjectKey, Map<String, String> params,
-                                              String banner, List<Map<String, Object>> categories) {
+    Map<String, Object> renderSubject(AudienceContext ctx, AudienceSessionStore.Session session,
+                                      String categoryId, String subjectKey, Map<String, String> params,
+                                      String banner, List<Map<String, Object>> categories) {
         session.pageRevision++;
         session.activeCategoryId = categoryId;
         session.activeSubjectKey = subjectKey;
+        session.activeParams = params == null ? Map.of() : Map.copyOf(params);
         session.choices.clear();
+        session.prevSwitchRevision = -1L;
+        session.prevSwitchChoices.clear();
 
         List<Map<String, Object>> rows = new ArrayList<>();
         String speakerLine;
@@ -307,10 +508,19 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             case "root" -> speakerLine = buildCategoryRoot(ctx, session, categoryId, rows);
             case "who_handles" -> speakerLine = buildWhoHandles(ctx, session, categoryId, rows);
             case "where_am_i" -> speakerLine = buildWhereAmI(ctx, session, categoryId, rows);
+            case "atlas_list" -> speakerLine = AudienceAtlas.buildAtlasList(this, ctx, session, categoryId, params, rows);
+            case "atlas_inspect" -> speakerLine = AudienceAtlas.buildAtlasInspect(this, ctx, session, categoryId, params, rows);
+            case "task_directory" -> speakerLine = AudienceTaskRunner.buildTaskDirectory(this, ctx, session, categoryId, params, rows);
             case "residence" -> speakerLine = buildResidence(ctx, session, categoryId, rows);
+            case "residence_review" -> {
+                String[] rev = buildResidenceReview(ctx, session, categoryId, params, rows);
+                speakerLine = rev[0];
+                reviewSummary = rev[1];
+            }
             case "found_government" -> speakerLine = buildFoundGovernment(ctx, session, categoryId, rows);
             case "steward_briefing" -> speakerLine = buildStewardBriefing(ctx, session, categoryId, rows);
             case "concerns" -> speakerLine = buildConcerns(ctx, session, categoryId, rows);
+            case "concern_manage" -> speakerLine = buildConcernManage(ctx, session, categoryId, params, rows);
             case "development" -> speakerLine = buildDevelopment(ctx, session, categoryId, rows);
             case "staffing_direct" -> speakerLine = buildStaffingDirect(ctx, session, categoryId, params, rows);
             case "staffing_scope" -> speakerLine = buildStaffingScope(ctx, session, categoryId, params, rows);
@@ -329,9 +539,14 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             case "staffing_resign" -> speakerLine = buildStaffingResign(ctx, session, categoryId, rows);
             case "staffing_amend" -> speakerLine = buildStaffingAmend(ctx, session, categoryId, rows);
             case "petitions_menu" -> speakerLine = buildPetitionsMenu(ctx, session, categoryId, rows);
-            case "realm_petitions_hear" -> speakerLine = buildHearRealmPetitions(ctx, session, categoryId, rows);
+            case "realm_petitions_hear" -> speakerLine = buildHearRealmPetitions(ctx, session, categoryId, params, rows);
             case "diplomacy_goal" -> speakerLine = buildDiplomacyGoal(ctx, session, categoryId, params, rows);
             case "diplomacy_agreements" -> speakerLine = buildDiplomacyAgreements(ctx, session, categoryId, rows);
+            case "diplomacy_sign_review" -> {
+                String[] rev = buildDiplomacySignReview(ctx, session, categoryId, params, rows);
+                speakerLine = rev[0];
+                reviewSummary = rev[1];
+            }
             case "diplomacy_drafts" -> speakerLine = buildDiplomacyDrafts(ctx, session, categoryId, rows);
             case "diplomacy_draft_new" -> speakerLine = buildDiplomacyDraftNew(ctx, session, categoryId, params, rows);
             case "diplomacy_vassals" -> speakerLine = buildDiplomacyVassals(ctx, session, categoryId, rows);
@@ -345,7 +560,13 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             case "treasury_policy" -> speakerLine = buildTreasuryPolicy(ctx, session, categoryId, rows);
             case "justice_cases" -> speakerLine = buildJusticeCases(ctx, session, categoryId, rows);
             case "defence_service" -> speakerLine = buildDefenceService(ctx, session, categoryId, rows);
-            case "work_jobs" -> speakerLine = buildWorkJobs(ctx, session, categoryId, rows);
+            case "defence_command" -> speakerLine = buildDefenceCommand(ctx, session, categoryId, rows);
+            case "espionage_missions" -> speakerLine = buildEspionageMissions(ctx, session, categoryId, rows);
+            case "espionage_intel" -> speakerLine = buildEspionageIntel(ctx, session, categoryId, params, rows);
+            case "espionage_frontier" -> speakerLine = buildEspionageFrontier(ctx, session, categoryId, rows);
+            case "espionage_ops" -> speakerLine = buildEspionageOps(ctx, session, categoryId, rows);
+            case "espionage_counterintel" -> speakerLine = buildEspionageCounterIntel(ctx, session, categoryId, rows);
+            case "work_jobs" -> speakerLine = buildWorkJobs(ctx, session, categoryId, params, rows);
             case "work_guilds" -> speakerLine = buildWorkGuilds(ctx, session, categoryId, rows);
             case "work_replace_contact" -> speakerLine = buildWorkReplaceContact(ctx, session, categoryId, params, rows);
             case "work_assignments" -> speakerLine = buildWorkAssignments(ctx, session, categoryId, rows);
@@ -371,8 +592,8 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         // Populate live options and switch handles on EVERY qualifying category so sidebar tabs & chat work immediately.
         populateCategoryOptions(ctx, session, categoryId, rows, categories);
 
-        return buildPage(session, categoryId, subjectKey, speakerLine, scopeLine, reviewSummary, categories, rows,
-                !subjectKey.equals("root"), backChoiceHandle, false, "", "", "", "READ", "");
+        return buildPage(ctx, session, categoryId, subjectKey, speakerLine, scopeLine, reviewSummary, categories, rows,
+                !subjectKey.equals("root"), backChoiceHandle, false, "", "", "", "READ", "", "");
     }
 
     // --------------------------------------------------------------------------------------------- Category Roots
@@ -383,12 +604,23 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             case CAT_LOCAL_AFFAIRS -> {
                 String urgent = firstUrgentLocalFact(ctx);
                 rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "where_am_i"),
-                        "Where am I? Who runs this place?", "Culture, settlement, council, and realm", false, false, false));
+                        "Where am I? Who runs this place?", "Culture, homeland, council, and realm", false, false, false));
+                rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "atlas_list"),
+                        "Known settlements & Homelands", "Browse, search, compare, or switch settlement focus", false, false, false));
                 rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "residence"),
-                        "Could I live here?", "Check residence evidence, register, or move", false, false, false));
-                if (ctx.viewerCanFoundHere()) {
-                    rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "found_government"),
-                            "Could we form a government?", "Establish a charter council here", true, false, false));
+                        "Could I live here?", "Check residence evidence, tax terms, register, or move", false, false, false));
+                if (ctx.contextSettlement() != null) {
+                    boolean canFoundNow = ctx.viewerCanFoundHere();
+                    boolean governedByNativeRealm = ctx.realms().present() && !"LEGACY_KINGDOM".equals(ctx.realms().origin());
+                    boolean ungoverned = ctx.representedGovernment() == null && !governedByNativeRealm;
+                    if (!governedByNativeRealm) {
+                        rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "found_government"),
+                                ungoverned ? "Could we make this our capital?" : "Capital & council seat",
+                                canFoundNow ? "Establish a charter council here"
+                                        : ungoverned ? "Check founding eligibility, residence, or charter"
+                                        : "Inspect current capital or propose moving the seat",
+                                canFoundNow, false, false));
+                    }
                 }
                 if (ctx.authority().viewerHasRealmAuthority() || ctx.authority().viewerHasLocalAuthority() || ctx.realms().viewerCanGovern()) {
                     rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "steward_briefing"),
@@ -397,9 +629,10 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "concerns"),
                         "What's going on here?", "Local needs and public concerns", false, false, false));
                 rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "development"),
-                        "What are we building?", "Funded public works and contributions", false, false, false));
-                rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "who_handles"),
-                        "Who handles things here?", "Public officials and directions", false, false, false));
+                        "What are we building?", "Public works, proposals, deliveries, and refunds", false, false, false));
+                rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "task_directory",
+                                "heading", "All kingdom matters"),
+                        "Ask about another kingdom matter...", "Search & run any enabled kingdom action right here", false, false, false));
                 yield AudienceVoice.localAffairsOpening(ctx.voiceRegister(), ctx.placeLabel(), urgent);
             }
             case CAT_POLITICS -> {
@@ -477,33 +710,87 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 boolean hasBills = ctx.realms().present() && !ctx.realms().unpaidBills().isEmpty();
                 rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "treasury_bills"),
                         hasBills ? "How much do I owe? (" + ctx.realms().unpaidBills().size() + ")" : "Check my tax account",
-                        "Exact quote, partial payment, installments, or appeal", hasBills, false, false));
+                        "Exact quote, custom payment, installments, or appeal", hasBills, false, false));
                 rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "treasury_policy"),
-                        "Where does the money go?", "Treasury balance, fiscal policy, and funded work", false, false, false));
-                rows.add(addHandoffChoice(session, categoryId, "Strongbox & autopay settings", "Configure automatic payments or physical strongboxes",
-                        "task", "taxes.autopay", "{}"));
+                        "Where does the money go?", "Treasury balance, fiscal ordinances, jobs, and market", false, false, false));
+                if (isTaskUsable("taxes.autopay")) {
+                    rows.add(addTaskStartChoice(session, categoryId, "taxes.autopay", Map.of(),
+                            "Strongbox & autopay settings", "Configure automatic payments directly here", false));
+                }
+                if (isTaskUsable("taxes.status")) {
+                    rows.add(addTaskStartChoice(session, categoryId, "taxes.status", Map.of(),
+                            "Itemized tax ledger & receipts", "Read full tax account and past receipts", false));
+                }
+                rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "task_directory",
+                                "prefix", "taxes.,economy.,market.,realm.budget,realm.preset,realm.resolve_treasury",
+                                "heading", "Treasury, taxes & trade"),
+                        "More treasury & market matters", "Register/close tax roll, stalls, loans, or trade", false, false, false));
                 yield AudienceVoice.treasuryOpening(ctx.voiceRegister(), hasBills, ctx.realms().treasuryAvailable(), ctx.realms().currencyUnit());
             }
             case CAT_JUSTICE -> {
                 boolean hasWarrants = ctx.realms().present() && !ctx.realms().activeWarrants().isEmpty();
                 rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "justice_cases"),
                         hasWarrants ? "Why am I wanted? What clears it?" : "Check my legal standing",
-                        "Private warrants, bail, and lawful surrender", hasWarrants, false, false));
+                        "Private warrants, bail quote, and lawful surrender", hasWarrants, false, false));
                 rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "who_handles"),
                         "Who handles appeals here?", "Magistrate and warden referrals", false, false, false));
+                if (isTaskUsable("taxes.appeal")) {
+                    rows.add(addTaskStartChoice(session, categoryId, "taxes.appeal", Map.of(),
+                            "File a formal tax appeal", "Contest an assessment before the magistrate", false));
+                }
                 yield AudienceVoice.justiceOpening(ctx.voiceRegister(), hasWarrants || ctx.realms().viewerOutlaw());
             }
             case CAT_DEFENCE -> {
+                rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "defence_command"),
+                        "Garrison readiness & war orders", "Local forces, active fronts, musters, and military accords", false, false, false));
                 rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "defence_service"),
                         ctx.viewerIsEnlisted() ? "Check my service record & duties" : "Can I help defend this place?",
-                        "Enlist, contracts, return equipment, or civilian help", false, false, false));
+                        "Enlist, drills, contracts, equipment, or discharge", false, false, false));
                 if (ctx.realms().present() && ctx.realms().viewerCanMilitary()) {
                     rows.add(addCommitChoice(session, categoryId, "realm_army_home", Map.of("realmId", ctx.realms().realmId().toString()),
                             "Bring our people home", "Order active realm armies to withdraw home", false));
                 }
-                rows.add(addHandoffChoice(session, categoryId, "Open War Room map", "Tactical campaigns, musters, and field orders",
-                        "war_room", "warfare.here", "{}"));
+                rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "task_directory",
+                                "prefix", "warfare.,protection.,transfer.,realm.muster,realm.army_home",
+                                "heading", "Defence, musters & campaigns"),
+                        "All military & garrison actions", "Search enabled military and garrison orders", false, false, false));
                 yield AudienceVoice.defenceOpening(ctx.voiceRegister(), ctx.viewerIsEnlisted());
+            }
+            case CAT_ESPIONAGE -> {
+                boolean hasLiveMission = !ctx.realms().activeMissions().isEmpty();
+                if (hasLiveMission) {
+                    rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "espionage_missions"),
+                            "Active covert operation (" + ctx.realms().activeMissions().size() + ")",
+                            "Check field dossier, execute within reach, or burn operation", true, false, false));
+                }
+                if (ctx.contextSettlement() != null && isTaskUsable("covert.scout")) {
+                    rows.add(addTaskStartChoice(session, categoryId, "covert.scout", Map.of(),
+                            "Case this settlement quietly", "Observe watch strength, court, armouries, caravans, and lockup", false));
+                }
+                int intelTotal = ctx.realms().intelReports().size() + ctx.viewerNativeIntelCount();
+                rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "espionage_intel"),
+                        intelTotal > 0 ? "Whispers & intelligence (" + intelTotal + ")" : "Whispers & intelligence reports",
+                        "Rumours, scouted observations, and frontier sightings", false, false, false));
+                rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "espionage_frontier"),
+                        "Frontier reconnaissance & routes", "Scouted sites, caravan routes, guided patrols, and encounters", false, false, false));
+                if (ctx.realms().covertEnabled() && (ctx.realms().viewerCanCovertPlan() || ctx.realms().speakerIsViewerCovertContact())) {
+                    rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "espionage_ops"),
+                            "Plan a covert operation", "Rescue, sabotage, cargo interception, seizure, or directive", false, false, false));
+                }
+                if (!ctx.realms().counterIntelAlerts().isEmpty()
+                        || ctx.authority().viewerHasRealmAuthority()
+                        || (ctx.realms().present() && (ctx.realms().viewerCanGovern() || ctx.realms().viewerCanMilitary()))) {
+                    rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "espionage_counterintel"),
+                            !ctx.realms().counterIntelAlerts().isEmpty()
+                                    ? "Counter-intelligence alerts (" + ctx.realms().counterIntelAlerts().size() + ")"
+                                    : "Counter-intelligence & watch posture",
+                            "Recent sabotage, thefts, jailbreaks, and internal security", !ctx.realms().counterIntelAlerts().isEmpty(), false, false));
+                }
+                rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "task_directory",
+                                "prefix", "covert.,world.", "heading", "Espionage & frontier reconnaissance"),
+                        "All espionage & recon actions", "Search covert missions and frontier scouting tasks", false, false, false));
+                yield AudienceVoice.espionageOpening(ctx.voiceRegister(), hasLiveMission,
+                        ctx.realms().speakerIsViewerCovertContact(), intelTotal);
             }
             case CAT_WORK -> {
                 if (ctx.realms().present() && !ctx.realms().openJobs().isEmpty()) {
@@ -880,7 +1167,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 added++;
             }
         }
-        // 2. Verified loaded adult residents.
+        // 2. Verified loaded adult residents (charter OR Living Realms!).
         if (owner.equals("charter") && ctx.actingGovernment() != null) {
             UUID scope = parseUuid(params.get("scope"));
             var recs = NpcWillingnessPolicy.recommendLoadedResidents(server, McaKingdomsApi.get(server),
@@ -897,6 +1184,47 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 rows.add(addNavChoice(session, categoryId, "nav", p,
                         rec.displayName() + " (" + rec.roleLabel() + ", " + rec.settlementName() + ")",
                         rec.strengthFallback(), false, false, false));
+                added++;
+            }
+        } else if (owner.equals("realms") && ctx.realms().present()) {
+            KingdomsService api = McaKingdomsApi.get(server);
+            UUID localSeat = ctx.contextSettlement() == null ? null : api.resolveSettlementId(ctx.contextSettlement().id());
+            List<Entity> candidates = new ArrayList<>();
+            for (var lvl : server.getAllLevels()) {
+                for (Entity ent : lvl.getAllEntities()) {
+                    if (ent instanceof net.minecraft.world.entity.player.Player) continue;
+                    if (!ent.isAlive() || dev.otectus.mcakingdoms.compat.EntityFilters.isExcluded(ent)) continue;
+                    if (exclude != null && exclude.equals(ent.getUUID())) continue;
+                    if (!dev.otectus.mcakingdoms.citizen.NpcAdulthood.evaluate(server, ent).adult()) continue;
+                    var resOpt = api.getResidence(ent);
+                    if (resOpt.isEmpty()) continue;
+                    if (localSeat != null && !localSeat.equals(api.resolveSettlementId(resOpt.get().id()))
+                            && !resOpt.get().kingdomId().toString().equals(ctx.representedKingdomId())) {
+                        continue;
+                    }
+                    String nm = ent.getName().getString();
+                    if (!search.isEmpty() && !nm.toLowerCase(Locale.ROOT).contains(search)) continue;
+                    candidates.add(ent);
+                    if (candidates.size() >= 16) break;
+                }
+            }
+            candidates.sort(Comparator.comparing(e -> e.getName().getString(), String.CASE_INSENSITIVE_ORDER));
+            Map<String, Integer> dupCount = new HashMap<>();
+            for (Entity e : candidates) dupCount.merge(e.getName().getString().toLowerCase(Locale.ROOT), 1, Integer::sum);
+            for (Entity e : candidates) {
+                if (added >= 4) break;
+                String nm = e.getName().getString();
+                String place = api.getResidence(e).map(SettlementView::displayName).orElse(ctx.placeLabel());
+                boolean dup = dupCount.getOrDefault(nm.toLowerCase(Locale.ROOT), 0) > 1;
+                Map<String, String> p = new LinkedHashMap<>(params);
+                p.put("category", categoryId);
+                p.put("subject", "staffing_review");
+                p.put("candidateId", e.getUUID().toString());
+                p.put("candidateName", nm);
+                p.put("candidateIsPlayer", "false");
+                rows.add(addNavChoice(session, categoryId, "nav", p,
+                        nm + (dup ? " (" + place + ", #" + e.getUUID().toString().substring(0, 4) + ")" : " (" + place + ")"),
+                        "Verified adult resident", false, false, false));
                 added++;
             }
         }
@@ -973,12 +1301,34 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 }
                 shown++;
             }
+            if (!canAppointCharter) {
+                rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "who_handles"),
+                        "Who handles specific duties here?", "Public officials and directions", false, false, false));
+                rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "petitions_menu"),
+                        "Put a request before the council", "Petitions, elections, and public records", false, false, false));
+            }
             return summary.toString();
         }
         if (ctx.realms().present()) {
             long filled = ctx.realms().courtSeats().stream().filter(s -> Boolean.TRUE.equals(s.get("occupied"))).count();
-            summary.append(ctx.realms().realmName()).append("'s court has ").append(filled).append(" of ")
-                    .append(ctx.realms().courtSeats().size()).append(" ordinary posts filled.");
+            if (!ctx.realms().rulerName().isBlank()) {
+                summary.append(ctx.realms().realmName()).append(" is ruled by ").append(ctx.realms().rulerName())
+                        .append(" (").append(filled).append(" of ").append(ctx.realms().courtSeats().size())
+                        .append(" court posts staffed).");
+            } else {
+                summary.append(ctx.realms().realmName()).append("'s court has ").append(filled).append(" of ")
+                        .append(ctx.realms().courtSeats().size()).append(" ordinary posts filled.");
+            }
+            List<String> publicHolders = new ArrayList<>();
+            for (var s : ctx.realms().courtSeats()) {
+                if (!Boolean.TRUE.equals(s.get("occupied"))) continue;
+                if ("SPYMASTER".equals(s.get("role")) && !ctx.realms().speakerIsViewerCovertContact()) continue;
+                publicHolders.add(s.get("title") + " " + s.get("holderName"));
+                if (publicHolders.size() >= 4) break;
+            }
+            if (!publicHolders.isEmpty()) {
+                summary.append(" Serving now: ").append(String.join(", ", publicHolders)).append(".");
+            }
             if (ctx.realms().viewerCanAppoint() && !"LEGACY_KINGDOM".equals(ctx.realms().origin())) {
                 rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "staffing_direct", "showOccupied", "false"),
                         "Fill a vacant court seat", "All 11 court posts including Treasurer & Clerk", true, false, false));
@@ -989,9 +1339,16 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     rows.add(addCommitChoice(session, categoryId, "court_release_hold", Map.of("realmId", ctx.realms().realmId().toString()),
                             "Let the ruler choose", "Release post-dismissal hiring holds", false));
                 }
+            } else {
+                rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "who_handles"),
+                        "Who handles specific duties here?", "Public officials and directions", false, false, false));
+                rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "petitions_menu"),
+                        "I want the court to hear a request", "Petitions, favours, and records", false, false, false));
             }
             return summary.toString();
         }
+        rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", CAT_LOCAL_AFFAIRS, "subject", "where_am_i"),
+                "Check local settlement standing", "Culture, homeland, and governance status", false, false, false));
         return "No formal council is established here yet.";
     }
 
@@ -1003,8 +1360,19 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             for (Politics.OfficeOffer o : gs.openOffersForViewer(ctx.viewer())) {
                 if (added >= 4) break;
                 boolean forMe = o.candidate().kind() == Politics.Kind.PLAYER && o.candidate().id().equals(ctx.viewer().getUUID());
+                boolean myNomination = o.kind() == Politics.OfferKind.NOMINATION && o.issuer().equals(ctx.viewer().getUUID());
                 String title = officeTitle(o.definitionId());
-                if (forMe) {
+                if (myNomination) {
+                    String candName = resolvePersonName(o.candidate());
+                    rows.add(addCommitChoice(session, categoryId, "charter_nomination_confirm",
+                            Map.of("offerId", o.id().toString()),
+                            "Confirm in person: " + title + " for " + candName,
+                            "Finalizes your pending NPC nomination in " + o.kingdom(), true));
+                    rows.add(addCommitChoice(session, categoryId, "charter_offer_withdraw",
+                            Map.of("offerId", o.id().toString()),
+                            "Withdraw nomination: " + title + " (" + candName + ")", "Cancels nomination", false));
+                    added += 2;
+                } else if (forMe) {
                     String incNote = o.expectedIncumbent() != null ? " succeeding " + resolvePersonName(o.expectedIncumbent()) : "";
                     rows.add(addCommitChoice(session, categoryId, "charter_offer_answer",
                             Map.of("offerId", o.id().toString(), "accept", "true"),
@@ -1059,6 +1427,12 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             var vacant = ctx.realms().courtSeats().stream()
                     .filter(s -> !Boolean.TRUE.equals(s.get("occupied")) && !Boolean.TRUE.equals(s.get("hasPendingOffer"))).toList();
             if (vacant.isEmpty()) {
+                rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "staffing_council"),
+                        "Who's serving on the court right now?", "Inspect current officeholders", false, false, false));
+                if (!ctx.realms().openJobs().isEmpty()) {
+                    rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", CAT_WORK, "subject", "work_jobs"),
+                            "Show me open realm jobs instead", "Paid supply and delivery contracts", false, false, false));
+                }
                 return "Every seat in " + ctx.realms().realmName() + "'s court is currently staffed, and we won't push an official out on a petition. Ask the ruler about a succession handover or take a bounded job instead.";
             }
             for (int i = 0; i < Math.min(4, vacant.size()); i++) {
@@ -1069,6 +1443,10 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             }
             return "You've completed " + jobs + " jobs here, so you qualify. Pick a vacant post to apply for.";
         }
+        rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "staffing_council"),
+                "Who's in charge here?", "Inspect current council seats", false, false, false));
+        rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "petitions_menu"),
+                "Put a request before the council", "Petitions, elections, and records", false, false, false));
         return "Charter offices in " + ctx.bodyLabel() + " are appointed by the leader or an official with appointment authority. Ask the council or check who's in charge.";
     }
 
@@ -1120,6 +1498,8 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         sb.append("You're in ").append(ctx.placeLabel());
         if (!ctx.representedKingdomName().isBlank()) sb.append(" (").append(ctx.representedKingdomName()).append(" culture)");
         sb.append(". ");
+        String hl = AudienceAtlas.homelandSummary(server, ctx.viewer(), ctx.contextSettlement());
+        if (!hl.isBlank()) sb.append(hl).append(" ");
         if (ctx.representedGovernment() != null) {
             Politics.Office leader = ctx.representedGovernment().offices().get(GovernmentActionPolicy.LEADER);
             sb.append("Charter council: ").append(leader == null ? "in interregnum" : "led by " + resolvePersonName(leader.holder())).append(". ");
@@ -1130,9 +1510,21 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             sb.append("Living Realm: ").append(ctx.realms().realmName())
                     .append(ctx.realms().rulerName().isBlank() ? "." : " (ruler: " + ctx.realms().rulerName() + ").");
         }
+        rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "atlas_list"),
+                "Browse known settlements & Homelands", "Distance, direction, culture vs homeland, and switch focus", true, false, false));
         rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "who_handles"),
                 "Who handles things here?", "Public officials and directions", false, false, false));
-        return sb.toString();
+        if (ctx.contextSettlement() != null) {
+            rows.add(addTaskStartChoice(session, categoryId, "settlement.inspect",
+                    Map.of("settlement", ctx.contextSettlement().id().toString()),
+                    "Inspect full settlement record", "Read ledger details right here", false));
+        }
+        if (ctx.actingGovernment() != null && ctx.viewerCanAppointCharter() && isTaskUsable("politics.seat")) {
+            rows.add(addTaskStartChoice(session, categoryId, "politics.seat",
+                    Map.of("kingdom", ctx.actingKingdomId()),
+                    "Move kingdom capital seat", "Relocate the council seat in dialogue", false));
+        }
+        return sb.toString().trim();
     }
 
     private String buildResidence(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
@@ -1140,30 +1532,128 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         var current = McaKingdomsApi.get(server).getResidence(ctx.viewer());
         if (current.isEmpty()) {
             var rev = ResidenceRegistration.review(ctx.viewer(), ResidenceRegistration.Intent.REGISTER, false);
-            if (rev.decision() == ResidenceRegistration.Check.READY) {
-                rows.add(addCommitChoice(session, categoryId, "residence_register", Map.of(),
-                        "Register my residence in " + ev.settlement().get().displayName(), "Verified bed evidence ready", true));
-                return "Your bed in " + ev.settlement().get().displayName() + " checks out. Want me to enter your residence on the rolls?";
+            if (rev.decision() == ResidenceRegistration.Check.READY && ev.settlement().isPresent()) {
+                rows.add(addNavChoice(session, categoryId, "nav",
+                        Map.of("category", categoryId, "subject", "residence_review",
+                                "intent", "register", "targetId", ev.settlement().get().id().toString(),
+                                "targetName", ev.settlement().get().displayName()),
+                        "Review & register residence in " + ev.settlement().get().displayName(),
+                        "Inspect civic origin and tax-roll terms before confirming", true, false, false));
+                return "Your bed in " + ev.settlement().get().displayName() + " checks out. Review the civic and tax terms before I enter your name on the rolls.";
             }
+            rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "where_am_i"),
+                    "Where am I? Check local standing", "Culture, homeland, and governance status", false, false, false));
+            rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "atlas_list"),
+                    "Browse known settlements & Homelands", "Distances and bearings to other towns", false, false, false));
             return explainResidenceCheck(rev.decision(), ev);
         }
         var rev = ResidenceRegistration.review(ctx.viewer(), ResidenceRegistration.Intent.MOVE, false);
-        if (rev.decision() == ResidenceRegistration.Check.READY) {
-            rows.add(addCommitChoice(session, categoryId, "residence_move", Map.of(),
-                    "Move my residence to " + ev.settlement().get().displayName(),
-                    "Leaves " + current.get().displayName() + "; cooldown applies", true));
-            return "You're currently registered in " + current.get().displayName() + ". Your bed here in " + ev.settlement().get().displayName() + " checks out—want to move your registration?";
+        if (rev.decision() == ResidenceRegistration.Check.READY && ev.settlement().isPresent()) {
+            rows.add(addNavChoice(session, categoryId, "nav",
+                    Map.of("category", categoryId, "subject", "residence_review",
+                            "intent", "move", "targetId", ev.settlement().get().id().toString(),
+                            "targetName", ev.settlement().get().displayName(),
+                            "currentName", current.get().displayName()),
+                    "Review & move residence to " + ev.settlement().get().displayName(),
+                    "Leaves " + current.get().displayName() + "; review cooldown & tax terms", true, false, false));
+            return "You're currently registered in " + current.get().displayName() + ". Your bed here in " + ev.settlement().get().displayName() + " checks out—review the move terms before confirming.";
         }
+        rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "where_am_i"),
+                "Where am I? Check local standing", "Culture, homeland, and governance status", false, false, false));
+        rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "atlas_list"),
+                "Browse known settlements & Homelands", "Distances and bearings to other towns", false, false, false));
         if (rev.decision() == ResidenceRegistration.Check.SAME) {
             return "You're already registered as a resident of " + current.get().displayName() + ".";
         }
         return "You're currently registered in " + current.get().displayName() + ". " + explainResidenceCheck(rev.decision(), ev);
     }
 
-    private String buildFoundGovernment(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
-        if (!ctx.viewerCanFoundHere() || ctx.contextSettlement() == null) {
-            return "You need verified civic residence in an ungoverned settlement (or operator authority) to found a charter government.";
+    private String[] buildResidenceReview(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId,
+                                          Map<String, String> params, List<Map<String, Object>> rows) {
+        String intent = params.getOrDefault("intent", "register");
+        boolean isMove = "move".equals(intent);
+        String targetName = params.getOrDefault("targetName", ctx.placeLabel());
+        UUID targetId = parseUuid(params.get("targetId"));
+        String currentName = params.getOrDefault("currentName", "");
+
+        StringBuilder review = new StringBuilder();
+        review.append(isMove ? "Move civic residence" : "Register civic residence").append("\n");
+        review.append("Settlement: ").append(targetName).append("\n");
+        if (isMove && !currentName.isBlank()) {
+            review.append("Leaving: ").append(currentName).append(" (move cooldown applies)\n");
+        } else {
+            review.append("Civic origin: Sets your origin if none is recorded yet.\n");
         }
+        if (targetId != null) {
+            List<Object> realmEffects = new ArrayList<>();
+            OptionalRealmsHook.get().appendResidenceEffects(server, targetId, realmEffects);
+            ActionRegistry.Context effectCtx = new ActionRegistry.Context(ctx.viewer(), Map.of(), Map.of());
+            for (Object eff : realmEffects) {
+                String line = PlayerWords.component(eff, effectCtx).getString();
+                if (!line.isBlank()) review.append("• ").append(line).append("\n");
+            }
+        }
+        rows.add(addCommitChoice(session, categoryId, isMove ? "residence_move" : "residence_register",
+                Map.of("targetId", targetId == null ? "" : targetId.toString(),
+                        "afterRegister", params.getOrDefault("afterRegister", "")),
+                isMove ? "Confirm move to " + targetName : "Confirm residence in " + targetName,
+                "Records civic residence and updates any realm tax roll", true));
+        return new String[]{
+                "Review the residence and tax-roll effects for " + targetName + " before confirming.",
+                review.toString().trim()
+        };
+    }
+
+    private String buildFoundGovernment(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
+        if (ctx.contextSettlement() == null) {
+            return "Step inside a recognized settlement to discuss establishing or moving a capital.";
+        }
+        // Case A: A charter government already exists for this kingdom — name current capital and offer seat move if permitted!
+        if (ctx.representedGovernment() != null) {
+            Politics.Government g = ctx.representedGovernment();
+            KingdomsService api = McaKingdomsApi.get(server);
+            String capitalName = g.capital() == null ? "no fixed capital"
+                    : api.getSettlement(api.resolveSettlementId(g.capital())).map(SettlementView::displayName).orElse("another settlement");
+            boolean alreadyCapital = g.capital() != null && api.resolveSettlementId(g.capital()).equals(ctx.contextSettlement().id());
+            if (!alreadyCapital && ctx.viewerCanAppointCharter() && isTaskUsable("politics.seat")) {
+                rows.add(addTaskStartChoice(session, categoryId, "politics.seat",
+                        Map.of("kingdom", g.kingdom(), "settlement", ctx.contextSettlement().id().toString()),
+                        "Propose moving the capital to " + ctx.placeLabel(),
+                        "Relocate " + ctx.representedKingdomName() + "'s council seat from " + capitalName, true));
+            }
+            if (rows.isEmpty()) {
+                rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", CAT_POLITICS, "subject", "staffing_council"),
+                        "Who's in charge here?", "Inspect current council and officeholders", false, false, false));
+            }
+            return alreadyCapital
+                    ? ctx.placeLabel() + " is already the capital seat of " + ctx.representedKingdomName() + "."
+                    : ctx.representedKingdomName() + " already has a government seated at " + capitalName
+                    + ". Only authorized leadership may move the capital seat.";
+        }
+        // Case B: Ungoverned settlement — if player has a valid bed here but hasn't registered residence yet, guide them straight there!
+        if (!ctx.viewerCanFoundHere()) {
+            var ev = ResidenceRegistration.evidence(ctx.viewer());
+            var regReview = ResidenceRegistration.review(ctx.viewer(), ResidenceRegistration.Intent.REGISTER, false);
+            if (McaKingdomsConfig.OPEN_FOUNDING.get()
+                    && regReview.decision() == ResidenceRegistration.Check.READY
+                    && ev.settlement().isPresent()
+                    && ev.settlement().get().id().equals(ctx.contextSettlement().id())) {
+                rows.add(addNavChoice(session, categoryId, "nav",
+                        Map.of("category", categoryId, "subject", "residence_review",
+                                "intent", "register",
+                                "targetId", ctx.contextSettlement().id().toString(),
+                                "targetName", ctx.placeLabel(),
+                                "afterRegister", "found_government"),
+                        "Put me down as a resident of " + ctx.placeLabel() + " first",
+                        "Review residence & tax terms, then return to founding", true, false, false));
+                return "You've a bed here in " + ctx.placeLabel() + ", but your name's missing from the village rolls. Shall I put you down as a resident first?";
+            }
+            rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", CAT_LOCAL_AFFAIRS, "subject", "residence"),
+                    "Check my civic residence status", "Verify bed and registration requirements", false, false, false));
+            return "You need verified civic residence in an ungoverned native settlement (or operator authority) to found a charter government. "
+                    + explainResidenceCheck(regReview.decision(), ev);
+        }
+        // Case C: Eligible right now — explicit founding review!
         String kingdom = ctx.contextSettlement().kingdomId().toString();
         String charter = charterForKingdom(kingdom);
         rows.add(addCommitChoice(session, categoryId, "found_government",
@@ -1175,15 +1665,25 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
 
     private String buildStewardBriefing(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
         UUID sid = ctx.contextSettlement() == null ? null : ctx.contextSettlement().id();
-        // Strictly preview (markRead = false) until player acts or explicitly dismisses!
+        // Strictly preview (markRead = false) until player acts, acknowledges, or defers!
         StewardService.Briefing b = StewardService.assembleBriefing(server, ctx.viewer(), sid, false);
-        if (!b.active()) return "No urgent council briefing is queued right now.";
-        if (!b.recommendationTask().isBlank()) {
-            rows.add(addHandoffChoice(session, categoryId, b.recommendationLabel().getString(),
-                    b.consequenceLine().getString(), "task", b.recommendationTask(), "{}"));
+        if (!b.active()) {
+            rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "atlas_list"),
+                    "Check another settlement", "Switch focus to another known settlement", false, false, false));
+            return "No urgent council briefing is queued for " + ctx.placeLabel() + " right now.";
         }
-        rows.add(addCommitChoice(session, categoryId, "steward_defer", Map.of("bodyKey", b.bodyKey()),
+        if (!b.recommendationTask().isBlank() && isTaskUsable(b.recommendationTask())) {
+            rows.add(addTaskStartChoice(session, categoryId, b.recommendationTask(), Map.of(),
+                    b.recommendationLabel().getString(), b.consequenceLine().getString(), true));
+        }
+        rows.add(addCommitChoice(session, categoryId, "steward_ack",
+                Map.of("settlementId", sid == null ? "" : sid.toString()),
+                "Mark briefing noted", "Records that you reviewed this briefing", false));
+        rows.add(addCommitChoice(session, categoryId, "steward_defer",
+                Map.of("bodyKey", b.bodyKey(), "settlementId", sid == null ? "" : sid.toString()),
                 "Remind me later", "Defer this briefing for half a day", false));
+        rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "atlas_list"),
+                "Check another settlement", "Switch focus to another settlement's briefing", false, false, false));
         return b.greeting().getString() + " " + b.reason().getString();
     }
 
@@ -1191,15 +1691,21 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         if (ctx.contextSettlement() == null) return "I can only look up local concerns inside a recognized settlement.";
         UUID sid = ctx.contextSettlement().id();
         GovernmentService gs = politicsService();
-        List<Politics.PublicConcern> active = gs == null ? List.of() : gs.concernsForSettlement(sid).stream().filter(Politics.PublicConcern::active).toList();
+        List<Politics.PublicConcern> allConcerns = gs == null ? List.of() : gs.concernsForSettlement(sid);
+        List<Politics.PublicConcern> active = allConcerns.stream().filter(Politics.PublicConcern::active).toList();
+        long closedCount = allConcerns.size() - active.size();
         var issues = PublicConcernService.discoverIssues(server, McaKingdomsApi.get(server), sid);
+        boolean canManage = ctx.viewerCanReviewCharter() || ctx.viewerCanAppointCharter() || holdsOffice(ctx, OfficeDutyPolicy.COMMONS_SPEAKER);
         int added = 0;
         for (Politics.PublicConcern c : active) {
             if (added >= 3) break;
-            if (ctx.viewerCanReviewCharter() || ctx.viewerCanAppointCharter() || holdsOffice(ctx, OfficeDutyPolicy.COMMONS_SPEAKER)) {
-                rows.add(addCommitChoice(session, categoryId, "concern_sponsor",
-                        Map.of("concernId", c.id().toString()),
-                        "Sponsor: " + c.sourceKind().replace('_', ' '), "Current state: " + c.state().name().toLowerCase(Locale.ROOT), false));
+            if (canManage) {
+                rows.add(addNavChoice(session, categoryId, "nav",
+                        Map.of("category", categoryId, "subject", "concern_manage",
+                                "concernId", c.id().toString(), "settlement", sid.toString()),
+                        "Manage: " + c.sourceKind().replace('_', ' ') + " [" + c.state().name().toLowerCase(Locale.ROOT) + "]",
+                        c.assignedSeat().isBlank() ? "Sponsor, refer, resolve, or dismiss with reason" : "Referred to " + officeTitle(c.assignedSeat()),
+                        false, false, false));
                 added++;
             }
         }
@@ -1212,12 +1718,57 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     "Raise concern: " + issue.sourceKind().replace('_', ' '), "Backed by live settlement record", true));
             added++;
         }
+        if (rows.isEmpty()) {
+            rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", CAT_LOCAL_AFFAIRS, "subject", "development"),
+                    "Inspect public works & development", "Check open settlement projects and supplies", false, false, false));
+            rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", CAT_LOCAL_AFFAIRS, "subject", "who_handles"),
+                    "Who handles things here?", "Public officials and directions", false, false, false));
+        }
         if (active.isEmpty() && issues.isEmpty()) {
-            return "No shortages or stalled public works are on " + ctx.placeLabel() + "'s books right now.";
+            return "No shortages or stalled public works are on " + ctx.placeLabel() + "'s books right now"
+                    + (closedCount > 0 ? " (" + closedCount + " earlier concern(s) closed)." : ".");
         }
         return active.isEmpty()
                 ? "I see " + issues.size() + " real local issue(s) in " + ctx.placeLabel() + " you can put before the council."
-                : "There are " + active.size() + " active public concern(s) on record for " + ctx.placeLabel() + ".";
+                : "There are " + active.size() + " active public concern(s) on record for " + ctx.placeLabel()
+                + (closedCount > 0 ? " and " + closedCount + " closed." : ".");
+    }
+
+    private String buildConcernManage(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId,
+                                      Map<String, String> params, List<Map<String, Object>> rows) {
+        GovernmentService gs = politicsService();
+        UUID cid = parseUuid(params.get("concernId"));
+        UUID sid = parseUuid(params.get("settlement"));
+        if (gs == null || cid == null || sid == null) return "That public concern is no longer available.";
+        Politics.PublicConcern c = gs.concernsForSettlement(sid).stream()
+                .filter(x -> cid.equals(x.id())).findFirst().orElse(null);
+        if (c == null) return "That public concern is no longer on record.";
+
+        if (c.state() == Politics.ConcernState.RAISED) {
+            rows.add(addCommitChoice(session, categoryId, "concern_update",
+                    Map.of("concernId", cid.toString(), "state", "SPONSORED", "seat", "", "reason", ""),
+                    "Sponsor this concern", "Endorse for council action", true));
+        }
+        if (c.state() == Politics.ConcernState.RAISED || c.state() == Politics.ConcernState.SPONSORED) {
+            String seat = c.sourceKind().contains("development") ? OfficeDutyPolicy.WORKS_REEVE
+                    : c.sourceKind().contains("residence") ? OfficeDutyPolicy.REGISTRAR
+                    : "mcakingdoms:local_steward";
+            rows.add(addCommitChoice(session, categoryId, "concern_update",
+                    Map.of("concernId", cid.toString(), "state", "REFERRED", "seat", seat, "reason", ""),
+                    "Refer to " + officeTitle(seat), "Assign this concern to the responsible office", false));
+        }
+        if (c.active()) {
+            rows.add(addCommitChoice(session, categoryId, "concern_update",
+                    Map.of("concernId", cid.toString(), "state", "RESOLVED", "seat", c.assignedSeat(), "reason", "Resolved after verification."),
+                    "Mark concern resolved", "Closes concern once underlying need is addressed", false));
+            rows.add(addInputCommitChoice(session, categoryId, "concern_dismiss",
+                    Map.of("concernId", cid.toString()),
+                    "Dismiss with written reason", "Type why the council is closing this concern",
+                    "text", 120, "Enter dismissal reason..."));
+        }
+        return "Public concern: " + c.sourceKind().replace('_', ' ')
+                + " (status: " + c.state().name().toLowerCase(Locale.ROOT)
+                + (c.assignedSeat().isBlank() ? "" : ", assigned to " + officeTitle(c.assignedSeat())) + ").";
     }
 
     private String buildDevelopment(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
@@ -1231,11 +1782,23 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             String title = DevelopmentService.templateTitle(p.template()).getString();
             String missing = p.demand().stream().filter(r -> r.remaining() > 0)
                     .map(r -> r.remaining() + " " + r.ingredient()).reduce((a, b) -> a + ", " + b).orElse("funded");
-            rows.add(addHandoffChoice(session, categoryId, "Deliver to " + title, "Still needs: " + missing,
-                    "task", "development.contribute", "{\"work\":\"" + p.id() + "\"}"));
+            rows.add(addTaskStartChoice(session, categoryId, "development.contribute",
+                    Map.of("work", p.id().toString()),
+                    "Deliver to " + title, "Still needs: " + missing, i == 0));
         }
-        rows.add(addHandoffChoice(session, categoryId, "Reclaim due refunds", "Collect any refunds from cancelled works",
-                "task", "development.refunds", "{}"));
+        if (isTaskUsable("development.propose")) {
+            rows.add(addTaskStartChoice(session, categoryId, "development.propose",
+                    Map.of("settlement", sid.toString()),
+                    "Propose a new public work", "Start a new settlement project in dialogue", false));
+        }
+        if (isTaskUsable("development.refunds")) {
+            rows.add(addTaskStartChoice(session, categoryId, "development.refunds", Map.of(),
+                    "Reclaim due refunds", "Collect any refunds from cancelled works", false));
+        }
+        rows.add(addNavChoice(session, categoryId, "nav",
+                Map.of("category", categoryId, "subject", "task_directory",
+                        "prefix", "development.", "heading", "Public works & development"),
+                "Manage works (approve, pause, repair, protect)", "All enabled settlement development actions", false, false, false));
         return projects.isEmpty()
                 ? "No open public works are running in " + ctx.placeLabel() + " right now."
                 : "We have " + projects.size() + " active public work(s) in " + ctx.placeLabel() + ".";
@@ -1257,6 +1820,10 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 if (lines.size() >= 5) break;
             }
         }
+        rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", CAT_POLITICS, "subject", "staffing_council"),
+                "Inspect full council & court roster", "See who rules and which seats are filled", false, false, false));
+        rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", CAT_LOCAL_AFFAIRS, "subject", "where_am_i"),
+                "Check local settlement overview", "Culture, homeland, and governance standing", false, false, false));
         if (lines.isEmpty()) {
             return "No public officials are appointed here yet—any adult resident can witness a request or help get a council started.";
         }
@@ -1267,16 +1834,32 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
 
     private String buildPetitionsMenu(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
         if (ctx.representedGovernment() != null) {
-            rows.add(addHandoffChoice(session, categoryId, "Request institution recognition or honor", "Submit or review a charter petition",
-                    "task", "politics.petition_honor", "{\"kingdom\":\"" + ctx.representedGovernment().kingdom() + "\"}"));
-            rows.add(addHandoffChoice(session, categoryId, "Check open elections or cast a vote", "Private ballot on frozen electorate",
-                    "task", "politics.election_vote", "{}"));
-            rows.add(addHandoffChoice(session, categoryId, "Inspect sealed charters & records", "Or seal a blank charter at a Seal Press",
-                    "task", "documents.browse", "{}"));
+            if (isTaskUsable("politics.petition_honor")) {
+                rows.add(addTaskStartChoice(session, categoryId, "politics.petition_honor",
+                        Map.of("kingdom", ctx.representedGovernment().kingdom()),
+                        "Request institution recognition or honor", "Submit or review a charter petition right here", false));
+            }
+            if (isTaskUsable("politics.election_vote")) {
+                rows.add(addTaskStartChoice(session, categoryId, "politics.election_vote", Map.of(),
+                        "Check open elections or cast a vote", "Private ballot on frozen electorate", false));
+            }
+            if (isTaskUsable("documents.browse")) {
+                rows.add(addTaskStartChoice(session, categoryId, "documents.browse", Map.of(),
+                        "Inspect sealed charters & records", "Browse or seal records in dialogue", false));
+            }
         }
         if (ctx.realms().present()) {
             String rid = ctx.realms().realmId().toString();
             String favorId = ctx.realms().favorsList().isEmpty() ? "" : String.valueOf(ctx.realms().favorsList().get(0).get("id"));
+            var myOpen = ctx.realms().openPetitions().stream()
+                    .filter(p -> "OPEN".equals(p.get("status")) && Boolean.TRUE.equals(p.get("isViewer"))).toList();
+            if (!myOpen.isEmpty()) {
+                var mine = myOpen.get(0);
+                rows.add(addCommitChoice(session, categoryId, "petition_withdraw",
+                        Map.of("petitionId", String.valueOf(mine.get("id"))),
+                        "Withdraw my open " + ActionRegistry.words(String.valueOf(mine.get("kind"))) + " petition",
+                        "Cancels your waiting petition", false));
+            }
             rows.add(addCommitChoice(session, categoryId, "petition_file",
                     Map.of("realmId", rid, "kind", "RELIEF"), "Ask the court for relief", "Plain petition (spends no favour)", false));
             rows.add(addCommitChoice(session, categoryId, "petition_file",
@@ -1287,23 +1870,40 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                         "Spend a favour for a tax exemption", "Consumes 1 favour only if granted", true));
             }
         }
+        rows.add(addNavChoice(session, categoryId, "nav",
+                Map.of("category", categoryId, "subject", "task_directory",
+                        "prefix", "politics.,dynasty.,documents.,heraldry.", "heading", "Council, dynasty & charters"),
+                "More government, succession & heraldry", "Delegates, duties, petitions, heirs, regents, seals", false, false, false));
         return "Tell me what you'd like to put before the council or court. Plain requests never quietly spend your favours.";
     }
 
-    private String buildHearRealmPetitions(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
+    private String buildHearRealmPetitions(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId,
+                                           Map<String, String> params, List<Map<String, Object>> rows) {
         var open = ctx.realms().openPetitions().stream().filter(p -> "OPEN".equals(p.get("status"))).toList();
         if (open.isEmpty()) return "No petitions are waiting for your decision right now.";
-        var first = open.get(0);
-        String pid = String.valueOf(first.get("id"));
-        String who = String.valueOf(first.get("playerName"));
-        String kind = ActionRegistry.words(String.valueOf(first.get("kind")));
-        String note = String.valueOf(first.get("text"));
+        int idx = Math.max(0, Math.min(parseInt(params.get("page"), 0), open.size() - 1));
+        var current = open.get(idx);
+        String pid = String.valueOf(current.get("id"));
+        String who = String.valueOf(current.get("playerName"));
+        String kind = ActionRegistry.words(String.valueOf(current.get("kind")));
+        String note = String.valueOf(current.get("text"));
         rows.add(addCommitChoice(session, categoryId, "petition_decide",
                 Map.of("petitionId", pid, "grant", "true"), "Approve " + who + "'s " + kind, "Runs real affordability & scope checks", true));
+        rows.add(addInputCommitChoice(session, categoryId, "petition_decide_custom",
+                Map.of("petitionId", pid, "grant", "false"),
+                "Decline with written reason", "Type reason or press Enter for default refusal",
+                "text", 120, "Reason for declining..."));
         rows.add(addCommitChoice(session, categoryId, "petition_decide",
                 Map.of("petitionId", pid, "grant", "false", "reason", "Declined after council review."),
-                "Decline with reason", "Closes request without spending", false));
-        return who + " petitioned for " + kind + (note.isBlank() ? "." : ": \"" + note + "\"") + " How do you decide?";
+                "Decline (standard council refusal)", "Closes request without spending", false));
+        if (open.size() > 1) {
+            int nextIdx = (idx + 1) % open.size();
+            rows.add(addNavChoice(session, categoryId, "nav",
+                    Map.of("category", categoryId, "subject", "realm_petitions_hear", "page", String.valueOf(nextIdx)),
+                    "Next petition (" + (nextIdx + 1) + "/" + open.size() + ")", "Review another waiting request", false, false, false));
+        }
+        return "Petition " + (idx + 1) + " of " + open.size() + ": " + who + " asked for " + kind
+                + (note.isBlank() ? "." : ": \"" + note + "\"") + " How do you decide?";
     }
 
     private String buildDiplomacyGoal(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId,
@@ -1320,9 +1920,19 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                         Map.of("realmId", ctx.realms().realmId().toString(), "kind", "AGAINST_WAR"),
                         "Petition to end the fighting", "Ask the court to recall armies", true));
             }
-            rows.add(addHandoffChoice(session, categoryId, "Open War Room diplomacy", "Control accords and Native Warfare peace terms",
-                    "war_room", "warfare.accord", "{}"));
-            return "Civilian treaties never override an active military campaign—use an anti-war petition here or open War Room terms for field peace.";
+            if (isTaskUsable("warfare.accord")) {
+                rows.add(addTaskStartChoice(session, categoryId, "warfare.accord", Map.of(),
+                        "Propose a military control accord", "Negotiate peace or border control in dialogue", false));
+            }
+            if (isTaskUsable("warfare.accord_sign")) {
+                rows.add(addTaskStartChoice(session, categoryId, "warfare.accord_sign", Map.of(),
+                        "Sign or answer a pending military accord", "Review and sign military terms right here", false));
+            }
+            if (isTaskUsable("warfare.withdraw")) {
+                rows.add(addTaskStartChoice(session, categoryId, "warfare.withdraw", Map.of(),
+                        "Withdraw from an active campaign", "End campaign involvement cleanly", false));
+            }
+            return "Civilian treaties never override an active military campaign—use an anti-war petition or negotiate a military control accord right here.";
         }
         GovernmentService gs = politicsService();
         if (gs != null && ctx.actingGovernment() != null) {
@@ -1355,6 +1965,14 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 }
                 added++;
             }
+            if (goal.equals("help") && isTaskUsable("protection.propose")) {
+                rows.add(addTaskStartChoice(session, categoryId, "protection.propose", Map.of(),
+                        "Propose a protection pact", "Formal protection obligations and duration", false));
+            }
+            if (rows.isEmpty()) {
+                rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "diplomacy_agreements"),
+                        "Check pending proposals & active agreements", "Inspect existing council agreements", false, false, false));
+            }
             return added == 0
                     ? "No other active chartered councils are known to " + ctx.actingKingdomName() + " yet."
                     : "Choose which council to approach for " + officeTitle(agreementDef) + ".";
@@ -1368,6 +1986,8 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     "Carry an introduction to " + peer.get("name"), "Nonbinding neighbour introduction (no vassalage needed)", true));
             return "Neither village holds a royal charter, so we don't need formal crown treaties. You can carry a plain introduction to " + peer.get("name") + " instead.";
         }
+        rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", CAT_LOCAL_AFFAIRS, "subject", "atlas_list"),
+                "Browse known settlements & Homelands", "See known neighbours, bearings, and distances", false, false, false));
         return "We don't have a formal neighbour to approach yet.";
     }
 
@@ -1375,15 +1995,85 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         GovernmentService gs = politicsService();
         if (gs == null) return "Political agreement records are unavailable.";
         int added = 0;
-        for (var awaiting : gs.awaitingSignature(ctx.viewer(), 4)) {
-            rows.add(addCommitChoice(session, categoryId, "diplomacy_sign",
-                    Map.of("kingdom", awaiting.kingdom(), "agreementId", awaiting.agreement().toString()),
-                    "Sign: " + awaiting.title().getString(), "For " + awaiting.kingdom(), true));
+        for (var awaiting : gs.awaitingSignature(ctx.viewer(), 3)) {
+            rows.add(addNavChoice(session, categoryId, "nav",
+                    Map.of("category", categoryId, "subject", "diplomacy_sign_review",
+                            "kingdom", awaiting.kingdom(), "agreementId", awaiting.agreement().toString(),
+                            "title", awaiting.title().getString()),
+                    "Review proposal: " + awaiting.title().getString(),
+                    "Inspect exact terms before signing or declining for " + awaiting.kingdom(), true, false, false));
             added++;
         }
+        if (ctx.actingGovernment() != null && added < 5) {
+            String mine = ctx.actingGovernment().kingdom();
+            for (var ag : gs.activeAgreements(mine)) {
+                if (added >= 5) break;
+                String other = mine.equals(ag.proposer()) ? ag.recipient() : ag.proposer();
+                rows.add(addNavChoice(session, categoryId, "nav",
+                        Map.of("category", categoryId, "subject", "diplomacy_sign_review",
+                                "kingdom", mine, "agreementId", ag.id().toString(),
+                                "title", officeTitle(ag.definitionId()) + " (" + other + ")",
+                                "mode", "active"),
+                        "Active: " + officeTitle(ag.definitionId()) + " — " + other,
+                        "Review or end this active agreement", false, false, false));
+                added++;
+            }
+        }
+        if (isTaskUsable("politics.withdraw")) {
+            rows.add(addTaskStartChoice(session, categoryId, "politics.withdraw", Map.of(),
+                    "Withdraw an outgoing proposal", "Cancel a proposal you sent before signature", false));
+        }
         return added == 0
-                ? "No proposals are currently waiting for your signature."
-                : "Review and sign proposals awaiting your government's ratification below.";
+                ? "No proposals or active agreements are currently on file for your council."
+                : "Select an agreement below to review its exact frozen terms before signing, declining, or ending it.";
+    }
+
+    private String[] buildDiplomacySignReview(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId,
+                                              Map<String, String> params, List<Map<String, Object>> rows) {
+        GovernmentService gs = politicsService();
+        String kingdom = params.getOrDefault("kingdom", ctx.actingKingdomId());
+        String aid = params.getOrDefault("agreementId", "");
+        String title = params.getOrDefault("title", "Agreement");
+        boolean activeMode = "active".equals(params.get("mode"));
+        if (gs == null || aid.isBlank()) {
+            return new String[]{"That agreement record is unavailable.", ""};
+        }
+        long snapshotRev = gs.revision();
+        String termsHash = "";
+        String summaryText = title;
+        // Scan pages cleanly (bounded) to locate the exact agreement row and snapshot its termsHash at review time!
+        for (int pg = 0; pg < 5; pg++) {
+            var page = gs.page(ctx.viewer(), UUID.randomUUID(), kingdom, "agreements", pg);
+            for (var r : page.rows()) {
+                if (aid.equals(r.id())) {
+                    termsHash = r.termsHash();
+                    summaryText = r.title() + (r.detail().isBlank() ? "" : "\n" + r.detail());
+                    break;
+                }
+            }
+            if (!termsHash.isEmpty() || !page.hasMore()) break;
+        }
+        Map<String, String> base = new LinkedHashMap<>();
+        base.put("kingdom", kingdom);
+        base.put("agreementId", aid);
+        base.put("termsHash", termsHash);
+        base.put("_rev", String.valueOf(snapshotRev));
+        if (activeMode) {
+            rows.add(addCommitChoice(session, categoryId, "diplomacy_terminate", base,
+                    "Terminate agreement", "Ends this active agreement for " + kingdom, true));
+            return new String[]{
+                    "Review this active agreement before ending it for " + kingdom + ".",
+                    summaryText + "\nSnapshot revision: " + snapshotRev
+            };
+        }
+        rows.add(addCommitChoice(session, categoryId, "diplomacy_sign", base,
+                "Sign: " + title, "Ratifies these exact frozen terms for " + kingdom, true));
+        rows.add(addCommitChoice(session, categoryId, "diplomacy_decline", base,
+                "Decline proposal", "Refuses this proposal without signing", false));
+        return new String[]{
+                "Here are the exact frozen terms waiting for " + kingdom + "'s seal. If anything changes before you confirm, I'll stop and show you.",
+                summaryText + (termsHash.isBlank() ? "" : "\nTerms hash: " + termsHash.substring(0, Math.min(10, termsHash.length())))
+        };
     }
 
     private String buildDiplomacyDrafts(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
@@ -1402,19 +2092,27 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 rows.add(addCommitChoice(session, categoryId, "draft_action",
                         Map.of("draftId", d.id().toString(), "action", "accept_as_proposal"),
                         "Submit draft as formal proposal", officeTitle(d.definitionId()), true));
+                rows.add(addInputCommitChoice(session, categoryId, "draft_action",
+                        Map.of("draftId", d.id().toString(), "action", "return"),
+                        "Return with counter-terms note", "Type your counter-proposal note and press Enter",
+                        "text", 120, "Enter counter-terms or requested changes..."));
                 rows.add(addCommitChoice(session, categoryId, "draft_action",
                         Map.of("draftId", d.id().toString(), "action", "withdraw"),
                         "Withdraw draft", "Cancels nonbinding draft", false));
-                added += 2;
+                added += 3;
             }
         }
         if (ctx.viewerCanProposeCharter() && ctx.actingGovernment() != null) {
             rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "diplomacy_draft_new"),
-                    "Compose a new nonbinding draft", "Prepare private terms for a counterpart", false, false, false));
+                    "Compose a new nonbinding draft", "Prepare private terms with custom note", false, false, false));
+        }
+        if (rows.isEmpty()) {
+            rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "diplomacy_agreements"),
+                    "Check pending proposals & active agreements", "Inspect agreements on file", false, false, false));
         }
         return drafts.isEmpty()
                 ? "You have no open diplomatic drafts. A draft stays private until you choose to send it."
-                : "You have " + drafts.size() + " open diplomatic draft(s).";
+                : "You have " + drafts.size() + " open diplomatic draft(s). Cancelling a conversation never deletes saved drafts.";
     }
 
     private String buildDiplomacyDraftNew(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId,
@@ -1444,29 +2142,54 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 new String[]{"mcakingdoms:craft_market_charter", "Craft & Market Charter", "Shared trade and craft access"},
                 new String[]{"mcakingdoms:civic_aid_compact", "Civic Aid Compact", "Mutual civilian relief and aid"});
         for (String[] inst : instruments) {
-            rows.add(addCommitChoice(session, categoryId, "draft_create",
+            rows.add(addInputCommitChoice(session, categoryId, "draft_create",
                     Map.of("proposer", ctx.actingKingdomId(), "recipient", target, "definition", inst[0],
                             "explanation", "Nonbinding draft terms prepared with " + rName + "."),
-                    "Save private draft: " + inst[1], inst[2] + " (stays private until sent)", false));
+                    "Save private draft: " + inst[1], inst[2] + " (optional custom note)",
+                    "text", 120, "Optional note for " + inst[1] + "..."));
         }
-        return "Choose an agreement instrument to draft with " + rName + ". Drafts bind nobody until sent and converted into a formal proposal.";
+        return "Choose an agreement instrument to draft with " + rName + ". You may type a custom note before saving; drafts stay private until sent.";
     }
 
     private String buildDiplomacyVassals(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
         if (!ctx.realms().present()) return "No Living Realm governs here.";
-        rows.add(addHandoffChoice(session, categoryId, "Propose or sign a vassal charter", "Compare tribute, protection, and exit terms",
-                "task", "realm.charter_propose", "{}"));
-        if (!ctx.realms().openCharters().isEmpty()) {
-            rows.add(addHandoffChoice(session, categoryId, "Release vassal or claim independence", "Checks recorded overlord breach before war",
-                    "task", "realm.charter_end", "{}"));
+        if (isTaskUsable("realm.charter_propose")) {
+            rows.add(addTaskStartChoice(session, categoryId, "realm.charter_propose", Map.of(),
+                    "Propose a vassal charter", "Compare tribute, protection, and exit terms right here", true));
         }
+        if (isTaskUsable("realm.charter_sign")) {
+            rows.add(addTaskStartChoice(session, categoryId, "realm.charter_sign", Map.of(),
+                    "Sign a pending vassal charter", "Review and seal a proposed charter", false));
+        }
+        if (!ctx.realms().openCharters().isEmpty() && isTaskUsable("realm.charter_end")) {
+            rows.add(addTaskStartChoice(session, categoryId, "realm.charter_end", Map.of(),
+                    "Release vassal or claim independence", "Checks recorded overlord breach before war", false));
+        }
+        if (isTaskUsable("protection.propose")) {
+            rows.add(addTaskStartChoice(session, categoryId, "protection.propose", Map.of(),
+                    "Propose a protection pact", "Negotiate explicit protection duties", false));
+        }
+        rows.add(addNavChoice(session, categoryId, "nav",
+                Map.of("category", categoryId, "subject", "task_directory",
+                        "prefix", "protection.,realm.charter", "heading", "Vassal charters & protection"),
+                "All protection & charter actions", "Accept, decline, fulfill, or end pacts", false, false, false));
         return "Vassalage binds realms separately from civilian accords. Independence without a recorded overlord breach requires war.";
     }
 
     private String buildTreasuryBills(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId,
                                       Map<String, String> params, List<Map<String, Object>> rows) {
         var bills = ctx.realms().unpaidBills();
-        if (bills.isEmpty()) return "Your account is clear—there are no unpaid tax bills on the books.";
+        if (bills.isEmpty()) {
+            if (isTaskUsable("taxes.register")) {
+                rows.add(addTaskStartChoice(session, categoryId, "taxes.register", Map.of(),
+                        "Register a tax account", "Enroll a shop or holding on the tax roll", false));
+            }
+            if (isTaskUsable("taxes.close")) {
+                rows.add(addTaskStartChoice(session, categoryId, "taxes.close", Map.of(),
+                        "Close a tax account", "Stop future assessments cleanly", false));
+            }
+            return "Your account is clear—there are no unpaid tax bills on the books for " + ctx.realms().realmName() + ".";
+        }
         for (int i = 0; i < Math.min(4, bills.size()); i++) {
             var b = bills.get(i);
             Map<String, String> p = new LinkedHashMap<>();
@@ -1483,7 +2206,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     + (Boolean.TRUE.equals(b.get("closedAccount")) ? " (closed account)" : "");
             rows.add(addNavChoice(session, categoryId, "nav", p, label, "Due day " + b.get("dueDay"), i == 0, false, false));
         }
-        return "Select a bill to review exact payment, partial payment, installments, or an appeal.";
+        return "Select a bill to review exact payment, custom amount, installments (2–12), or a grounded appeal.";
     }
 
     private String[] buildTreasuryPayReview(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId,
@@ -1501,19 +2224,18 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             rows.add(addCommitChoice(session, categoryId, "tax_pay",
                     Map.of("taxpayerId", params.get("taxpayerId"), "billId", params.get("billId"), "amount", String.valueOf(due)),
                     "Pay full balance (" + due + " " + unit + ")", "Settled once the save clears", true));
-            if (due >= 2) {
-                long half = due / 2;
-                rows.add(addCommitChoice(session, categoryId, "tax_pay",
-                        Map.of("taxpayerId", params.get("taxpayerId"), "billId", params.get("billId"), "amount", String.valueOf(half)),
-                        "Pay " + half + " " + unit + " now", "Leaves " + (due - half) + " " + unit + " remaining", false));
-            }
-            rows.add(addCommitChoice(session, categoryId, "tax_installments",
-                    Map.of("taxpayerId", params.get("taxpayerId"), "periods", "4"),
-                    "Arrange 4 daily installments", "Enforcement pauses while you keep up", false));
+            rows.add(addInputCommitChoice(session, categoryId, "tax_pay_custom",
+                    Map.of("taxpayerId", params.get("taxpayerId"), "billId", params.get("billId"), "amountDue", String.valueOf(due)),
+                    "Pay a custom amount", "Type amount (1 to " + due + " " + unit + ") and press Enter",
+                    "number", 12, "Amount in " + unit + "..."));
+            rows.add(addInputCommitChoice(session, categoryId, "tax_installments_custom",
+                    Map.of("taxpayerId", params.get("taxpayerId")),
+                    "Arrange installments (2–12 days)", "Type number of daily payments (default 4)",
+                    "number", 4, "2 to 12 (default 4)"));
             rows.add(addNavChoice(session, categoryId, "nav",
                     Map.of("category", categoryId, "subject", "treasury_appeal",
                             "billId", params.get("billId"), "realmName", realmName),
-                    "Appeal this bill", "Contest with grounded records (closed, duplicate, hardship)", false, false, false));
+                    "Appeal this bill", "Contest with grounded records (closed, duplicate, hardship, or other)", false, false, false));
         }
         String line = (closed ? "Your account in " + realmName + " is closed—you won't get another bill there. " : "")
                 + "There are " + due + " " + unit + " left on this bill. Payment is final only once the ledger save clears.";
@@ -1533,25 +2255,33 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         rows.add(addCommitChoice(session, categoryId, "tax_appeal",
                 Map.of("billId", billId, "grounds", "hardship", "evidence", "Temporary local hardship preventing immediate full payment."),
                 "Grounds: Hardship", "Bill waits while the magistrate checks records", false));
+        rows.add(addInputCommitChoice(session, categoryId, "tax_appeal_custom",
+                Map.of("billId", billId, "grounds", "other"),
+                "Grounds: Other (enter written evidence)", "Type your factual evidence and press Enter",
+                "text", 160, "State facts or receipt details..."));
         return "Choose the factual grounds for your appeal in " + realmName + ". The bill pauses until the magistrate rules from the records.";
     }
 
     private String buildTreasuryPolicy(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
-        if (ctx.realms().viewerCanFiscal()) {
-            rows.add(addHandoffChoice(session, categoryId, "Change fiscal ordinance preset", "Compare active and next published rates",
-                    "task", "realm.preset", "{}"));
+        if (ctx.realms().viewerCanFiscal() && isTaskUsable("realm.preset")) {
+            rows.add(addTaskStartChoice(session, categoryId, "realm.preset", Map.of(),
+                    "Change fiscal ordinance preset", "Compare active and next published rates right here", false));
         }
-        if (ctx.realms().viewerCanAppropriate()) {
-            rows.add(addHandoffChoice(session, categoryId, "Post a funded supply job", "Reserves reward up front from treasury",
-                    "task", "realm.job", "{}"));
+        if (ctx.realms().viewerCanAppropriate() && isTaskUsable("realm.job")) {
+            rows.add(addTaskStartChoice(session, categoryId, "realm.job", Map.of(),
+                    "Post a funded supply job", "Reserves reward up front from treasury", false));
         }
-        if (ctx.realms().viewerCanBuild()) {
-            rows.add(addHandoffChoice(session, categoryId, "Commission a realm building", "Surveyed realm facility",
-                    "task", "realm.build", "{}"));
+        if (ctx.realms().viewerCanBuild() && isTaskUsable("realm.build")) {
+            rows.add(addTaskStartChoice(session, categoryId, "realm.build", Map.of(),
+                    "Commission a realm building", "Surveyed realm facility in dialogue", false));
         }
-        if (ctx.realms().viewerCanStoreManage()) {
-            rows.add(addHandoffChoice(session, categoryId, "Order local production", "Verified workers and inputs",
-                    "task", "realm.order", "{}"));
+        if (ctx.realms().viewerCanStoreManage() && isTaskUsable("realm.order")) {
+            rows.add(addTaskStartChoice(session, categoryId, "realm.order", Map.of(),
+                    "Order local production", "Verified workers and inputs", false));
+        }
+        if (isTaskUsable("realm.budget")) {
+            rows.add(addTaskStartChoice(session, categoryId, "realm.budget", Map.of(),
+                    "Inspect full realm budget", "Detailed treasury, reserves, and strongboxes", false));
         }
         return "Available treasury in " + ctx.realms().realmName() + ": " + ctx.realms().treasuryAvailable() + " " + ctx.realms().currencyUnit()
                 + ". Reserved job rewards and private strongboxes are kept separate.";
@@ -1560,66 +2290,309 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
     private String buildJusticeCases(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
         var warrants = ctx.realms().activeWarrants();
         if (warrants.isEmpty() && !ctx.realms().viewerOutlaw()) {
-            return "There are no active warrants or detentions under your name here.";
+            rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "who_handles"),
+                    "Who handles appeals here?", "Magistrate and warden referrals", false, false, false));
+            return "There are no active warrants or detentions under your name in " + ctx.realms().realmName() + ".";
         }
+        String bailQuote = warrants.isEmpty() ? "checked on submit"
+                : warrants.get(0).get("bail") + " " + warrants.get(0).get("currencyUnit");
         rows.add(addCommitChoice(session, categoryId, "justice_surrender",
                 Map.of("realmId", ctx.realms().realmId().toString()),
                 "Surrender lawfully here", "Enters custody in an available local cell", false));
         rows.add(addCommitChoice(session, categoryId, "justice_bail",
-                Map.of(), "Pay bail to clear detention", "Uses verified carried coins or purse", true));
-        String detail = warrants.isEmpty() ? "Outlaw status is active for your name here."
-                : warrants.size() + " active warrant(s); ceiling " + warrants.get(0).get("bail") + " " + warrants.get(0).get("currencyUnit") + ".";
-        return detail + " Settling your case stays open even while outlawed.";
+                Map.of(), "Pay bail (" + bailQuote + ") to clear detention", "Uses verified carried coins or purse", true));
+        String detail = warrants.isEmpty() ? "Outlaw status is active for your name in " + ctx.realms().realmName() + "."
+                : warrants.size() + " active warrant(s) in " + ctx.realms().realmName() + "; bail ceiling " + bailQuote + ".";
+        return detail + " Settling your case stays open even while outlawed. Crime enforcement remains with MCA: Crime.";
+    }
+
+    private String buildDefenceCommand(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
+        if (isTaskUsable("warfare.here")) {
+            rows.add(addTaskStartChoice(session, categoryId, "warfare.here", Map.of(),
+                    "Local garrison & military control", "Current military situation and readiness here", false));
+        }
+        if (isTaskUsable("warfare.campaign_overview")) {
+            rows.add(addTaskStartChoice(session, categoryId, "warfare.campaign_overview", Map.of(),
+                    "Active campaigns & deployments", "Inspect ongoing fronts and garrisons", false));
+        }
+        if (isTaskUsable("warfare.muster")) {
+            rows.add(addTaskStartChoice(session, categoryId, "warfare.muster", Map.of(),
+                    "Muster forces or call troops", "Raise a muster or reinforce a garrison", false));
+        } else if (isTaskUsable("realm.muster")) {
+            rows.add(addTaskStartChoice(session, categoryId, "realm.muster", Map.of(),
+                    "Muster a realm army", "Raise forces from the realm's stores", false));
+        }
+        if (isTaskUsable("warfare.declare")) {
+            rows.add(addTaskStartChoice(session, categoryId, "warfare.declare", Map.of(),
+                    "Declare or manage a campaign", "Formal war declaration and terms", false));
+        }
+        if (isTaskUsable("warfare.accord")) {
+            rows.add(addTaskStartChoice(session, categoryId, "warfare.accord", Map.of(),
+                    "Negotiate a control accord", "Military border or peace accord", false));
+        }
+        rows.add(addNavChoice(session, categoryId, "nav",
+                Map.of("category", categoryId, "subject", "task_directory",
+                        "prefix", "warfare.,protection.,transfer.,realm.muster,realm.army_home",
+                        "heading", "Garrison, musters & campaigns"),
+                "More military & garrison orders", "Deployments, drills, protection pacts, troop transfers", false, false, false));
+
+        String nativeSummary = summarizeLocalNativeWarfare(ctx);
+        return nativeSummary.isBlank()
+                ? "Every military report, muster, deployment, accord, and recall can be reviewed and ordered directly here."
+                : nativeSummary;
+    }
+
+    private String summarizeLocalNativeWarfare(AudienceContext ctx) {
+        if (!FieldCommandNetwork.activeNativeWarfare()) return "";
+        try {
+            var state = WarfareStateData.get(server).current();
+            long activeWars = state.wars.values().stream()
+                    .filter(w -> w.phase() != dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarPhase.CLOSED).count();
+            long localCompanies = 0L;
+            if (ctx.contextSettlement() != null) {
+                UUID sid = ctx.contextSettlement().id();
+                localCompanies = state.companies.values().stream()
+                        .filter(c -> {
+                            if (sid.equals(c.homeSettlementId())) return true;
+                            var node = c.currentNodeId() == null ? null : state.routes.get(c.currentNodeId());
+                            return node != null && sid.equals(node.settlementId());
+                        }).count();
+            }
+            return "Watch ledger for " + ctx.placeLabel() + ": " + localCompanies + " mustered company/companies nearby, "
+                    + activeWars + " active regional war(s).";
+        } catch (RuntimeException ignored) {
+            return "";
+        }
+    }
+
+    // --------------------------------------------------------------------------------------------- Espionage & Frontier Reconnaissance
+
+    private String buildEspionageMissions(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
+        var missions = ctx.realms().activeMissions();
+        if (missions.isEmpty()) {
+            if (ctx.contextSettlement() != null && isTaskUsable("covert.scout")) {
+                rows.add(addTaskStartChoice(session, categoryId, "covert.scout", Map.of(),
+                        "Case this settlement quietly", "Record dated observations on watch, court, and stores", false));
+            }
+            return "You aren't carrying an active covert directive right now.";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < Math.min(2, missions.size()); i++) {
+            var m = missions.get(i);
+            String mid = String.valueOf(m.get("id"));
+            String title = m.get("typeTitle") + " -> " + m.get("targetName");
+            String stage = String.valueOf(m.get("stage"));
+            String kit = String.valueOf(m.get("equipment"));
+            if (i > 0) sb.append(" ");
+            sb.append(title).append(" (stage: ").append(stage).append(", kit: ").append(kit).append(").");
+            if (isTaskUsable("covert.act")) {
+                rows.add(addTaskStartChoice(session, categoryId, "covert.act", Map.of("mission", mid),
+                        "Execute here: " + title, "Must be within 6 blocks with required kit (" + kit + ")", i == 0));
+            }
+            if (isTaskUsable("covert.abort")) {
+                rows.add(addTaskStartChoice(session, categoryId, "covert.abort", Map.of("mission", mid),
+                        "Burn / abort: " + title, "Calls off operation cleanly", false));
+            }
+        }
+        return sb.toString();
+    }
+
+    private String buildEspionageIntel(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId,
+                                       Map<String, String> params, List<Map<String, Object>> rows) {
+        List<String> items = new ArrayList<>();
+        for (var ir : ctx.realms().intelReports()) {
+            String conf = String.valueOf(ir.getOrDefault("confidence", "reported"));
+            String tag = "confirmed".equals(conf) ? "[Confirmed]" : "rumor".equals(conf) ? "[Rumour]" : "[Reported]";
+            String contested = Boolean.TRUE.equals(ir.get("contested")) ? " (contested)" : "";
+            items.add(tag + " Day " + ir.get("observedDay") + ": " + ir.get("summary") + contested);
+        }
+        if (FieldCommandNetwork.activeNativeWarfare() && ctx.viewerNativeIntelCount() > 0) {
+            items.add("[Frontier Recon] " + ctx.viewerNativeIntelCount() + " active fog-of-war troop/border sighting(s) logged on your realm map.");
+        }
+
+        int page = parseInt(params.get("page"), 0);
+        int perPage = 3;
+        int totalPages = Math.max(1, (items.size() + perPage - 1) / perPage);
+        int clamped = Math.max(0, Math.min(page, totalPages - 1));
+
+        if (ctx.contextSettlement() != null && isTaskUsable("covert.scout")) {
+            rows.add(addTaskStartChoice(session, categoryId, "covert.scout", Map.of(),
+                    "Case " + ctx.placeLabel() + " for fresh intel", "Observe guard strength, court, armouries, caravans, and captives", items.isEmpty()));
+        }
+        if (clamped + 1 < totalPages) {
+            rows.add(addNavChoice(session, categoryId, "nav",
+                    Map.of("category", categoryId, "subject", "espionage_intel", "page", String.valueOf(clamped + 1)),
+                    "More intelligence reports (" + (clamped + 2) + "/" + totalPages + ")", "Earlier observations and whispers", false, false, false));
+        } else if (clamped > 0) {
+            rows.add(addNavChoice(session, categoryId, "nav",
+                    Map.of("category", categoryId, "subject", "espionage_intel", "page", String.valueOf(clamped - 1)),
+                    "Newer intelligence reports (" + clamped + "/" + totalPages + ")", "Return to latest reports", false, false, false));
+        }
+        rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "espionage_frontier"),
+                "Check frontier reconnaissance & routes", "Scouted sites, caravan routes, and encounter reports", false, false, false));
+
+        if (items.isEmpty()) {
+            return "No scouted intelligence or verified whispers are on your dossier yet. Case a settlement from inside its walls to log court, watch, armoury, caravan, and lockup reports.";
+        }
+        int start = clamped * perPage;
+        int end = Math.min(items.size(), start + perPage);
+        return String.join(" ", items.subList(start, end));
+    }
+
+    private String buildEspionageFrontier(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
+        if (isTaskUsable("world.sites")) {
+            rows.add(addTaskStartChoice(session, categoryId, "world.sites", Map.of(),
+                    "Inspect discovered frontier sites", "Camps, outposts, contested landmarks, and resource points", false));
+        }
+        if (isTaskUsable("world.routes")) {
+            rows.add(addTaskStartChoice(session, categoryId, "world.routes", Map.of(),
+                    "Inspect known caravan & border routes", "Checkpoints, route security, and endpoints", false));
+        }
+        if (isTaskUsable("world.route_start")) {
+            rows.add(addTaskStartChoice(session, categoryId, "world.route_start", Map.of(),
+                    "Begin a guided reconnaissance route", "Walk checkpoints along an authorized route", false));
+        }
+        if (isTaskUsable("world.encounters")) {
+            rows.add(addTaskStartChoice(session, categoryId, "world.encounters", Map.of(),
+                    "Read frontier encounter log", "Your recorded border and road encounter contributions", false));
+        }
+        if (isTaskUsable("world.resource")) {
+            rows.add(addTaskStartChoice(session, categoryId, "world.resource", Map.of(),
+                    "Request neutral resource site access", "Negotiate access to a discovered out-of-town site", false));
+        }
+        rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", CAT_LOCAL_AFFAIRS, "subject", "atlas_list"),
+                "Cross-check Homelands & Settlement Atlas", "Bearings and distances to known settlements", false, false, false));
+        return ctx.viewerDiscoveredWorldCount() > 0
+                ? "Frontier reconnaissance tracks " + ctx.viewerDiscoveredWorldCount() + " discovered site/route record(s) open to you."
+                : "Explore beyond settlement borders to log frontier sites, caravan routes, and road encounters.";
+    }
+
+    private String buildEspionageOps(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
+        boolean foreignOfficial = ctx.realms().present() && ctx.realms().speakerIsOfficial() && !ctx.realms().speakerIsViewerCovertContact()
+                && !ctx.realms().realmName().equalsIgnoreCase(ctx.realms().viewerCovertSponsorName());
+        if (foreignOfficial) {
+            if (ctx.contextSettlement() != null && isTaskUsable("covert.scout")) {
+                rows.add(addTaskStartChoice(session, categoryId, "covert.scout", Map.of(),
+                        "Case " + ctx.placeLabel() + " quietly instead", "Gather target intelligence first without tipping your hand", true));
+            }
+            rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "espionage_intel"),
+                    "Review your current intelligence dossier", "Check whether you already scouted the target", false, false, false));
+            return "Not here in front of " + ctx.realms().realmName() + "'s own court. Gather your observations quietly, then plan the operation with "
+                    + (ctx.realms().viewerCovertSponsorName().isBlank() ? "your own realm's spymaster or ruler." : ctx.realms().viewerCovertSponsorName() + "'s spymaster or ruler.");
+        }
+        if (!isTaskUsable("covert.plan") || !ctx.realms().viewerCanCovertPlan()) {
+            rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "espionage_intel"),
+                    "Review scouted intelligence", "Check what your realm knows so far", false, false, false));
+            return "Covert directives require authorization from a realm where you hold intelligence authority, reside under an active spymaster, or carry a rescue contract.";
+        }
+        rows.add(addTaskStartChoice(session, categoryId, "covert.plan", Map.of("type", "rescue"),
+                "Plan prisoner rescue", "Free a detained captive from a scouted cell", false));
+        rows.add(addTaskStartChoice(session, categoryId, "covert.plan", Map.of("type", "sabotage"),
+                "Plan armoury sabotage", "Ruin military stock in a scouted rival armoury", false));
+        rows.add(addTaskStartChoice(session, categoryId, "covert.plan", Map.of("type", "cargo_theft"),
+                "Plan caravan interception", "Seize carried manifest goods from a scouted caravan", false));
+        rows.add(addTaskStartChoice(session, categoryId, "covert.plan", Map.of("type", "kidnapping"),
+                "Plan official seizure", "Capture a scouted rival political or military figure in reach", false));
+        rows.add(addTaskStartChoice(session, categoryId, "covert.plan", Map.of("type", "assassination"),
+                "Plan assassination directive", "Authorized strike on a scouted rival figure (never civilians or minors)", false));
+        String sponsor = ctx.realms().viewerCovertSponsorName().isBlank() ? "your realm" : ctx.realms().viewerCovertSponsorName();
+        return "Authorized under " + sponsor + ". Every target must be scouted beforehand, and you carry out the physical act yourself in the world.";
+    }
+
+    private String buildEspionageCounterIntel(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
+        var alerts = ctx.realms().counterIntelAlerts();
+        rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", CAT_DEFENCE, "subject", "defence_command"),
+                "Check garrison & watch readiness", "Coordinate guards and patrols against infiltrators", false, false, false));
+        rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "espionage_intel"),
+                "Cross-check field intelligence", "Compare alerts against scouted rival movements", false, false, false));
+        if (alerts.isEmpty()) {
+            return "No recent sabotage, caravan thefts, or jailbreaks have been reported across your watch.";
+        }
+        List<String> lines = new ArrayList<>();
+        for (int i = 0; i < Math.min(3, alerts.size()); i++) {
+            var a = alerts.get(i);
+            lines.add("Day " + a.get("day") + ": " + a.get("summary"));
+        }
+        return "Recent security incidents on record: " + String.join(" ", lines);
     }
 
     private String buildDefenceService(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
         if (!ctx.viewerIsEnlisted() && ctx.contextSettlement() != null && FieldCommandNetwork.activeNativeWarfare()) {
             rows.add(addCommitChoice(session, categoryId, "warfare_enlist",
                     Map.of("settlement", ctx.contextSettlement().id().toString()),
-                    "Enlist in " + ctx.placeLabel() + "'s watch", "Volunteer service career & local duties", true));
+                    "Enlist in " + ctx.placeLabel() + "'s watch", "Volunteer service career, kit pack & local duties", true));
         }
         if (ctx.viewerIsEnlisted()) {
             rows.add(addCommitChoice(session, categoryId, "warfare_return_equipment", Map.of(),
                     "Return borrowed equipment", "Clears kit obligations before discharge", false));
             rows.add(addCommitChoice(session, categoryId, "warfare_discharge", Map.of(),
                     "Seek lawful discharge", "Ends active service and revokes service grants", false));
-            rows.add(addHandoffChoice(session, categoryId, "Accept a service contract", "Verified patrol or garrison contract",
-                    "task", "warfare.service_contract", "{}"));
+            if (isTaskUsable("warfare.service_contract")) {
+                rows.add(addTaskStartChoice(session, categoryId, "warfare.service_contract", Map.of(),
+                        "Accept a service contract", "Verified patrol or garrison contract right here", false));
+            }
+            if (isTaskUsable("warfare.drill")) {
+                rows.add(addTaskStartChoice(session, categoryId, "warfare.drill", Map.of(),
+                        "Join a garrison drill", "Train and build readiness", false));
+            }
         }
-        rows.add(addHandoffChoice(session, categoryId, "Review service career", "Ranks, merit, and active contracts",
-                "task", "warfare.career", "{}"));
+        if (isTaskUsable("warfare.career")) {
+            rows.add(addTaskStartChoice(session, categoryId, "warfare.career", Map.of(),
+                    "Review service career", "Ranks, merit, and active contracts", false));
+        }
         return ctx.viewerIsEnlisted()
                 ? "Your service record is active. Return any borrowed kit before requesting a normal discharge."
                 : "You can enlist with " + ctx.placeLabel() + " or take civilian supply jobs without joining the watch.";
     }
 
-    private String buildWorkJobs(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
+    private String buildWorkJobs(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId,
+                                 Map<String, String> params, List<Map<String, Object>> rows) {
         var jobs = ctx.realms().openJobs();
-        if (jobs.isEmpty()) return "No paid realm jobs are open right now.";
+        if (jobs.isEmpty()) {
+            if (ctx.realms().viewerCanAppropriate() && isTaskUsable("realm.job")) {
+                rows.add(addTaskStartChoice(session, categoryId, "realm.job", Map.of(),
+                        "Post a new funded supply job", "Reserve reward from realm treasury", true));
+            }
+            return "No paid realm jobs are open right now.";
+        }
         long claimableCount = jobs.stream().filter(j -> "COMPLETED".equals(j.get("status")) && !Boolean.TRUE.equals(j.get("paid"))).count();
         if (claimableCount > 0) {
             rows.add(addCommitChoice(session, categoryId, "job_claim", Map.of(),
                     "Collect completed job rewards (" + claimableCount + ")", "Claims all unpaid completed jobs together", true));
         }
-        int added = 0;
-        for (var j : jobs) {
-            if (added >= 4) break;
+        int page = parseInt(params.get("page"), 0);
+        int perPage = 3;
+        int totalPages = Math.max(1, (jobs.size() + perPage - 1) / perPage);
+        int clamped = Math.max(0, Math.min(page, totalPages - 1));
+        int start = clamped * perPage;
+        int end = Math.min(jobs.size(), start + perPage);
+        for (int i = start; i < end; i++) {
+            var j = jobs.get(i);
             String st = String.valueOf(j.get("status"));
             String desc = j.get("remaining") + " -> " + j.get("destination") + " (" + j.get("reward") + " " + j.get("currencyUnit") + ")";
             if ("OPEN".equals(st)) {
                 rows.add(addCommitChoice(session, categoryId, "job_accept", Map.of("jobId", String.valueOf(j.get("id"))),
                         "Take job: " + j.get("destination"), desc, false));
-                added++;
             } else if ("ACCEPTED".equals(st) && Boolean.TRUE.equals(j.get("mine"))) {
                 if (Boolean.TRUE.equals(j.get("questOwned"))) {
-                    rows.add(addHandoffChoice(session, categoryId, "Complete via MCA: Quests", "Quests owns delivery for this contract",
-                            "quests", "", "{}"));
+                    rows.add(addTaskChoiceRow(session, categoryId, "noop", Map.of(),
+                            "Quest contract: " + j.get("destination"),
+                            "Deliver through your MCA: Quests journal/villager turn-in",
+                            false, "MCA: Quests owns turn-in for this contract.", false));
                 } else {
                     rows.add(addCommitChoice(session, categoryId, "job_deliver", Map.of("jobId", String.valueOf(j.get("id"))),
                             "Deliver supplies: " + j.get("destination"), "Needs: " + j.get("remaining"), true));
                 }
-                added++;
             }
+        }
+        if (clamped + 1 < totalPages) {
+            rows.add(addNavChoice(session, categoryId, "nav",
+                    Map.of("category", categoryId, "subject", "work_jobs", "page", String.valueOf(clamped + 1)),
+                    "More jobs (" + (clamped + 2) + "/" + totalPages + ")", "Next page of paid jobs", false, false, false));
+        }
+        if (ctx.realms().viewerCanAppropriate() && isTaskUsable("realm.job")) {
+            rows.add(addTaskStartChoice(session, categoryId, "realm.job", Map.of(),
+                    "Post a new funded supply job", "Reserve reward from realm treasury", false));
         }
         return "Each job below is bound to a specific need and destination—taking one reserves your exact terms.";
     }
@@ -1646,12 +2619,18 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                             "chapterId", speakerChapter.get().toString(),
                             "outgoingNpc", ctx.speakerId().toString()),
                     "Replace this chapter contact", "Atomically hand over contact duties to another adult resident", false, false, false));
-        } else if (ctx.viewerCanRecognizeLocal()) {
-            rows.add(addHandoffChoice(session, categoryId, "Manage guild chapter & contacts", "Charter a chapter or replace a chapter contact",
-                    "task", "civic.replace_contact", "{}"));
+        } else if (ctx.viewerCanRecognizeLocal() && isTaskUsable("civic.replace_contact")) {
+            rows.add(addTaskStartChoice(session, categoryId, "civic.replace_contact", Map.of(),
+                    "Manage guild chapter & contacts", "Charter a chapter or replace a chapter contact right here", false));
         }
-        rows.add(addHandoffChoice(session, categoryId, "Check guild progress & join", "Standing, verified deeds, and requirements",
-                "task", "civic.status", "{}"));
+        if (isTaskUsable("civic.status")) {
+            rows.add(addTaskStartChoice(session, categoryId, "civic.status", Map.of(),
+                    "Check guild progress & standing", "Standing, verified deeds, and requirements", false));
+        }
+        rows.add(addNavChoice(session, categoryId, "nav",
+                Map.of("category", categoryId, "subject", "task_directory",
+                        "prefix", "civic.,organization.,townstead.qualify", "heading", "Guilds, chapters & institutions"),
+                "Join, leave, or manage guilds & chapters", "All enabled guild and institution actions", false, false, false));
         return ctx.civicContact().isPresent()
                 ? "I'm a registered contact for " + ctx.civicContact().get().organization() + ". What guild business brings you by?"
                 : "Check your guild standing or speak with a recognized chapter contact for introductions and commissions.";
@@ -1703,9 +2682,16 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                                               AudienceSessionStore.BoundChoice bound, String input,
                                               List<Map<String, Object>> categories) {
         UUID opId = bound.operationId() != null ? bound.operationId() : UUID.randomUUID();
+        if (!session.markCommitted(opId)) {
+            store.recordStale();
+            return renderResultPage(ctx, session, bound.categoryId(), "REFUSED",
+                    AudienceVoice.refusalLine(ctx.voiceRegister(), "That decision was already submitted."),
+                    opId, categories, Map.of());
+        }
         String kind = bound.params().getOrDefault("_commitKind", "");
         Map<String, String> p = bound.params();
         GovernmentService gs = politicsService();
+        long expectedRev = gs == null ? 0L : parseLong(p.get("_rev"), gs.revision());
         String outcome = "REFUSED";
         String text = "Could not complete that decision.";
         String taskIdForProbe = "";
@@ -1720,7 +2706,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                             Boolean.parseBoolean(p.get("candidateIsPlayer")) ? Politics.Kind.PLAYER : Politics.Kind.NPC);
                     long gen = parseLong(p.get("generation"), 0L);
                     boolean inPerson = Boolean.parseBoolean(p.get("inPerson"));
-                    var res = gs.appointOrOffer(ctx.viewer(), opId, gs.revision(), p.get("kingdom"), p.get("definition"), scope, cand, gen, inPerson, "");
+                    var res = gs.appointOrOffer(ctx.viewer(), opId, expectedRev, p.get("kingdom"), p.get("definition"), scope, cand, gen, inPerson, "");
                     boolean pending = res.success() && ((cand.kind() == Politics.Kind.PLAYER && !cand.id().equals(ctx.viewer().getUUID())) || (cand.kind() == Politics.Kind.NPC && !inPerson));
                     outcome = !res.success() ? "REFUSED" : pending ? "PENDING" : "APPLIED";
                     text = PlayerWords.component(res.message()).getString();
@@ -1735,7 +2721,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                             Boolean.parseBoolean(p.get("candidateIsPlayer")) ? Politics.Kind.PLAYER : Politics.Kind.NPC);
                     long gen = parseLong(p.get("generation"), 0L);
                     boolean inPerson = Boolean.parseBoolean(p.get("inPerson"));
-                    var res = gs.replaceOffice(ctx.viewer(), opId, gs.revision(), p.get("kingdom"), p.get("definition"), scope, inc, cand, gen, inPerson, "");
+                    var res = gs.replaceOffice(ctx.viewer(), opId, expectedRev, p.get("kingdom"), p.get("definition"), scope, inc, cand, gen, inPerson, "");
                     boolean pending = res.success() && ((cand.kind() == Politics.Kind.PLAYER && !cand.id().equals(ctx.viewer().getUUID())) || (cand.kind() == Politics.Kind.NPC && !inPerson));
                     outcome = !res.success() ? "REFUSED" : pending ? "PENDING" : "APPLIED";
                     text = PlayerWords.component(res.message()).getString();
@@ -1746,7 +2732,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     Objects.requireNonNull(gs);
                     UUID toScope = parseUuid(p.get("toScope"));
                     Politics.Person holder = new Politics.Person(UUID.fromString(p.get("holderId")), Politics.Kind.NPC);
-                    var res = gs.transferOffice(ctx.viewer(), opId, gs.revision(), p.get("kingdom"),
+                    var res = gs.transferOffice(ctx.viewer(), opId, expectedRev, p.get("kingdom"),
                             p.get("fromOfficeKey"), p.get("toDefinition"), toScope, holder, null,
                             parseLong(p.get("fromGen"), 0L), parseLong(p.get("toGen"), 0L),
                             Boolean.parseBoolean(p.get("keepBoth")), true, "");
@@ -1757,7 +2743,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 }
                 case "charter_dismiss" -> {
                     Objects.requireNonNull(gs);
-                    var res = gs.execute(ctx.viewer(), new Politics.Request(opId, gs.revision(), Politics.Action.REMOVE_OFFICE,
+                    var res = gs.execute(ctx.viewer(), new Politics.Request(opId, expectedRev, Politics.Action.REMOVE_OFFICE,
                             p.get("kingdom"), p.get("definition"), p.getOrDefault("scope", ""), null, "", "", "", 0, 0, 0));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
                     text = PlayerWords.component(res.message()).getString();
@@ -1766,16 +2752,24 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 }
                 case "charter_resign" -> {
                     Objects.requireNonNull(gs);
-                    var res = gs.resignOffice(ctx.viewer(), opId, gs.revision(), p.get("kingdom"), p.get("officeKey"));
+                    var res = gs.resignOffice(ctx.viewer(), opId, expectedRev, p.get("kingdom"), p.get("officeKey"));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
                     text = PlayerWords.component(res.message()).getString();
                     taskIdForProbe = "politics.resign_office";
                     recordRef = res.recordId();
                 }
+                case "charter_nomination_confirm" -> {
+                    Objects.requireNonNull(gs);
+                    var res = gs.confirmNominationInPerson(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("offerId")));
+                    outcome = res.success() ? "APPLIED" : "REFUSED";
+                    text = PlayerWords.component(res.message()).getString();
+                    taskIdForProbe = "politics.answer_offer";
+                    recordRef = res.recordId();
+                }
                 case "charter_offer_answer" -> {
                     Objects.requireNonNull(gs);
                     boolean accept = Boolean.parseBoolean(p.get("accept"));
-                    var res = gs.answerOfficeOffer(ctx.viewer(), opId, gs.revision(), UUID.fromString(p.get("offerId")), accept, "");
+                    var res = gs.answerOfficeOffer(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("offerId")), accept, "");
                     outcome = res.success() ? "APPLIED" : "REFUSED";
                     text = PlayerWords.component(res.message()).getString();
                     taskIdForProbe = "politics.answer_offer";
@@ -1783,7 +2777,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 }
                 case "charter_offer_withdraw" -> {
                     Objects.requireNonNull(gs);
-                    var res = gs.withdrawOfficeOffer(ctx.viewer(), opId, gs.revision(), UUID.fromString(p.get("offerId")));
+                    var res = gs.withdrawOfficeOffer(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("offerId")));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
                     text = PlayerWords.component(res.message()).getString();
                     taskIdForProbe = "politics.withdraw_offer";
@@ -1792,7 +2786,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 case "charter_amend" -> {
                     Objects.requireNonNull(gs);
                     Set<String> offices = new LinkedHashSet<>(Arrays.asList(p.get("offices").split(",")));
-                    var res = gs.amendLocalOffices(ctx.viewer(), opId, gs.revision(), p.get("kingdom"), offices, Boolean.parseBoolean(p.get("npcResponses")));
+                    var res = gs.amendLocalOffices(ctx.viewer(), opId, expectedRev, p.get("kingdom"), offices, Boolean.parseBoolean(p.get("npcResponses")));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
                     text = PlayerWords.component(res.message()).getString();
                     taskIdForProbe = "politics.amend_offices";
@@ -1800,7 +2794,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 }
                 case "found_government" -> {
                     Objects.requireNonNull(gs);
-                    var res = gs.execute(ctx.viewer(), new Politics.Request(opId, gs.revision(), Politics.Action.BOOTSTRAP,
+                    var res = gs.execute(ctx.viewer(), new Politics.Request(opId, expectedRev, Politics.Action.BOOTSTRAP,
                             p.get("kingdom"), p.get("charter"), p.get("capital"),
                             new Politics.Person(ctx.viewer().getUUID(), Politics.Kind.PLAYER), "", "", "", 0, 0, 0));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
@@ -1811,31 +2805,70 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 case "residence_register", "residence_move" -> {
                     var intent = kind.equals("residence_register") ? ResidenceRegistration.Intent.REGISTER : ResidenceRegistration.Intent.MOVE;
                     var applied = ResidenceRegistration.apply(ctx.viewer(), intent, false);
-                    outcome = applied.decision() == ResidenceRegistration.Check.READY || applied.decision() == ResidenceRegistration.Check.SAME ? "APPLIED" : "REFUSED";
-                    text = outcome.equals("APPLIED") ? "Your civic residence is now recorded." : explainResidenceCheck(applied.decision(), applied.evidence());
+                    if (applied.decision() == ResidenceRegistration.Check.READY) {
+                        OptionalRealmsHook.get().onResidenceRegistered(server, ctx.viewer());
+                        outcome = "APPLIED";
+                        text = "Your civic residence is now recorded, and any realm tax roll has been updated.";
+                    } else if (applied.decision() == ResidenceRegistration.Check.SAME) {
+                        outcome = "APPLIED";
+                        text = "Your civic residence is already recorded here.";
+                    } else {
+                        outcome = "REFUSED";
+                        text = explainResidenceCheck(applied.decision(), applied.evidence());
+                    }
+                }
+                case "steward_ack" -> {
+                    UUID sid = parseUuid(p.get("settlementId"));
+                    StewardService.assembleBriefing(server, ctx.viewer(), sid, true);
+                    outcome = "APPLIED";
+                    text = "Noted—I've marked this briefing reviewed.";
                 }
                 case "steward_defer" -> {
+                    UUID sid = parseUuid(p.get("settlementId"));
+                    StewardService.assembleBriefing(server, ctx.viewer(), sid, true);
                     StewardService.defer(server, ctx.viewer(), p.get("bodyKey"), StewardService.DEFAULT_REMINDER_TICKS);
                     outcome = "APPLIED";
                     text = "I'll bring this up again later.";
                 }
                 case "concern_raise" -> {
                     Objects.requireNonNull(gs);
-                    var res = gs.raiseConcern(ctx.viewer(), opId, gs.revision(), UUID.fromString(p.get("settlement")), p.get("sourceKind"), p.get("sourceRef"));
+                    var res = gs.raiseConcern(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("settlement")), p.get("sourceKind"), p.get("sourceRef"));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
                     text = PlayerWords.component(res.message()).getString();
                     recordRef = res.recordId();
                 }
                 case "concern_sponsor" -> {
                     Objects.requireNonNull(gs);
-                    var res = gs.updateConcern(ctx.viewer(), opId, gs.revision(), UUID.fromString(p.get("concernId")), Politics.ConcernState.SPONSORED, "", "");
+                    var res = gs.updateConcern(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("concernId")), Politics.ConcernState.SPONSORED, "", "");
                     outcome = res.success() ? "APPLIED" : "REFUSED";
                     text = PlayerWords.component(res.message()).getString();
                     recordRef = res.recordId();
                 }
+                case "concern_update" -> {
+                    Objects.requireNonNull(gs);
+                    Politics.ConcernState nextState = Politics.ConcernState.valueOf(p.getOrDefault("state", "SPONSORED"));
+                    var res = gs.updateConcern(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("concernId")),
+                            nextState, p.getOrDefault("reason", ""), p.getOrDefault("seat", ""));
+                    outcome = res.success() ? "APPLIED" : "REFUSED";
+                    text = PlayerWords.component(res.message()).getString();
+                    recordRef = res.recordId();
+                }
+                case "concern_dismiss" -> {
+                    Objects.requireNonNull(gs);
+                    if (input == null || input.isBlank()) {
+                        outcome = "REFUSED";
+                        text = "State a written reason before dismissing a public concern.";
+                    } else {
+                        var res = gs.updateConcern(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("concernId")),
+                                Politics.ConcernState.DISMISSED, input, "");
+                        outcome = res.success() ? "APPLIED" : "REFUSED";
+                        text = PlayerWords.component(res.message()).getString();
+                        recordRef = res.recordId();
+                    }
+                }
                 case "diplomacy_propose" -> {
                     Objects.requireNonNull(gs);
-                    var res = gs.execute(ctx.viewer(), new Politics.Request(opId, gs.revision(), Politics.Action.PROPOSE,
+                    var res = gs.execute(ctx.viewer(), new Politics.Request(opId, expectedRev, Politics.Action.PROPOSE,
                             p.get("kingdom"), p.get("definition"), "", null, p.get("counterpart"), p.get("text"), "", 0, 0, 0));
                     outcome = res.success() ? "PENDING" : "REFUSED";
                     text = PlayerWords.component(res.message()).getString();
@@ -1844,7 +2877,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 }
                 case "diplomacy_intro_petition" -> {
                     Objects.requireNonNull(gs);
-                    var res = gs.execute(ctx.viewer(), new Politics.Request(opId, gs.revision(), Politics.Action.PETITION,
+                    var res = gs.execute(ctx.viewer(), new Politics.Request(opId, expectedRev, Politics.Action.PETITION,
                             p.get("kingdom"), "mcakingdoms:introduction_petition", p.get("settlement"), null, p.get("counterpart"), p.get("text"), "", 0, 0, 0));
                     outcome = res.success() ? "PENDING" : "REFUSED";
                     text = res.success() ? "I've put your introduction request before the council. Ask me later for an answer." : PlayerWords.component(res.message()).getString();
@@ -1854,34 +2887,54 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 case "diplomacy_sign" -> {
                     Objects.requireNonNull(gs);
                     String aid = p.get("agreementId");
-                    var page = gs.page(ctx.viewer(), UUID.randomUUID(), p.get("kingdom"), "agreements", 0);
-                    String termsHash = page.rows().stream().filter(r -> r.id().equals(aid)).map(Politics.Row::termsHash).findFirst().orElse("");
-                    var res = gs.execute(ctx.viewer(), new Politics.Request(opId, gs.revision(), Politics.Action.SIGN,
+                    String termsHash = p.getOrDefault("termsHash", "");
+                    var res = gs.execute(ctx.viewer(), new Politics.Request(opId, expectedRev, Politics.Action.SIGN,
                             p.get("kingdom"), "", aid, null, "", "", termsHash, 0, 0, 0));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
                     text = PlayerWords.component(res.message()).getString();
                     taskIdForProbe = "politics.sign";
                     recordRef = aid;
                 }
+                case "diplomacy_decline" -> {
+                    Objects.requireNonNull(gs);
+                    String aid = p.get("agreementId");
+                    var res = gs.execute(ctx.viewer(), new Politics.Request(opId, expectedRev, Politics.Action.DECLINE,
+                            p.get("kingdom"), "", aid, null, "", "", p.getOrDefault("termsHash", ""), 0, 0, 0));
+                    outcome = res.success() ? "APPLIED" : "REFUSED";
+                    text = PlayerWords.component(res.message()).getString();
+                    taskIdForProbe = "politics.decline";
+                    recordRef = aid;
+                }
+                case "diplomacy_terminate" -> {
+                    Objects.requireNonNull(gs);
+                    String aid = p.get("agreementId");
+                    var res = gs.execute(ctx.viewer(), new Politics.Request(opId, expectedRev, Politics.Action.TERMINATE,
+                            p.get("kingdom"), "", aid, null, "", "", p.getOrDefault("termsHash", ""), 0, 0, 0));
+                    outcome = res.success() ? "APPLIED" : "REFUSED";
+                    text = PlayerWords.component(res.message()).getString();
+                    taskIdForProbe = "politics.terminate";
+                    recordRef = aid;
+                }
                 case "draft_create" -> {
                     Objects.requireNonNull(gs);
-                    var res = gs.createOrUpdateDraft(ctx.viewer(), opId, gs.revision(),
+                    String note = !input.isBlank() ? input : p.getOrDefault("explanation", "");
+                    var res = gs.createOrUpdateDraft(ctx.viewer(), opId, expectedRev,
                             p.get("proposer"), p.get("recipient"), p.get("definition"), null,
-                            p.getOrDefault("explanation", ""), 720_000L, false);
+                            note, 720_000L, false);
                     outcome = res.success() ? "APPLIED" : "REFUSED";
                     text = PlayerWords.component(res.message()).getString();
                     recordRef = res.recordId();
                 }
                 case "draft_action" -> {
                     Objects.requireNonNull(gs);
-                    var res = gs.respondToDraft(ctx.viewer(), opId, gs.revision(), UUID.fromString(p.get("draftId")), p.get("action"), input);
+                    var res = gs.respondToDraft(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("draftId")), p.get("action"), input);
                     outcome = res.success() ? "APPLIED" : "REFUSED";
                     text = PlayerWords.component(res.message()).getString();
                     recordRef = res.recordId();
                 }
                 case "limited_intro" -> {
                     Objects.requireNonNull(gs);
-                    var res = gs.issueLimitedAssignment(ctx.viewer(), opId, gs.revision(), "", UUID.fromString(p.get("settlement")),
+                    var res = gs.issueLimitedAssignment(ctx.viewer(), opId, expectedRev, "", UUID.fromString(p.get("settlement")),
                             "local", new Politics.Person(ctx.viewer().getUUID(), Politics.Kind.PLAYER), "introduction",
                             "intro:" + p.get("settlement"), p.get("targetRef"), p.get("summaryKey"));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
@@ -1890,7 +2943,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 }
                 case "assignment_resolve" -> {
                     Objects.requireNonNull(gs);
-                    var res = gs.resolveLimitedAssignment(ctx.viewer(), opId, gs.revision(), UUID.fromString(p.get("assignmentId")),
+                    var res = gs.resolveLimitedAssignment(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("assignmentId")),
                             Boolean.parseBoolean(p.get("deliver")), p.getOrDefault("recipientRef", ""));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
                     text = PlayerWords.component(res.message()).getString();
@@ -1923,9 +2976,10 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     text = PlayerWords.component(res.reason()).getString();
                 }
                 case "warfare_enlist" -> {
-                    var res = CareerService.enlist(ctx.viewer(), opId, UUID.fromString(p.get("settlement")), Set.of());
+                    var res = CareerService.enlist(ctx.viewer(), opId, UUID.fromString(p.get("settlement")), Set.of("service_pack"));
                     outcome = res.ok() ? "APPLIED" : "REFUSED";
                     text = res.fallbackMessage();
+                    taskIdForProbe = "warfare.career";
                 }
                 case "warfare_return_equipment" -> {
                     var res = CareerService.returnBorrowedEquipment(ctx.viewer());
@@ -1936,6 +2990,65 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     var res = CareerService.discharge(ctx.viewer(), false);
                     outcome = res.ok() ? "APPLIED" : "REFUSED";
                     text = res.fallbackMessage();
+                }
+                // Living Realms custom-input wrappers (custom tax pay / installments / appeal / decline reason).
+                case "tax_pay_custom" -> {
+                    long due = parseLong(p.get("amountDue"), 0L);
+                    long amt = parseLong(input, -1L);
+                    if (amt <= 0L || (due > 0L && amt > due)) {
+                        outcome = "REFUSED";
+                        text = "Enter a whole number between 1 and " + Math.max(1L, due) + ".";
+                    } else {
+                        Map<String, String> rp = new LinkedHashMap<>(p);
+                        rp.put("amount", Long.toString(amt));
+                        Map<String, Object> res = OptionalRealmsHook.get().executeRealmsAudienceAction(
+                                server, ctx.viewer(), ctx.speaker(), opId, "tax_pay", rp);
+                        outcome = String.valueOf(res.getOrDefault("outcome", "REFUSED"));
+                        text = String.valueOf(res.getOrDefault("message", "Done."));
+                        recordRef = String.valueOf(res.getOrDefault("reference", ""));
+                        taskIdForProbe = "taxes.pay";
+                    }
+                }
+                case "tax_installments_custom" -> {
+                    int periods = input.isBlank() ? 4 : parseInt(input, -1);
+                    if (periods < 2 || periods > 12) {
+                        outcome = "REFUSED";
+                        text = "Installments must be between 2 and 12 daily payments.";
+                    } else {
+                        Map<String, String> rp = new LinkedHashMap<>(p);
+                        rp.put("periods", Integer.toString(periods));
+                        Map<String, Object> res = OptionalRealmsHook.get().executeRealmsAudienceAction(
+                                server, ctx.viewer(), ctx.speaker(), opId, "tax_installments", rp);
+                        outcome = String.valueOf(res.getOrDefault("outcome", "REFUSED"));
+                        text = String.valueOf(res.getOrDefault("message", "Done."));
+                        recordRef = String.valueOf(res.getOrDefault("reference", ""));
+                        taskIdForProbe = "taxes.installments";
+                    }
+                }
+                case "tax_appeal_custom" -> {
+                    if (input.isBlank()) {
+                        outcome = "REFUSED";
+                        text = "State the factual evidence for your appeal before filing.";
+                    } else {
+                        Map<String, String> rp = new LinkedHashMap<>(p);
+                        rp.put("evidence", input);
+                        Map<String, Object> res = OptionalRealmsHook.get().executeRealmsAudienceAction(
+                                server, ctx.viewer(), ctx.speaker(), opId, "tax_appeal", rp);
+                        outcome = String.valueOf(res.getOrDefault("outcome", "REFUSED"));
+                        text = String.valueOf(res.getOrDefault("message", "Done."));
+                        recordRef = String.valueOf(res.getOrDefault("reference", ""));
+                        taskIdForProbe = "taxes.appeal";
+                    }
+                }
+                case "petition_decide_custom" -> {
+                    Map<String, String> rp = new LinkedHashMap<>(p);
+                    rp.put("reason", input.isBlank() ? "Declined after council review." : input);
+                    Map<String, Object> res = OptionalRealmsHook.get().executeRealmsAudienceAction(
+                            server, ctx.viewer(), ctx.speaker(), opId, "petition_decide", rp);
+                    outcome = String.valueOf(res.getOrDefault("outcome", "REFUSED"));
+                    text = String.valueOf(res.getOrDefault("message", "Done."));
+                    recordRef = String.valueOf(res.getOrDefault("reference", ""));
+                    taskIdForProbe = "realm.decide_petition";
                 }
                 // Living Realms delegated actions (zero realm.* static linkage!).
                 case "court_appoint", "court_replace", "court_dismiss", "court_resign", "court_answer_offer",
@@ -1972,38 +3085,67 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             default -> AudienceVoice.refusalLine(ctx.voiceRegister(), text);
         };
         // Re-resolve context after commit so category tabs and follow-ups reflect the live committed world immediately!
-        AudienceContext fresh = AudienceContext.resolve(ctx.viewer(), ctx.speaker());
-        return renderResultPage(fresh, session, bound.categoryId(), outcome, voiced, opId, qualifyCategories(fresh), p);
+        AudienceContext fresh = AudienceContext.resolve(ctx.viewer(), ctx.speaker(), session.focusedSettlementId);
+        Map<String, String> resultParams = new LinkedHashMap<>(p);
+        if (recordRef != null && !recordRef.isBlank() && (outcome.equals("APPLIED") || outcome.equals("PENDING"))) {
+            resultParams.put("_commitRef", recordRef);
+        }
+        return renderResultPage(fresh, session, bound.categoryId(), outcome, voiced, opId, qualifyCategories(fresh), resultParams);
     }
 
-    private Map<String, Object> renderResultPage(AudienceContext ctx, AudienceSessionStore.Session session,
-                                                 String categoryId, String outcome, String speakerLine, UUID operationId,
-                                                 List<Map<String, Object>> categories, Map<String, String> params) {
+    Map<String, Object> renderResultPage(AudienceContext ctx, AudienceSessionStore.Session session,
+                                         String categoryId, String outcome, String speakerLine, UUID operationId,
+                                         List<Map<String, Object>> categories, Map<String, String> params) {
         session.pageRevision++;
         session.activeCategoryId = categoryId;
         session.activeSubjectKey = "result";
+        session.activeParams = Map.of();
         session.choices.clear();
+        session.prevSwitchRevision = -1L;
+        session.prevSwitchChoices.clear();
         List<Map<String, Object>> rows = new ArrayList<>();
         if (operationId != null && (outcome.equals("PENDING") || outcome.equals("UNKNOWN") || outcome.equals("APPLIED"))) {
             rows.add(addNavChoice(session, categoryId, "check_op", Map.of("operation", operationId.toString()),
                     "Check status", "Read current records without repeating", false, false, false));
+        }
+        if (params != null && "found_government".equals(params.get("afterRegister")) && outcome.equals("APPLIED")) {
+            rows.add(addNavChoice(session, categoryId, "nav",
+                    Map.of("category", CAT_LOCAL_AFFAIRS, "subject", "found_government"),
+                    "Continue: Make " + ctx.placeLabel() + " our capital",
+                    "Review the charter and establish a council now that you're registered", true, false, false));
+        }
+        if (params != null && params.containsKey("_nextTask")) {
+            String nextTaskId = params.get("_nextTask");
+            Map<String, String> nextPf = new LinkedHashMap<>();
+            for (var e : params.entrySet()) {
+                if (e.getKey().startsWith("_nextPf_")) {
+                    nextPf.put(e.getKey().substring("_nextPf_".length()), e.getValue());
+                }
+            }
+            Optional<ActionRegistry.Task> nextTask = ActionRegistry.find(nextTaskId);
+            if (nextTask.isPresent() && isTaskUsable(nextTaskId)) {
+                rows.add(addTaskStartChoice(session, categoryId, nextTaskId, nextPf,
+                        "Next: " + AudienceTaskRunner.taskTitle(nextTask.get()),
+                        "Continue follow-up directly in dialogue", true));
+            }
         }
         rows.add(addNavChoice(session, categoryId, "switch_category", Map.of("category", categoryId),
                 "Back to " + categoryTitle(categoryId), "Continue with updated records", false, true, false));
         rows.add(addNavChoice(session, categoryId, "close", Map.of(), "That's all", "", false, false, true));
         String backHandle = String.valueOf(rows.get(rows.size() - 2).get("handle"));
         populateCategoryOptions(ctx, session, categoryId, rows, categories);
-        return buildPage(session, categoryId, "result", speakerLine, scopeSummary(ctx), "", categories, rows,
-                true, backHandle, false, "", "", "", outcome, operationId == null ? "" : operationId.toString());
+        String commitRef = params == null ? "" : params.getOrDefault("_commitRef", "");
+        return buildPage(ctx, session, categoryId, "result", speakerLine, scopeSummary(ctx), "", categories, rows,
+                true, backHandle, false, "", "", "", outcome, operationId == null ? "" : operationId.toString(), commitRef);
     }
 
     /**
      * Populates canonical nested {@code options} and {@code switchHandle} on EVERY qualifying category
      * so sidebar tabs in Conversations render live contextual questions immediately without an extra round-trip.
      */
-    private void populateCategoryOptions(AudienceContext ctx, AudienceSessionStore.Session session,
-                                         String activeCategoryId, List<Map<String, Object>> activeRows,
-                                         List<Map<String, Object>> categories) {
+    void populateCategoryOptions(AudienceContext ctx, AudienceSessionStore.Session session,
+                                 String activeCategoryId, List<Map<String, Object>> activeRows,
+                                 List<Map<String, Object>> categories) {
         for (Map<String, Object> cat : categories) {
             String cid = String.valueOf(cat.get("id"));
             UUID switchHandle = UUID.randomUUID();
@@ -2032,9 +3174,19 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
 
     // --------------------------------------------------------------------------------------------- Page & Row Builders
 
-    private Map<String, Object> addNavChoice(AudienceSessionStore.Session session, String categoryId, String actionKind,
-                                             Map<String, String> params, String label, String detail,
-                                             boolean highlighted, boolean isBack, boolean isClose) {
+    private boolean isReadOnly() {
+        return McaKingdomsConfig.CONVERSATION_ACCESS.get() == McaKingdomsConfig.ConversationAccess.READ_ONLY;
+    }
+
+    boolean isTaskUsable(String taskId) {
+        InteractionTasks.init();
+        Optional<ActionRegistry.Task> task = ActionRegistry.find(taskId);
+        return task.isPresent() && !task.get().operator() && TaskMeta.availability(task.get(), server).usable();
+    }
+
+    Map<String, Object> addNavChoice(AudienceSessionStore.Session session, String categoryId, String actionKind,
+                                     Map<String, String> params, String label, String detail,
+                                     boolean highlighted, boolean isBack, boolean isClose) {
         UUID handle = UUID.randomUUID();
         session.choices.put(handle, new AudienceSessionStore.BoundChoice(handle, categoryId, actionKind, params));
         Map<String, Object> m = rowMap(handle, categoryId, label, detail, "", true, highlighted, "", "", 0, "", false, isBack, isClose, "", "", Map.of());
@@ -2042,31 +3194,116 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         return m;
     }
 
-    private Map<String, Object> addInputNavChoice(AudienceSessionStore.Session session, String categoryId, String actionKind,
-                                                  Map<String, String> params, String label, String detail,
-                                                  String inputKind, int maxLen, String placeholder) {
+    Map<String, Object> addInputNavChoice(AudienceSessionStore.Session session, String categoryId, String actionKind,
+                                          Map<String, String> params, String label, String detail,
+                                          String inputKind, int maxLen, String placeholder) {
         UUID handle = UUID.randomUUID();
         session.choices.put(handle, new AudienceSessionStore.BoundChoice(handle, categoryId, actionKind, params));
         return rowMap(handle, categoryId, label, detail, "", true, false, "", inputKind, maxLen, placeholder, false, false, false, "", "", Map.of());
     }
 
+    Map<String, Object> addTaskChoiceRow(AudienceSessionStore.Session session, String categoryId, String actionKind,
+                                         Map<String, String> params, String label, String detail,
+                                         boolean enabled, String disabledReason, boolean highlighted) {
+        UUID handle = UUID.randomUUID();
+        if (enabled) {
+            session.choices.put(handle, new AudienceSessionStore.BoundChoice(handle, categoryId, actionKind, params));
+        }
+        return rowMap(handle, categoryId, label, detail, disabledReason, enabled, highlighted, "", "", 0, "",
+                false, false, false, "", "", Map.of());
+    }
+
+    Map<String, Object> addTaskStartChoice(AudienceSessionStore.Session session, String categoryId, String taskId,
+                                           Map<String, String> prefill, String label, String detail, boolean highlighted) {
+        InteractionTasks.init();
+        Optional<ActionRegistry.Task> taskOpt = ActionRegistry.find(taskId);
+        boolean readOnlyBlocked = isReadOnly() && taskOpt.isPresent() && taskOpt.get().consequential();
+        return addTaskStartRow(session, categoryId, taskId, prefill, label,
+                readOnlyBlocked ? "Read-only mode active" : detail,
+                !readOnlyBlocked, readOnlyBlocked ? "Conversational governance is read-only on this server." : "",
+                highlighted && !readOnlyBlocked);
+    }
+
+    Map<String, Object> addTaskStartRow(AudienceSessionStore.Session session, String categoryId, String taskId,
+                                        Map<String, String> prefill, String label, String detail,
+                                        boolean enabled, String disabledReason, boolean highlighted) {
+        UUID handle = UUID.randomUUID();
+        Map<String, String> p = new LinkedHashMap<>();
+        p.put("taskId", taskId);
+        if (prefill != null) {
+            for (var e : prefill.entrySet()) {
+                if (e.getValue() != null && !e.getValue().isBlank()) {
+                    p.put("pf_" + e.getKey(), e.getValue());
+                }
+            }
+        }
+        if (enabled) {
+            session.choices.put(handle, new AudienceSessionStore.BoundChoice(handle, categoryId, "task_start", p));
+        }
+        return rowMap(handle, categoryId, label, detail, disabledReason, enabled, highlighted, "", "", 0, "",
+                false, false, false, "", "", Map.of());
+    }
+
     private Map<String, Object> addCommitChoice(AudienceSessionStore.Session session, String categoryId, String commitKind,
                                                 Map<String, String> params, String label, String detail, boolean confirmHighlight) {
         UUID handle = UUID.randomUUID();
+        if (isReadOnly()) {
+            return rowMap(handle, categoryId, label, detail, "Conversational governance is read-only on this server.",
+                    false, false, "", "", 0, "", false, false, false, "", "", Map.of());
+        }
         UUID opId = UUID.randomUUID();
         Map<String, String> full = new LinkedHashMap<>(params);
         full.put("_commitKind", commitKind);
+        GovernmentService gs = politicsService();
+        if (gs != null && !full.containsKey("_rev")) {
+            full.put("_rev", String.valueOf(gs.revision()));
+        }
         session.choices.put(handle, new AudienceSessionStore.BoundChoice(handle, categoryId, "commit", full, null, opId, true));
         return rowMap(handle, categoryId, label, detail, "", true, confirmHighlight, confirmHighlight ? "Confirm" : "", "", 0, "", true, false, false, "", "", Map.of());
     }
 
-    private Map<String, Object> addHandoffChoice(AudienceSessionStore.Session session, String categoryId, String label,
-                                                 String detail, String surface, String taskId, String prefillJson) {
+    private Map<String, Object> addInputCommitChoice(AudienceSessionStore.Session session, String categoryId, String commitKind,
+                                                     Map<String, String> params, String label, String detail,
+                                                     String inputKind, int maxLen, String placeholder) {
         UUID handle = UUID.randomUUID();
-        session.choices.put(handle, new AudienceSessionStore.BoundChoice(handle, categoryId, "handoff",
-                Map.of("surface", surface, "taskId", taskId, "prefill", prefillJson)));
-        return rowMap(handle, categoryId, label, detail, "", true, false, "Open", "", 0, "", false, false, false,
-                surface, taskId, parsePrefillMap(prefillJson));
+        if (isReadOnly()) {
+            return rowMap(handle, categoryId, label, detail, "Conversational governance is read-only on this server.",
+                    false, false, "", "", 0, "", false, false, false, "", "", Map.of());
+        }
+        UUID opId = UUID.randomUUID();
+        Map<String, String> full = new LinkedHashMap<>(params);
+        full.put("_commitKind", commitKind);
+        GovernmentService gs = politicsService();
+        if (gs != null && !full.containsKey("_rev")) {
+            full.put("_rev", String.valueOf(gs.revision()));
+        }
+        session.choices.put(handle, new AudienceSessionStore.BoundChoice(handle, categoryId, "commit", full, null, opId, true));
+        return rowMap(handle, categoryId, label, detail, "", true, false, "", inputKind, maxLen, placeholder, true, false, false, "", "", Map.of());
+    }
+
+    Map<String, Object> rowMapPublic(UUID handle, String categoryId, String label, String detail, String disabledReason,
+                                     boolean enabled, boolean highlighted, String badge, String inputKind, int inputMaxLen,
+                                     String inputPlaceholder, boolean isConfirm, boolean isBack, boolean isClose) {
+        return rowMap(handle, categoryId, label, detail, disabledReason, enabled, highlighted, badge, inputKind,
+                inputMaxLen, inputPlaceholder, isConfirm, isBack, isClose, "", "", Map.of());
+    }
+
+    Map<String, Object> buildPagePublic(AudienceContext ctx, AudienceSessionStore.Session session, String activeCategory, String subjectKey,
+                                        String speakerLine, String scopeLine, String reviewSummary,
+                                        List<Map<String, Object>> categories, List<Map<String, Object>> choices,
+                                        boolean canBack, String backChoiceHandle, boolean hasMore,
+                                        String outcome, String operationId) {
+        return buildPage(ctx, session, activeCategory, subjectKey, speakerLine, scopeLine, reviewSummary,
+                categories, choices, canBack, backChoiceHandle, hasMore, "", "", "", outcome, operationId, "");
+    }
+
+    Map<String, Object> buildPagePublic(AudienceSessionStore.Session session, String activeCategory, String subjectKey,
+                                        String speakerLine, String scopeLine, String reviewSummary,
+                                        List<Map<String, Object>> categories, List<Map<String, Object>> choices,
+                                        boolean canBack, String backChoiceHandle, boolean hasMore,
+                                        String outcome, String operationId) {
+        return buildPage(null, session, activeCategory, subjectKey, speakerLine, scopeLine, reviewSummary,
+                categories, choices, canBack, backChoiceHandle, hasMore, "", "", "", outcome, operationId, "");
     }
 
     private static Map<String, Object> rowMap(UUID handle, String categoryId, String label, String detail, String disabledReason,
@@ -2103,11 +3340,12 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         return m;
     }
 
-    private static Map<String, Object> buildPage(AudienceSessionStore.Session session, String activeCategory, String subjectKey,
-                                                 String speakerLine, String scopeLine, String reviewSummary,
-                                                 List<Map<String, Object>> categories, List<Map<String, Object>> choices,
-                                                 boolean canBack, String backChoiceHandle, boolean hasMore, String handoffSurface,
-                                                 String handoffTask, String handoffPrefill, String outcome, String operationId) {
+    private Map<String, Object> buildPage(AudienceContext ctx, AudienceSessionStore.Session session, String activeCategory, String subjectKey,
+                                          String speakerLine, String scopeLine, String reviewSummary,
+                                          List<Map<String, Object>> categories, List<Map<String, Object>> choices,
+                                          boolean canBack, String backChoiceHandle, boolean hasMore, String handoffSurface,
+                                          String handoffTask, String handoffPrefill, String outcome, String operationId,
+                                          String commitRef) {
         boolean acceptsInput = false;
         String inputHint = "";
         for (Map<String, Object> ch : choices) {
@@ -2117,8 +3355,24 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 break;
             }
         }
-        String statusLine = !reviewSummary.isBlank() ? reviewSummary : (scopeLine == null ? "" : scopeLine);
-        Map<String, String> prefillMap = parsePrefillMap(handoffPrefill);
+        // Keep statusLine strictly for structured review/step summaries so scope names never leak as a second line of villager speech.
+        String statusLine = reviewSummary == null ? "" : reviewSummary.trim();
+        Map<String, String> prefillMap = new LinkedHashMap<>(parsePrefillMap(handoffPrefill));
+        if (handoffSurface == null || handoffSurface.isBlank()) {
+            if (scopeLine != null && !scopeLine.isBlank()) {
+                prefillMap.put("_scope", scopeLine);
+            }
+            if (ctx != null) {
+                String roleTitle = ctx.primarySpeakerRoleTitle();
+                if (!roleTitle.isBlank()) prefillMap.put("_role", roleTitle);
+                if (!ctx.representedKingdomName().isBlank()) prefillMap.put("_culture", ctx.representedKingdomName());
+                String hl = AudienceAtlas.homelandSummary(server, ctx.viewer(), ctx.contextSettlement());
+                if (!hl.isBlank()) prefillMap.put("_homeland", hl);
+            }
+            if (commitRef != null && !commitRef.isBlank()) {
+                prefillMap.put("_commitRef", commitRef);
+            }
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ok", true);
         out.put("contractVersion", KingdomAudienceApi.CONTRACT_VERSION);
@@ -2149,15 +3403,6 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         out.put("operationId", operationId);
         out.put("checkOperationId", operationId);
         return out;
-    }
-
-    private static Map<String, Object> handoffPage(AudienceSessionStore.Session session, String categoryId,
-                                                   Map<String, String> params, List<Map<String, Object>> categories) {
-        session.pageRevision++;
-        return buildPage(session, categoryId, "handoff", "Opening specialist view—close it to return right here.",
-                "", "", categories, List.of(), true, null, false,
-                params.getOrDefault("surface", "task"), params.getOrDefault("taskId", ""),
-                params.getOrDefault("prefill", "{}"), "READ", "");
     }
 
     private static Map<String, Object> emptyPage(UUID sessionId, long rev, String cat, String subj, String line,
@@ -2238,7 +3483,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         return KingdomsPoliticsApi.get(server) instanceof GovernmentService gs ? gs : null;
     }
 
-    private String resolvePersonName(Politics.Person person) {
+    String resolvePersonName(Politics.Person person) {
         if (person == null) return "someone";
         if (person.kind() == Politics.Kind.PLAYER) return Names.player(server, person.id());
         for (var level : server.getAllLevels()) {
@@ -2345,6 +3590,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             case CAT_TREASURY -> "Treasury";
             case CAT_JUSTICE -> "Justice";
             case CAT_DEFENCE -> "Defence";
+            case CAT_ESPIONAGE -> "Espionage";
             case CAT_WORK -> "Work";
             default -> "Kingdoms";
         };

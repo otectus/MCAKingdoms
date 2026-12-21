@@ -10,6 +10,7 @@ A small, working data pack that adds one of each common MCA: Kingdoms definition
 | `data/example/mcakingdoms/name_pools/harbor_league.json` | its name pool |
 | `data/example/mcakingdoms/biome_rules/harbor_coasts.json` | beaches, snowy beaches and stony shores belong to it (priority 120; classifies new settlements under `territory.mode = "BIOME"`) |
 | `data/example/mcakingdoms/governments/harbor_league_charter.json` | a government charter with a leader, an envoy and a local steward |
+| `data/example/mcakingdoms/governments/harbor_council_charter.json` | a `0.6.0` government charter adding the three local offices (`mcakingdoms:registrar`, `mcakingdoms:works_reeve`, `mcakingdoms:commons_speaker`) |
 | `data/example/mcakingdoms/kingdom_gates/harbor_league_only.json` | the gate `example:harbor_league_only`: true only where the player stands in a Harbor League settlement |
 | `data/example/mcakingdoms/succession_laws/harbor_council.json` | custom succession law `example:harbor_council` |
 | `data/example/mcakingdoms/noble_ranks/harbor_warden.json` | custom ceremonial court rank `example:harbor_warden` |
@@ -46,8 +47,9 @@ Use a copy of a test world.
 
 Expected results:
 
-- The reload reports "Reload complete." Compared with a reload without the pack, the counts in "Definitions in use" grow by one kingdom, one name pool, one biome rule, one political definition, one kingdom gate, one succession law, one court rank, one development template, one faction, one evolution scenario, four native warfare definitions, nine Living Realms definitions (in the Full edition), three world structure selectors and one encounter rule.
+- The reload reports "Reload complete." Compared with a reload without the pack, the counts in "Definitions in use" grow by one kingdom, one name pool, one biome rule, two political definitions, one kingdom gate, one succession law, one court rank, one development template, one faction, one evolution scenario, four native warfare definitions, nine Living Realms definitions (in the Full edition), three world structure selectors and one encounter rule.
 - Invalid mid-war reload regression: `invalid/invalid_warfare_aim` swaps `aims/ford_relief.json` to `"schema": 2` so `WarfareDefinitions` rejects only the malformed reload and retains the last-good committed snapshot and active war stakes.
+- Invalid charter office regression: `invalid/invalid_office_config` references an unloaded office ID in a charter's `offices` list so the `politics` domain rejects cleanly and preserves existing charters.
 - **Browse kingdoms** lists the Harbor League. Under opt-in `territory.mode = "BIOME"`, settlements recognized *from now on* on beaches and stony shores are assigned to it; under `0.5.2`'s default `territory.mode = "HOMELANDS"`, include the new kingdom in the world's homeland roster via `/kingdoms territory layout preview` and `apply`. Existing settlements keep their kingdoms; an operator can move one with **Change civic kingdom**.
 - **Establish a government** offers the Harbor League Charter as a government type.
 - An MCA Quests condition `{"type": "mcakingdoms:kingdom", "gate": "example:harbor_league_only"}` passes only for a player standing in a Harbor League settlement.

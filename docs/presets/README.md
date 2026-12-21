@@ -3,7 +3,7 @@
 Two example configurations for modpacks. They are files to copy by hand: MCA: Kingdoms never applies them, never changes a value you set, and never opts a world into anything. Every key not listed in [Configuration](../CONFIGURATION.md) as changed here keeps its shipped default. Also see [Pack Authors](../PACK_AUTHORS.md#configuration-presets).
 
 > [!NOTE]
-> The `[warfare_presets]`, `[native_warfare]`, `[warfare_policy]`, and `[warfare_limits]` sections in `mcakingdoms-warfare-common.toml` apply to **`0.5.4`** on both **Forge `1.20.1`** and **NeoForge `1.21.1`**.
+> The `[warfare_presets]`, `[native_warfare]`, `[warfare_policy]`, and `[warfare_limits]` sections in `mcakingdoms-warfare-common.toml` apply to **`0.6.1`** on both **Forge `1.20.1`** and **NeoForge `1.21.1`**.
 
 To use one: stop the server (or edit while it runs; Forge reloads a saved file), back up `config/`, then copy the preset's files over the matching files in `config/`. Check the result in **Server health** (Kingdom Hub, operators) or `/kingdoms health`.
 
@@ -21,7 +21,7 @@ Existing campaigns, accords, and deployments stay readable. Turning `enabled = f
 
 ## Warfare pack — `warfare/`
 
-For servers using **Standalone Native Warfare (`0.5.4`, Forge `1.20.1` and NeoForge `1.21.1`)** out of the box—no Recruits dependency is required. On Forge `1.20.1` with optional **Recruits `1.15.2`**, legacy campaign claims and temporary deployments work alongside native warfare too.
+For servers using **Standalone Native Warfare (`0.6.1`, Forge `1.20.1` and NeoForge `1.21.1`)** out of the box—no Recruits dependency is required. On Forge `1.20.1` with optional **Recruits `1.15.2`**, legacy campaign claims and temporary deployments work alongside native warfare too.
 
 | File | Change from the defaults |
 | --- | --- |

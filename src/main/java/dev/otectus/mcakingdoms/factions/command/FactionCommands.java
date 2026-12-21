@@ -29,10 +29,9 @@ public final class FactionCommands {
         var faction = Commands.literal("faction").requires(source -> source.hasPermission(2));
         faction.then(Commands.literal("diagnostics").executes(context -> {
             var service = KingdomsFactionsApi.get(context.getSource().getServer());
-            context.getSource().sendSuccess(() -> Component.literal("Faction revision=" + service.revision()
-                    + " syncMode=" + FactionConfig.SYNC_MODE.get()
-                    + (service instanceof FactionServiceImpl implementation
-                    ? " " + implementation.diagnosticSummary() : "")), false);
+            context.getSource().sendSuccess(() -> Component.translatableWithFallback("command.mcakingdoms.faction.diagnostics",
+                    "Faction revision=%s syncMode=%s%s", service.revision(), FactionConfig.SYNC_MODE.get().name(),
+                    service instanceof FactionServiceImpl implementation ? " " + implementation.diagnosticSummary() : ""), false);
             return 1;
         }));
         faction.then(Commands.literal("migration")
@@ -44,10 +43,12 @@ public final class FactionCommands {
                     var kingdom = ResourceLocationArgument.getId(context, "kingdom");
                     var standing = KingdomsFactionsApi.get(context.getSource().getServer())
                             .getStanding(player.getUUID(), kingdom);
-                    context.getSource().sendSuccess(() -> Component.literal(standing
-                            .map(value -> kingdom + " score=" + value.score() + " tier=" + value.tierId()
-                                    + " revision=" + value.revision())
-                            .orElse(kingdom + " score=0 tier=neutral (no record)")), false);
+                    context.getSource().sendSuccess(() -> standing
+                            .map(value -> Component.translatableWithFallback("command.mcakingdoms.faction.standing",
+                                    "%s score=%s tier=%s revision=%s",
+                                    kingdom.toString(), value.score(), value.tierId(), value.revision()))
+                            .orElseGet(() -> Component.translatableWithFallback("command.mcakingdoms.faction.standing_none",
+                                    "%s score=0 tier=neutral (no record)", kingdom.toString())), false);
                     return 1;
                 }))));
         faction.then(Commands.literal("add").then(Commands.argument("player", EntityArgument.player())
@@ -61,9 +62,9 @@ public final class FactionCommands {
                                             new FactionStandingRequest(player.getUUID(), kingdom, delta,
                                                     ADMIN_SOURCE, FactionChangeCause.ADMIN, UUID.randomUUID(),
                                                     0L, Optional.empty(), Optional.of("Manual faction command"), false));
-                                    context.getSource().sendSuccess(() -> Component.literal("Faction " + kingdom
-                                            + " applied=" + result.appliedDelta() + " score="
-                                            + result.standing().score() + " status=" + result.status()), true);
+                                    context.getSource().sendSuccess(() -> Component.translatableWithFallback("command.mcakingdoms.faction.add",
+                                            "Faction %s applied=%s score=%s status=%s",
+                                            kingdom.toString(), result.appliedDelta(), result.standing().score(), result.status().name()), true);
                                     return result.applied() ? 1 : 0;
                                 })))));
         var localDelta = Commands.argument("delta", IntegerArgumentType.integer(-100, 100))
@@ -75,8 +76,8 @@ public final class FactionCommands {
                     var result = KingdomsFactionsApi.get(context.getSource().getServer()).deliverLocalEffect(
                             player.getUUID(), new McaCommunityRef(dimension, village), delta,
                             UUID.randomUUID(), 0L, "Explicit faction command effect");
-                    context.getSource().sendSuccess(() -> Component.literal("Local standing effect " + result
-                            + " for " + dimension + "#" + village), true);
+                    context.getSource().sendSuccess(() -> Component.translatableWithFallback("command.mcakingdoms.faction.local_effect",
+                            "Local standing effect %s for %s#%s", result.name(), dimension.toString(), village), true);
                     return result == dev.otectus.mcakingdoms.api.factions.LocalStandingEffectResult.APPLIED ? 1 : 0;
                 });
         var village = Commands.argument("village", IntegerArgumentType.integer(0)).then(localDelta);
@@ -90,11 +91,13 @@ public final class FactionCommands {
             ResourceLocation kingdom = ResourceLocationArgument.getId(context, "kingdom");
             var result = implementation.resolvePending(eventId, kingdom);
             if (result.isEmpty()) {
-                context.getSource().sendFailure(Component.literal("No resolvable UNMAPPED event " + eventId));
+                context.getSource().sendFailure(Component.translatableWithFallback("command.mcakingdoms.faction.pending_missing",
+                        "No resolvable UNMAPPED event %s", eventId.toString()));
                 return 0;
             }
-            context.getSource().sendSuccess(() -> Component.literal("Resolved " + eventId + " to " + kingdom
-                    + " status=" + result.get().status() + " applied=" + result.get().appliedDelta()), true);
+            context.getSource().sendSuccess(() -> Component.translatableWithFallback("command.mcakingdoms.faction.pending_resolved",
+                    "Resolved %s to %s status=%s applied=%s",
+                    eventId.toString(), kingdom.toString(), result.get().status().name(), result.get().appliedDelta()), true);
             return 1;
         });
         faction.then(Commands.literal("pending_map")
@@ -107,18 +110,25 @@ public final class FactionCommands {
         FactionMigrationReport before = service.previewLegacyMigration();
         FactionMigrationReport report = apply && before.importable()
                 ? service.importLegacyMigration() : before;
-        source.sendSuccess(() -> Component.literal("Faction migration sourceAvailable=" + report.sourceAvailable()
-                + " alreadyImported=" + report.alreadyImported() + " inputs=" + report.inputCount()
-                + " groups=" + report.entries().size() + " unmapped=" + report.unmapped().size()
-                + " importable=" + before.importable()), false);
+        source.sendSuccess(() -> Component.translatableWithFallback("command.mcakingdoms.faction.migration_summary",
+                "Faction migration sourceAvailable=%s alreadyImported=%s inputs=%s groups=%s unmapped=%s importable=%s",
+                report.sourceAvailable(), report.alreadyImported(), report.inputCount(),
+                report.entries().size(), report.unmapped().size(), before.importable()), false);
         for (FactionMigrationReport.Entry entry : report.entries()) {
-            source.sendSuccess(() -> Component.literal("  player=" + entry.playerId() + " kingdom="
-                    + entry.kingdomId() + " scores=" + entry.localScores() + " baseline=" + entry.baseline()
-                    + (entry.conflict() ? " CONFLICT existing=" + entry.existingScore() : "")), false);
+            source.sendSuccess(() -> entry.conflict()
+                    ? Component.translatableWithFallback("command.mcakingdoms.faction.migration_entry_conflict",
+                            "  player=%s kingdom=%s scores=%s baseline=%s CONFLICT existing=%s",
+                            entry.playerId().toString(), entry.kingdomId().toString(), entry.localScores().toString(),
+                            entry.baseline(), entry.existingScore())
+                    : Component.translatableWithFallback("command.mcakingdoms.faction.migration_entry",
+                            "  player=%s kingdom=%s scores=%s baseline=%s",
+                            entry.playerId().toString(), entry.kingdomId().toString(), entry.localScores().toString(),
+                            entry.baseline()), false);
         }
         for (FactionMigrationReport.Unmapped entry : report.unmapped()) {
-            source.sendFailure(Component.literal("  UNMAPPED player=" + entry.playerId() + " community="
-                    + entry.community() + " score=" + entry.localScore() + " reason=" + entry.reason()));
+            source.sendFailure(Component.translatableWithFallback("command.mcakingdoms.faction.migration_unmapped",
+                    "  UNMAPPED player=%s community=%s score=%s reason=%s",
+                    entry.playerId().toString(), entry.community().toString(), entry.localScore(), entry.reason()));
         }
         if (apply && !before.importable()) {
             source.sendFailure(Component.translatableWithFallback("command.mcakingdoms.faction.migrate_refused", "Faction migration refused; resolve unavailable source, mappings, conflicts, or existing marker"));

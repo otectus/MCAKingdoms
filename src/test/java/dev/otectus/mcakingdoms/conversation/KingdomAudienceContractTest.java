@@ -18,7 +18,8 @@ class KingdomAudienceContractTest {
     @Test
     void contractVersionIsOneAndReflectionMethodsUseOnlyApiSafeTypes() {
         assertEquals(1, KingdomAudienceApi.contractVersion());
-        Set<String> expected = Set.of("contractVersion", "capabilities", "open", "choose", "check", "close");
+        Set<String> expected = Set.of("contractVersion", "capabilities", "open", "choose", "check", "close",
+                "activeDebates", "warfareStatus", "attentionSignal");
         Map<String, Method> found = new HashMap<>();
         for (Method m : KingdomAudienceApi.class.getDeclaredMethods()) {
             if (Modifier.isPublic(m.getModifiers()) && Modifier.isStatic(m.getModifiers())) {
@@ -81,6 +82,7 @@ class KingdomAudienceContractTest {
         Set<String> offers = new HashSet<>();
         Set<String> handovers = new HashSet<>();
         Set<String> committed = new HashSet<>();
+        Set<String> espionage = new HashSet<>();
         for (int i = 0; i < 12; i++) {
             UUID id = new UUID(0, i);
             var reg = AudienceVoice.registerFor(id, false);
@@ -91,6 +93,7 @@ class KingdomAudienceContractTest {
             offers.add(AudienceVoice.offerAcceptanceInPrinciple(reg, "Registrar", "Oakford", ""));
             handovers.add(AudienceVoice.replacementHandoverLine(reg, "Registrar", "Mina", "Oakford", ""));
             committed.add(AudienceVoice.committedSuccess(reg, "Recorded."));
+            espionage.add(AudienceVoice.espionageOpening(reg, false, false, 2));
         }
         assertEquals(3, registers.size());
         assertEquals(3, local.size());
@@ -98,5 +101,13 @@ class KingdomAudienceContractTest {
         assertEquals(3, offers.size());
         assertEquals(3, handovers.size());
         assertEquals(3, committed.size());
+        assertEquals(3, espionage.size());
+    }
+
+    @Test
+    void ambientSpiAndAttentionEntrypointsFailClosedWhenNullOrDetached() {
+        assertEquals(List.of(), KingdomAudienceApi.activeDebates(null, ""));
+        assertEquals(Map.of(), KingdomAudienceApi.warfareStatus(null, ""));
+        assertEquals(Map.of(), KingdomAudienceApi.attentionSignal(null, null));
     }
 }

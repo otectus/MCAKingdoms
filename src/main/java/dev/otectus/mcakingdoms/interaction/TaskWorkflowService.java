@@ -61,6 +61,24 @@ public final class TaskWorkflowService {
                         values.put(field.key(), raw);
                     }
                 }
+            } else if (field.kind() == ActionRegistry.Kind.MULTI) {
+                if (raw.isEmpty() && field.optional()) {
+                    values.put(field.key(), "");
+                } else if (!raw.isEmpty()) {
+                    List<ActionRegistry.Choice> options = field.options().apply(partial);
+                    Set<String> permitted = options.stream()
+                            .filter(ch -> !ch.metadata().containsKey(ActionRegistry.UNAVAILABLE))
+                            .map(ActionRegistry.Choice::value)
+                            .collect(java.util.stream.Collectors.toSet());
+                    List<String> kept = new ArrayList<>();
+                    for (String part : raw.split(",")) {
+                        String trimmed = part.strip();
+                        if (!trimmed.isEmpty() && permitted.contains(trimmed) && !kept.contains(trimmed)) {
+                            kept.add(trimmed);
+                        }
+                    }
+                    values.put(field.key(), String.join(",", kept));
+                }
             } else {
                 values.put(field.key(), raw == null ? "" : raw.strip());
             }
@@ -116,6 +134,38 @@ public final class TaskWorkflowService {
                     }
                     values.put(field.key(), match.value());
                     selected.put(field.key(), match);
+                } else if (field.kind() == ActionRegistry.Kind.MULTI) {
+                    if (raw.isEmpty() && field.optional()) {
+                        values.put(field.key(), "");
+                        continue;
+                    }
+                    if (raw.isBlank()) {
+                        return new ExecutionResult(ActionRegistry.Outcome.State.REFUSED,
+                                ActionRegistry.tr("interaction.mcakingdoms.multi.empty", "Select at least one choice."),
+                                "", review.operationId(), Optional.empty(), false, List.of());
+                    }
+                    List<ActionRegistry.Choice> options = field.options().apply(partial);
+                    Set<String> permitted = options.stream()
+                            .filter(ch -> !ch.metadata().containsKey(ActionRegistry.UNAVAILABLE))
+                            .map(ActionRegistry.Choice::value)
+                            .collect(java.util.stream.Collectors.toSet());
+                    List<String> kept = new ArrayList<>();
+                    for (String part : raw.split(",")) {
+                        String trimmed = part.strip();
+                        if (trimmed.isEmpty()) continue;
+                        if (!permitted.contains(trimmed)) {
+                            return new ExecutionResult(ActionRegistry.Outcome.State.REFUSED,
+                                    ActionRegistry.tr("interaction.mcakingdoms.error.choice", "That choice is no longer valid. Pick it again."),
+                                    "", review.operationId(), Optional.empty(), true, List.of(field.key()));
+                        }
+                        if (!kept.contains(trimmed)) kept.add(trimmed);
+                    }
+                    if (kept.isEmpty() && !field.optional()) {
+                        return new ExecutionResult(ActionRegistry.Outcome.State.REFUSED,
+                                ActionRegistry.tr("interaction.mcakingdoms.multi.empty", "Select at least one choice."),
+                                "", review.operationId(), Optional.empty(), false, List.of());
+                    }
+                    values.put(field.key(), String.join(",", kept));
                 } else {
                     if (!field.optional() && raw.isBlank()) {
                         return new ExecutionResult(ActionRegistry.Outcome.State.REFUSED,
@@ -193,6 +243,8 @@ public final class TaskWorkflowService {
                         return false;
                     }
                 }
+            } else if (field.kind() == ActionRegistry.Kind.MULTI) {
+                if (!field.optional() && value.isBlank()) return false;
             } else {
                 if (!field.optional() && value.isBlank()) return false;
             }

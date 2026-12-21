@@ -1,6 +1,6 @@
 # Standalone Native Warfare
 
-MCA: Kingdoms `0.5.4` ships **Standalone Native Warfare** on both **Forge `1.20.1`** and **NeoForge `1.21.1`**: a complete polity, diplomacy, supply, garrison, 6-stage siege, tactical command, and aftermath loop that runs out of the box with no external army or economy mod required.
+MCA: Kingdoms `0.6.1` ships **Standalone Native Warfare** on both **Forge `1.20.1`** and **NeoForge `1.21.1`**: a complete polity, diplomacy, supply, garrison, 6-stage siege, tactical command, and aftermath loop that runs out of the box with no external army or economy mod required.
 
 ## Who is on watch?
 
@@ -26,11 +26,11 @@ Run `python3 tools/native/check_life.py <start.log> <resume.log>` on the saved p
 
 | Release Artifact | Included Systems | Config & Data Notes |
 | --- | --- | --- |
-| `mcakingdoms-0.5.4.jar` | Settlements, Politics, Guilds, Native Warfare, **Living Realms**, Companion Bridges | Generates all **9** TOML config files (including `mcakingdoms-realms-common.toml`). |
-| `mcakingdoms-0.5.4-standalone.jar` | Settlements, Politics, Guilds, **Native Warfare**, Companion Bridges *(excludes Living Realms)* | Generates **8** TOML config files (omits `mcakingdoms-realms-common.toml`). Core still registers the four `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`) so existing blocks never disappear when switching jars. |
-| `mcakingdoms-0.5.4-api.jar` | Developer `compileOnly` API (`dev.otectus.mcakingdoms.api.*`, including `NativeWarfareApi` v1) | Zero runtime dependency; **do not** place in `mods/`. |
+| `mcakingdoms-0.6.1.jar` | Settlements, Politics, Conversational Governance, Guilds, Native Warfare, **Living Realms**, Companion Bridges | Generates all **9** TOML config files (including `mcakingdoms-realms-common.toml`). |
+| `mcakingdoms-0.6.1-standalone.jar` | Settlements, Politics, Conversational Governance, Guilds, **Native Warfare**, Companion Bridges *(excludes Living Realms)* | Generates **8** TOML config files (omits `mcakingdoms-realms-common.toml`). Core still registers the four `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`) so existing blocks never disappear when switching jars. |
+| `mcakingdoms-0.6.1-api.jar` | Developer `compileOnly` API (`dev.otectus.mcakingdoms.api.*`, including `NativeWarfareApi` v1, `KingdomsAuthorityApi`, and `KingdomAudienceApi` v1) | Zero runtime dependency; **do not** place in `mods/`. |
 
-- **Living Realms Decoupling (`RealmsWarfareBridge`):** Whether you run `mcakingdoms-0.5.4-standalone.jar` or set `[startup].enabled = false` in `config/mcakingdoms-realms-common.toml`, native warfare continues running cleanly from `<world>/data/mcakingdoms_warfare_state.dat` without corrupting dormant `mcakingdoms_realms.dat`. When Living Realms is active, it supplies civic sovereignty, residents, and supplies; reattaching Living Realms later reconciles by deterministic revision so an older civic snapshot never overwrites newer native treaties or war results.
+- **Living Realms Decoupling (`RealmsWarfareBridge`):** Whether you run `mcakingdoms-0.6.1-standalone.jar` or set `[startup].enabled = false` in `config/mcakingdoms-realms-common.toml`, native warfare continues running cleanly from `<world>/data/mcakingdoms_warfare_state.dat` without corrupting dormant `mcakingdoms_realms.dat`. When Living Realms is active, it supplies civic sovereignty, residents, and supplies; reattaching Living Realms later reconciles by deterministic revision so an older civic snapshot never overwrites newer native treaties or war results.
 - **No Recruits Requirement (Optional Legacy Recruits `1.15.2`):** Native warfare provides its own soldiers, equipment custody, convoys, and command wheel without requiring **Recruits**. If **Recruits `1.15.2`** is installed, legacy 0.3.x claim mapping, accords, and temporary recruit deployments remain available alongside (or under) server policy, surfaced directly inside the unified War Room; see [Compatibility](COMPATIBILITY.md).
 
 ---
@@ -61,7 +61,7 @@ Settings live in `config/mcakingdoms-warfare-common.toml` under `[warfare_preset
 ### Polity Enrollment & Succession
 - **`PolityEnrollmentService`:** Enrolls recognized settlements in bounded passes (`[warfare_limits].enrollmentBatchSize = 8`) as recognized government members, independent town councils, voluntary leagues, or external claims—never loading unloaded chunks or treating unloaded towns as empty.
 - **Founding Shield & Census Check:** Newly enrolled towns receive offensive/annexation immunity for `[native_warfare].foundingProtectionDays = 3` simulation days (`72,000` ticks) while remaining able to defend themselves. Raising an offensive army requires a verified census (`adults >= 4` and `reserveCapacity >= 1`).
-- **Polity Succession & Councils:** Polities track a `SuccessionRule` (`HEREDITARY`, `COUNCIL_ELECTION`, `SENIOR_CAPTAIN`, or `REGENCY_HOLD`) and support standalone town governance petitions (`CoalitionEngine`) even when Living Realms is disabled.
+- **Polity Succession & Councils:** Polities track a `SuccessionRule` (`HEREDITARY`, `COUNCIL_ELECTION`, `SENIOR_CAPTAIN`, or `REGENCY_HOLD`) and support standalone town governance petitions (`CoalitionEngine` / `WarfareCommandService`) even when Living Realms is disabled. Council petitions derive player standing server-side via `KingdomsFactionsApi`, enforce `OPEN` status and receipt idempotency, block self-decisions, and require non-operator council authority. When paired with **MCA: Conversations `2.1.0+`**, enlistment, discharge, mustering, contracts, campaigns, and accords are also playable directly in the **Defence** dialogue tab (`KingdomAudienceApi.warfareStatus` also publishes public alert levels and contested routes for ambient dialogue).
 - **Scoped Authority (`AuthorityRules`):** Ranks from `VISITOR`, `RESIDENT`, `VOLUNTEER`, `REGULAR`, `OFFICER_CANDIDATE`, `CAPTAIN`, `QUARTERMASTER`, `MARSHAL`, `ENVOY`, `REGENT`, `RULER`, and `COUNCIL_MEMBER` gate 28 explicit permissions (`VOLUNTEER_SERVICE`, `MANAGE_ASSIGNED_SQUAD`, `SET_FORMATION`, `PROPOSE_TERMS`, `DECLARE_WAR`, `RATIFY_PEACE`, etc.) under `DIRECT`, `DELEGATED`, or `STANDING_ORDER` command modes with deterministic disconnect fallbacks (`REGROUP_AND_DEFEND`, `HOLD_STATION`, `SAFE_WITHDRAW`).
 
 ### Non-Royal Military Career Progression (`CareerModel`)

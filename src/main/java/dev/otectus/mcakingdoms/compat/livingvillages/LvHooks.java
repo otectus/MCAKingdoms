@@ -36,8 +36,12 @@ import java.util.*;
  * person, and an observation hook that fails is logged once and leaves recovery evidence.
  */
 public final class LvHooks {
-    private static final Set<String> FAILED = new HashSet<>();
+    private static final Set<String> FAILED = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static boolean nativeListeners;
+
+    public static void clear() {
+        FAILED.clear();
+    }
 
     private LvHooks() {
     }

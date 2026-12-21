@@ -93,6 +93,8 @@ public final class RealmConversations {
 
     public static Optional<Map<String, Object>> context(ServerPlayer viewer, Entity speaker) {
         if (viewer == null || speaker == null || viewer.getServer() == null) return Optional.empty();
+        var access = dev.otectus.mcakingdoms.config.McaKingdomsConfig.CONVERSATION_ACCESS.get();
+        if (access == dev.otectus.mcakingdoms.config.McaKingdomsConfig.ConversationAccess.OFF) return Optional.empty();
         MinecraftServer server = viewer.getServer();
         RealmState s = RealmService.state(server);
         Polity.Realm r = realmOf(server, s, speaker).orElse(null);
@@ -110,7 +112,8 @@ public final class RealmConversations {
         out.put("outlaw", outlaw);
         out.put("favours", (int) favours);
         out.put("openPetitions", (int) open);
-        out.put("actions", actions(server, s, r, viewer, speaker, outlaw, favours > 0));
+        out.put("actions", access == dev.otectus.mcakingdoms.config.McaKingdomsConfig.ConversationAccess.READ_ONLY
+                ? List.of() : actions(server, s, r, viewer, speaker, outlaw, favours > 0));
         out.put("evidence", evidence(s, r, viewer, resident));
         return Optional.of(out);
     }
@@ -173,6 +176,11 @@ public final class RealmConversations {
     public static Map<String, Object> act(ServerPlayer viewer, Entity speaker, String action, UUID operation) {
         if (viewer == null || speaker == null || action == null || operation == null)
             return answer("REJECTED", "realm.mcakingdoms.conversation.invalid", "");
+        var access = dev.otectus.mcakingdoms.config.McaKingdomsConfig.CONVERSATION_ACCESS.get();
+        if (access == dev.otectus.mcakingdoms.config.McaKingdomsConfig.ConversationAccess.OFF)
+            return answer("REJECTED", "realm.mcakingdoms.conversation.disabled", "");
+        if (access == dev.otectus.mcakingdoms.config.McaKingdomsConfig.ConversationAccess.READ_ONLY)
+            return answer("REJECTED", "realm.mcakingdoms.conversation.read_only", "");
         MinecraftServer server = viewer.getServer();
         RealmState read = RealmService.state(server);
         String recorded = read.conversationOps.get(operation);

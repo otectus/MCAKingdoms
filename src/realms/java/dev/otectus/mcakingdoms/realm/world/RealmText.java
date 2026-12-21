@@ -12,7 +12,19 @@ public final class RealmText {
     }
 
     public static net.minecraft.network.chat.MutableComponent t(String key, String fallback, Object... args) {
-        return Component.translatableWithFallback(key, fallback, args);
+        return Component.translatableWithFallback(key, fallback, sanitizeArgs(args));
+    }
+
+    private static Object[] sanitizeArgs(Object[] args) {
+        if (args == null || args.length == 0) return args == null ? new Object[0] : args;
+        Object[] out = new Object[args.length];
+        for (int i = 0; i < args.length; i++) {
+            Object v = args[i];
+            if (v == null) out[i] = "";
+            else if (v instanceof Component || v instanceof Number || v instanceof Boolean || v instanceof String) out[i] = v;
+            else out[i] = v.toString();
+        }
+        return out;
     }
 
     public static String words(String value) {
@@ -44,5 +56,62 @@ public final class RealmText {
     /** A notice or news entry stored as key + string args, rendered in the reader's language. */
     public static Component stored(String key, List<String> args) {
         return Component.translatableWithFallback(key, key, args.toArray());
+    }
+
+    public static Component currencyUnit(dev.otectus.mcakingdoms.realm.model.Currency currency) {
+        if (currency == null || currency.unit == null || currency.unit.isBlank()) return Component.empty();
+        return switch (currency.unit.toLowerCase(Locale.ROOT)) {
+            case "emerald" -> t("realm.mcakingdoms.currency.unit.emerald", "emerald");
+            case "bronze" -> t("realm.mcakingdoms.currency.unit.bronze", "bronze");
+            case "coin" -> t("realm.mcakingdoms.currency.unit.coin", "coin");
+            case "unit" -> t("realm.mcakingdoms.currency.unit.unit", "unit");
+            default -> Component.literal(currency.unit);
+        };
+    }
+
+    public static Component budgetPreset(String preset) {
+        if (preset == null || preset.isBlank()) return Component.empty();
+        String lower = preset.toLowerCase(Locale.ROOT);
+        int colon = lower.indexOf(':');
+        String path = colon >= 0 ? lower.substring(colon + 1) : lower;
+        return switch (path) {
+            case "balanced" -> t("realm.mcakingdoms.budget.preset.balanced", "Balanced");
+            case "civic_works" -> t("realm.mcakingdoms.budget.preset.civic_works", "Civic works");
+            case "mobilization" -> t("realm.mcakingdoms.budget.preset.mobilization", "Mobilization");
+            case "relief" -> t("realm.mcakingdoms.budget.preset.relief", "Relief");
+            default -> Component.literal(words(path));
+        };
+    }
+
+    public static Component currencyReason(String reason) {
+        if (reason == null || reason.isBlank()) return Component.empty();
+        return switch (reason) {
+            case "operator chose emeralds" -> t("realm.mcakingdoms.currency.reason.operator_emeralds", reason);
+            case "operator chose Custom Trade Currency" -> t("realm.mcakingdoms.currency.reason.operator_ctc", reason);
+            case "Custom Trade Currency was chosen but publishes no supported currency descriptor; emeralds apply" -> t("realm.mcakingdoms.currency.reason.ctc_unsupported", reason);
+            case "operator chose Numismatic Overhaul" -> t("realm.mcakingdoms.currency.reason.operator_numismatic", reason);
+            case "Numismatic Overhaul was chosen but its coins are not registered; emeralds apply" -> t("realm.mcakingdoms.currency.reason.numismatic_unregistered", reason);
+            case "operator configured denominations" -> t("realm.mcakingdoms.currency.reason.operator_configured", reason);
+            case "configured denominations are empty or invalid; emeralds apply" -> t("realm.mcakingdoms.currency.reason.configured_invalid", reason);
+            case "Custom Trade Currency descriptor" -> t("realm.mcakingdoms.currency.reason.auto_ctc", reason);
+            case "Numismatic Overhaul coins" -> t("realm.mcakingdoms.currency.reason.auto_numismatic", reason);
+            case "configured denominations" -> t("realm.mcakingdoms.currency.reason.auto_configured", reason);
+            case "Custom Trade Currency is installed without a government currency descriptor; emeralds apply" -> t("realm.mcakingdoms.currency.reason.auto_ctc_no_descriptor", reason);
+            case "emeralds (no other provider)" -> t("realm.mcakingdoms.currency.reason.default_emeralds", reason);
+            default -> Component.literal(reason);
+        };
+    }
+
+    public static Component budgetUse(String use) {
+        if (use == null || use.isBlank()) return Component.empty();
+        String lower = use.toLowerCase(Locale.ROOT);
+        return switch (lower) {
+            case "food_reserve" -> t("realm.mcakingdoms.budget.use.food_reserve", "Food reserve");
+            case "maintenance" -> t("realm.mcakingdoms.budget.use.maintenance", "Maintenance");
+            case "public_works" -> t("realm.mcakingdoms.budget.use.public_works", "Public works");
+            case "military" -> t("realm.mcakingdoms.budget.use.military", "Military");
+            case "relief" -> t("realm.mcakingdoms.budget.use.relief", "Relief");
+            default -> Component.literal(words(use));
+        };
     }
 }

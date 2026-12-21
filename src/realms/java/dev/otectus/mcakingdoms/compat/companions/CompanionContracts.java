@@ -76,13 +76,16 @@ public final class CompanionContracts {
     public static synchronized List<Component> health(MinecraftServer server) {
         List<Component> out = new ArrayList<>();
         for (Entry e : ENTRIES) {
-            String line;
-            if (!loaded(e.mod())) line = "absent (native equivalent)";
-            else {
-                try { line = version(e.mod()) + ": " + e.status().apply(server); }
-                catch (RuntimeException | LinkageError failure) { line = version(e.mod()) + ": status unavailable (" + failure + ")"; }
+            Component detail;
+            if (!loaded(e.mod())) {
+                detail = Component.translatableWithFallback("realm.mcakingdoms.companion.absent", "absent (native equivalent)");
+            } else {
+                try { detail = Component.literal(version(e.mod()) + ": " + e.status().apply(server)); }
+                catch (RuntimeException | LinkageError failure) {
+                    detail = Component.translatableWithFallback("realm.mcakingdoms.companion.unavailable", "%s: status unavailable (%s)", version(e.mod()), failure.toString());
+                }
             }
-            out.add(Component.literal("Companion " + e.name() + ": " + line));
+            out.add(Component.translatableWithFallback("realm.mcakingdoms.companion.line", "Companion %s: %s", e.name(), detail));
         }
         return out;
     }

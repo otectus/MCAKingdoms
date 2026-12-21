@@ -19,10 +19,16 @@ public final class CivicCommands {
                 .executes(c -> {
                     var player=c.getSource().getPlayerOrException(); var service=OrganizationApi.get(player.getServer());
                     var own=service.ownSnapshot(player);
-                    c.getSource().sendSuccess(() -> Component.literal("Guilds: " + service.definitions().size() + ". Citizenship and military allegiance remain separate."),false);
+                    c.getSource().sendSuccess(() -> Component.translatableWithFallback("command.mcakingdoms.civic.guilds_summary",
+                            "Guilds: %s. Citizenship and military allegiance remain separate.", service.definitions().size()),false);
                     for(var definition:service.definitions()) {
                         var membership=own.memberships().stream().filter(m -> m.organizationId().equals(definition.id())).findFirst();
-                        c.getSource().sendSuccess(() -> Component.literal(definition.id()+": "+membership.map(m -> m.status()+", standing "+m.standing()+", deeds "+m.deedCount()).orElse("unaffiliated")),false);
+                        c.getSource().sendSuccess(() -> membership
+                                .map(m -> Component.translatableWithFallback("command.mcakingdoms.civic.membership",
+                                        "%s: %s, standing %s, deeds %s",
+                                        definition.id().toString(), dev.otectus.mcakingdoms.interaction.ActionRegistry.enumLabel(m.status()), m.standing(), m.deedCount()))
+                                .orElseGet(() -> Component.translatableWithFallback("command.mcakingdoms.civic.unaffiliated",
+                                        "%s: unaffiliated", definition.id().toString())),false);
                     }
                     return 1;
                 })
@@ -39,24 +45,35 @@ public final class CivicCommands {
                 .then(Commands.literal("explain").then(Commands.argument("organization",ResourceLocationArgument.id())
                     .then(Commands.argument("permission",ResourceLocationArgument.id()).executes(c -> {
                         var result=OrganizationApi.get(c.getSource().getServer()).explainOwn(c.getSource().getPlayerOrException(),ResourceLocationArgument.getId(c,"organization"),ResourceLocationArgument.getId(c,"permission"));
-                        var explanation=Component.literal(result.decision()+": ");
+                        var explanation=Component.translatableWithFallback("command.mcakingdoms.civic.explain_prefix", "%s: ",
+                                dev.otectus.mcakingdoms.interaction.ActionRegistry.enumLabel(result.decision()));
                         result.reasons().forEach(reason -> explanation.append(CivicText.reason(reason)).append(" "));
                         c.getSource().sendSuccess(() -> explanation,false); return 1;
                     })))))
             .then(Commands.literal("military").then(Commands.literal("here").executes(c -> {
                 var view=RecruitsObservation.here(c.getSource().getPlayerOrException());
-                c.getSource().sendSuccess(() -> Component.literal("Recruits: "+view.status()+" "+view.version()+
-                        (view.claimId().isEmpty()?"":" | owner "+view.ownerId()+" | siege "+view.underSiege())),false); return 1;
+                c.getSource().sendSuccess(() -> view.claimId().isEmpty()
+                        ? Component.translatableWithFallback("command.mcakingdoms.civic.recruits_here", "Recruits: %s %s", view.status().name(), view.version())
+                        : Component.translatableWithFallback("command.mcakingdoms.civic.recruits_here_claim", "Recruits: %s %s | owner %s | siege %s",
+                                view.status().name(), view.version(), view.ownerId(), view.underSiege()),false); return 1;
             })))
             .then(Commands.literal("integrations").requires(s -> s.hasPermission(2)).executes(c -> {
                 for(String id:dev.otectus.mcakingdoms.interaction.StandingTasks.INTEGRATIONS) {
                     var mod=ModList.get().getModContainerById(id);
-                    c.getSource().sendSuccess(() -> Component.literal(id+": "+mod.map(m -> "installed "+m.getModInfo().getVersion()).orElse("absent")),false);
+                    c.getSource().sendSuccess(() -> mod
+                            .map(m -> Component.translatableWithFallback("command.mcakingdoms.civic.mod_installed", "%s: installed %s", id, m.getModInfo().getVersion().toString()))
+                            .orElseGet(() -> Component.translatableWithFallback("command.mcakingdoms.civic.mod_absent", "%s: absent", id)),false);
                 }
-                for(var row:dev.otectus.mcakingdoms.integration.ProviderMatrix.rows(c.getSource().getServer()))c.getSource().sendSuccess(() -> Component.literal(row.mod()+": tested "+row.tested()+"; capabilities ["+row.capabilities()+"]; effects ["+row.effects()+"]; owner: "+row.owner()+(row.diagnostic().isEmpty()?"":"; "+row.diagnostic())),false);
-                c.getSource().sendSuccess(() -> Component.literal("Civic network: "+CivicRuntime.get(c.getSource().getServer()).diagnostic()),false);
+                for(var row:dev.otectus.mcakingdoms.integration.ProviderMatrix.rows(c.getSource().getServer()))c.getSource().sendSuccess(() -> Component.translatableWithFallback(
+                        "command.mcakingdoms.civic.provider_row", "%s: tested %s; capabilities [%s]; effects [%s]; owner: %s%s",
+                        row.mod(), row.tested(), row.capabilities(), row.effects(), row.owner(),
+                        row.diagnostic().isEmpty() ? "" : "; " + row.diagnostic()),false);
+                c.getSource().sendSuccess(() -> Component.translatableWithFallback("command.mcakingdoms.civic.network_diag", "Civic network: %s",
+                        CivicRuntime.get(c.getSource().getServer()).diagnostic()),false);
                 var knowledge=dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.get(c.getSource().getServer());
-                c.getSource().sendSuccess(() -> Component.literal(knowledge.writable()?"Discovery storage: available":knowledge.diagnostic()),false);
+                c.getSource().sendSuccess(() -> knowledge.writable()
+                        ? Component.translatableWithFallback("command.mcakingdoms.civic.discovery_available", "Discovery storage: available")
+                        : Component.literal(knowledge.diagnostic()),false);
                 c.getSource().sendSuccess(() -> Component.translatableWithFallback("interaction.mcakingdoms.integrations.recruits","Recruits: the military bridge is gated to exactly Recruits 1.15.2; any other version runs with the integration off."),false);
                 c.getSource().sendSuccess(() -> Component.translatableWithFallback("interaction.mcakingdoms.integrations.note","Installed is not the same as usable. Guild quest credit needs MCA Quests' completion receipts. Run /kingdoms health for the capabilities that bound."),false); return 1;
             })));
@@ -78,7 +95,12 @@ public final class CivicCommands {
                         var kind=dev.otectus.mcakingdoms.api.progression.ProgressionPredicate.Kind.valueOf(com.mojang.brigadier.arguments.StringArgumentType.getString(c,"kind").toUpperCase(java.util.Locale.ROOT));
                         var q=new dev.otectus.mcakingdoms.api.progression.ProgressionPredicate(kind,com.mojang.brigadier.arguments.StringArgumentType.getString(c,"subject"),com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c,"minimum"));
                         var answer=dev.otectus.mcakingdoms.api.progression.ProgressionApi.evaluate(p,q);
-                        c.getSource().sendSuccess(()->Component.literal(answer.status()+": "+(answer.matches()?"qualified":"not qualified")+" ("+answer.reason()+")"),false);
+                        c.getSource().sendSuccess(()->Component.translatableWithFallback("command.mcakingdoms.civic.qualify_result", "%s: %s (%s)",
+                                answer.status().name(),
+                                answer.matches()
+                                        ? Component.translatableWithFallback("command.mcakingdoms.civic.qualified", "qualified")
+                                        : Component.translatableWithFallback("command.mcakingdoms.civic.not_qualified", "not qualified"),
+                                CivicText.reason(answer.reason())),false);
                         return answer.matches()?1:0;
                     } catch(IllegalArgumentException failure) { c.getSource().sendFailure(Component.translatableWithFallback("command.mcakingdoms.guild.qualify_invalid", "Unknown qualification kind or invalid predicate."));return 0; }
                 })))));
@@ -92,14 +114,18 @@ public final class CivicCommands {
                 })));
         guild.then(Commands.literal("chapters").executes(c->{
             var p=c.getSource().getPlayerOrException();
-            for(var chapter:CivicRuntime.get(p.getServer()).knownChapters(p,0))c.getSource().sendSuccess(()->Component.literal(
-                    chapter.id()+" | "+chapter.organization()+" | "+chapter.settlementName()+" | "+chapter.status()+" | contacts "+chapter.contacts()),false);
+            for(var chapter:CivicRuntime.get(p.getServer()).knownChapters(p,0))c.getSource().sendSuccess(()->Component.translatableWithFallback(
+                    "command.mcakingdoms.civic.chapter_row", "%s | %s | %s | %s | contacts %s",
+                    chapter.id().toString(), chapter.organization().toString(), chapter.settlementName(),
+                    dev.otectus.mcakingdoms.interaction.ActionRegistry.enumLabel(chapter.status()), chapter.contacts()),false);
             return 1;
         }));
         guild.then(Commands.literal("institutions").executes(c->{
             var p=c.getSource().getPlayerOrException();
             for(var institution:dev.otectus.mcakingdoms.api.politics.KingdomsPoliticsApi.get(p.getServer()).knownInstitutions(p,0,32))
-                c.getSource().sendSuccess(()->Component.literal(institution.id()+" | "+institution.type()+" | "+institution.status()),false);
+                c.getSource().sendSuccess(()->Component.translatableWithFallback("command.mcakingdoms.civic.institution_row", "%s | %s | %s",
+                        institution.id().toString(), institution.type().toString(),
+                        dev.otectus.mcakingdoms.interaction.ActionRegistry.enumLabel(institution.status())),false);
             return 1;
         }));
         guild.then(Commands.literal("charter").then(Commands.argument("organization",ResourceLocationArgument.id())

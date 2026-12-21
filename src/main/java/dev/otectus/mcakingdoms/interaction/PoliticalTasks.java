@@ -314,7 +314,7 @@ public final class PoliticalTasks {
         var out=new ArrayList<ActionRegistry.Choice>();
         for(var offer:government.openOffersForViewer(c.player)){
             Component label=tr("politics.mcakingdoms.offer.choice","%s · %s",definitionTitle("politics.mcakingdoms."+offer.definitionId().replace("mcakingdoms:","")),kingdomLabel(c,offer.kingdom()));
-            Component detail=Component.literal(offer.kind().name().toLowerCase(Locale.ROOT)+" · "+Names.remainingText(c.server(),offer.expiresAt()));
+            Component detail=tr("politics.mcakingdoms.offer.detail","%s · %s",enumLabel(offer.kind()),Names.remainingText(c.server(),offer.expiresAt()));
             out.add(ActionRegistry.Choice.of(offer.id().toString(),label,detail,Map.of("kingdom",offer.kingdom(),"revision",Long.toString(offer.revision()))));
         }
         return out;
@@ -336,7 +336,7 @@ public final class PoliticalTasks {
         for(var concern:government.concernsForSettlement(c.uuid("target"))){
             if(!concern.active())continue;
             out.add(ActionRegistry.Choice.of(concern.id().toString(),tr(concern.summaryKey(),concern.sourceKind(),concern.summaryArgs().toArray()),
-                    Component.literal(concern.state().name().toLowerCase(Locale.ROOT))));
+                    enumLabel(concern.state())));
         }
         return out;
     }
@@ -345,7 +345,7 @@ public final class PoliticalTasks {
         var out=new ArrayList<ActionRegistry.Choice>();
         for(var d:government.draftsForViewer(c.player)){
             out.add(ActionRegistry.Choice.of(d.id().toString(),tr("politics.mcakingdoms.draft.choice","%s · %s -> %s",definitionTitle("politics.mcakingdoms."+d.definitionId().replace("mcakingdoms:","")),kingdomLabel(c,d.proposer()),kingdomLabel(c,d.recipient())),
-                    Component.literal(d.state().name().toLowerCase(Locale.ROOT))));
+                    enumLabel(d.state())));
         }
         return out;
     }

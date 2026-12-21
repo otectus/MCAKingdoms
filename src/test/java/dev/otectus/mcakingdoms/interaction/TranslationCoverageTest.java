@@ -66,7 +66,7 @@ class TranslationCoverageTest {
             dev.otectus.mcakingdoms.politics.OfficeDutyPolicy.DutyAction.values(),
             Politics.OfferKind.values(), Politics.OfferStatus.values(),
             Politics.ConcernState.values(), Politics.DraftState.values(), Politics.AssignmentStatus.values());
-    private static final List<String> LOCALES = List.of("en_us", "es_es", "zh_cn");
+    private static final List<String> LOCALES = List.of("en_us", "es_es", "zh_cn", "pt_br");
 
     private static JsonObject lang(String locale) throws IOException {
         return JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/mcakingdoms/lang/" + locale + ".json")))

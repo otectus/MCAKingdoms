@@ -1,0 +1,559 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "political_pages",
+      "category": "politics",
+      "title": "Ler as páginas do reino",
+      "summary": "Inspecione primeiro; cada ação altera um registro específico sob uma autoridade específica.",
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Abra o Registro de Vilas, selecione um assentamento conhecido e escolha Reino. Visão Geral descreve o governo; Conselho lista cargos e mandatos; Acordos mostra a diplomacia; Petições lista as solicitações visíveis para você; Instituições lista locais reconhecidos; Honras lista condecorações; Histórico registra os eventos políticos confirmados."
+        },
+        {
+          "id": "diagram",
+          "type": "image",
+          "texture": "mcakingdoms:textures/gui/guide/government_chain.png",
+          "width": 192,
+          "height": 96,
+          "alt": "Um assentamento pertence a um reino; o governo do reino detém a coroa, e seus cargos são ocupados por pessoas.",
+          "caption": "Do assentamento ao reino, e ao governo com seus cargos."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "Escolha Ações em uma página do Reino, ou pressione {key:tasks} e pesquise Governo. Cada operação disponível tem sua própria tarefa e seus próprios campos. Acordos, petições, instituições, honras, cargos, sucessão, casas, eleições e regência usam formulários separados em vez de um único seletor genérico de ações."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "O servidor oferece apenas os registros nomeados que você tem permissão para ver. Uma petição continua privada para seus visualizadores autorizados, os votos permanecem secretos e outro jogador pode receber uma lista diferente. Selecionar uma opção não concede autoridade; cargo, mandato, jurisdição, estado atual e definições instaladas são verificados novamente."
+        },
+        {
+          "id": "p4",
+          "type": "paragraph",
+          "text": "Tarefas de maior impacto terminam em uma página de revisão que mostra o reino escolhido, as pessoas, os detalhes do registro e os termos. Aplicar ação revisada executa a operação uma única vez. Se o estado do governo mudar enquanto o formulário estiver aberto, reabra a tarefa e revise o novo estado."
+        },
+        {
+          "id": "p5",
+          "type": "paragraph",
+          "text": "Eleições e regência têm tarefas dedicadas. Pesquise Abrir eleição de liderança, Votar em uma eleição, Encerrar e apurar eleição, Nomear regente temporário ou Encerrar regência. Essas tarefas aplicam a regra constitucional adotada e nunca presumem morte ou incapacidade de alguém que esteja offline ou em uma área não carregada."
+        }
+      ],
+      "commands": [],
+      "task": "politics.read_overview"
+    },
+    {
+      "id": "found_a_government",
+      "category": "politics",
+      "title": "Estabelecer um governo",
+      "summary": "Um operador, ou um residente elegível, funda o primeiro governo de um reino.",
+      "commands": [],
+      "task": "politics.bootstrap",
+      "blocks": [
+        {
+          "id": "journey_heading",
+          "type": "heading",
+          "text": "A fundação, em resumo"
+        },
+        {
+          "id": "journey",
+          "type": "diagram",
+          "alt": "Verifique quem pode fundar o governo, escolha a capital e a constituição permitidas, revise e depois inspecione o novo governo.",
+          "nodes": [
+            {
+              "id": "n0",
+              "label": "Verificar elegibilidade",
+              "item": "minecraft:book"
+            },
+            {
+              "id": "n1",
+              "label": "Escolher capital e termos",
+              "item": "minecraft:map"
+            },
+            {
+              "id": "n2",
+              "label": "Revisar as escolhas",
+              "item": "minecraft:writable_book"
+            },
+            {
+              "id": "n3",
+              "label": "Consultar o governo",
+              "item": "minecraft:golden_helmet"
+            }
+          ],
+          "edges": [
+            {
+              "from": "n0",
+              "to": "n1"
+            },
+            {
+              "from": "n1",
+              "to": "n2"
+            },
+            {
+              "from": "n2",
+              "to": "n3"
+            }
+          ]
+        },
+        {
+          "id": "text_0",
+          "type": "paragraph",
+          "text": "Um reino cívico nomeado pode existir sem governo. Estabelecer um governo é uma ação explícita de configuração; possuir um registro, ter reputação famosa ou comandar um grande exército de Recruits não cria o governo automaticamente."
+        },
+        {
+          "id": "text_1",
+          "type": "paragraph",
+          "text": "1. Abra Estabelecer um governo. Um operador escolhe o reino nomeado, um assentamento capital reconhecido, uma constituição instalada e um primeiro líder elegível. Com a fundação por residentes ativada (padrão), um jogador cuja residência cívica registrada esteja em um reino sem governo também pode fundá-lo; suas opções se limitam a esse reino, à sua residência como capital e a si mesmo como líder. Verificar se você pode fundar um governo explica o seu caso. Se for adequado, registre deliberadamente um local ausente usando as tarefas de assentamento."
+        },
+        {
+          "id": "text_2",
+          "type": "paragraph",
+          "text": "2. A residência cívica é um registro que você mesmo faz: defina seu ponto de renascimento dormindo em uma cama dentro do assentamento, permaneça no assentamento e abra Registrar minha residência em Tarefas do Reino (um operador ou um complemento também pode registrá-la). Apenas visitar, dormir ou negociar não define a residência, e nenhum dos livros a cria. O servidor verifica novamente o reino salvo da capital, a definição, o líder e, no caso de um residente, sua residência no momento de aplicar. Revise as quatro escolhas nomeadas e aplique uma vez. A fundação não reivindica território nativo nem concede cargos fora da constituição."
+        },
+        {
+          "id": "text_3",
+          "type": "paragraph",
+          "text": "3. Abra Visão Geral e Conselho para confirmar a sede e o líder. O perfil congela os termos constitucionais usados pelo governo. O líder pode nomear cargos e delegar permissões adequadas. Dados sociais existentes, reivindicações nativas, construções e posse de tropas não são recriados por esta etapa."
+        },
+        {
+          "id": "text_4",
+          "type": "paragraph",
+          "text": "Para transferir a capital mais tarde, use Mudar a capital tendo a autoridade atual para definir a capital e outro assentamento elegível. As referências de uma capital precisam ser encerradas antes que sua identidade seja reatribuída a outro lugar. Se o perfil de um governo estiver ausente após uma alteração de conteúdo, as ações governamentais afetadas ficam inativas; restaure a definição correta em vez de criar um governo duplicado."
+        },
+        {
+          "id": "text_5",
+          "type": "paragraph",
+          "text": "O MCA: Capitals desativa o governo nativo do MCA: Kingdoms. Use o sistema de governo do MCA: Capitals nesses servidores; instalá-lo não adiciona um segundo governo funcional do MCA: Kingdoms em paralelo."
+        }
+      ]
+    },
+    {
+      "id": "offices_and_permissions",
+      "task": "politics.read_council",
+      "category": "politics",
+      "title": "Nomear oficiais e delegar poderes",
+      "summary": "Conceda uma responsabilidade definida, não controle irrestrito de todos os sistemas.",
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Um cargo é uma função política definida. Seu ocupante pode ser um jogador elegível ou, para cargos compatíveis, um NPC adulto vivo e carregado com residência cívica confirmada. A constituição padrão permite dois cargos por pessoa em um governo. Maioridade ou residência desconhecidas bloqueiam a nomeação de um NPC; isso não justifica alterar a idade nem o lar do NPC."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "Abra Nomear um oficial e escolha o governo, a definição do cargo, a pessoa e qualquer jurisdição de assentamento nomeada. Remover um oficial deixa vago esse mesmo escopo definido; não exclui nem afasta a pessoa da vida comum."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "Um líder usa Autorizar uma responsabilidade política para conceder uma responsabilidade específica a um jogador nomeado e Revogar os mandatos de um jogador para retirar essas concessões. Cada ação posterior verifica a autoridade atual novamente. O servidor mantém as versões dos registros durante a revisão."
+        },
+        {
+          "id": "p4",
+          "type": "paragraph",
+          "text": "Use Conselho para verificar quem realmente tem autoridade. RATIFY significa permissão para assinar acordos por esse reino. RECOGNIZE diz respeito a instituições. REVIEW diz respeito a analisar solicitações. Isso é diferente de ser membro de uma guilda ou comandar uma facção de Recruits. O privilégio geral de um operador, por si só, não o torna signatário válido de tratados."
+        },
+        {
+          "id": "p5",
+          "type": "paragraph",
+          "text": "Nomear um NPC não altera seu nome próprio, profissão, família, rotina, necessidades, roupas nem IA. Uma ausência temporária ou um chunk não carregado não constitui vacância. Apenas um evento de morte confirmado e aplicável, uma remoção legal ou outra transição explícita de governo altera esses registros."
+        },
+        {
+          "id": "links",
+          "type": "links",
+          "links": [
+            {
+              "kind": "task",
+              "target": "politics.read_council",
+              "label": "Ler o conselho"
+            },
+            {
+              "kind": "task",
+              "target": "politics.appoint"
+            },
+            {
+              "kind": "task",
+              "target": "politics.delegate"
+            }
+          ]
+        }
+      ],
+      "commands": []
+    },
+    {
+      "id": "agreements",
+      "task": "politics.read_agreements",
+      "category": "politics",
+      "title": "Propor e assinar um acordo",
+      "summary": "Dois governos aprovam os mesmos termos de forma independente.",
+      "blocks": [
+        {
+          "id": "stages",
+          "type": "diagram",
+          "alt": "Um acordo é proposto por um reino, assinado por um representante autorizado de cada um dos dois reinos, em qualquer ordem, e entra em vigor assim que ambos assinam.",
+          "nodes": [
+            {
+              "id": "propose",
+              "label": "Propor",
+              "note": "O líder do primeiro reino ou quem detém a responsabilidade de propor"
+            },
+            {
+              "id": "sign_first",
+              "label": "Assinar",
+              "note": "Um titular com poder de ratificar de um governo assina os termos fixados"
+            },
+            {
+              "id": "sign_second",
+              "label": "Assinar",
+              "note": "O outro governo assina os mesmos termos"
+            },
+            {
+              "id": "active",
+              "label": "Em vigor",
+              "note": "Até expirar ou ser encerrado"
+            }
+          ],
+          "edges": [
+            {
+              "from": "propose",
+              "to": "sign_first"
+            },
+            {
+              "from": "sign_first",
+              "to": "sign_second",
+              "label": "em qualquer ordem"
+            },
+            {
+              "from": "sign_second",
+              "to": "active"
+            }
+          ]
+        },
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Você precisa de permissão para propor em nome do primeiro governo e de um governo contraparte definido e disponível. Comece pelo reconhecimento diplomático. Os acordos incluídos de hospitalidade, intercâmbio acadêmico, estatuto de ofícios/mercado e auxílio cívico exigem reconhecimento diplomático ativo para que seus termos adicionais entrem em vigor."
+        },
+        {
+          "id": "diagram",
+          "type": "image",
+          "texture": "mcakingdoms:textures/gui/guide/diplomacy.png",
+          "width": 192,
+          "height": 96,
+          "alt": "Os estandartes de dois reinos apontam para o mesmo pergaminho de acordo entre eles: ambos assinam os mesmos termos revisados.",
+          "caption": "Um acordo, assinado por ambos os reinos."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "1. Abra Propor um acordo, escolha os dois governos nomeados e uma definição de acordo disponível e redija termos claros. A proposta congela os termos redigidos e a duração. Use Ler acordos para inspecionar o resultado."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "2. O outro governo autorizado abre Assinar termos de acordo revisados e seleciona a proposta visível. A revisão inclui exatamente os termos atuais. O servidor verifica novamente a autoridade RATIFY, se os governos estão ativos, o prazo e os termos congelados."
+        },
+        {
+          "id": "p4",
+          "type": "paragraph",
+          "text": "3. Confirme que o acordo está ativo. Acordos ratificados tornam-se públicos; propostas não ratificadas permanecem visíveis apenas para as partes autorizadas. Um acordo é uma autorização política para as oportunidades que oferece, e não uma recompensa gratuita de itens, transferência de tropas, projeto de construção ou teletransporte."
+        },
+        {
+          "id": "p5",
+          "type": "paragraph",
+          "text": "Recusar rejeita uma proposta pelo lado destinatário. Retirar cancela uma proposta elegível ainda não concluída. Encerrar põe fim a um acordo conforme suas regras de autoridade. Leia o registro antes de escolher, pois a hospitalidade futura e outros serviços vinculados podem ser interrompidos. O vencimento pelo tempo de jogo também encerra termos com prazo determinado."
+        },
+        {
+          "id": "p6",
+          "type": "paragraph",
+          "text": "A revisão do acordo traz exatamente os termos atuais vinculados à proposta nomeada. Se aparecer uma mensagem de estado desatualizado, reabra a tarefa e revise novamente; nunca selecione outro registro apenas para contornar o aviso. Os comandos continuam sendo uma via técnica opcional e exigem o hash completo exibido na inspeção."
+        },
+        {
+          "id": "links",
+          "type": "links",
+          "links": [
+            {
+              "kind": "task",
+              "target": "politics.propose"
+            },
+            {
+              "kind": "task",
+              "target": "politics.sign"
+            },
+            {
+              "kind": "task",
+              "target": "politics.read_agreements"
+            }
+          ]
+        }
+      ],
+      "commands": []
+    },
+    {
+      "id": "petitions",
+      "category": "politics",
+      "title": "Solicitar por meio de uma petição",
+      "summary": "Uma solicitação pode ser analisada sem dar ao autor o poder de aprová-la.",
+      "body": [
+        "Abra a tarefa correspondente em Tarefas do Reino: Solicitar reconhecimento de instituição, Solicitar uma honraria ou Solicitar uma apresentação diplomática. Cada tarefa pede apenas o alvo real, o indicado, a construção, o assentamento, a contraparte e a justificativa. As opções nomeadas substituem o antigo formulário político compartilhado.",
+        "As petições são privadas para as partes envolvidas e para a autoridade revisora. Uma solicitação não reconhece imediatamente uma instituição, não concede uma honraria, não transfere um reino nem firma um tratado. Ela aguarda análise e uma decisão registrada.",
+        "Um revisor independente autorizado pode analisar, aprovar ou rejeitar apresentando um motivo. Nem o solicitante nem o indicado à honraria podem aprovar a própria petição. A aprovação verifica novamente as evidências originais, incluindo a construção real de uma instituição proposta. Se as circunstâncias mudaram, corrija o pré-requisito ou envie uma nova solicitação devidamente revisada; a aprovação não substitui evidências ausentes.",
+        "Uma indicação a honraria gera uma condecoração discricionária, visivelmente diferente de um comprovante de serviço concluído. Uma apresentação familiar cria a oportunidade de enviar uma solicitação diplomática comum, e não consentimento automático para um tratado.",
+        "Retirar está disponível para solicitações pendentes elegíveis. Solicitações expiradas ou já decididas mantêm seu histórico. Consulte Petições e Histórico para entender o resultado em vez de enviar duplicatas repetidamente; o governo padrão limita o número de petições simultâneas por jogador e por reino.",
+        "Petições de patrocínio de encomendas estão desativadas no momento, mesmo que você tenha comprovante de conclusão. Use os fluxos separados de oficina remunerada e honrarias onde estiverem disponíveis; comprovantes não desbloqueiam petições de encomenda."
+      ],
+      "commands": [],
+      "task": "politics.read_petitions"
+    },
+    {
+      "id": "institutions_and_honors",
+      "category": "politics",
+      "title": "Reconhecer locais e honrar serviços",
+      "summary": "O reconhecimento oficial registra um local ou uma condecoração real; ele não cria nenhum dos dois.",
+      "body": [
+        "Uma instituição é um local cívico reconhecido oficialmente. Os tipos de estatuto disponíveis vêm das definições instaladas. O reconhecimento exige evidência real de uma construção elegível, autoridade política atual e a jurisdição correta do assentamento. Ficar diante de uma placa qualquer não a transforma em uma oficina ou instituição válida.",
+        "Use Reconhecer uma construção cívica e selecione o local onde você está ou para onde está olhando, o governo e a definição de instituição disponível. Inspecione as instituições depois. Uma instituição reconhecida pode abrigar um capítulo de guilda com estatuto próprio e um contato nomeado; esses continuam sendo registros distintos.",
+        "Suspender o reconhecimento interrompe deliberadamente os serviços políticos ativos da instituição sem apagar seu histórico. Revalidar verifica o mesmo local original antes de restaurar o reconhecimento, sem se vincular silenciosamente a uma construção substituta vizinha. A ausência de um provedor de construções pode suspender as verificações em vez de inventar validade.",
+        "As honrarias registram o motivo pelo qual uma pessoa foi condecorada. Uma honraria discricionária autorizada inclui uma justificativa; uma honraria conquistada por serviço vem de uma conclusão específica salva. Nenhuma delas concede um cargo automaticamente, altera a história familiar nem adiciona comando militar. Revogar uma honraria altera sua validade política e mantém o registro histórico.",
+        "Inspecione a aba correspondente antes de revogar ou suspender. Essas alterações podem afetar serviços dependentes, mesmo sem remover a construção real, o NPC ou o inventário."
+      ],
+      "commands": [],
+      "task": "politics.read_institutions"
+    },
+    {
+      "id": "succession_and_houses",
+      "category": "politics",
+      "title": "Planejar a sucessão antes de deixar o cargo",
+      "summary": "Um sucessor nomeado é uma escolha legal, não herança familiar automática.",
+      "body": [
+        "O líder atual abre Nomear um sucessor e escolhe uma pessoa elegível nomeada. Use Ler visão geral para confirmar a pessoa antes de escolher Abdicar da liderança. Nomear alguém não equivale a empossá-lo imediatamente.",
+        "A abdicação deixa a liderança vaga. Um governo entre governantes está em interregno, ou seja, sem líder atual. O sucessor nomeado ou um operador autorizado pode confirmar explicitamente a sucessão; a elegibilidade é verificada novamente. A capital, a identidade do reino e os tratados ativos continuam, enquanto antigos mandatos delegados não sobrevivem automaticamente a uma vacância de liderança.",
+        "A morte confirmada de um NPC pode deixar um cargo vago. Descarregamento de chunks, ausência temporária e morte ou renascimento de um jogador não empossam automaticamente outro governante. Sob a lei padrão, Apenas manual, uma vacância sem sucessor nomeado exige o reparo de operador suportado ou uma regra eleitoral adotada explicitamente, e nada tenta adivinhar um herdeiro pelos laços familiares. Um reino que adota uma lei de linhagem consulta, em vez disso, os registros familiares do MCA: veja Leis de sucessão e herdeiros.",
+        "Use a ação de Casa (Registrar uma casa política) para registrar o nome de uma casa, seu lema e um membro selecionado explicitamente para um governo. Trata-se de um registro político, não de um editor de sobrenomes nem de um sistema genealógico. O casamento, por si só, nunca transfere o reino.",
+        "Eleições e regência temporária são explicadas em Um mundo em evolução. Elas exigem uma regra adotada e usam tarefas próprias em Tarefas do Reino. Durante uma regência ativa, o sucessor nomeado é preservado; encerre essa regência segundo suas regras antes de tentar substituir o arranjo de sucessão protegido."
+      ],
+      "commands": [],
+      "task": "politics.read_overview"
+    },
+    {
+      "id": "dynasty_succession",
+      "category": "politics",
+      "title": "Leis de sucessão e herdeiros",
+      "summary": "A lei de um reino decide sua próxima vacância; Apenas manual, o padrão, não altera nada.",
+      "body": [
+        "Todo governo começa com a lei Apenas manual: uma vacância aguarda os oficiais, exatamente como antes. O líder ou um operador pode adotar outra lei com Adotar uma lei de sucessão, mas não enquanto uma sucessão estiver em andamento. Na página do Reino, Sucessão mostra a lei vigente e a sucessão em curso; os membros da corte também veem quem assumiria agora e por quê.",
+        "Herdeiro designado, depois linhagem coloca o sucessor nomeado em primeiro lugar e, em seguida, filhos, netos e irmãos do governante conforme registrados na árvore genealógica do MCA. Herança igualitária consulta os mesmos parentes sem um sucessor nomeado. Confirmação do conselho adiciona a confirmação do conselho. Monarquia eletiva deixa cada vacância para as eleições do governo. Os parentes seguem uma ordem fixa por pessoa, pois o MCA não registra ordem de nascimento: nada é aleatório e nenhum gênero é considerado.",
+        "Quando a morte do governante é observada, ou quando o governante abdica ou é removido, uma sucessão é aberta e decidida em poucos segundos. Um herdeiro NPC que seja residente adulto do reino é empossado. A um herdeiro jogador, a coroa é oferecida e ele responde com Responder a uma coroa oferecida. Um herdeiro menor de idade aguarda sob regência até ter a maioridade verificada: um pai ou mãe jogador vivo governa como regente quando a regra de transição do reino permite regências; caso contrário, um operador nomeia um regente.",
+        "Um governante eleito nunca é substituído por linhagem, e um sucessor eleito pelo governo sempre tem prioridade. Quando não é possível verificar as evidências, como um aldeão em área não carregada ou um registro familiar ausente, a sucessão aguarda em vez de adivinhar e tenta novamente quando puder. Revisar uma sucessão permite que um oficial ou operador consulte a lei novamente ou deixe a sucessão a cargo dos oficiais. Reinos cuja coroa é governada pelo MCA Capitals nunca são decididos aqui."
+      ],
+      "commands": [
+        "/kingdoms dynasty status <kingdom>"
+      ],
+      "task": "dynasty.court"
+    },
+    {
+      "id": "court_titles_and_claims",
+      "category": "politics",
+      "title": "Títulos da corte, reivindicações e luto",
+      "summary": "Os títulos são cerimoniais; uma reivindicação só altera a sucessão mediante decisão registrada da coroa.",
+      "body": [
+        "Um oficial com a responsabilidade Conceder honrarias outorga títulos da corte com Conceder título da corte. Cada reino nomeia seus títulos em seu próprio estilo. Um título é cerimonial: não concede cargo, permissão, comando de Recruits nem privilégio de Crime. Um jogador precisa aceitar o título oferecido primeiro e pode renunciar a ele com honra; um título territorial vincula-se a um assentamento do reino.",
+        "Quem está na linha de sucessão pode renunciar ao seu lugar. Um jogador pode apresentar uma reivindicação à coroa: contestar a ordem, pedir reconhecimento como membro da casa governante ou solicitar de volta um lugar ao qual renunciou. A decisão cabe a um oficial com poder de nomeação ou a um operador, nunca ao requerente. Toda decisão fica registrada, e uma reivindicação indeferida pode ser reapresentada após um período de espera.",
+        "A legitimidade é uma leitura da pretensão do governante com base em alguns registros objetivos: como foi empossado, um vínculo familiar verificado, a confirmação do conselho, acordos em vigor, um conselho preenchido e contestações abertas. Ela não altera nenhuma autoridade. A corte vê os motivos; todos os demais veem apenas o nível.",
+        "Quando a morte de um governante é observada, o reino guarda luto por um dia: suas páginas registram o fato e seus estandartes escurecem. Nada muda em aldeões ou jogadores. Um memorial registra cada reinado encerrado por morte ou abdicação."
+      ],
+      "commands": [],
+      "task": "dynasty.court"
+    },
+    {
+      "id": "heraldry_and_charters",
+      "category": "politics",
+      "title": "Estandartes, selos e cartas",
+      "summary": "Uma carta só é oficial enquanto o registro mantiver o que ela comprova.",
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Estandartes do Reino, Escudos Heráldicos e Quadros de Avisos da Corte representam o reino do local onde são colocados: o assentamento em que estão ou, fora de assentamentos, a residência de quem os posicionou. Eles exibem as cores e o emblema do reino, e o líder define as cores com Escolher cores do seu reino. Use um Quadro de Avisos da Corte para ler as proclamações mais recentes e os registros públicos do reino."
+        },
+        {
+          "id": "diagram",
+          "type": "image",
+          "texture": "mcakingdoms:textures/gui/guide/heraldry_charter.png",
+          "width": 192,
+          "height": 96,
+          "alt": "O estandarte do reino, depois uma prensa de selos e então uma carta com selo vermelho: uma carta é selada na prensa para um registro do reino.",
+          "caption": "Brasão, prensa de selos, carta selada."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "Um oficial sela uma carta em uma prensa de selos: segure uma carta em branco a até 4 blocos da prensa e abra Selar uma carta. Uma proclamação exige Conceder honrarias, uma nomeação de cargo exige Nomear oficiais e um tratado exige Ratificar acordos; o líder sela a fundação. O registro grava o documento primeiro; só então a carta o carrega."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "Use uma carta, ou abra Inspecionar uma carta, para consultar o registro. Ela consta como oficial enquanto o que comprova permanecer válido, oficial mas histórica quando isso não estiver mais em vigor, revogada após Revogar documento selado e não verificada quando nenhum registro selado corresponder a ela, como em uma cópia alterada ou vinda de outro mundo. Uma carta comprova um registro; ela nunca concede autoridade por si só."
+        },
+        {
+          "id": "p_recover",
+          "type": "paragraph",
+          "text": "O registro grava um documento selado antes que a carta em sua mão o carregue, e a carta é confirmada quando os seus dados de jogador são salvos. Se o servidor parar nesse intervalo, o registro continua lá e nenhuma carta o carrega: segure uma carta em branco e use Recuperar uma carta, que grava nela o mesmo registro, nunca um novo. Recuperar uma carta também cria, em uma prensa de selos, uma cópia explícita de um registro que outra carta já carrega; todas as cópias exibem o mesmo conteúdo e são revogadas juntas. A revogação funciona mesmo quando novas selagens estão desativadas."
+        },
+        {
+          "id": "recipe_kingdom_banner",
+          "type": "recipe",
+          "recipe": "mcakingdoms:kingdom_banner",
+          "output": "mcakingdoms:kingdom_banner"
+        },
+        {
+          "id": "recipe_heraldic_shield",
+          "type": "recipe",
+          "recipe": "mcakingdoms:heraldic_shield",
+          "output": "mcakingdoms:heraldic_shield"
+        },
+        {
+          "id": "recipe_court_noticeboard",
+          "type": "recipe",
+          "recipe": "mcakingdoms:court_noticeboard",
+          "output": "mcakingdoms:court_noticeboard"
+        },
+        {
+          "id": "recipe_seal_press",
+          "type": "recipe",
+          "recipe": "mcakingdoms:seal_press",
+          "output": "mcakingdoms:seal_press"
+        },
+        {
+          "id": "recipe_kingdom_charter",
+          "type": "recipe",
+          "recipe": "mcakingdoms:kingdom_charter",
+          "output": "mcakingdoms:kingdom_charter"
+        }
+      ],
+      "commands": [],
+      "task": "documents.inspect"
+    },
+    {
+      "id": "read_political_history",
+      "category": "politics",
+      "title": "Ler o histórico e registros privados",
+      "summary": "Uma entrada do histórico informa o que foi confirmado e quem pode vê-la.",
+      "body": [
+        "Abra a aba Histórico na tela do reino. As entradas mostram uma ação política registrada, o dia de jogo em que ocorreu, a autoria e o estado atual. O histórico é somente leitura; selecionar uma entrada não repete a ação original.",
+        "Atual significa que o resultado registrado ainda mantém essa validade. Substituído significa que uma decisão posterior o substituiu ou avançou seu estado. Expirado significa que seu efeito por tempo limitado terminou. O evento antigo permanece no histórico mesmo quando seu efeito atual muda.",
+        "Fatos públicos podem ficar amplamente visíveis. Petições privadas restringem-se às pessoas envolvidas e aos revisores atualmente autorizados; acordos não ratificados restringem-se às partes envolvidas. Votos individuais são privados ao eleitor. Conhecer o nome de um registro ou morar no mesmo assentamento não lhe dá direito de ler um registro privado.",
+        "O servidor grava as decisões confirmadas antes de publicar o aviso correspondente. Isso garante comportamento estável em reenvios e reinicializações, mas o histórico não promete que todo mod opcional mantenha um segundo arquivo. A versão suportada de Townstead não possui um adaptador separado para arquivo de Crônicas.",
+        "Para um resultado alterado ou contestado, use o registro ativo atual e o caminho legal de revisão, encerramento ou recuperação. Apagar um arquivo de histórico não é um modo seguro de desfazer uma ação: um pagamento de missão, transferência de tropas ou estado salvo de outro provedor já pode existir."
+      ],
+      "commands": [
+        "/kingdoms politics inspect \"<kingdom name>\" history"
+      ],
+      "task": "politics.read_history"
+    },
+    {
+      "id": "political_notices_and_badges",
+      "category": "politics",
+      "title": "Avisos políticos e insígnias de cargo",
+      "summary": "Avisos opcionais de momentos políticos públicos e uma linha identificando oficiais próximos.",
+      "keywords": [
+        "aviso",
+        "insígnia",
+        "anúncio",
+        "memorial",
+        "cargo"
+      ],
+      "commands": [],
+      "blocks": [
+        {
+          "id": "text_0",
+          "type": "paragraph",
+          "text": "Os avisos políticos informam sobre momentos públicos do registro político confirmado: a fundação de um governo, um líder ou oficial assumindo um cargo, um cargo ficando vago e um memorial quando a morte de um oficial é confirmada. Cada momento é exibido uma única vez, em termos neutros: cada cargo mantém o nome dado por sua constituição, e ninguém é descrito como coroado. Os avisos vêm desativados até que você os ative."
+        },
+        {
+          "id": "text_1",
+          "type": "paragraph",
+          "text": "Abra Opções em Tarefas do Reino e escolha a aba Política. Avisos políticos: Desativado não exibe nada, Linha no chat adiciona uma linha ao chat e Chat e banner também exibe um banner curto na tela. Nenhum som é reproduzido e nada interrompe o que você está fazendo; a linha no chat é a versão em texto do banner."
+        },
+        {
+          "id": "text_2",
+          "type": "paragraph",
+          "text": "Apenas fatos públicos são anunciados. Mandatos privados, propostas, votos e consentimentos nunca são exibidos. Um cargo local é anunciado somente aos jogadores que conhecem o respectivo assentamento. Quem está apenas offline ou em uma área não carregada nunca é dado como morto."
+        },
+        {
+          "id": "text_3",
+          "type": "paragraph",
+          "text": "As insígnias de cargo são uma pequena linha acima de um ocupante de cargo público perto de você indicando seu cargo: ♛ marca um líder, ⚑ marca outro cargo e +N indica quantos outros cargos a pessoa acumula. O nome próprio, nome personalizado, skin e equipamento da pessoa nunca mudam, e nenhum cargo é deduzido pelo nome. As insígnias acompanham nomeações, remoções e sucessões, e desaparecem quando a pessoa sai do seu campo de visão ou você se desconecta. A aba Política permite ocultá-las ou definir a distância em que aparecem (de 4 a 48 blocos; padrão de 16)."
+        },
+        {
+          "id": "text_4",
+          "type": "paragraph",
+          "text": "Os seletores de pessoas em Tarefas do Reino e a lista do conselho também indicam os cargos públicos de cada pessoa. Um operador do servidor pode desativar avisos ou insígnias para todos; nesse caso, essas opções não terão nada a exibir."
+        },
+        {
+          "id": "more",
+          "type": "links",
+          "links": [
+            {
+              "kind": "guide",
+              "target": "offices_and_permissions"
+            },
+            {
+              "kind": "guide",
+              "target": "read_political_history"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "steward_briefings",
+      "category": "politics",
+      "title": "Informes do intendente e cartas do conselho",
+      "summary": "Informes tranquilos e não vinculantes ao assumir liderança ou regência, entregues por um NPC elegível ou pelo seu Diário.",
+      "keywords": [
+        "intendente",
+        "informe",
+        "regência",
+        "carta"
+      ],
+      "commands": [],
+      "blocks": [
+        {
+          "id": "text_0",
+          "type": "paragraph",
+          "text": "Quando você assume como líder ou regente por meio de fundação, eleição, sucessão ou nomeação confirmada (ou recebe um único resumo de atualização ao migrar de versão), seu intendente ou o escrivão do conselho prepara um informe por mandato. Intendentes NPCs adultos e elegíveis se aproximam pacificamente durante o dia em segurança dentro de assentamentos carregados; caso não estejam disponíveis ou um jogador ocupe o cargo de intendente, uma carta discreta do conselho aguarda no seu Diário sem se passar por um jogador."
+        },
+        {
+          "id": "text_1",
+          "type": "paragraph",
+          "text": "O relatório exibe dados atualizados, somente leitura, de decisões do conselho, saldos do tesouro, petições abertas e trabalhos financiados, com atalho para um próximo passo recomendado e até dois itens em Outros assuntos. Informes privados e recomendações se encerram imediatamente se o seu cargo ou regência expirar."
+        },
+        {
+          "id": "text_2",
+          "type": "paragraph",
+          "text": "Adiar ou ignorar um intendente não muda nada, não gasta nada e nunca concede consentimento. Use Modo de orientação do intendente ou abra as opções de {key:tasks} em Política para alternar entre Abordar pessoalmente, Somente cartas e Silencioso (o acesso manual ao Diário permanece sempre disponível)."
+        },
+        {
+          "id": "more",
+          "type": "links",
+          "links": [
+            {
+              "kind": "task",
+              "target": "steward.briefing"
+            },
+            {
+              "kind": "task",
+              "target": "steward.preferences"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

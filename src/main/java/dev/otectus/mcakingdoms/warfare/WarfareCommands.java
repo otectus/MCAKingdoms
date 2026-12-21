@@ -30,29 +30,37 @@ public final class WarfareCommands {
                     var company = WarfareStateData.get(server).current().companies.get(UuidArgument.getUuid(c, "company"));
                     String role = ResourceLocationArgument.getId(c, "role").toString();
                     if (!WarfareConfig.enabled() || company == null || !(person instanceof net.minecraft.world.entity.npc.Villager v)
-                            || !RoleCatalog.profile(role, 1).id().equals(role)) throw new IllegalArgumentException("Invalid company, resident or role.");
+                            || !RoleCatalog.profile(role, 1).id().equals(role)) throw dev.otectus.mcakingdoms.interaction.Keyed.refuse(
+                                    "warfare.mcakingdoms.command.invalid_lease", "Invalid company, resident or role.");
                     var result = dev.otectus.mcakingdoms.warfare.service.ResidentServiceBridge.leaseResident(
                             server, v, company.homeSettlementId(), company.id(), role);
-                    if (!result.ok()) throw new IllegalArgumentException(result.fallbackMessage());
-                    return "Leased " + result.value().displayName() + " to " + company.name();
+                    if (!result.ok()) throw result.reasonKey().isEmpty()
+                            ? new IllegalArgumentException(result.fallbackMessage())
+                            : dev.otectus.mcakingdoms.interaction.Keyed.refuse(result.reasonKey(), result.fallbackMessage());
+                    return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.leased",
+                            "Leased %s to %s", result.value().displayName(), company.name());
                 }))))));
         root.then(Commands.literal("dismiss").requires(source -> source.hasPermission(2))
                 .then(Commands.argument("resident", UuidArgument.uuid()).executes(c -> run(c, () -> {
                     if (!dev.otectus.mcakingdoms.warfare.service.ResidentServiceBridge.releaseResident(
                             c.getSource().getServer(), UuidArgument.getUuid(c, "resident")))
-                        throw new IllegalArgumentException("No active lease could be released.");
-                    return "Resident released from service.";
+                        throw dev.otectus.mcakingdoms.interaction.Keyed.refuse(
+                                "warfare.mcakingdoms.command.no_lease", "No active lease could be released.");
+                    return dev.otectus.mcakingdoms.interaction.Keyed.text(
+                            "warfare.mcakingdoms.command.released", "Resident released from service.");
                 }))));
         root.then(Commands.literal("here").executes(c -> run(c, () -> {
             var player = c.getSource().getPlayerOrException();
             WarfareRuntime.get(player.getServer()).here(player).forEach(line -> player.sendSystemMessage(dev.otectus.mcakingdoms.interaction.Keyed.component(line)));
-            return "Campaigns and accords use /kingdoms warfare. Temporary orders use /kingdoms mobilization; civilian work uses /kingdoms contract.";
+            return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.here_footer",
+                    "Campaigns and accords use /kingdoms warfare. Temporary orders use /kingdoms mobilization; civilian work uses /kingdoms contract.");
         })));
         root.then(Commands.literal("inspect").then(dev.otectus.mcakingdoms.interaction.NamedTargets.argument("settlement","settlement").executes(c -> run(c, () -> {
             var player = c.getSource().getPlayerOrException();
             WarfareRuntime.get(player.getServer()).view(player, dev.otectus.mcakingdoms.interaction.NamedTargets.uuid(c,"settlement","settlement"))
                     .forEach(line -> player.sendSystemMessage(dev.otectus.mcakingdoms.interaction.Keyed.component(line)));
-            return "Control history inspection complete.";
+            return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.inspect_complete",
+                    "Control history inspection complete.");
         }))));
         root.then(Commands.literal("map_here").requires(s -> s.hasPermission(2))
                 .then(Commands.argument("kingdom", ResourceLocationArgument.id()).executes(c -> run(c, () ->
@@ -67,7 +75,8 @@ public final class WarfareCommands {
         root.then(Commands.literal("campaigns").then(dev.otectus.mcakingdoms.interaction.NamedTargets.argument("settlement","settlement").executes(c -> run(c, () -> {
             var player = c.getSource().getPlayerOrException();
             CampaignService.get(player.getServer()).page(player, dev.otectus.mcakingdoms.interaction.NamedTargets.uuid(c,"settlement","settlement")).forEach(s -> player.sendSystemMessage(dev.otectus.mcakingdoms.interaction.Keyed.component(s)));
-            return "Political campaign and settlement decisions.";
+            return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.campaigns_footer",
+                    "Political campaign and settlement decisions.");
         }))));
         var declare = Commands.literal("declare");
         for (CampaignState.Goal goal : CampaignState.Goal.values())
@@ -107,29 +116,36 @@ public final class WarfareCommands {
         // Native Warfare 0.5.0 player parity subcommands
         root.then(Commands.literal("polities").executes(c -> run(c, () -> {
             var state = WarfareStateData.get(c.getSource().getServer()).current();
-            return "Native polities: " + state.polities.size() + ", active wars: "
-                    + state.wars.values().stream().filter(w -> w.phase() != DiplomacyModel.WarPhase.CLOSED).count()
-                    + ", revision: " + state.revision;
+            return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.polities",
+                    "Native polities: %s, active wars: %s, revision: %s",
+                    state.polities.size(),
+                    state.wars.values().stream().filter(w -> w.phase() != DiplomacyModel.WarPhase.CLOSED).count(),
+                    state.revision);
         })));
         root.then(Commands.literal("companies").executes(c -> run(c, () -> {
             var player = c.getSource().getPlayerOrException();
             var state = WarfareStateData.get(player.getServer()).current();
             long owned = state.companies.values().stream()
                     .filter(comp -> player.hasPermissions(2) || player.getUUID().equals(comp.commanderId())).count();
-            return "Authorized field companies: " + owned + " of " + state.companies.size();
+            return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.companies",
+                    "Authorized field companies: %s of %s", owned, state.companies.size());
         })));
         root.then(Commands.literal("career").executes(c -> run(c, () -> {
             var player = c.getSource().getPlayerOrException();
             var car = WarfareStateData.get(player.getServer()).current().careers.get(player.getUUID());
-            return car == null ? "Not currently enlisted in native service."
-                    : "Rank " + car.rank().name() + ", merit " + car.meritPoints()
-                    + ", active=" + car.activeDuty() + ", borrowedGear=" + car.borrowedEquipmentOutstanding();
+            return car == null
+                    ? dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.career_none",
+                            "Not currently enlisted in native service.")
+                    : dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.career",
+                            "Rank %s, merit %s, active=%s, borrowedGear=%s",
+                            car.rank().name(), car.meritPoints(), car.activeDuty(), car.borrowedEquipmentOutstanding());
         })));
         root.then(Commands.literal("companions").executes(c -> run(c, () -> {
             var rows = CompanionHealthService.auditAll(c.getSource().getServer());
             long active = rows.stream().filter(r -> r.status() == CompanionHealthService.HealthStatus.ACTIVE).count();
             long refused = rows.stream().filter(r -> r.status() == CompanionHealthService.HealthStatus.REFUSED_UNSUPPORTED).count();
-            return "Companion bridges audited: " + rows.size() + " (active=" + active + ", refused=" + refused + ")";
+            return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.companions",
+                    "Companion bridges audited: %s (active=%s, refused=%s)", rows.size(), active, refused);
         })));
 
         // Audited operator inspection & repair commands (§12, M6)
@@ -137,13 +153,17 @@ public final class WarfareCommands {
                 .then(Commands.argument("polity", UuidArgument.uuid()).executes(c -> run(c, () -> {
                     UUID pid = UuidArgument.getUuid(c, "polity");
                     var trace = WarfareStateData.get(c.getSource().getServer()).current().plannerTraces.get(pid);
-                    return trace == null ? "No planner trace recorded for " + pid
-                            : "Chosen=" + trace.chosenAction().name() + " utility=" + Math.round(trace.chosenUtility())
-                            + " lead=" + trace.consecutiveOffensiveLead() + " dayTick=" + trace.simTick();
+                    return trace == null
+                            ? dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.trace_none",
+                                    "No planner trace recorded for %s", pid.toString())
+                            : dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.trace",
+                                    "Chosen=%s utility=%s lead=%s dayTick=%s",
+                                    trace.chosenAction().name(), Math.round(trace.chosenUtility()),
+                                    trace.consecutiveOffensiveLead(), trace.simTick());
                 }))));
         root.then(Commands.literal("pause").requires(s -> s.hasPermission(2)).executes(c -> run(c, () -> {
             var data = WarfareStateData.get(c.getSource().getServer());
-            if (!data.writable()) return "Store is read-only.";
+            if (!data.writable()) return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.store_readonly", "Store is read-only.");
             WarfareState next = data.snapshot();
             next.clock.setPaused(true);
             next.revision = Math.addExact(next.revision, 1L);
@@ -153,7 +173,7 @@ public final class WarfareCommands {
         })));
         root.then(Commands.literal("resume").requires(s -> s.hasPermission(2)).executes(c -> run(c, () -> {
             var data = WarfareStateData.get(c.getSource().getServer());
-            if (!data.writable()) return "Store is read-only.";
+            if (!data.writable()) return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.store_readonly", "Store is read-only.");
             WarfareState next = data.snapshot();
             next.clock.setPaused(false);
             next.revision = Math.addExact(next.revision, 1L);
@@ -165,7 +185,7 @@ public final class WarfareCommands {
                 .then(Commands.argument("ticks", IntegerArgumentType.integer(1, 72000)).executes(c -> run(c, () -> {
                     int ticks = IntegerArgumentType.getInteger(c, "ticks");
                     var data = WarfareStateData.get(c.getSource().getServer());
-                    if (!data.writable()) return "Store is read-only.";
+                    if (!data.writable()) return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.store_readonly", "Store is read-only.");
                     WarfareState next = data.snapshot();
                     next.clock.step(ticks);
                     DiplomacyEngine.tickDiplomacy(next);
@@ -177,9 +197,9 @@ public final class WarfareCommands {
         root.then(Commands.literal("migrate").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("preview").executes(c -> run(c, () -> {
                     var rep = WarfareMigrationService.previewMigration(c.getSource().getServer());
-                    return "Migration preview: writable=" + rep.writableTarget()
-                            + ", pendingNew=" + rep.newlyImported()
-                            + ", alreadyImported=" + rep.alreadyImported();
+                    return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.migrate_preview",
+                            "Migration preview: writable=%s, pendingNew=%s, alreadyImported=%s",
+                            rep.writableTarget(), rep.newlyImported(), rep.alreadyImported());
                 })))
                 .then(Commands.literal("apply")
                         .then(Commands.argument("revision", LongArgumentType.longArg(0))
@@ -187,21 +207,23 @@ public final class WarfareCommands {
                                     long rev = LongArgumentType.getLong(c, "revision");
                                     String reason = StringArgumentType.getString(c, "reason");
                                     var rep = WarfareMigrationService.applyMigration(c.getSource().getServer(), rev, reason);
-                                    return "Migration applied: newlyImported=" + rep.newlyImported()
-                                            + ", alreadyImported=" + rep.alreadyImported()
-                                            + ", rev=" + rep.resultingRevision();
+                                    return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.migrate_applied",
+                                            "Migration applied: newlyImported=%s, alreadyImported=%s, rev=%s",
+                                            rep.newlyImported(), rep.alreadyImported(), rep.resultingRevision());
                                 }))))));
         root.then(Commands.literal("orphans").requires(s -> s.hasPermission(2)).executes(c -> run(c, () -> {
             var s = WarfareStateData.get(c.getSource().getServer()).current();
             long brokenSites = s.sites.values().stream().filter(site -> !site.physicalMarkerPresent()).count();
             long danglingOrders = s.fieldOrders.values().stream().filter(o -> !s.companies.containsKey(o.companyId())).count();
-            return "Orphan audit: relocatedSites=" + brokenSites + ", danglingOrders=" + danglingOrders;
+            return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.orphans",
+                    "Orphan audit: relocatedSites=%s, danglingOrders=%s", brokenSites, danglingOrders);
         })));
         root.then(Commands.literal("tickets").requires(s -> s.hasPermission(2)).executes(c -> run(c, () -> {
             var s = WarfareStateData.get(c.getSource().getServer()).current();
             long activeEdits = s.worldEdits.values().stream().filter(w -> !w.restored()).count();
             long activeJournals = s.journal.values().stream().filter(j -> j.stage() != WarfareState.JournalStage.FINALIZED).count();
-            return "Ticket/journal audit: activeWorldEdits=" + activeEdits + ", openJournals=" + activeJournals;
+            return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.tickets",
+                    "Ticket/journal audit: activeWorldEdits=%s, openJournals=%s", activeEdits, activeJournals);
         })));
         root.then(Commands.literal("validate").requires(s -> s.hasPermission(2)).executes(c -> run(c, () -> {
             var data = WarfareStateData.get(c.getSource().getServer());
@@ -211,9 +233,9 @@ public final class WarfareCommands {
         })));
         root.then(Commands.literal("export-report").requires(s -> s.hasPermission(2)).executes(c -> run(c, () -> {
             var s = WarfareStateData.get(c.getSource().getServer()).current();
-            return "Report[rev=" + s.revision + ",tick=" + s.clock.simTick()
-                    + ",polities=" + s.polities.size() + ",wars=" + s.wars.size()
-                    + ",sieges=" + s.sieges.size() + ",history=" + s.history.size() + "]";
+            return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.export_report",
+                    "Report[rev=%s,tick=%s,polities=%s,wars=%s,sieges=%s,history=%s]",
+                    s.revision, s.clock.simTick(), s.polities.size(), s.wars.size(), s.sieges.size(), s.history.size());
         })));
         root.then(Commands.literal("return-stuck").requires(s -> s.hasPermission(2))
                 .then(Commands.argument("revision", LongArgumentType.longArg(0))

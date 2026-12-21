@@ -33,6 +33,28 @@ public final class AudienceSessionStore {
 
     public record CheckHandle(UUID operationId, UUID viewerId, String ownerKind, String taskId, String recordRef, String summary) { }
 
+    public static final class TaskDraft {
+        public final String taskId;
+        public final String returnCategoryId;
+        public final String returnSubjectKey;
+        public final Map<String, String> values = new LinkedHashMap<>();
+        public final Set<String> multiSelection = new LinkedHashSet<>();
+        public int fieldIndex;
+        public int page;
+        public String search = "";
+        public TaskWorkflowService.ReviewSnapshot review;
+        public boolean editingSingleField;
+
+        public TaskDraft(String taskId, String returnCategoryId, String returnSubjectKey, Map<String, String> prefill) {
+            this.taskId = Objects.requireNonNull(taskId);
+            this.returnCategoryId = returnCategoryId == null ? "" : returnCategoryId;
+            this.returnSubjectKey = returnSubjectKey == null ? "root" : returnSubjectKey;
+            if (prefill != null) {
+                this.values.putAll(prefill);
+            }
+        }
+    }
+
     public static final class Session {
         public final UUID sessionId;
         public final UUID viewerId;
@@ -42,8 +64,14 @@ public final class AudienceSessionStore {
         public long lastActiveTick;
         public String activeCategoryId = "";
         public String activeSubjectKey = "root";
+        public Map<String, String> activeParams = Map.of();
+        public UUID focusedSettlementId;
+        public TaskDraft activeTask;
         public final Deque<NavState> history = new ArrayDeque<>();
         public final Map<UUID, BoundChoice> choices = new LinkedHashMap<>();
+        public long prevSwitchRevision = -1L;
+        public final Map<UUID, BoundChoice> prevSwitchChoices = new LinkedHashMap<>();
+        public final Set<UUID> committedOperations = new LinkedHashSet<>();
 
         public Session(UUID sessionId, UUID viewerId, UUID speakerId, String dimension, long now) {
             this.sessionId = sessionId;
@@ -51,6 +79,17 @@ public final class AudienceSessionStore {
             this.speakerId = speakerId;
             this.dimension = dimension;
             this.lastActiveTick = now;
+        }
+
+        public boolean markCommitted(UUID opId) {
+            if (opId == null) return true;
+            if (!committedOperations.add(opId)) return false;
+            while (committedOperations.size() > 128) {
+                var it = committedOperations.iterator();
+                it.next();
+                it.remove();
+            }
+            return true;
         }
     }
 

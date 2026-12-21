@@ -1,0 +1,511 @@
+{
+  "schema": 2,
+  "entries": [
+    {
+      "id": "start_here",
+      "task": "*",
+      "category": "basics",
+      "title": "Comece por aqui",
+      "summary": "Uma primeira sessão tranquila, sem precisar de cargo, exército ou guilda.",
+      "keywords": [
+        "começar",
+        "primeiros passos",
+        "novo jogador",
+        "tutorial",
+        "ajuda"
+      ],
+      "blocks": [
+        {
+          "id": "intro",
+          "type": "paragraph",
+          "text": "MCA: Kingdoms dá aos assentamentos nomes permanentes e identidades de reino. Também oferece serviço voluntário em guildas, governos, diplomacia e eventos militares e de mundo opcionais. Você pode explorar, negociar, construir e ajudar pessoas sem governar nada nem entrar para um exército."
+        },
+        {
+          "id": "first_steps_heading",
+          "type": "heading",
+          "text": "Seus primeiros passos"
+        },
+        {
+          "id": "first_steps",
+          "type": "steps",
+          "items": [
+            {
+              "text": "Saiba para que servem os dois livros: este Livro explica como tudo funciona; o Registro de Vilas lista os lugares que você conhece.",
+              "link": {
+                "kind": "guide",
+                "target": "two_books",
+                "label": "Dois livros, dois propósitos"
+              }
+            },
+            {
+              "text": "Fabrique um Registro de Vilas com papel, um livro e uma bússola. O tópico dele mostra a receita.",
+              "link": {
+                "kind": "guide",
+                "target": "ledger_recipe",
+                "label": "Fabricar o Registro de Vilas"
+              }
+            },
+            "Entre em uma vila. Na primeira vez em que você entra em um assentamento reconhecido, uma faixa na tela exibe o nome dele e o de seu reino, e ele é adicionado ao seu registro.",
+            {
+              "text": "Pressione {key:tasks} para abrir Tarefas do Reino e escolha Ver este assentamento para ver onde você está.",
+              "link": {
+                "kind": "task",
+                "target": "settlement.here"
+              }
+            },
+            {
+              "text": "Se quiser, procure trabalhos locais de guilda. Entrar para uma guilda é opcional.",
+              "link": {
+                "kind": "guide",
+                "target": "first_guild_steps",
+                "label": "Ajudar os Lampioneiros"
+              }
+            }
+          ]
+        },
+        {
+          "id": "review",
+          "type": "callout",
+          "tone": "tip",
+          "text": "Tarefas que alteram registros terminam em uma página de revisão que lista as pessoas, os lugares e as consequências. Nada acontece até você escolher o botão final, que indica a ação; voltar não altera nada."
+        },
+        {
+          "id": "roles",
+          "type": "paragraph",
+          "text": "O reino de um assentamento descreve quem são seus habitantes. Isso não significa que um exército seja dono das terras ao redor, e possuir qualquer um dos dois livros não concede nenhuma permissão política."
+        },
+        {
+          "id": "government",
+          "type": "callout",
+          "tone": "note",
+          "text": "Governar é opcional. Um operador pode fundar o primeiro governo de um reino sem organização; quando o servidor permite fundação por residentes, um jogador cuja residência registrada pertença a esse reino também pode fazê-lo."
+        },
+        {
+          "id": "more",
+          "type": "links",
+          "links": [
+            {
+              "kind": "guide",
+              "target": "tasks_workflow"
+            },
+            {
+              "kind": "guide",
+              "target": "found_a_government"
+            },
+            {
+              "kind": "task",
+              "target": "*",
+              "label": "Abrir Tarefas do Reino"
+            }
+          ]
+        }
+      ],
+      "commands": []
+    },
+    {
+      "id": "two_books",
+      "category": "basics",
+      "title": "Dois livros, dois propósitos",
+      "summary": "O Livro dos Reinos serve para aprender; o Registro de Vilas serve para os lugares que você conhece.",
+      "keywords": [
+        "livro",
+        "registro",
+        "diferença",
+        "qual livro",
+        "itens"
+      ],
+      "blocks": [
+        {
+          "id": "comparison",
+          "type": "comparison",
+          "alt": "O Livro dos Reinos explica como tudo funciona e nunca altera o mundo. O Registro de Vilas lista os assentamentos que você conhece e abre suas páginas de reino, guilda e Sala de Guerra.",
+          "columns": [
+            {
+              "title": "Livro dos Reinos",
+              "item": "mcakingdoms:book_of_kingdoms",
+              "points": [
+                "Explica cada sistema, do que ele precisa e o que ele altera.",
+                "Pesquisável, com favoritos e receitas em tempo real.",
+                "Lê-lo nunca altera o mundo."
+              ]
+            },
+            {
+              "title": "Registro de Vilas",
+              "item": "mcakingdoms:village_ledger",
+              "points": [
+                "Lista os assentamentos que você descobriu, além dos públicos.",
+                "Mostra o reino de cada um e onde ele fica.",
+                "Abre seu governo, serviços de guilda e Sala de Guerra."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "no_book_needed",
+          "type": "paragraph",
+          "text": "Nenhum dos dois livros é necessário para Tarefas do Reino: pressione {key:tasks} a qualquer momento. A tela inicial também abre este Livro pelo botão Guia."
+        },
+        {
+          "id": "recipes",
+          "type": "links",
+          "links": [
+            {
+              "kind": "guide",
+              "target": "book_recipe"
+            },
+            {
+              "kind": "guide",
+              "target": "ledger_recipe"
+            }
+          ]
+        }
+      ],
+      "commands": []
+    },
+    {
+      "id": "book_recipe",
+      "category": "basics",
+      "title": "Fabricar o Livro dos Reinos",
+      "summary": "Um livro e um papel, em qualquer posição.",
+      "keywords": [
+        "fabricar",
+        "receita",
+        "livro",
+        "papel",
+        "guia"
+      ],
+      "blocks": [
+        {
+          "id": "recipe",
+          "type": "recipe",
+          "recipe": "mcakingdoms:book_of_kingdoms",
+          "output": "mcakingdoms:book_of_kingdoms"
+        },
+        {
+          "id": "use",
+          "type": "steps",
+          "items": [
+            "Coloque os ingredientes em qualquer posição de uma grade de fabricação; a grade pequena do seu inventário já basta.",
+            "Segure o Livro dos Reinos e use-o para abrir este leitor.",
+            "Pesquise por um objetivo ou abra Capítulos para ver o sumário."
+          ]
+        },
+        {
+          "id": "unlock",
+          "type": "callout",
+          "tone": "tip",
+          "text": "Segurar um livro desbloqueia esta receita no seu livro de receitas."
+        },
+        {
+          "id": "next",
+          "type": "links",
+          "links": [
+            {
+              "kind": "guide",
+              "target": "ledger_recipe"
+            },
+            {
+              "kind": "guide",
+              "target": "using_the_book"
+            }
+          ]
+        }
+      ],
+      "commands": []
+    },
+    {
+      "id": "ledger_recipe",
+      "task": "settlement.inspect",
+      "category": "basics",
+      "title": "Fabricar o Registro de Vilas",
+      "summary": "Use o registro para consultar os assentamentos que você conhece.",
+      "keywords": [
+        "fabricar",
+        "receita",
+        "papel",
+        "livro",
+        "bússola",
+        "registro",
+        "mapa"
+      ],
+      "blocks": [
+        {
+          "id": "recipe",
+          "type": "recipe",
+          "recipe": "mcakingdoms:village_ledger",
+          "output": "mcakingdoms:village_ledger"
+        },
+        {
+          "id": "use",
+          "type": "steps",
+          "items": [
+            "Fabrique o registro em uma bancada de trabalho.",
+            "Use-o para consultar os assentamentos que você descobriu.",
+            "Selecione um assentamento para ver seus detalhes."
+          ]
+        },
+        {
+          "id": "unlock",
+          "type": "callout",
+          "tone": "tip",
+          "text": "Segurar um livro ou uma bússola desbloqueia esta receita no seu livro de receitas."
+        },
+        {
+          "id": "discovery_help",
+          "type": "links",
+          "links": [
+            {
+              "kind": "guide",
+              "target": "ledger_and_discovery",
+              "label": "Como funciona a descoberta"
+            },
+            {
+              "kind": "task",
+              "target": "settlement.inspect",
+              "label": "Inspecionar um assentamento conhecido"
+            }
+          ]
+        }
+      ],
+      "commands": []
+    },
+    {
+      "id": "tasks_workflow",
+      "task": "*",
+      "category": "basics",
+      "title": "Tarefas do Reino, passo a passo",
+      "summary": "Como uma tarefa vai da escolha até o resultado confirmado.",
+      "keywords": [
+        "tarefas",
+        "menu",
+        "revisão",
+        "aplicar",
+        "confirmar",
+        "como usar",
+        "tela inicial",
+        "categorias"
+      ],
+      "blocks": [
+        {
+          "id": "flow",
+          "type": "diagram",
+          "alt": "Uma tarefa vai da escolha, passando pelas perguntas, para uma página de revisão, para a sua confirmação e até o resultado informado pelo servidor.",
+          "nodes": [
+            {
+              "id": "choose",
+              "label": "Escolher tarefa",
+              "note": "Busque um objetivo ou categoria"
+            },
+            {
+              "id": "answer",
+              "label": "Responder",
+              "note": "Uma pergunta por página"
+            },
+            {
+              "id": "review",
+              "label": "Revisar",
+              "note": "Quem, o que muda, consentimento"
+            },
+            {
+              "id": "confirm",
+              "label": "Confirmar",
+              "note": "O botão indica a ação"
+            },
+            {
+              "id": "result",
+              "label": "Resultado",
+              "note": "Pronto, em espera ou recusado"
+            }
+          ],
+          "edges": [
+            {
+              "from": "choose",
+              "to": "answer"
+            },
+            {
+              "from": "answer",
+              "to": "review"
+            },
+            {
+              "from": "review",
+              "to": "confirm"
+            },
+            {
+              "from": "confirm",
+              "to": "result"
+            }
+          ]
+        },
+        {
+          "id": "steps",
+          "type": "steps",
+          "items": [
+            "Pressione {key:tasks} para abrir a Central do Reino. Quando estiver em serviço militar ativo, pressione {key:field_command} para abrir a Roda de Comando de Campo, ou configure {key:pinned} para reabrir uma tarefa fixada. A central inicial mostra o assentamento onde você está, seu lar e trabalho local, além de Assentamentos Conhecidos, Guia e Receitas, Guildas e Opções.",
+            "Busque por objetivo, como \"trabalho pago\", \"fazer paz\" ou \"onde estou\", ou escolha uma categoria como Lugares ou Guildas e trabalhos.",
+            "Responda uma pergunta por página. As opções são registros nomeados que o servidor sabe que você tem permissão para ver. Voltar mantém suas respostas anteriores.",
+            "Leia a revisão: as pessoas e os lugares, o que muda, qualquer custo, prazo e de quem é necessário o consentimento. Edite uma resposta se precisar; a revisão é gerada novamente.",
+            "O resultado informa se a ação foi concluída, se aguarda outro participante ou se foi recusada, e oferece um próximo passo adequado."
+          ]
+        },
+        {
+          "id": "unavailable",
+          "type": "callout",
+          "tone": "requirement",
+          "text": "Uma tarefa indisponível explica o motivo: desativada neste servidor, falta de um mod complementar instalado ou um requisito que você ainda não cumpriu. São situações diferentes, e apenas a última depende de você."
+        },
+        {
+          "id": "timeout",
+          "type": "callout",
+          "tone": "tip",
+          "text": "Se nenhuma resposta chegar, escolha Verificar ação antes de tentar novamente. O servidor nunca aplica uma ação revisada duas vezes."
+        },
+        {
+          "id": "links",
+          "type": "links",
+          "links": [
+            {
+              "kind": "task",
+              "target": "*",
+              "label": "Abrir Tarefas do Reino"
+            },
+            {
+              "kind": "guide",
+              "target": "ledger_and_discovery"
+            },
+            {
+              "kind": "task",
+              "target": "help.available"
+            }
+          ]
+        }
+      ],
+      "commands": []
+    },
+    {
+      "id": "using_the_book",
+      "category": "basics",
+      "title": "Como usar este livro",
+      "summary": "Busque por um objetivo, navegue pelos capítulos e leia sem alterar o mundo.",
+      "keywords": [
+        "controles",
+        "teclado",
+        "favorito",
+        "voltar",
+        "navegação"
+      ],
+      "blocks": [
+        {
+          "id": "search",
+          "type": "paragraph",
+          "text": "Busque por um objetivo ou abra Capítulos para ver o sumário. Tópicos cujo título corresponde aparecem primeiro, seguidos pelas palavras-chave, pelo resumo e pelo texto. Palavras comuns encontram seus sinônimos: trabalho encontra tópicos de encomenda, filial encontra capítulos e tratado encontra acordos."
+        },
+        {
+          "id": "moving_heading",
+          "type": "heading",
+          "text": "Como navegar"
+        },
+        {
+          "id": "moving",
+          "type": "steps",
+          "items": [
+            "Início abre Comece por aqui e a lista de capítulos. Na exibição em página dupla, as abas numeradas de couro vão direto para um capítulo.",
+            "Voltar retorna ao tópico anterior com sua busca, capítulo, página do sumário e posição de leitura. Alt + Esquerda também volta.",
+            "As setas simples viram páginas dentro deste tópico; as setas duplas vão para o tópico anterior ou seguinte. As setas abaixo do sumário viram as páginas do índice.",
+            "A fita marcada com ☆ guarda um tópico em Salvos, junto com os tópicos lidos recentemente. Uma ★ preenchida indica que ele já está favoritado.",
+            "Fechar retorna para o lugar de onde você abriu o livro."
+          ]
+        },
+        {
+          "id": "keyboard_heading",
+          "type": "heading",
+          "text": "Lendo com o teclado"
+        },
+        {
+          "id": "keyboard",
+          "type": "paragraph",
+          "text": "Tab navega entre os controles e os links dentro de um artigo; Enter ou Espaço ativa o item selecionado. Page Up e Page Down viram páginas; com o artigo em foco, as setas, Home e End rolam o texto. Ctrl + F foca a busca. Escape fecha o livro. Em janelas estreitas, Sumário / Artigo alterna entre as páginas sem encolher o texto. Em telas baixas, a página do Reino mostra um único botão Seção em vez de fileiras de abas: pressione-o, ou use a roda do mouse sobre ele, para ir à próxima seção; segure Shift e pressione para voltar."
+        },
+        {
+          "id": "commands",
+          "type": "paragraph",
+          "text": "Comandos aparecem apenas em Comandos e detalhes avançados. São referências opcionais e nunca são executados a partir do Livro."
+        },
+        {
+          "id": "live",
+          "type": "callout",
+          "tone": "note",
+          "text": "Este é um guia do mod, não uma tela de status em tempo real. As receitas e a galeria de reinos vêm do servidor em que você está; os demais valores são os padrões do mod. Use Tarefas do Reino para ver o status em tempo real."
+        },
+        {
+          "id": "packs",
+          "type": "paragraph",
+          "text": "Pacotes de recursos podem traduzir ou substituir o Livro; traduções ausentes recorrem ao inglês. O leitor não pausa o jogo; feche-o antes de enfrentar perigos."
+        },
+        {
+          "id": "links",
+          "type": "links",
+          "links": [
+            {
+              "kind": "guide",
+              "target": "start_here"
+            },
+            {
+              "kind": "guide",
+              "target": "tasks_workflow"
+            }
+          ]
+        }
+      ],
+      "commands": []
+    },
+    {
+      "id": "roles_are_separate",
+      "category": "basics",
+      "title": "Entenda seus diferentes papéis",
+      "summary": "Lar, afiliação a guilda, reputação, cargo e lealdade militar respondem a perguntas diferentes.",
+      "body": [
+        "Um assentamento é um lugar com nome e identidade salva. Seu reino cívico é a sociedade à qual ele pertence nos registros do MCA: Kingdoms. A origem de um NPC é seu primeiro lar cívico conhecido; a residência é seu lar confirmado atual. Apenas passar por uma vila não é o mesmo que se mudar para lá.",
+        "Uma organização, como os Lampioneiros, é uma associação voluntária. Afiliação, prestígio na guilda, feitos concluídos e patente pertencem a essa organização. Eles são separados da reputação com um reino soberano e da afeição de um aldeão por você.",
+        "Um cargo é uma função política, como líder ou intendente. Ele fornece apenas as permissões definidas para aquele cargo e jurisdição. Um mandato é a concessão explícita de permissão feita por um líder a um jogador. Um membro famoso de uma guilda não recebe automaticamente nenhum dos dois.",
+        "Uma facção do Recruits controla suas próprias equipes, tropas, diplomacia, reivindicações e batalhas. Uma relação amigável não é um pacto de proteção, e um pacto de proteção não dá ao seu governante o comando das tropas de outro jogador. Durante uma ocupação, o controle militar e a soberania civil reconhecida podem divergir.",
+        "Raça, divindade, habilidades, vínculos familiares, lares e corações pessoais continuam sob responsabilidade dos mods que os fornecem. O MCA: Kingdoms pode ler uma qualificação compatível, mas entrar em uma guilda ou assinar um tratado não reescreve essas escolhas pessoais."
+      ],
+      "commands": []
+    },
+    {
+      "id": "optional_features",
+      "category": "basics",
+      "title": "O que sua instalação suporta",
+      "summary": "O jogo básico de assentamentos funciona sozinho; alguns serviços exigem mods complementares e conteúdo compatível.",
+      "body": [
+        "Tanto o servidor quanto o cliente precisam do MCA: Kingdoms (0.5.1) para Minecraft 1.20.1 (Forge) ou 1.21.1 (NeoForge). A identidade básica dos assentamentos, o Registro de Vilas, as definições de reinos e os registros de governo não exigem nenhum mod externo de livro-guia. Este livro já vem incluído no próprio MCA: Kingdoms.",
+        "MCA Reborn fornece pessoas, vínculos familiares e evidências de lar. Townstead fornece evidências de construções reconhecidas e de fases da vida para instituições compatíveis. MCA Quests fornece objetivos reais, aceitação, entrega de itens, recompensas e registros salvos de conclusão. Uma integração compatível com MCA Conversations oferece opções privadas de conversa cívica. O simples fato de um mod estar instalado não comprova que sua integração necessária esteja disponível.",
+        "O catálogo de missões dos Lampioneiros também precisa do conteúdo próprio do seu pacote. A definição da guilda no MCA: Kingdoms pode referenciar uma missão existente sem fornecer a missão inteira. As camadas do pacote e as versões dos mods complementares fazem diferença. Se nenhum trabalho adequado aparecer, peça ao operador para verificar o conteúdo e as integrações antes de repetir trabalhos sem relação.",
+        "Recruits fornece operações militares e transferência negociada de tropas. MCA Crime fornece seus próprios casos, aplicação da lei e reparações. Runic Skills, Runic Gods, Runic Races e RPG Lore podem fornecer qualificações privadas. Nenhum desses sistemas é simulado quando estiver ausente.",
+        "A evolução do mundo começa desativada e exige uma ativação explícita do operador em cada mundo; depois disso, os assentamentos de reinos com governo tornam-se regiões elegíveis, a menos que um operador os pause. Cenários dramáticos exigem uma ativação separada. As chaves de guerra e de serviços institucionais são independentes: pergunte quais recursos o seu servidor ativa em vez de presumir que todos os capítulos estão disponíveis no momento. Recursos deste servidor exibe o que está ativo.",
+        "Com MCA: Capitals instalado, PER_KINGDOM (o padrão) deixa o Capitals governar os reinos cuja vila esteja mapeada como uma capital do Capitals, enquanto os outros reinos mantêm a governança do MCA: Kingdoms; ALL_READ_ONLY mantém todas as coroas do MCA: Kingdoms em modo somente leitura. Instalar o Capitals nunca executa dois governos sobre a mesma coroa."
+      ],
+      "commands": [
+        "/kingdoms integrations"
+      ],
+      "task": "help.available"
+    },
+    {
+      "id": "command_basics",
+      "category": "basics",
+      "title": "Os comandos são opcionais",
+      "summary": "Use Tarefas do Reino para fazer escolhas por nome; os comandos servem como referência técnica para operadores e automação.",
+      "body": [
+        "Pressione {key:tasks} para usar o fluxo recomendado para jogadores. Tarefas do Reino apresenta assentamentos, reinos, jogadores, NPCs, acordos, oportunidades, transferências e outros registros como escolhas legíveis. O servidor carrega os dados de revisão, termos e evidências de conciliação junto com cada escolha revisada.",
+        "Cada tarefa termina em uma página de revisão. Se um registro mudar antes de clicar em Aplicar, o servidor recusa o formulário desatualizado. Abra a tarefa novamente, leia os detalhes atualizados e decida outra vez. Se uma ação relatar uma falha ao salvar ou de provedor, verifique o status dela antes de repeti-la.",
+        "Os comandos oferecem uma interface equivalente para quem prefere o chat e para automação no console. Use o autocompletar com Tab e a referência do tópico. Os seletores de registro aceitam nomes legíveis e usam aspas quando um nome contém espaços. Chaves de solicitação estáveis são nomes legíveis de idempotência escolhidos para uma solicitação específica.",
+        "Um novo nome no final de create ou rename consome o restante do comando e é digitado sem aspas. O nível de permissão 2 é necessário para rename. Os argumentos avançados de revisão e impressão digital de conciliação mostrados nas referências de comando são tratados automaticamente pela revisão da interface; todas as operações atuais estão disponíveis em Tarefas do Reino. /kingdoms help [topic] exibe a sintaxe no jogo."
+      ],
+      "commands": [
+        "/kingdoms village info \"Old Bellmeadow\"",
+        "/kingdoms village rename \"Old Bellmeadow\" New Bellmeadow",
+        "/kingdoms kingdom list"
+      ]
+    }
+  ]
+}

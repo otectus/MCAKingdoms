@@ -180,16 +180,16 @@ public final class CampaignMapWidget {
             int size = s.exactCoordinates() ? 4 : 3;
             String stanceTag;
             if (s.ownOrAllied()) {
-                stanceTag = "[A] ";
+                stanceTag = stanceTag(true, false) + " ";
                 gfx.fill(px - size, py - size, px + size, py + size, color);
             } else if (s.atWarWithViewer()) {
-                stanceTag = "[W] ";
+                stanceTag = stanceTag(false, true) + " ";
                 // Cross/diamond silhouette so war targets stay distinct from allies without relying on hue
                 gfx.fill(px - size, py - 1, px + size, py + 1, color);
                 gfx.fill(px - 1, py - size, px + 1, py + size, color);
                 gfx.fill(px - 2, py - 2, px + 2, py + 2, color);
             } else {
-                stanceTag = "[N] ";
+                stanceTag = stanceTag(false, false) + " ";
                 gfx.renderOutline(px - size, py - size, size * 2, size * 2, color);
             }
             if (s.settlementId().equals(selectedSettlementId)) {
@@ -234,15 +234,31 @@ public final class CampaignMapWidget {
         for (int i = start; i < Math.min(sorted.size(), start + maxRows); i++) {
             var s = sorted.get(i);
             int rowY = y + (i - start) * 13;
-            String stanceTag = s.ownOrAllied() ? "[A] " : (s.atWarWithViewer() ? "[W] " : "[N] ");
+            String stanceTag = stanceTag(s.ownOrAllied(), s.atWarWithViewer()) + " ";
             String coordStr = s.exactCoordinates() ? ("(" + s.x() + ", " + s.z() + ")") : ("(~" + s.x() + ", ~" + s.z() + ")");
-            String line = stanceTag + s.name() + " · " + s.confidenceBadge() + " " + coordStr;
+            String line = stanceTag + s.name() + " · " + confidenceBadge(s.confidenceBadge()) + " " + coordStr;
             if (s.settlementId().equals(selectedSettlementId)) {
                 gfx.fill(x - 2, rowY - 1, x + width + 2, rowY + 10, 0x44C7B58E);
             }
             int color = s.ownOrAllied() ? 0xFFB2C3A9 : (s.atWarWithViewer() ? 0xFFDFA9A2 : 0xFFD0BFA0);
             gfx.drawString(font, font.plainSubstrByWidth(line, Math.max(40, width - 8)), x, rowY, color);
         }
+    }
+
+    private static String stanceTag(boolean allied, boolean atWar) {
+        if (allied) return Component.translatableWithFallback("screen.mcakingdoms.campaign_map.tag.allied", "[A]").getString();
+        if (atWar) return Component.translatableWithFallback("screen.mcakingdoms.campaign_map.tag.war", "[W]").getString();
+        return Component.translatableWithFallback("screen.mcakingdoms.campaign_map.tag.neutral", "[N]").getString();
+    }
+
+    private static String confidenceBadge(String raw) {
+        if (raw == null || raw.isBlank()) return "";
+        return switch (raw.toLowerCase(Locale.ROOT)) {
+            case "confirmed" -> Component.translatableWithFallback("screen.mcakingdoms.campaign_map.badge.confirmed", "confirmed").getString();
+            case "reported" -> Component.translatableWithFallback("screen.mcakingdoms.campaign_map.badge.reported", "reported").getString();
+            case "border" -> Component.translatableWithFallback("screen.mcakingdoms.campaign_map.badge.border", "border").getString();
+            default -> raw;
+        };
     }
 
     private static void drawClippedSegment(

@@ -72,7 +72,7 @@ dev.otectus.mcakingdoms.compat.townstead.network     3 files
 dev.otectus.mcakingdoms.compat.townstead.v1          2 files
 dev.otectus.mcakingdoms.compat.waystones             6 files
 dev.otectus.mcakingdoms.config                       2 files
-dev.otectus.mcakingdoms.conversation                 5 files
+dev.otectus.mcakingdoms.conversation                 7 files
 dev.otectus.mcakingdoms.core                         18 files
 dev.otectus.mcakingdoms.data                         6 files
 dev.otectus.mcakingdoms.development                  15 files
@@ -203,7 +203,7 @@ _No datagen providers detected — assets and data JSON are hand-written._
 | block tags | 0 |
 | item tags | 0 |
 | biome modifiers | 0 |
-| lang files | en_us.json, es_es.json, zh_cn.json |
+| lang files | en_us.json, es_es.json, pt_br.json, zh_cn.json |
 
 Also: `sounds.json` present.
 
@@ -216,7 +216,15 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
+
+
 ## Current focus
+
+State on `0.6.1` (`neoforge/1.21.1`): full parity with Forge `1.20.1`:
+- Complete **Brazilian Portuguese (`pt_br`)** localization (`7,089` keys + `13` Book of Kingdoms guides, `LocalizedText`/`SearchText` PT-BR support, hardcoded-English elimination, 1.21.1 `ComponentSerialization` arg sanitization, and GUI scale 1/2/3 clipping/overlap fixes).
+- Full **Conversational Governance & Staffing** (`KingdomAudienceApi` v1, `AudienceAtlas`, `AudienceTaskRunner`, discretion-gated `Espionage`, ambient social dialogue SPIs, universal consent `OfficeOffer`, atomic handovers, settlement-scoped local offices, Living Realms court parity, and hardened server-stop/logout cleanup).
+- Full + standalone + API + sources artifact builds (`mcakingdoms-0.6.1.jar`, `-standalone.jar`, `-api.jar`, `-sources.jar`).
 
 State on `0.5.2` (`neoforge-1.21.1`): full **Connected Homelands** parity with Forge `1.20.1`:
 - Pure Voronoi regional geometry (`territory/HomelandV1`, `HomelandProfile`, `HomelandLayout`, `PlacementPoint`, `HomelandEvidence`, `TerritoryMode`) + `[territory]` section (`mode`, `spacingBlocks`, `kingdoms`) in `ModConfigSpec` (`44` config keys).

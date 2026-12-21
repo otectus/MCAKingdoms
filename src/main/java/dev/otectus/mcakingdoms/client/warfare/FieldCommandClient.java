@@ -43,6 +43,12 @@ public final class FieldCommandClient {
                 FieldHudOverlay::receive);
         FieldCommandNetwork.setMapReceiver(WarRoomV2Screen::onMapSnapshot);
         FieldCommandNetwork.setV2Receiver(WarRoomV2Screen::onV2Snapshot);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                (net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut e) -> pendingWheelParent = null);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                (net.neoforged.neoforge.client.event.ScreenEvent.Closing e) -> {
+                    if (e.getScreen() == pendingWheelParent) pendingWheelParent = null;
+                });
     }
 
     public static void requestOpenWheelFrom(Screen parent) {

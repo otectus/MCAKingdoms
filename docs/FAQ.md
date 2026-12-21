@@ -2,7 +2,7 @@
 
 ## Settlements and Discovery
 
-**How are settlement kingdoms chosen in `0.5.4`, and can I switch back to biome rules?**
+**How are settlement kingdoms chosen in `0.6.0`, and can I switch back to biome rules?**
 - By default (`territory.mode = "HOMELANDS"` in `config/mcakingdoms-common.toml`), new settlements get their kingdom from their regional homeland (`K` › **Homelands** or `/kingdoms territory here`), keeping towns across varied local terrain unified by country.
 - Existing towns keep their saved kingdoms on update. To use classic biome & structure-style rules instead, set `territory.mode = "BIOME"` in `config/mcakingdoms-common.toml` and restart, or ask an operator to review specific towns with `/kingdoms territory review [page]`.
 
@@ -50,7 +50,16 @@
 - Press `/` or `Ctrl + F` right from Start/Journal to search all tasks, click **Index** to browse by category, or set **Kingdom Hub → Settings → Tasks and Book → Kingdom Tasks opens to: All tasks**.
 
 **How do Steward briefings and guidance modes work?**
-- On a committed leadership or regency transition (plus one catch-up summary after upgrading to `0.5.4`), your Steward or clerk prepares one read-only briefing per term and either walks over calmly during loaded daytime or leaves a letter in **Journal**. Choosing **Later** / **Leave the steward's briefing for now** has zero cost and never authorizes decisions; if you lose office, private recommendations are revoked immediately. Change delivery anytime between **Approach in person**, **Letters only**, and **Quiet (manual Journal only)** via **Settings → Politics → Steward guidance on this server…** or the `Steward guidance mode` task.
+- On a committed leadership or regency transition (plus one catch-up summary after upgrading to `0.5.4+`), your Steward or clerk prepares one read-only briefing per term and either walks over calmly during loaded daytime or leaves a letter in **Journal**. Choosing **Later** / **Leave the steward's briefing for now** has zero cost and never authorizes decisions; if you lose office, private recommendations are revoked immediately. Change delivery anytime between **Approach in person**, **Letters only**, and **Quiet (manual Journal only)** via **Settings → Politics → Steward guidance on this server…** or the `Steward guidance mode` task.
+
+**Do I need MCA: Conversations installed to use `0.6.0` staffing, consent offers, or the new local offices?**
+- **No.** **MCA: Conversations `2.1.0+`** lets you run every non-operator task (`254` tasks total: `191 Speak` + `63 Explain`, zero mandatory GUI handoffs) and browse the conversational Homelands & Known Settlements Atlas directly in villager dialogue, but every `0.6.0` feature remains 100% playable through **Kingdom Hub (`K`)**, the **Journal**, books, and `/kingdoms` commands when MCA: Conversations is absent or `conversation.access = OFF`.
+
+**Why did appointing another player create a 3-day offer instead of seating them immediately?**
+- Starting in `0.6.0`, MCA: Kingdoms enforces **universal player consent** across villager dialogue, Kingdom Hub, and commands: appointing or replacing another player creates a private 3-day durable `OfficeOffer` without evicting an incumbent or forcing a popup on the invitee. They can accept or decline online or offline via any adult villager witness (**Politics → I've come about an offer**) or their **Journal**.
+
+**Why doesn't my existing `0.5.4` government have Registrar, Reeve of Works, or Speaker for the Commons yet?**
+- Existing governments keep their frozen charter on upgrade so rules never change unexpectedly. An active native leader with `APPOINT` authority can adopt the three settlement-scoped local offices (and optionally enable civilian NPC agreement evaluation) anytime via **Adopt local offices** (`politics.amend_offices`) in Kingdom Hub or villager dialogue.
 
 ## Guilds, Heraldry, and Living Realms
 
@@ -88,15 +97,15 @@
 **Do I need Recruits installed to use campaigns, soldiers, or the Field Command wheel (`V`)?**
 - **No.** On both **Forge `1.20.1`** and **NeoForge `1.21.1`**, [Standalone Native Warfare](NATIVE_WARFARE.md) includes its own `mcakingdoms:soldier` companies, 6-stage sieges, supply convoys, Field Journal, War Horn, 5 military site blocks, War Room V2, and Field Command wheel (`V`). Installing **Recruits `1.15.2`** adds optional legacy claim mapping and recruit deployments alongside native warfare.
 
-**What is the difference between `mcakingdoms-0.5.4.jar` and `mcakingdoms-0.5.4-standalone.jar`? Can I switch safely?**
-- Both `mcakingdoms-0.5.4.jar` and `mcakingdoms-0.5.4-standalone.jar` are available. Make sure both client and server use matching `0.5.4` builds.
+**What is the difference between `mcakingdoms-0.6.1.jar` and `mcakingdoms-0.6.1-standalone.jar`? Can I switch safely?**
+- Both `mcakingdoms-0.6.1.jar` and `mcakingdoms-0.6.1-standalone.jar` are available. Make sure both client and server use matching `0.6.1` builds.
 - Switching between them (or toggling `mcakingdoms-realms-common.toml` `[startup].enabled = false`) is safe: `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`) stay registered in core, `mcakingdoms_warfare_state.dat` keeps running independently, and reattaching Living Realms reconciles through `RealmsWarfareBridge` without overwriting newer native war outcomes.
 
 **Why didn't pressing `V` open the Field Command wheel, or why do my soldiers say "No company selected"?**
-- Make sure you are on **MCA: Kingdoms `0.5.4`** (Forge `1.20.1` or NeoForge `1.21.1`), no other mod is consuming the `V` keybind (`key.mcakingdoms.field_command`), and you have enlisted or gained company command authority in a settlement (`War Room` → **Volunteer for Service** / `warfare.enlist`).
+- Make sure you are on **MCA: Kingdoms `0.6.1`** (Forge `1.20.1` or NeoForge `1.21.1`), no other mod is consuming the `V` keybind (`key.mcakingdoms.field_command`), and you have enlisted or gained company command authority in a settlement (`War Room` → **Volunteer for Service** / `warfare.enlist`).
 
 **Does NeoForge `1.21.1` have Standalone Native Warfare?**
-- Yes. **NeoForge `1.21.1` ships `0.5.4`** at full parity with Forge `1.20.1` for Standalone Native Warfare (`18` items / `13` blocks, `WarRoomV2Screen`, `FieldCommandWheelScreen`, and both `mcakingdoms-0.5.4.jar` and `mcakingdoms-0.5.4-standalone.jar`).
+- Yes. **NeoForge `1.21.1` ships `0.6.1`** at full parity with Forge `1.20.1` for Conversational Governance and Standalone Native Warfare (`18` items / `13` blocks, `WarRoomV2Screen`, `FieldCommandWheelScreen`, and both `mcakingdoms-0.6.1.jar` and `mcakingdoms-0.6.1-standalone.jar`).
 
 **How do I stop autonomous NPC wars without turning off civilian recovery or routes?**
 - In `config/mcakingdoms-warfare-common.toml`, set `[warfare_presets].preset = "PEACEFUL"` (and/or `[native_warfare].autonomousNpcWars = false`, `[political_warfare].militaryActions = false`), or copy `docs/presets/peaceful/mcakingdoms-warfare-common.toml`. War history, relief contracts, safe return, and non-lethal drills remain intact.
@@ -104,13 +113,13 @@
 ## Compatibility and Upgrades
 
 **I have Recruits installed, why are legacy Recruits campaigns unavailable?**
-- The 0.3.x Recruits military bridge (`campaigns`, `accords`, `mobilization`) binds strictly to **Recruits `1.15.2`**. On **Recruits `1.16.0+`**, Living Realms' Governor integration works (`hire`/`fund`), while **Standalone Native Warfare (`0.5.3`)** uses native `mcakingdoms:soldier` companies regardless of whether Recruits is present.
+- The 0.3.x Recruits military bridge (`campaigns`, `accords`, `mobilization`) binds strictly to **Recruits `1.15.2`**. On **Recruits `1.16.0+`**, Living Realms' Governor integration works (`hire`/`fund`), while **Standalone Native Warfare** uses native `mcakingdoms:soldier` companies regardless of whether Recruits is present.
 
 **Waystones inside settlements kept their random names.**
 - Waystones settlement naming binds strictly to **Waystones `14.1.21`** with **Balm `7.3.44`** (`waystones.settlementNames = true` and `compat.enableWaystonesCompat = true`). Furthermore, pre-existing stones that already had non-observed names are treated as player-named unless an operator runs `/kingdoms waystones backfill apply` on unnamed stones. Run `/kingdoms waystones status` to inspect.
 
 **Townstead 0.8.0 crashed or refused to load at startup.**
-- Townstead `0.8.0` requires **MCA Reborn `7.7.1-beta.5+1.20.1`** (and `0.8.1` requires `7.7.1-beta.6+1.20.1` on `1.20.1`, or `7.8.x` / `[7.7,)` on `1.21.1` NeoForge); Forge/NeoForge refuses to launch it alongside incompatible MCA builds. In `0.5.1`, `ConfigEnumCanonicalizer` also canonicalizes live config enum casing across Jupiter/Townstead and Kingdoms configs. See [Compatibility](COMPATIBILITY.md) for certified pairings.
+- Townstead `0.8.0` requires **MCA Reborn `7.7.1-beta.5+1.20.1`**, `0.8.1` requires `7.7.1-beta.6+1.20.1` on `1.20.1` (or `7.8.x` / `[7.7,)` on `1.21.1` NeoForge), and `0.8.2+1.20.1` is validated with `MCA Reborn 7.7.5+1.20.1`; Forge/NeoForge refuses to launch it alongside incompatible MCA builds. `ConfigEnumCanonicalizer` also canonicalizes live config enum casing across Jupiter/Townstead and Kingdoms configs. See [Compatibility](COMPATIBILITY.md) for certified pairings.
 
 **The server refused to start after upgrading from Ultima Kingdoms or restoring a backup!**
 - MCA: Kingdoms **fails closed** if `world/data/mcakingdoms_settlements.dat` is corrupt/truncated/from a newer version, or if Ultima Kingdoms migration failed (`world/data/mcakingdoms_migration_report.txt`), or if a **Living Villages** world loads without its audited `1.1.0` protection hooks (`allowUnprotectedResidents = false`).

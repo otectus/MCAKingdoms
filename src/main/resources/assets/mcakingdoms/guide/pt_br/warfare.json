@@ -1,0 +1,403 @@
+{
+  "entries": [
+    {
+      "id": "warfare_ownership_and_setup",
+      "category": "warfare",
+      "title": "Responsabilidade e configuração da guerra",
+      "summary": "Saiba quais sistemas controlam batalhas, assentamentos, contratos, leis e mapas antes de iniciar uma campanha.",
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "MCA: Kingdoms 0.5.1 executa guerra nativa independente pronta para uso no Forge 1.20.1 e no NeoForge 1.21.1, sem exigir Reinos Vivos, Recruits, Living Villages ou MCA Reborn. Cada assentamento descoberto se registra como um conselho independente, salvo quando unido sob uma única coroa ou estatuto. Quando complementos opcionais como Recruits 1.15.2 ou Reinos Vivos estão ativos, MCA: Kingdoms coordena a autoridade de forma limpa."
+        },
+        {
+          "id": "diagram",
+          "type": "image",
+          "texture": "mcakingdoms:textures/gui/guide/warfare_control.png",
+          "width": 192,
+          "height": 96,
+          "alt": "O estandarte de um reino atacante aponta, através de uma fronteira, para um assentamento defendido com um escudo: o controle muda apenas por meio de um cerco nativo, nunca apenas pelo estandarte.",
+          "caption": "Uma reivindicação cruza uma fronteira; o controle vem após um cerco nativo."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "A guerra independente inclui seus próprios soldados como entidades, depósitos de suprimentos, roda de comando, Sala de Guerra de 7 painéis, mapa esquemático de campanha, cercos em seis estágios e planejamento utilitário delimitado. Mods compatíveis como MCA Quests, MCA Crime, Waystones, Recruits, Living Villages e mods de mapa adicionam contratos opcionais, verificações de jurisdição ou sobreposições quando instalados, enquanto os recursos nativos mantêm todo o ciclo militar jogável na ausência deles."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "A predefinição padrão LIVING_WORLD executa diplomacia e guerras autônomas delimitadas entre NPCs com proteção de capitais, equilíbrio para defensores online, aviso prévio de 1.200 ticks e fortificações de campanha reversíveis. Operadores de servidor podem alternar entre as predefinições PEACEFUL, WITNESSED, LIVING_WORLD e FRONTIER ou ajustar regras de unidades, suprimentos e carência offline."
+        }
+      ],
+      "commands": [],
+      "task": "warfare.here"
+    },
+    {
+      "id": "claim_mapping_and_binding",
+      "task": "warfare.bind_here",
+      "category": "warfare",
+      "title": "Mapear reivindicações para assentamentos",
+      "summary": "Operadores conectam reivindicações reais do Recruits a reinos e assentamentos cívicos sem atribuir ninguém a uma facção.",
+      "body": [
+        "O mapeamento inicial é uma tarefa de operador. Fique dentro de uma reivindicação participante do Recruits, abra Mapear a facção nativa aqui e escolha a facção nomeada e o reino cívico. Em seguida, posicione-se onde essa mesma reivindicação carregada se sobrepõe ao assentamento reconhecido e abra Vincular a reivindicação nativa atual. Uma reivindicação só pode se vincular a um único assentamento. Essas tarefas registram uma associação; elas nunca colocam um jogador ou NPC em uma equipe nativa e nunca criam uma reivindicação.",
+        "Use Inspecionar controle militar aqui após cada etapa. Essa ação mostra o assentamento, a reivindicação, o controlador, o mapeamento, as campanhas e as rotas relevantes conhecidas nessa posição. A inspeção remota é intencionalmente restrita para jogadores comuns: eles precisam de descoberta prévia e presença local atual. Operadores podem fazer diagnósticos remotamente. Encerrar vínculo de reivindicação apresenta o vínculo nomeado atual para revisão e recusa registros que tenham mudado.",
+        "Um mapeamento é um pré-requisito, não uma permissão para lutar. Uma declaração militar ainda exige o líder real da facção nativa e um mandato político atual de PROPOSE ou RATIFY. O status de operador, por si só, não fornece esse mandato. Se não for possível verificar a reivindicação esperada, o controlador, o líder ou o salvamento do provedor, o comando é recusado e preserva o estado cívico e nativo existente."
+      ],
+      "commands": [
+        "/kingdoms warfare here",
+        "/kingdoms warfare inspect \"<settlement name>\"",
+        "/kingdoms warfare map_here <kingdom definition id>",
+        "/kingdoms warfare bind_here \"<settlement name>\"",
+        "/kingdoms warfare retire \"<settlement name>\" <revision>"
+      ]
+    },
+    {
+      "id": "campaign_declaration",
+      "task": "warfare.declare",
+      "category": "warfare",
+      "title": "Declarar uma campanha delimitada",
+      "summary": "Publique um objetivo militar autorizado com aviso prévio, prazo e uma reivindicação nativa real.",
+      "commands": [
+        "/kingdoms warfare campaigns \"<settlement name>\"",
+        "/kingdoms warfare declare defend \"<settlement name>\" <revision> <public reason...>",
+        "/kingdoms warfare declare relief_access \"<settlement name>\" <revision> <public reason...>",
+        "/kingdoms warfare declare withdrawal \"<settlement name>\" <revision> <public reason...>",
+        "/kingdoms warfare declare autonomy \"<settlement name>\" <revision> <public reason...>",
+        "/kingdoms warfare declare transfer \"<settlement name>\" <revision> <public reason...>"
+      ],
+      "blocks": [
+        {
+          "id": "journey_heading",
+          "type": "heading",
+          "text": "Da declaração à batalha"
+        },
+        {
+          "id": "journey",
+          "type": "diagram",
+          "alt": "Uma declaração autorizada nomeia uma reivindicação real vinculada, passa por revisão, entra em aviso público e depois segue as regras do provedor militar. Um prazo, por si só, nunca gera vitória.",
+          "nodes": [
+            {
+              "id": "n0",
+              "label": "Escolher alvo vinculado",
+              "item": "minecraft:map"
+            },
+            {
+              "id": "n1",
+              "label": "Revisar autoridade e objetivo",
+              "item": "minecraft:writable_book"
+            },
+            {
+              "id": "n2",
+              "label": "Aviso público",
+              "item": "minecraft:bell"
+            },
+            {
+              "id": "n3",
+              "label": "Regras militares nativas",
+              "item": "minecraft:iron_sword"
+            }
+          ],
+          "edges": [
+            {
+              "from": "n0",
+              "to": "n1"
+            },
+            {
+              "from": "n1",
+              "to": "n2"
+            },
+            {
+              "from": "n2",
+              "to": "n3"
+            }
+          ]
+        },
+        {
+          "id": "text_0",
+          "type": "paragraph",
+          "text": "Abra Explorar campanhas locais ou Inspecionar controle militar aqui e escolha Declarar uma campanha militar. Selecione o assentamento conhecido, um objetivo definido e escreva um motivo público que outros participantes possam entender. A revisão carrega a versão atual do assentamento. Antes de salvar, o servidor verifica a descoberta, o vínculo da reivindicação, a liderança da facção nativa, a autoridade política, a política de alvos, a sequência de controle atual e ações conflitantes."
+        },
+        {
+          "id": "text_1",
+          "type": "paragraph",
+          "text": "Uma declaração bem-sucedida entra em aviso prévio antes da ativação nativa. Por padrão, o aviso dura 1.200 ticks de jogo e a campanha passa a ter 168.000 ticks. A regra de defensor online pausa o dano permitido ao cerco vinculado quando o líder defensor está offline. A detecção nativa de tropas, o dano nativo e as próprias regras de cerco do provedor decidem o resultado. MCA: Kingdoms não inventa vitórias a partir de um prazo ou da resposta de um comando."
+        },
+        {
+          "id": "text_2",
+          "type": "paragraph",
+          "text": "As verificações de versão de registro protegem decisões no multijogador. Se alguém alterar o assentamento após a revisão, reabra a tarefa e decida com base no novo estado. Proteção de capital ou ausência de liderança resultam em recusa por política, não em uma campanha oculta. O registro mantido distingue as fases de aviso, ativa, ocupada, resolvida, expirada e suspensa para que jogadores e operadores possam ver o que aconteceu."
+        }
+      ]
+    },
+    {
+      "id": "campaign_withdrawal_and_recovery",
+      "task": "warfare.withdraw",
+      "category": "warfare",
+      "title": "Retirar ou recuperar uma campanha",
+      "summary": "Use saídas explícitas e novas tentativas quando uma declaração nativa for cancelada, interrompida ou estiver aguardando confirmação.",
+      "body": [
+        "O comandante declarante pode retirar sua própria campanha enquanto a fase salva permitir. A retirada solicita ao responsável nativo o cancelamento da ação correspondente e registra o desfecho; ela não pode criar um cerco oculto nem forçar civis a um estado especial. Inspecione o assentamento depois para confirmar a fase final e o controlador atual, em vez de presumir que uma mensagem no chat alterou o controle nativo.",
+        "Se MCA: Kingdoms salvou a intenção da campanha, mas o provedor não a confirmou, retry_campaign repete a mesma declaração nativa delimitada. Isso não cria uma segunda identidade de campanha. Use-o após restaurar o provedor exato e compatível do Recruits ou após um salvamento interrompido. Uma recusa do provedor deixa o registro suspenso ou recuperável, mantendo as evidências originais para inspeção.",
+        "Não exclua arquivos auxiliares do mundo para limpar uma campanha pendente. Isso remove as evidências necessárias para saber se o Recruits já aplicou alguma mudança. Faça backup do mundo, restaure a disponibilidade do provedor, inspecione a campanha salva e o estado da facção nativa e, então, use nova tentativa ou retirada conforme o caso. Se o estado nativo tiver divergido da reivindicação e da sequência de controle congeladas, negocie uma nova ação em vez de forçar a antiga."
+      ],
+      "commands": [
+        "/kingdoms warfare retry_campaign \"<campaign name>\"",
+        "/kingdoms warfare withdraw \"<campaign name>\"",
+        "/kingdoms warfare inspect \"<settlement name>\""
+      ]
+    },
+    {
+      "id": "sovereignty_accords",
+      "task": "warfare.accord",
+      "category": "warfare",
+      "title": "Negociar acordos de soberania",
+      "summary": "Alcance um status bilateral de assentamento reconhecido, autônomo ou independente sem reescrever a identidade cívica.",
+      "body": [
+        "Um acordo registra uma relação negociada entre duas facções nativas reais em torno de um assentamento conhecido. Abra Propor acordo de controle de assentamento e escolha o status reconhecido, autônomo ou independente, a facção contraparte nomeada, o reino cívico reconhecido, o assentamento e termos claros. A revisão congela as relações nativas, os governos signatários, a reivindicação física e o controlador, além das evidências do assentamento usadas na decisão.",
+        "O outro lado autorizado abre Assinar um acordo de controle e seleciona a proposta visível. Ambos os líderes atuais precisam estar online e manter autoridade RATIFY quando o acordo entrar em vigor. Aplicar grava as alterações pelo provedor nativo compatível nos dois sentidos e verifica sua confirmação salva. Um resultado parcial permanece pendente para uma nova tentativa explícita de aplicação. A rejeição é um encerramento neutro e duradouro.",
+        "O status de soberania é separado do controle nativo e da identidade cívica. O reconhecimento de independência não transfere automaticamente uma reivindicação, nem renomeia o assentamento, move residentes ou altera famílias e construções. Visitantes neutros e pacíficos podem receber salvo-conduto enquanto um acordo válido e as relações nativas permitirem. Uma violação posterior encerra o salvo-conduto em vigor, mas preserva a ratificação histórica em vez de fingir que o acordo nunca existiu."
+      ],
+      "commands": [
+        "/kingdoms warfare accord recognized \"<settlement name>\" <native faction id> <kingdom definition id> <revision> <terms...>",
+        "/kingdoms warfare accord autonomous \"<settlement name>\" <native faction id> <kingdom definition id> <revision> <terms...>",
+        "/kingdoms warfare accord independent \"<settlement name>\" <native faction id> <kingdom definition id> <revision> <terms...>",
+        "/kingdoms warfare accord sign \"<control agreement name>\" <revision>",
+        "/kingdoms warfare accord reject \"<control agreement name>\" <revision>",
+        "/kingdoms warfare accord apply \"<control agreement name>\""
+      ]
+    },
+    {
+      "id": "occupation_and_civilian_safety",
+      "category": "warfare",
+      "title": "Ocupação e segurança civil",
+      "summary": "Entenda o que a captura nativa altera e quais fatos cívicos permanecem intactos.",
+      "body": [
+        "Uma mudança de controle confirmada no Recruits pode criar um registro de ocupação para o assentamento vinculado. Esse registro preserva a sequência de controle anterior e posterior e sustenta evidências futuras de socorro, autonomia, proteção ou rebelião. Ele não apaga o assentamento. Reino cívico, cultura, residências, instituições, construções, bens, laços familiares, prestígio em organizações, reputação e processos judiciais continuam sob responsabilidade de seus respectivos sistemas.",
+        "A política de alvos do MCA: Kingdoms protege capitais por padrão e valida defensores online antes de permitir dano em cercos vinculados. Defensores offline não são derrotados por ausência. Soldados não carregados, NPCs ausentes, desconexão de jogadores, reinicialização e tempo decorrido não constituem evidência de vitória. O Recruits continua responsável pela detecção de tropas e pelo progresso do combate, enquanto o estado confirmado do provedor é a única fonte para o controle nativo.",
+        "A jurisdição do MCA Crime segue os fatos cívicos e de ocupação reconhecidos no momento por meio de seu provedor compatível. Uma ocupação não perdoa processos silenciosamente nem confisca propriedades civis. Um acordo posterior pode reconhecer autonomia ou independência, mas isso continua sendo um status político até que o responsável nativo confirme alguma operação de controle separada. Inspecione o registro do assentamento e o histórico de campanhas sempre que a história cívica e o mapa territorial nativo parecerem divergir."
+      ],
+      "commands": [
+        "/kingdoms warfare here",
+        "/kingdoms warfare inspect \"<settlement name>\"",
+        "/kingdoms warfare campaigns \"<settlement name>\""
+      ],
+      "task": "warfare.campaign_overview"
+    },
+    {
+      "id": "temporary_mobilization",
+      "task": "warfare.muster",
+      "category": "warfare",
+      "title": "Emitir ordens temporárias para recrutas",
+      "summary": "Mobilize recrutas carregados sob sua posse em doutrina de defesa, escolta ou reconhecimento por um período limitado.",
+      "body": [
+        "A mobilização altera temporariamente as ordens de um recruta que realmente pertence a você. Abra Destacar um recruta temporariamente ou Destacar recrutas próximos temporariamente e selecione o recruta carregado de sua posse quando solicitado. Escolha defesa, escolta ou reconhecimento. Na configuração padrão, um comandante pode manter no máximo 16 destacamentos temporários e cada um dura 6.000 ticks. O sistema nunca força o carregamento de um recruta nem acessa um chunk não carregado.",
+        "Antes de alterar as ordens, MCA: Kingdoms registra a identidade do recruta, o proprietário, o grupo e as ordens originais, a sessão do provedor e a expiração. Em seguida, solicita ao Recruits que aplique a doutrina temporária e verifica o resultado. Um recruta envolvido em uma transferência de recruta inacabada não pode ser mobilizado, pois duas operações salvas não devem disputar a mesma entidade nativa.",
+        "Use Inspecionar destacamento ativo ou mantido (ou status) para ver os destacamentos atuais e seu estado de recuperação. Dispensar (dismiss) encerra antecipadamente um destacamento ativo e restaura o estado salvo. A expiração natural também solicita a restauração. Se o provedor estiver indisponível ou seu salvamento não tiver sido confirmado, recuperar (recover) tenta novamente a restauração protegida. Posse ausente ou alterada bloqueia reparos inseguros; o sistema não tenta adivinhar quais ordens o recruta deveria ter agora."
+      ],
+      "commands": [
+        "/kingdoms-mobilization muster nearby <defense|escort|scout>",
+        "/kingdoms-mobilization muster \"<recruit name>\" <defense|escort|scout>",
+        "/kingdoms-mobilization status",
+        "/kingdoms-mobilization dismiss \"<deployment name>\"",
+        "/kingdoms-mobilization recover \"<deployment name>\""
+      ]
+    },
+    {
+      "id": "civilian_contracts",
+      "task": "warfare.contract",
+      "category": "warfare",
+      "title": "Aceitar contratos civis",
+      "summary": "Abra uma das seis missões nativas de serviço com um contato civil reconhecido nas proximidades.",
+      "body": [
+        "A recuperação civil oferece contratos de socorro, reconhecimento, mediação, autonomia, defesa e escolta. Fique perto de um contato reconhecido carregado, vivo e visível, abra Escolher trabalho civil de recuperação e selecione esse contato nomeado e o tipo de trabalho. O servidor verifica o contratante, a instituição, o assentamento, o controle cívico, o tipo de missão e o jogador antes de pedir ao MCA Quests que abra a missão nativa. Um aldeão não carregado ou sem vínculo não pode atuar como distribuidor remoto de missões.",
+        "O MCA Quests controla a aceitação, os objetivos, o consumo de itens do inventário, as recompensas e o comprovante de conclusão. MCA: Kingdoms vincula a instância da missão nativa aceita ao seu contratante e contexto político e só consome a prova duradoura de conclusão quando uma consequência prevista exigir. Reutilizar um comprovante não paga duas vezes nem cumpre um dever diferente. Cada um desses contratos civis sem escopo específico foi criado como uma oportunidade única de serviço.",
+        "A faixa de versão compatível do provedor MCA Quests é opcional para a inicialização principal, mas obrigatória para que esses comandos funcionem. Se estiver ausente ou incompatível, nenhum objetivo sintético ou recompensa é criado. Restaure o provedor compatível e o estado mantido do mundo antes de tentar novamente. Trabalhos de oportunidade e proteção usam um contrato diferente com escopo definido (Abrir serviço de oportunidade e Abrir serviço de obrigação), descritos nos capítulos de evolução; não substitua uma obrigação nomeada por um contrato sem escopo."
+      ],
+      "commands": [
+        "/kingdoms-contract relief \"<contact name>\"",
+        "/kingdoms-contract reconnaissance \"<contact name>\"",
+        "/kingdoms-contract mediation \"<contact name>\"",
+        "/kingdoms-contract autonomy \"<contact name>\"",
+        "/kingdoms-contract defense \"<contact name>\"",
+        "/kingdoms-contract escort \"<contact name>\""
+      ]
+    },
+    {
+      "id": "discover_world_sites",
+      "task": "world.sites",
+      "category": "warfare",
+      "title": "Descobrir locais do mundo",
+      "summary": "Monte um registro privado baseado em evidências visitando estruturas configuradas e locais criados.",
+      "body": [
+        "O contexto de mundo descobre pontos iniciais de estruturas carregadas e configuradas enquanto você viaja. Os padrões instalados reconhecem vilas do jogo base, postos avançados de saqueadores, mansões da floresta, fortalezas, cidades ancestrais, pirâmides do deserto e da selva, monumentos, fortalezas do Nether, bastiões, portais em ruínas e ruínas de trilha, atribuindo papéis como assentamento, fortaleza hostil, ruína ou sítio arqueológico. Datapacks podem substituir ou estender essas definições; um papel é um dado de conteúdo, não uma estrutura recém-gerada.",
+        "Sua página de locais mostra apenas os lugares que você descobriu, enquanto operadores de nível de permissão 2 podem consultar todos os registros. A descoberta usa evidências reais de dimensão e posição. Um local criado por um operador começa oculto e só fica utilizável por um jogador depois que ele se aproxima fisicamente a até oito blocos da posição carregada. Assim, criar um local não revela automaticamente uma posição remota para todos.",
+        "A lista é paginada em grupos de 16. Um local pode exibir um controlador ou marcador de disputa quando fatos verificados de guerra sustentarem isso. Se o contexto de mundo for desativado, a descoberta e o progresso de rotas param sem apagar o registro salvo. As definições dos datapacks instalados determinam quais estruturas e tipos de encontros participam; complementos opcionais de mapa não criam evidências para estruturas que ninguém carregou e visitou."
+      ],
+      "commands": [
+        "/kingdoms-world sites",
+        "/kingdoms-world sites <page>",
+        "/kingdoms-world author site <role>"
+      ]
+    },
+    {
+      "id": "institution_routes",
+      "task": "world.routes",
+      "category": "warfare",
+      "title": "Percorrer rotas de instituições",
+      "summary": "Siga rotas criadas com pontos de controle entre instituições operacionais conhecidas com salvo-conduto vigente.",
+      "body": [
+        "Um operador só pode criar uma rota entre duas instituições operacionais diferentes na mesma dimensão. Ambas as extremidades precisam ter locais próximos descobertos pessoalmente pelo operador. A rota salva contém pontos de controle de partida, ponto intermediário e chegada. Ela não teletransporta ninguém, não constrói estradas, não carrega chunks nem garante que o terreno entre os pontos seja fácil de atravessar.",
+        "Os jogadores só veem uma rota depois de conhecerem ambas as instituições. Antes de iniciar uma jornada e antes de avançar cada ponto de controle, o servidor verifica se ambas as instituições continuam operacionais e se o estado atual de guerra e acordos concede salvo-conduto nos dois assentamentos. Uma rota negada informa o motivo da indisponibilidade em vez de contornar o controle hostil. Chegue a até oito blocos de cada ponto de controle carregado, na ordem; o progresso e a conclusão ficam salvos.",
+        "Abra Explorar rotas conhecidas para ver as extremidades nomeadas e o próximo ponto de controle e, em seguida, use Iniciar uma rota guiada. Iniciar novamente reinicia a jornada daquele jogador nessa rota. Jornadas concluídas permanecem como evidência factual no registro. Os registros de rotas têm limites definidos e as verificações de progresso usam um orçamento pequeno por jogador, evitando varreduras amplas no mundo mesmo com muitas rotas salvas."
+      ],
+      "commands": [
+        "/kingdoms-world routes",
+        "/kingdoms-world routes <page>",
+        "/kingdoms-world route start \"<route name>\"",
+        "/kingdoms-world author route \"<starting institution name>\" \"<destination institution name>\""
+      ]
+    },
+    {
+      "id": "neutral_resource_access",
+      "task": "world.resource",
+      "category": "warfare",
+      "title": "Solicitar acesso a recursos neutros",
+      "summary": "Use uma política definida de recursos fora de assentamentos com um caminho independente de retorno conhecido.",
+      "body": [
+        "O acesso a recursos neutros é uma política restrita de deslocamento, não de propriedade. Um operador abre Configurar acesso a recursos neutros e escolhe dois locais nomeados descobertos pessoalmente, além das mercadorias permitidas e excluídas. O local de recursos deve ficar fora de qualquer assentamento e o local de retorno precisa ser diferente. A tarefa recusa locais desconhecidos, ocupados por assentamentos ou indisponíveis.",
+        "O jogador solicita uma mercadoria em um local. Tanto o local de recursos quanto o local independente de retorno precisam ser conhecidos por esse jogador. O recurso solicitado deve constar na lista permitida e não estar entre as exclusões. O sucesso informa acesso neutro com caminho de retorno; isso não entrega itens, não minera blocos automaticamente, não altera reivindicações, não cria trocas nem anula as regras nativas de outro mod.",
+        "Datapacks e operadores definem as mercadorias relevantes usando identificadores de recursos do pacote instalado. Se o conteúdo for removido depois, a política salva continua como evidência, mas não pode criar o item ausente. Os sistemas atuais de salvo-conduto de guerra e de rotas continuam sendo verificações separadas para deslocamentos por assentamentos controlados."
+      ],
+      "commands": [
+        "/kingdoms-world resource request \"<site name>\" <commodity item id>",
+        "/kingdoms-world author resource \"<site name>\" \"<return site name>\" <commodity item id> <excluded commodity item id>"
+      ]
+    },
+    {
+      "id": "encounter_receipts",
+      "task": "world.encounters",
+      "category": "warfare",
+      "title": "Registrar contribuições em encontros",
+      "summary": "Consulte o crédito delimitado por encontros hostis configurados perto de locais que você já conhece.",
+      "body": [
+        "Encontros configurados podem registrar contribuição quando uma entidade elegível é derrotada perto de um local que você descobriu. Os padrões instalados reconhecem guardiões-mestres para defesa de local e invocadores para defesa de assentamento. O servidor usa a contribuição real de combate, a identidade da entidade, a evidência do local próximo e o horário de conclusão. Apenas estar online ou próximo à área não gera crédito.",
+        "Cada entidade creditada é contabilizada uma única vez. Os padrões permitem três repetições creditadas para o mesmo jogador, local e tipo de encontro dentro de uma janela de sete dias de tempo de jogo, com a contribuição coletada durante a janela configurada de 1.200 ticks. Datapacks podem definir outros tipos de encontros, limites de repetição e papéis. Essas definições classificam eventos reais; elas não geram inimigos nem concedem saque arbitrário.",
+        "O registro de encontros é privado ao jogador creditado, embora operadores possam consultá-lo para diagnóstico. Cada linha inclui o tipo de encontro, a contribuição, o número da repetição e uma identidade estável de comprovante. Use páginas de 16 itens para navegar por entradas mais antigas. Complementos opcionais de missões ou atlas podem exibir contexto relacionado, mas o comprovante duradouro do MCA: Kingdoms continua sendo a fonte para qualquer consequência posterior."
+      ],
+      "commands": [
+        "/kingdoms-world encounters",
+        "/kingdoms-world encounters <page>"
+      ]
+    },
+    {
+      "id": "atlas_and_recovery",
+      "category": "warfare",
+      "title": "Visualizações de atlas e recuperação por operadores",
+      "summary": "Entenda a publicação opcional de mapas e recupere registros mantidos de guerra sem inventar o estado do provedor.",
+      "body": [
+        "MCA: Kingdoms publica locais descobertos e o próximo ponto de controle acessível de uma rota em seu fluxo de mapa do contexto de mundo. Um atlas externo compatível pode renderizar esse fluxo; o Map Atlases continua sendo o renderizador. O Recruits mantém seu mapa territorial. Sem um complemento de atlas, as tarefas de consulta de locais, rotas, encontros e guerra continuam sendo a referência oficial. A publicação nunca revela locais não descobertos a um jogador comum.",
+        "Guerra, mobilização, contratos civis e contexto de mundo mantêm dados salvos separadamente no diretório de dados do mundo. Eles preservam esquemas futuros ou incompatíveis em modo somente leitura, em vez de reescrever dados desconhecidos. Uma falha de salvamento recusa a ação antes que o sucesso seja informado. As confirmações do provedor são mantidas para que uma reinicialização consiga distinguir uma nova tentativa pendente de uma operação concluída.",
+        "Para recuperação, faça backup do mundo, inspecione a operação nomeada e o estado do provedor, restaure o complemento exato e compatível e escolha a tarefa correspondente de nova tentativa, recuperação, aplicação, retirada ou dispensa. Os comandos oferecem as mesmas operações nomeadas para automação. Não exclua arquivos auxiliares nem edite arquivos nativos de facção apenas para eliminar um erro. Teste a ausência de provedores em uma cópia e reinicie a recuperação a partir do snapshot intacto do mundo com o provedor."
+      ],
+      "commands": [
+        "/kingdoms warfare here",
+        "/kingdoms warfare retry_campaign \"<campaign name>\"",
+        "/kingdoms warfare accord apply \"<control agreement name>\"",
+        "/kingdoms-mobilization status",
+        "/kingdoms-mobilization recover \"<deployment name>\"",
+        "/kingdoms-world sites",
+        "/kingdoms-world routes",
+        "/kingdoms-world encounters"
+      ],
+      "task": "world.sites"
+    },
+    {
+      "id": "native_warfare_standalone",
+      "category": "warfare",
+      "title": "Guerra nativa e serviço militar",
+      "summary": "Aliste-se em um assentamento, aceite contratos de socorro, dê ordens de campo e planeje campanhas sem comandos de chat.",
+      "keywords": [
+        "guerra",
+        "alistar-se",
+        "companhia",
+        "cerco",
+        "mapa",
+        "predefinição"
+      ],
+      "blocks": [
+        {
+          "id": "p1",
+          "type": "paragraph",
+          "text": "Pressione {key:tasks} perto de qualquer assentamento reconhecido para abrir Tarefas do Reino. Na Tela Inicial ou no QG de Campanha da Sala de Guerra, você pode se voluntariar para defesa local, reconhecimento, engenharia ou escolta, consultar sua patente e equipamento emprestado ou aceitar contratos civis delimitados de socorro."
+        },
+        {
+          "id": "p2",
+          "type": "paragraph",
+          "text": "Companhias de campo seguem nove funções treinadas em cinco formações pela Roda de Comando de Campo ou pelo modo de lista no teclado. Campanhas de longa distância são resolvidas de forma justa em segundo plano usando comboios de alimentos, rotas terrestres ou costeiras mapeadas e névoa de guerra rigorosa no servidor."
+        },
+        {
+          "id": "p3",
+          "type": "paragraph",
+          "text": "Os cercos a assentamentos avançam estritamente por seis estágios com fortificações de campanha reversíveis e proteção para defensores offline, encerrando-se por socorro, tratado negociado ou disputa cronometrada da sede. Cada ocupação, recuperação de ferimentos, devolução de prisioneiros e reconstrução da vila mantém comprovantes equilibrados."
+        },
+        {
+          "id": "p4",
+          "type": "paragraph",
+          "text": "Pressione {key:field_command} quando comandar ou servir em uma companhia para abrir a Roda de Comando de Campo radial, ou fabrique um Diário de Campanha e uma Trombeta de Guerra junto aos cinco blocos militares posicionáveis (Estandarte de Comando, Posto de Alistamento, Depósito de Suprimentos, Acampamento de Campanha e Barricada de Campanha) mostrados abaixo."
+        },
+        {
+          "id": "recipe_field_journal",
+          "type": "recipe",
+          "recipe": "mcakingdoms:field_journal",
+          "output": "mcakingdoms:field_journal"
+        },
+        {
+          "id": "recipe_war_horn",
+          "type": "recipe",
+          "recipe": "mcakingdoms:war_horn",
+          "output": "mcakingdoms:war_horn"
+        },
+        {
+          "id": "recipe_command_standard",
+          "type": "recipe",
+          "recipe": "mcakingdoms:command_standard",
+          "output": "mcakingdoms:command_standard"
+        },
+        {
+          "id": "recipe_muster_post",
+          "type": "recipe",
+          "recipe": "mcakingdoms:muster_post",
+          "output": "mcakingdoms:muster_post"
+        },
+        {
+          "id": "recipe_supply_depot",
+          "type": "recipe",
+          "recipe": "mcakingdoms:supply_depot",
+          "output": "mcakingdoms:supply_depot"
+        },
+        {
+          "id": "recipe_field_camp",
+          "type": "recipe",
+          "recipe": "mcakingdoms:field_camp",
+          "output": "mcakingdoms:field_camp"
+        },
+        {
+          "id": "recipe_field_barricade",
+          "type": "recipe",
+          "recipe": "mcakingdoms:field_barricade",
+          "output": "mcakingdoms:field_barricade"
+        }
+      ],
+      "commands": [
+        "/kingdoms warfare polities",
+        "/kingdoms warfare companies",
+        "/kingdoms warfare career",
+        "/kingdoms warfare companions"
+      ],
+      "task": "warfare.enlist"
+    }
+  ],
+  "schema": 2
+}

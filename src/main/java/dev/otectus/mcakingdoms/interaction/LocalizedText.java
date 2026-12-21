@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  */
 public final class LocalizedText {
     /** The languages whose translations ship in this jar. */
-    public static final List<String> BUNDLED = List.of("en_us", "es_es", "zh_cn");
+    public static final List<String> BUNDLED = List.of("en_us", "es_es", "zh_cn", "pt_br");
     private static final Pattern FORMAT = Pattern.compile("%(?:(\\d+)\\$)?([A-Za-z%]|$)");
     private static final Map<String, Map<String, String>> TABLES = new HashMap<>();
 

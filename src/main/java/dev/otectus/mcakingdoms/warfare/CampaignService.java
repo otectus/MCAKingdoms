@@ -401,12 +401,21 @@ public final class CampaignService implements WarfareApi.Provider {
         if (held.isEmpty()) {
             if (nativeOverview.isPresent()) {
                 var o = nativeOverview.get();
+                net.minecraft.network.chat.Component leaderDisplay = "Council".equals(o.leaderName())
+                        ? w("native.council", "Council")
+                        : o.leaderName().endsWith(" Council")
+                        ? w("native.council_of", "%s Council", o.leaderName().substring(0, o.leaderName().length() - " Council".length()))
+                        : net.minecraft.network.chat.Component.literal(o.leaderName());
                 control.add(w("native.polity", "Polity: %s (%s) · Leader: %s",
-                        o.polityName(), dev.otectus.mcakingdoms.interaction.Names.words(o.origin().name()), o.leaderName()));
+                        o.polityName(), dev.otectus.mcakingdoms.interaction.ActionRegistry.enumLabel(o.origin()), leaderDisplay));
                 control.add(o.foundingProtected()
                         ? w("native.protection", "Founding protection: %s ticks left · Defends immediately", o.protectionRemainingTicks())
                         : w("native.status", "War stance: %s · Preset: %s · Day %s",
-                        dev.otectus.mcakingdoms.interaction.Names.words(o.controlMode().name()), o.effectivePreset(), o.simDay()));
+                        dev.otectus.mcakingdoms.interaction.ActionRegistry.enumLabel(o.controlMode()),
+                        net.minecraft.network.chat.Component.translatableWithFallback(
+                                "screen.mcakingdoms.war_room_v2.preset." + o.effectivePreset().toLowerCase(java.util.Locale.ROOT),
+                                o.effectivePreset()),
+                        o.simDay()));
             } else {
                 control.add(w("no_claim", "Military control: no military claim is recorded here."));
             }

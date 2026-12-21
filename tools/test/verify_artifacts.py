@@ -22,7 +22,7 @@ for suffix in ('','-standalone','-api','-sources'):
                                   'data/mcakingdoms/recipe/storehouse.json','data/mcakingdoms/recipe/strongbox.json',
                                   'data/mcakingdoms/recipe/market_stall.json','data/mcakingdoms/recipe/detention_cell.json')
             assert not any(n.startswith(forbidden_standalone) for n in names),f'Optional realms module leaked into standalone: {path}'
-            assert descriptor in names and 'assets/mcakingdoms/lang/en_us.json' in names
+            assert descriptor in names and 'assets/mcakingdoms/lang/en_us.json' in names and 'assets/mcakingdoms/lang/pt_br.json' in names
             assert not any(n.endswith('.java') for n in names)
         elif suffix=='-api':
             classes=[n for n in names if n.endswith('.class')]
@@ -34,6 +34,6 @@ for suffix in ('','-standalone','-api','-sources'):
                             'dev/otectus/mcakingdoms/integration/'))
             assert all(not any(value in jar.read(n) for value in forbidden) for n in classes)
         elif suffix=='':
-            assert descriptor in names and 'assets/mcakingdoms/lang/en_us.json' in names
+            assert descriptor in names and 'assets/mcakingdoms/lang/en_us.json' in names and 'assets/mcakingdoms/lang/pt_br.json' in names
             assert not any(n.endswith('.java') for n in names)
         print(f'PASS {path.name}: {len(names)} entries; sha256 {hashlib.sha256(path.read_bytes()).hexdigest()}')
