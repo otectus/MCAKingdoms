@@ -91,4 +91,44 @@ class TownsteadBindingTest {
             return false;
         }
     }
+
+    public static final class StubBuilding785 {
+        public long getFloorFootprintArea() { return 144L; }
+        public int getBlockCount() { return 999; }
+    }
+
+    public static final class StubBuildingHuge {
+        public long getFloorFootprintArea() { return (long) Integer.MAX_VALUE + 500L; }
+    }
+
+    public static final class StubBuildingBlockCount {
+        public int getBlockCount() { return 312; }
+        public int getSize() { return 50; }
+    }
+
+    public static final class StubBuildingLegacy {
+        public int getSize() { return 64; }
+    }
+
+    public static final class StubBuildingNoSize {
+    }
+
+    @Test
+    void buildingSizeProbesFloorFootprintAreaThenBlockCountThenLegacyGetSizeThenBbox() {
+        var p0 = new net.minecraft.core.BlockPos(10, 64, 20);
+        var p1 = new net.minecraft.core.BlockPos(19, 70, 24); // 10 x 5 = 50 XZ footprint
+
+        assertEquals("getFloorFootprintArea", TownsteadBinding.resolveBuildingSizeMethod(StubBuilding785.class).getName());
+        assertEquals(144, TownsteadBinding.extractBuildingSize(new StubBuilding785(), null, p0, p1));
+        assertEquals(Integer.MAX_VALUE, TownsteadBinding.extractBuildingSize(new StubBuildingHuge(), null, p0, p1));
+
+        assertEquals("getBlockCount", TownsteadBinding.resolveBuildingSizeMethod(StubBuildingBlockCount.class).getName());
+        assertEquals(312, TownsteadBinding.extractBuildingSize(new StubBuildingBlockCount(), null, p0, p1));
+
+        assertEquals("getSize", TownsteadBinding.resolveBuildingSizeMethod(StubBuildingLegacy.class).getName());
+        assertEquals(64, TownsteadBinding.extractBuildingSize(new StubBuildingLegacy(), null, p0, p1));
+
+        assertEquals(null, TownsteadBinding.resolveBuildingSizeMethod(StubBuildingNoSize.class));
+        assertEquals(50, TownsteadBinding.extractBuildingSize(new StubBuildingNoSize(), null, p0, p1));
+    }
 }

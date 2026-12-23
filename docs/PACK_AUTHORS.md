@@ -398,7 +398,7 @@ Run `/kingdoms maintenance capacity` to inspect bounded collections (Server heal
 
 - **To `0.6.0` (Conversational Governance, Schema 2 Politics/Realms, Universal Consent Offers & Local Offices):**
   1. Stop the server completely and back up the full world directory (`world/data/mcakingdoms_*.dat`, player data, MCA/entity regions) and `config/`.
-  2. Install matching `mcakingdoms-0.6.1.jar` (or `mcakingdoms-0.6.1-standalone.jar`) builds on client and server—and if using MCA: Conversations, update both sides to `2.1.0+` (`network_protocol = 11`).
+  2. Install matching `mcakingdoms-0.6.2.jar` (or `mcakingdoms-0.6.2-standalone.jar`) builds on client and server—and if using MCA: Conversations, update both sides to `2.1.0+` (`network_protocol = 11`).
   3. On first boot, `mcakingdoms_politics.dat` and `mcakingdoms_realms.dat` migrate non-destructively from schema `1 → 2`, initializing existing offices and court seats to seat generation `1`, preserving all charters, agreements, petitions, favors, and treasuries, and keeping existing governments' `npcAgreementResponse` disabled until an authorized native leader explicitly adopts local offices via `politics.amend_offices` (**Adopt local offices**). Verify `health.conversation_audience` in `/kingdoms health` (or **Server health**).
   4. **Rollback:** Downgrading schema-2 saves back to `0.5.4` is unsupported. Stop the server, restore the `0.5.4` jars, and restore the complete matching pre-upgrade world backup.
 - **To `0.5.4` (Settlement-Scoped Treasuries, Fiscal Holds & Steward Briefings):**
@@ -415,7 +415,7 @@ Run `/kingdoms maintenance capacity` to inspect bounded collections (Server heal
   2. Start `0.5.2` (or `0.5.1`) and run `/kingdoms warfare migrate preview` (read-only) to inspect legacy `mcakingdoms_campaigns.dat`, `mcakingdoms_control.dat`, `mcakingdoms_mobilization.dat`, and `mcakingdoms_realms.dat` counts, aliases, and expected deadlines.
   3. Apply migration once with `/kingdoms warfare migrate apply <revision> <reason...>` — writes deterministic idempotent `importReceiptId` receipts while keeping legacy `.dat` stores intact and preserving remaining-tick deadlines and restrictive policy choices (`PEACEFUL`/`WITNESSED`). Replaying import produces zero duplicates.
 - **Removing or Disabling Living Realms (`mcakingdoms_realms`):**
-  1. Switch `config/mcakingdoms-realms-common.toml` `[startup].enabled = false` or replace `mcakingdoms-0.6.1.jar` with `mcakingdoms-0.6.1-standalone.jar` on a stopped server.
+  1. Switch `config/mcakingdoms-realms-common.toml` `[startup].enabled = false` or replace `mcakingdoms-0.6.2.jar` with `mcakingdoms-0.6.2-standalone.jar` on a stopped server.
   2. Native warfare continues running independently from `mcakingdoms_warfare_state.dat` without touching or corrupting dormant `mcakingdoms_realms.dat`.
   3. Reattaching Living Realms later reconciles by deterministic revision (`RealmsWarfareBridge`) so an older civic snapshot never overwrites newer native treaties or outcomes.
 - **From Ultima Kingdoms (`0.1.x`):** Files `ultima_kingdoms_*.dat` and old configs copy automatically once to `mcakingdoms_*.dat` / `mcakingdoms-*.toml` without touching originals (`world/data/mcakingdoms_migration_report.txt` logs results). Set `migration.legacyProgress = true` to migrate old advancements/stats once. Move pack folders from `data/ultima_kingdoms/` to `data/mcakingdoms/`.

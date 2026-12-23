@@ -18,7 +18,9 @@ public abstract class DutyAiMixin {
                 ci.cancel();
                 return;
             }
-            dev.otectus.mcakingdoms.steward.StewardApproachManager.tick(villager);
+            if (!VillagerDuty.isDetained(villager)) {
+                dev.otectus.mcakingdoms.steward.StewardApproachManager.tick(villager);
+            }
         }
     }
 }

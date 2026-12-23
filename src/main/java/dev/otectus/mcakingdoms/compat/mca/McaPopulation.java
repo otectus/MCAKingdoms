@@ -28,12 +28,9 @@ public final class McaPopulation {
     /** MCA's record of village {@code villageId} in {@code level}, or empty when MCA is absent or its shape differs. */
     public static Optional<Snapshot> village(ServerLevel level, int villageId) {
         try {
-            for (Object village : McaAccess.villages(level)) {
-                Method getId = village.getClass().getMethod("getId");
-                if ((int) getId.invoke(village) != villageId) continue;
-                return Optional.of(read(village, villageId));
-            }
-            return Optional.empty();
+            Optional<Object> villageOpt = McaAccess.findVillage(level, villageId);
+            if (villageOpt.isEmpty()) return Optional.empty();
+            return Optional.of(read(villageOpt.get(), villageId));
         } catch (ReflectiveOperationException | RuntimeException failure) {
             if (REPORTED.compareAndSet(false, true))
                 LogUtils.getLogger().warn("[MCA: Kingdoms] MCA's resident list could not be read; Living Realms counts only observed people: {}", failure.toString());

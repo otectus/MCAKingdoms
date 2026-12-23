@@ -1,6 +1,6 @@
 # Configuration Reference
 
-MCA: Kingdoms creates **nine TOML files** inside the instance's `config/` directory in the full build (`mcakingdoms-0.6.1.jar`) or **eight TOML files** in `mcakingdoms-0.6.1-standalone.jar` (which excludes Living Realms and omits `mcakingdoms-realms-common.toml`): eight (or seven) **common** files (authoritative on the server, and on the integrated server in single-player) plus one **client** file (`mcakingdoms-client.toml`).
+MCA: Kingdoms creates **nine TOML files** inside the instance's `config/` directory in the full build (`mcakingdoms-0.6.2.jar`) or **eight TOML files** in `mcakingdoms-0.6.2-standalone.jar` (which excludes Living Realms and omits `mcakingdoms-realms-common.toml`): eight (or seven) **common** files (authoritative on the server, and on the integrated server in single-player) plus one **client** file (`mcakingdoms-client.toml`).
 
 > [!TIP]
 > **Modpacks & Dedicated Servers:** Put pre-configured common files in your instance's `config/` folder (or `defaultconfigs/` if your pack tools synchronize `config/` defaults). Never copy `mcakingdoms-client-state.json`—that file holds each player's personal bookmarks and history.
@@ -353,7 +353,7 @@ Section `[townstead]`:
 
 ## `mcakingdoms-realms-common.toml` *(51 keys — Full edition only)*
 
-Settings for **Living Realms (omitted in `mcakingdoms-0.6.1-standalone.jar`)**. Turning a system off stops new dependent work while keeping payments, appeals, release, refunds, and cancellations functional.
+Settings for **Living Realms (omitted in `mcakingdoms-0.6.2-standalone.jar`)**. Turning a system off stops new dependent work while keeping payments, appeals, release, refunds, and cancellations functional.
 
 | Section & Key | Default | Range / Allowed | Effect |
 | --- | --- | --- | --- |

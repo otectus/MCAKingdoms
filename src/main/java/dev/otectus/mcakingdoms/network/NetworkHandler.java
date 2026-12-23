@@ -27,8 +27,9 @@ public final class NetworkHandler {
      * 8 (0.4.0): settlement summaries carry other mods' settlements and waystone lines; the Ledger's external filter; the
      * discovered settlements for client-side maps (MapPointsPacket).
      * 11 (0.5.4): MCA Blueprint office rank synchronization payload (BlueprintRankPacket).
+     * 12 (0.6.2): C2S MCA Blueprint close eviction notification (BlueprintClosedPacket).
      */
-    private static final String PROTOCOL = "11";
+    private static final String PROTOCOL = "12";
     /** The Ledger filter that lists other mods' settlements (Millénaire, MineColonies) the reader has discovered. */
     public static final ResourceLocation EXTERNAL_FILTER = new ResourceLocation("mcakingdoms", "external");
     private static final int PAGE_SIZE_WITH_SENTINEL = 21;
@@ -135,6 +136,12 @@ public final class NetworkHandler {
                 .decoder(BlueprintRankPacket::decode)
                 .consumerMainThread((packet, ignored) -> blueprintRankReceiver.accept(packet))
                 .add();
+        CHANNEL.messageBuilder(BlueprintClosedPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(BlueprintClosedPacket::encode)
+                .decoder(BlueprintClosedPacket::decode)
+                .consumerMainThread((packet, context) ->
+                        dev.otectus.mcakingdoms.compat.mca.McaBlueprintRankService.onViewerClosed(context.get().getSender()))
+                .add();
         dev.otectus.mcakingdoms.politics.PoliticalNetwork.init();
         initialized = true;
     }
@@ -168,6 +175,10 @@ public final class NetworkHandler {
         if (player != null && packet != null) {
             CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
         }
+    }
+
+    public static void sendBlueprintClosed() {
+        CHANNEL.sendToServer(new BlueprintClosedPacket());
     }
 
     public static void sendHomelandMap(ServerPlayer player, HomelandMapPacket packet) {

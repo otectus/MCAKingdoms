@@ -6510,6 +6510,7 @@
   "mca.mcakingdoms.rank.earned_here": "本地实得 · %s",
   "mca.mcakingdoms.rank.withheld_outlaw": "官职认可已暂停 · 此处被 MCA 列为通缉犯",
   "mca.mcakingdoms.rank.withheld_sanction": "官职认可暂缓 · 本地制裁生效中",
+  "mca.mcakingdoms.rank.merchant_payout_note": "注意：MCA 税收绿宝石发放仍需实得商人（Merchant）头衔",
   "interaction.mcakingdoms.apply.requirements_unmet": "当前不再满足执行条件。请在确认前查看下方条件。",
   "interaction.mcakingdoms.hub.journal": "日志",
   "interaction.mcakingdoms.hub.journal_count": "日志 (%s)",

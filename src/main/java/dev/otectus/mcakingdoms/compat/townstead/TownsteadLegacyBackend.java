@@ -126,11 +126,11 @@ final class TownsteadLegacyBackend implements TownsteadBackend {
             try {
                 int id = integer(value(TownsteadCapability.READ_BUILDINGS, raw, "getId"));
                 String type = string(value(TownsteadCapability.READ_BUILDINGS, raw, "getType"));
-                int size = integer(value(TownsteadCapability.READ_BUILDINGS, raw, "getSize"));
                 BlockPos center = (BlockPos) value(TownsteadCapability.READ_BUILDINGS, raw, "getCenter");
                 BlockPos p0 = (BlockPos) value(TownsteadCapability.READ_BUILDINGS, raw, "getPos0");
                 BlockPos p1 = (BlockPos) value(TownsteadCapability.READ_BUILDINGS, raw, "getPos1");
                 if (type.isBlank() || center == null || p0 == null || p1 == null || id < 0) { unreadable++; continue; }
+                int size = binding.buildingSize(raw, p0, p1);
                 TownsteadBuildingEvidence.Completion completion = binding.complete(raw).map(done -> done
                         ? TownsteadBuildingEvidence.Completion.COMPLETE : TownsteadBuildingEvidence.Completion.INCOMPLETE)
                         .orElse(TownsteadBuildingEvidence.Completion.UNKNOWN);

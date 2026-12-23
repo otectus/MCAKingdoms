@@ -238,4 +238,155 @@ class McaBlueprintRankTest {
         assertFalse(McaMixinPlugin.verifyTargetMethod(loader, "synthetic/mca/Target", "other", "(Ljava/lang/String;)V"));
         assertFalse(McaMixinPlugin.verifyTargetMethod(loader, "synthetic/mca/Missing", "sendResponse", "(Ljava/lang/String;)V"));
     }
+
+    @Test
+    void evaluationFingerprintIgnoresGlobalRevisionAndDetectsRankChanges() {
+        UUID sid = UUID.randomUUID();
+        var dim = new ResourceLocation("minecraft", "overworld");
+        var auth = directSnapshot(sid, AuthorityResolver.ActingRole.SOVEREIGN, false, 0L, false, true, true);
+        var d1 = new McaRankPolicy.Decision(McaRankPolicy.McaRank.PEASANT, McaRankPolicy.McaRank.MONARCH,
+                McaRankPolicy.McaRank.MONARCH, "office", "mcakingdoms:leader", false, false, 0L, 1L);
+        var d2 = new McaRankPolicy.Decision(McaRankPolicy.McaRank.PEASANT, McaRankPolicy.McaRank.MONARCH,
+                McaRankPolicy.McaRank.MONARCH, "office", "mcakingdoms:leader", false, false, 0L, 999L);
+        var d3 = new McaRankPolicy.Decision(McaRankPolicy.McaRank.PEASANT, McaRankPolicy.McaRank.NOBLE,
+                McaRankPolicy.McaRank.NOBLE, "office", "mcakingdoms:marshal", false, false, 0L, 999L);
+
+        var e1 = new McaBlueprintRankService.Evaluation(dim, 1, sid, "Oakridge", "kingdom.mcakingdoms.madera", d1, auth, 50, true, Set.of());
+        var e2 = new McaBlueprintRankService.Evaluation(dim, 1, sid, "Oakridge", "kingdom.mcakingdoms.madera", d2, auth, 50, true, Set.of());
+        var e3 = new McaBlueprintRankService.Evaluation(dim, 1, sid, "Oakridge", "kingdom.mcakingdoms.madera", d3, auth, 50, true, Set.of());
+
+        assertEquals(e1.fingerprint(), e2.fingerprint(), "Unrelated global revision bumps must not change Blueprint fingerprint");
+        assertNotEquals(e1.fingerprint(), e3.fingerprint(), "Effective rank change must change Blueprint fingerprint");
+        assertFalse(McaBlueprintRankService.isSessionExpired(100L, 100L + McaBlueprintRankService.VIEWER_TTL_TICKS));
+        assertTrue(McaBlueprintRankService.isSessionExpired(100L, 100L + McaBlueprintRankService.VIEWER_TTL_TICKS + 1L));
+    }
+
+    @Test
+    void resolveUniqueIndexedMatchMatchesSingleOwnerAndRejectsAmbiguity() {
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        assertEquals(Optional.of(a), McaBlueprintRankService.resolveUniqueIndexedMatch(Optional.of(a), Set.of(a)));
+        assertEquals(Optional.of(a), McaBlueprintRankService.resolveUniqueIndexedMatch(Optional.empty(), Set.of(a)));
+        assertEquals(Optional.empty(), McaBlueprintRankService.resolveUniqueIndexedMatch(Optional.of(a), Set.of(a, b)));
+        assertEquals(Optional.empty(), McaBlueprintRankService.resolveUniqueIndexedMatch(Optional.of(b), Set.of(a)));
+    }
+
+    @Test
+    void filterSafeSetPassesMcaPacketFilterWhereImmutableSetFails() throws Exception {
+        // Mirrors MCA 7.7.2+ PacketFilter for GetVillageResponse: allows HashSet, Map.Entry[], Object[], String;
+        // rejects java.util.CollSer / ImmutableCollections$Set12 / SetN (Set.of()).
+        java.io.ObjectInputFilter mcaPacketFilter = info -> {
+            Class<?> cls = info.serialClass();
+            if (cls == null) return java.io.ObjectInputFilter.Status.UNDECIDED;
+            if (cls == HashSet.class || cls == Map.Entry[].class || cls == Object[].class || cls == String.class) {
+                return java.io.ObjectInputFilter.Status.ALLOWED;
+            }
+            return java.io.ObjectInputFilter.Status.REJECTED;
+        };
+
+        Set<String> immutable = Set.of("task_a", "task_b");
+        assertThrows(java.io.InvalidClassException.class, () -> roundTripWithFilter(immutable, mcaPacketFilter));
+
+        Set<String> safe = McaAccess.toFilterSafeSet(immutable);
+        assertEquals(HashSet.class, safe.getClass());
+        Object deserialized = roundTripWithFilter(safe, mcaPacketFilter);
+        assertEquals(immutable, deserialized);
+
+        Set<String> emptySafe = McaAccess.toFilterSafeSet(Set.of());
+        assertEquals(HashSet.class, emptySafe.getClass());
+        assertEquals(Set.of(), roundTripWithFilter(emptySafe, mcaPacketFilter));
+    }
+
+    private static Object roundTripWithFilter(Object value, java.io.ObjectInputFilter filter) throws Exception {
+        var baos = new java.io.ByteArrayOutputStream();
+        try (var oos = new java.io.ObjectOutputStream(baos)) {
+            oos.writeObject(value);
+        }
+        try (var ois = new java.io.ObjectInputStream(new ByteArrayInputStream(baos.toByteArray()))) {
+            ois.setObjectInputFilter(filter);
+            return ois.readObject();
+        }
+    }
+
+    @Test
+    void dualRootMcaMixinPluginSelectsOnlyInstalledRoot() {
+        ClassLoader modernLoader = syntheticMcaLoader("forge/net/conczin/mca");
+        assertTrue(McaMixinPlugin.shouldApplyForLoader(modernLoader, "dev.otectus.mcakingdoms.mixin.mca.McaGetVillageRequestMixin", true, true));
+        assertTrue(McaMixinPlugin.shouldApplyForLoader(modernLoader, "dev.otectus.mcakingdoms.mixin.mca.McaSaveVillageMessageMixin", true, true));
+        assertTrue(McaMixinPlugin.shouldApplyForLoader(modernLoader, "dev.otectus.mcakingdoms.mixin.mca.McaBlueprintScreenMixin", true, true));
+        assertFalse(McaMixinPlugin.shouldApplyForLoader(modernLoader, "dev.otectus.mcakingdoms.mixin.mca.McaBlueprintScreenMixin", true, false));
+        assertFalse(McaMixinPlugin.shouldApplyForLoader(modernLoader, "dev.otectus.mcakingdoms.mixin.mca.McaLegacyGetVillageRequestMixin", true, true));
+        assertFalse(McaMixinPlugin.shouldApplyForLoader(modernLoader, "dev.otectus.mcakingdoms.mixin.mca.McaLegacyBlueprintScreenMixin", true, true));
+
+        ClassLoader legacyLoader = syntheticMcaLoader("forge/net/mca");
+        assertTrue(McaMixinPlugin.shouldApplyForLoader(legacyLoader, "dev.otectus.mcakingdoms.mixin.mca.McaLegacyGetVillageRequestMixin", true, true));
+        assertTrue(McaMixinPlugin.shouldApplyForLoader(legacyLoader, "dev.otectus.mcakingdoms.mixin.mca.McaLegacySaveVillageMessageMixin", true, true));
+        assertTrue(McaMixinPlugin.shouldApplyForLoader(legacyLoader, "dev.otectus.mcakingdoms.mixin.mca.McaLegacyBlueprintScreenMixin", true, true));
+        assertFalse(McaMixinPlugin.shouldApplyForLoader(legacyLoader, "dev.otectus.mcakingdoms.mixin.mca.McaGetVillageRequestMixin", true, true));
+        assertFalse(McaMixinPlugin.shouldApplyForLoader(legacyLoader, "dev.otectus.mcakingdoms.mixin.mca.McaBlueprintScreenMixin", true, true));
+    }
+
+    private static ClassLoader syntheticMcaLoader(String root) {
+        Map<String, byte[]> classes = new HashMap<>();
+        classes.put(root + "/network/c2s/GetVillageRequest.class",
+                singleMethodClass(root + "/network/c2s/GetVillageRequest", "receive", "(Lnet/minecraft/server/level/ServerPlayer;)V"));
+        classes.put(root + "/network/c2s/SaveVillageMessage.class",
+                singleMethodClass(root + "/network/c2s/SaveVillageMessage", "receive", "(Lnet/minecraft/server/level/ServerPlayer;)V"));
+        classes.put(root + "/client/gui/BlueprintScreen.class",
+                singleMethodClass(root + "/client/gui/BlueprintScreen", "renderTasks", "(Lnet/minecraft/client/gui/GuiGraphics;)V"));
+        return new ClassLoader(null) {
+            @Override
+            public java.net.URL getResource(String name) {
+                if (!classes.containsKey(name)) return null;
+                try {
+                    return new java.net.URL("file:/" + name);
+                } catch (Exception e) {
+                    return null;
+                }
+            }
+
+            @Override
+            public InputStream getResourceAsStream(String name) {
+                byte[] bytes = classes.get(name);
+                return bytes == null ? null : new ByteArrayInputStream(bytes);
+            }
+        };
+    }
+
+    private static byte[] singleMethodClass(String internalName, String methodName, String desc) {
+        ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, desc, null, null).visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    public static final class UnreadableManagerStub {
+        private final boolean unreadable;
+        UnreadableManagerStub(boolean unreadable) { this.unreadable = unreadable; }
+        public boolean hasUnreadableSavedData() { return unreadable; }
+    }
+
+    @Test
+    void unreadableSavedDataGuardDetectsCorruptMcaVillageManager() throws Throwable {
+        var mh = java.lang.invoke.MethodHandles.publicLookup()
+                .unreflect(UnreadableManagerStub.class.getMethod("hasUnreadableSavedData"));
+        assertTrue(McaAccess.checkUnreadableSavedData(new UnreadableManagerStub(true), mh));
+        assertFalse(McaAccess.checkUnreadableSavedData(new UnreadableManagerStub(false), mh));
+        assertFalse(McaAccess.checkUnreadableSavedData(new UnreadableManagerStub(true), null));
+    }
+
+    @Test
+    void stagedUpstreamMca776JarMatchesMixinAndProbeBytecode() throws Exception {
+        java.nio.file.Path jar = java.nio.file.Path.of(
+                "/home/otectus/.gemini/antigravity-cli/brain/0d0dc4a2-ee77-4e7a-89b0-81db2567bfee/scratch/upstream-mca/jars/minecraft-comes-alive-7.7.6+1.20.1-universal.jar");
+        org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.Files.isRegularFile(jar));
+        try (var loader = new java.net.URLClassLoader(new java.net.URL[]{jar.toUri().toURL()}, null)) {
+            assertTrue(McaMixinPlugin.shouldApplyForLoader(loader, "dev.otectus.mcakingdoms.mixin.mca.McaGetVillageRequestMixin", true, true));
+            assertTrue(McaMixinPlugin.shouldApplyForLoader(loader, "dev.otectus.mcakingdoms.mixin.mca.McaSaveVillageMessageMixin", true, true));
+            assertTrue(McaMixinPlugin.shouldApplyForLoader(loader, "dev.otectus.mcakingdoms.mixin.mca.McaBlueprintScreenMixin", true, true));
+            assertFalse(McaMixinPlugin.shouldApplyForLoader(loader, "dev.otectus.mcakingdoms.mixin.mca.McaLegacyGetVillageRequestMixin", true, true));
+            assertTrue(McaMixinPlugin.verifyTargetMethod(loader, "forge/net/conczin/mca/client/gui/BlueprintScreen", "setPage", "(Ljava/lang/String;)V"));
+        }
+    }
 }

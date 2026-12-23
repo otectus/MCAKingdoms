@@ -19,15 +19,18 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Separate, explicit optional Mixin plugin for MCA Reborn 7.7.5 (Forge) Blueprint synchronization (R3).
- * Verifies exact runtime class names, method descriptors, and logical side via bytecode inspection before applying any mixin.
+ * Separate, explicit optional Mixin plugin for MCA Reborn 7.6.x–7.7.6+ (Forge) Blueprint synchronization (R3).
+ * Supports both modern {@code forge.net.conczin.mca.*} (7.7.1+) and legacy {@code forge.net.mca.*} (7.6.x) roots,
+ * verifying exact runtime class names, method descriptors, and logical side via bytecode inspection before applying.
  * Independent of Recruits and cleanly disables itself when MCA is absent or modified.
  */
 public final class McaMixinPlugin implements IMixinConfigPlugin {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final String GET_VILLAGE_REQUEST = "forge/net/conczin/mca/network/c2s/GetVillageRequest";
-    private static final String SAVE_VILLAGE_MSG = "forge/net/conczin/mca/network/c2s/SaveVillageMessage";
-    private static final String BLUEPRINT_SCREEN = "forge/net/conczin/mca/client/gui/BlueprintScreen";
+    private static final String MODERN_ROOT = "forge/net/conczin/mca";
+    private static final String LEGACY_ROOT = "forge/net/mca";
+    private static final String GET_VILLAGE_SUFFIX = "/network/c2s/GetVillageRequest";
+    private static final String SAVE_VILLAGE_SUFFIX = "/network/c2s/SaveVillageMessage";
+    private static final String BLUEPRINT_SCREEN_SUFFIX = "/client/gui/BlueprintScreen";
     private static final String PLAYER_VOID = "(Lnet/minecraft/server/level/ServerPlayer;)V";
     private static final String RENDER_TASKS_DESC = "(Lnet/minecraft/client/gui/GuiGraphics;)V";
     private static final AtomicBoolean LOGGED = new AtomicBoolean();
@@ -43,29 +46,60 @@ public final class McaMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        ClassLoader loader = McaMixinPlugin.class.getClassLoader();
-        boolean mcaLoaded = isMcaModPresent();
-        if (mixinClassName.endsWith(".McaGetVillageRequestMixin")) {
-            return verify(loader, GET_VILLAGE_REQUEST, "receive", PLAYER_VOID, mcaLoaded,
-                    McaBlueprintDiagnostics.Capability.RANK_READ);
+        return shouldApplyForLoader(McaMixinPlugin.class.getClassLoader(), mixinClassName, isMcaModPresent(), isClientDist());
+    }
+
+    /** Testable dual-root selector: applies either modern 7.7.1+ or legacy 7.6.x mixins, never both or spurious warnings. */
+    public static boolean shouldApplyForLoader(ClassLoader loader, String mixinClassName, boolean mcaLoaded, boolean client) {
+        boolean legacy = mixinClassName.contains(".McaLegacy");
+        String activeRoot = detectActiveRoot(loader);
+        if (legacy && MODERN_ROOT.equals(activeRoot)) return false;
+        if (!legacy && LEGACY_ROOT.equals(activeRoot)) return false;
+
+        String root = legacy ? LEGACY_ROOT : MODERN_ROOT;
+        boolean suppressMissingWarning = legacy && activeRoot == null;
+        if (mixinClassName.endsWith("GetVillageRequestMixin")) {
+            return verify(loader, root + GET_VILLAGE_SUFFIX, "receive", PLAYER_VOID, mcaLoaded,
+                    McaBlueprintDiagnostics.Capability.RANK_READ, suppressMissingWarning);
         }
-        if (mixinClassName.endsWith(".McaSaveVillageMessageMixin")) {
-            return verify(loader, SAVE_VILLAGE_MSG, "receive", PLAYER_VOID, mcaLoaded,
-                    McaBlueprintDiagnostics.Capability.RULE_AUTHORIZATION);
+        if (mixinClassName.endsWith("SaveVillageMessageMixin")) {
+            return verify(loader, root + SAVE_VILLAGE_SUFFIX, "receive", PLAYER_VOID, mcaLoaded,
+                    McaBlueprintDiagnostics.Capability.RULE_AUTHORIZATION, suppressMissingWarning);
         }
-        if (mixinClassName.endsWith(".McaBlueprintScreenMixin")) {
-            if (!FMLLoader.getDist().isClient()) return false;
-            return verify(loader, BLUEPRINT_SCREEN, "renderTasks", RENDER_TASKS_DESC, mcaLoaded,
-                    McaBlueprintDiagnostics.Capability.RANK_DISPLAY);
+        if (mixinClassName.endsWith("BlueprintScreenMixin")) {
+            if (!client) return false;
+            return verify(loader, root + BLUEPRINT_SCREEN_SUFFIX, "renderTasks", RENDER_TASKS_DESC, mcaLoaded,
+                    McaBlueprintDiagnostics.Capability.RANK_DISPLAY, suppressMissingWarning);
         }
         return false;
+    }
+
+    private static String detectActiveRoot(ClassLoader loader) {
+        if (loader == null) return null;
+        if (loader.getResource(MODERN_ROOT + GET_VILLAGE_SUFFIX + ".class") != null
+                || loader.getResource(MODERN_ROOT + BLUEPRINT_SCREEN_SUFFIX + ".class") != null) {
+            return MODERN_ROOT;
+        }
+        if (loader.getResource(LEGACY_ROOT + GET_VILLAGE_SUFFIX + ".class") != null
+                || loader.getResource(LEGACY_ROOT + BLUEPRINT_SCREEN_SUFFIX + ".class") != null) {
+            return LEGACY_ROOT;
+        }
+        return null;
+    }
+
+    private static boolean isClientDist() {
+        try {
+            return FMLLoader.getDist().isClient();
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static boolean isMcaModPresent() {
         try {
             return LoadingModList.get() != null && LoadingModList.get().getModFileById("mca") != null;
         } catch (Throwable ignored) {
-            return McaMixinPlugin.class.getClassLoader().getResourceAsStream(GET_VILLAGE_REQUEST + ".class") != null;
+            return detectActiveRoot(McaMixinPlugin.class.getClassLoader()) != null;
         }
     }
 
@@ -75,9 +109,11 @@ public final class McaMixinPlugin implements IMixinConfigPlugin {
             String methodName,
             String descriptor,
             boolean mcaLoaded,
-            McaBlueprintDiagnostics.Capability cap) {
+            McaBlueprintDiagnostics.Capability cap,
+            boolean suppressWarning) {
         boolean ok = verifyTargetMethod(loader, internalClass, methodName, descriptor);
         if (ok) return true;
+        if (suppressWarning) return false;
         if (!mcaLoaded) {
             McaBlueprintDiagnostics.report(cap, McaBlueprintDiagnostics.Status.ABSENT, "MCA not installed");
         } else {

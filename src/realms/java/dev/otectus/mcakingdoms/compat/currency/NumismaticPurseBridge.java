@@ -186,6 +186,20 @@ public final class NumismaticPurseBridge {
         }
     }
 
+    /**
+     * Plan for voluntary player payments when carried coins include an indivisible higher denomination
+     * (e.g. carrying {@code 1 gold_coin} worth 100 silver to pay 50 silver with an empty purse): removes
+     * the smallest carried overpayment, credits exact bronze change to the player's Numismatic purse, and
+     * deposits exact-value breakdown stacks into the store while preserving saved treasury denominations.
+     */
+    public record PurseChangePayment(List<Stack> removedFromInventory, List<Stack> storeCoins, long purseCreditBronze) {
+        public PurseChangePayment {
+            removedFromInventory = List.copyOf(removedFromInventory);
+            storeCoins = List.copyOf(storeCoins);
+            if (purseCreditBronze <= 0) throw new IllegalArgumentException("purse change credit must be positive");
+        }
+    }
+
     private static volatile Backend backend = new ReflectiveBackend();
 
     private NumismaticPurseBridge() {
@@ -373,6 +387,88 @@ public final class NumismaticPurseBridge {
             if (currency.value(purseCoins) != remaining) return Optional.empty();
             long bronzeDelta = Math.multiplyExact(remaining, scale);
             return Optional.of(new HybridPayment(invPaid, purseCoins, bronzeDelta));
+        } catch (ArithmeticException overflow) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Plans a voluntary player payment that breaks a higher carried denomination (e.g. 1 gold = 100 silver
+     * to pay 50 silver) by crediting exact surplus bronze into {@code player}'s Numismatic purse.
+     * Never used for non-Numismatic currencies or forced seizures.
+     */
+    public static Optional<PurseChangePayment> planChangeToPurse(Entity player, Currency currency, List<Stack> carried, long amount) {
+        if (amount <= 0 || !available()) return Optional.empty();
+        BalanceRead read = readBalance(player);
+        return !read.isOk() ? Optional.empty() : planChangeToPurseBalance(read.bronze(), currency, carried, amount);
+    }
+
+    static Optional<PurseChangePayment> planChangeToPurseBalance(long currentPurseBronze, Currency currency, List<Stack> carried, long amount) {
+        if (amount <= 0 || currentPurseBronze < 0) return Optional.empty();
+        OptionalLong scaleOpt = bronzePerMinorUnit(currency);
+        if (scaleOpt.isEmpty()) return Optional.empty();
+        long scale = scaleOpt.getAsLong();
+
+        int n = currency.denominations.size();
+        long[] have = new long[n];
+        for (Stack st : carried) {
+            if (st.count <= 0) continue;
+            for (int i = 0; i < n; i++) {
+                if (currency.denominations.get(i).matches(st)) {
+                    have[i] = saturatingAdd(have[i], st.count);
+                }
+            }
+        }
+        long[] take = new long[n];
+        long remaining = amount;
+        for (int i = 0; i < n && remaining > 0; i++) {
+            Currency.Denomination d = currency.denominations.get(i);
+            long count = Math.min(have[i], remaining / d.value);
+            if (count > 0) {
+                take[i] = count;
+                remaining -= count * d.value;
+            }
+        }
+        if (remaining == 0) return Optional.empty(); // exact carried payment already exists
+
+        int bump = -1;
+        for (int i = n - 1; i >= 0; i--) {
+            if (have[i] > take[i]) {
+                bump = i;
+                break;
+            }
+        }
+        if (bump < 0) return Optional.empty();
+        take[bump]++;
+
+        try {
+            long paid = 0L;
+            for (int i = 0; i < n; i++) {
+                if (take[i] > 0) {
+                    paid = Math.addExact(paid, Math.multiplyExact(take[i], currency.denominations.get(i).value));
+                }
+            }
+            for (int i = bump + 1; i < n; i++) {
+                long dVal = currency.denominations.get(i).value;
+                long excess = paid - amount;
+                if (take[i] > 0 && excess >= dVal) {
+                    long drop = Math.min(take[i], excess / dVal);
+                    take[i] -= drop;
+                    paid -= Math.multiplyExact(drop, dVal);
+                }
+            }
+            long surplusMinor = paid - amount;
+            if (surplusMinor <= 0) return Optional.empty();
+            long changeBronze = Math.multiplyExact(surplusMinor, scale);
+            if (currentPurseBronze > Long.MAX_VALUE - changeBronze) return Optional.empty();
+
+            List<Stack> storeCoins = currency.breakdown(amount);
+            if (currency.value(storeCoins) != amount) return Optional.empty();
+            List<Stack> removed = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                if (take[i] > 0) removed.add(currency.denominations.get(i).stack(take[i]));
+            }
+            return Optional.of(new PurseChangePayment(removed, storeCoins, changeBronze));
         } catch (ArithmeticException overflow) {
             return Optional.empty();
         }

@@ -66,16 +66,17 @@ public final class StewardApproachManager {
             return;
         }
         if (ACTIVE.size() >= MAX_ACTIVE) return;
+        if (level.players().isEmpty()) return;
+        StewardSavedData data = StewardSavedData.get(server);
+        if (!data.writable()) return;
+        long now = server.overworld() == null ? level.getGameTime() : server.overworld().getGameTime();
+        if (!data.hasAnyDueInPersonBriefing(level, now)) return;
         if (!eligibleMessenger(level, villager)) return;
 
         Optional<SettlementView> settlementOpt = McaKingdomsApi.get(server).getSettlementAt(level, villager.blockPosition());
         if (settlementOpt.isEmpty()) return;
         SettlementView settlement = settlementOpt.get();
         UUID settlementId = settlement.id();
-
-        StewardSavedData data = StewardSavedData.get(server);
-        if (!data.writable()) return;
-        long now = server.overworld() == null ? level.getGameTime() : server.overworld().getGameTime();
 
         OptionalRealmsHook.StewardBriefingData realms = OptionalRealmsHook.get().stewardBriefingData(server, settlementId);
         // Never use a villager if an explicit Realms/legacy NPC steward exists in this settlement, and never impersonate a player steward.
@@ -204,10 +205,13 @@ public final class StewardApproachManager {
         }
         if (v.getTarget() != null || v.getLastHurtByMob() != null || v.hurtTime > 0) return false;
         if (EntityFilters.isExcluded(v)
-                || v.getPersistentData().getBoolean("mcakingdoms:companion")
-                || v.getPersistentData().getBoolean("mcakingdoms:military_lease")
-                || v.getPersistentData().contains("mcakingdoms:detained")
-                || v.getPersistentData().contains("mcakingdoms:lv_kept")) {
+                || dev.otectus.mcakingdoms.warfare.service.VillagerDuty.isDetained(v)) {
+            return false;
+        }
+        net.minecraft.nbt.CompoundTag persistent = EntityFilters.peekPersistentData(v);
+        if (persistent != null && (persistent.getBoolean("mcakingdoms:companion")
+                || persistent.getBoolean("mcakingdoms:military_lease")
+                || persistent.contains("mcakingdoms:lv_kept"))) {
             return false;
         }
         var activityBrain = v.getBrain();
@@ -217,16 +221,7 @@ public final class StewardApproachManager {
         }
         // Safe ground & non-liquid
         if (v.isInWaterOrBubble() || v.isInLava()) return false;
-        String ns = BuiltInRegistries.ENTITY_TYPE.getKey(v.getType()).getNamespace();
-        if ("mca".equals(ns)) {
-            try {
-                var brain = v.getClass().getMethod("getVillagerBrain").invoke(v);
-                if ("FOLLOW".equals(String.valueOf(brain.getClass().getMethod("getMoveState").invoke(brain)))) {
-                    return false;
-                }
-            } catch (ReflectiveOperationException ignored) { }
-        }
-        return true;
+        return !dev.otectus.mcakingdoms.compat.mca.McaCompat.isVillagerFollowing(v);
     }
 
     private static UUID findLegacyNpcOfficial(MinecraftServer server, SettlementView settlement) {

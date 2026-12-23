@@ -6,11 +6,13 @@ import dev.otectus.mcakingdoms.api.SettlementBounds;
 import dev.otectus.mcakingdoms.api.SettlementCandidate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.slf4j.Logger;
 
@@ -19,6 +21,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -42,6 +45,8 @@ final class McaAccess {
     private static final AtomicBoolean EVIDENCE_ENABLED = new AtomicBoolean(RESOLVED.evidenceMissing().isEmpty());
     private static final AtomicBoolean DETECTOR_FAILURE_REPORTED = new AtomicBoolean();
     private static final AtomicBoolean EVIDENCE_FAILURE_REPORTED = new AtomicBoolean();
+    private static final AtomicBoolean UNREADABLE_DATA_REPORTED = new AtomicBoolean();
+    private static final ResourceLocation MCA_BLUEPRINT_ITEM_ID = new ResourceLocation("mca", "blueprint");
 
     private McaAccess() {
     }
@@ -70,6 +75,46 @@ final class McaAccess {
         return evidenceAvailable() && RESOLVED.villager() != null && RESOLVED.villager().isInstance(entity);
     }
 
+    /** Cached reflection check for MCA villager FOLLOW movement state (avoids per-tick Class#getMethod allocations). */
+    public static boolean isVillagerFollowing(Entity entity) {
+        if (!isVillager(entity) || RESOLVED.getVillagerBrain() == null || RESOLVED.brainGetMoveState() == null) {
+            return false;
+        }
+        try {
+            Object brain = RESOLVED.getVillagerBrain().invoke(entity);
+            if (brain == null) return false;
+            return "FOLLOW".equals(String.valueOf(RESOLVED.brainGetMoveState().invoke(brain)));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** Returns {@code true} when MCA 7.8.5+ reports that its village saved data could not be read cleanly. */
+    static boolean hasUnreadableSavedData(ServerLevel level) {
+        if (level == null || RESOLVED.managerGet() == null || RESOLVED.managerHasUnreadable() == null) {
+            return false;
+        }
+        try {
+            Object manager = RESOLVED.managerGet().invoke(level);
+            return checkUnreadableSavedData(manager, RESOLVED.managerHasUnreadable());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    static boolean checkUnreadableSavedData(Object manager, MethodHandle getter) {
+        if (manager == null || getter == null) return false;
+        try {
+            boolean unreadable = Boolean.TRUE.equals(getter.invoke(manager));
+            if (unreadable && UNREADABLE_DATA_REPORTED.compareAndSet(false, true)) {
+                LOGGER.warn("[MCA: Kingdoms] MCA VillageManager reported unreadable saved data; pausing destructive MCA village reconciliation.");
+            }
+            return unreadable;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     static Optional<Object> homeVillage(Entity entity) {
         if (!isVillager(entity)) {
             return Optional.empty();
@@ -92,6 +137,9 @@ final class McaAccess {
         }
         try {
             Object manager = RESOLVED.managerGet().invoke(level);
+            if (checkUnreadableSavedData(manager, RESOLVED.managerHasUnreadable())) {
+                return Optional.empty();
+            }
             if (RESOLVED.managerGetOrEmpty() != null) {
                 Object result = RESOLVED.managerGetOrEmpty().invoke(manager, villageId);
                 if (result instanceof Optional<?> optional) {
@@ -177,6 +225,9 @@ final class McaAccess {
         }
         try {
             Object manager = RESOLVED.managerGet().invoke(level);
+            if (checkUnreadableSavedData(manager, RESOLVED.managerHasUnreadable())) {
+                return Optional.empty();
+            }
             Object result = RESOLVED.managerFindNearest().invoke(manager, center, margin);
             if (result instanceof Optional<?> optional) {
                 return optional.map(Object.class::cast);
@@ -193,6 +244,9 @@ final class McaAccess {
         }
         try {
             Object manager = RESOLVED.managerGet().invoke(level);
+            if (checkUnreadableSavedData(manager, RESOLVED.managerHasUnreadable())) {
+                return List.of();
+            }
             if (!(manager instanceof Iterable<?> iterable)) {
                 failDetector("VillageManager is no longer Iterable", null);
                 return List.of();
@@ -216,6 +270,9 @@ final class McaAccess {
         }
         try {
             Object manager = RESOLVED.managerGet().invoke(level);
+            if (checkUnreadableSavedData(manager, RESOLVED.managerHasUnreadable())) {
+                return Optional.empty();
+            }
             if (!(manager instanceof Iterable<?> iterable)) {
                 return Optional.empty();
             }
@@ -274,7 +331,7 @@ final class McaAccess {
         if (root == null) {
             List<String> absent = List.of("class <known MCA root>.entity.VillagerEntityMCA");
             return new Resolved("unresolved", null, null, null, null, null, null, null, null, null, null,
-                    null, null, null, null, null, absent, absent);
+                    null, null, null, null, null, null, null, null, absent, absent);
         }
 
         List<String> sharedMissing = new ArrayList<>();
@@ -293,17 +350,23 @@ final class McaAccess {
         MethodHandle managerFindNearest = method(detectorMissing, manager, "findNearestVillage", BlockPos.class, int.class);
         MethodHandle managerGetOrEmpty = optionalMethod(manager, "getOrEmpty", int.class);
         MethodHandle managerSetDirty = optionalMethod(manager, "setDirty");
+        MethodHandle managerHasUnreadable = optionalMethod(manager, "hasUnreadableSavedData");
 
         List<String> evidenceMissing = new ArrayList<>(sharedMissing);
         Class<?> residency = requiredType(evidenceMissing, root + ".entity.ai.Residency");
         MethodHandle getResidency = method(evidenceMissing, villager, "getResidency");
         MethodHandle getHomeVillage = method(evidenceMissing, residency, "getHomeVillage");
+        MethodHandle getVillagerBrain = optionalMethod(villager, "getVillagerBrain");
+        MethodHandle brainGetMoveState = getVillagerBrain != null
+                ? optionalMethod(getVillagerBrain.type().returnType(), "getMoveState") : null;
         return new Resolved(
                 root,
                 villager,
                 village,
                 getResidency,
                 getHomeVillage,
+                getVillagerBrain,
+                brainGetMoveState,
                 villageGetId,
                 villageGetCenter,
                 villageGetBox,
@@ -315,6 +378,7 @@ final class McaAccess {
                 managerFindNearest,
                 managerGetOrEmpty,
                 managerSetDirty,
+                managerHasUnreadable,
                 List.copyOf(detectorMissing),
                 List.copyOf(evidenceMissing));
     }
@@ -394,6 +458,8 @@ final class McaAccess {
             Class<?> village,
             MethodHandle getResidency,
             MethodHandle getHomeVillage,
+            MethodHandle getVillagerBrain,
+            MethodHandle brainGetMoveState,
             MethodHandle villageGetId,
             MethodHandle villageGetCenter,
             MethodHandle villageGetBox,
@@ -405,6 +471,7 @@ final class McaAccess {
             MethodHandle managerFindNearest,
             MethodHandle managerGetOrEmpty,
             MethodHandle managerSetDirty,
+            MethodHandle managerHasUnreadable,
             List<String> detectorMissing,
             List<String> evidenceMissing
     ) {
@@ -487,17 +554,23 @@ final class McaAccess {
             Object[] rankConstants = rankClass != null && rankClass.isEnum() ? rankClass.getEnumConstants() : null;
             if (rankConstants == null || rankConstants.length < 6) missingRead.add("Rank.values");
 
-            // Rule write handles
+            // Rule write handles: support both Forge 7.7.x whole-form fields AND optional 7.8.x per-field SaveVillageMessage#field/applyTo
             MethodHandle getTaxes = method(missingWrite, village, "getTaxes");
             MethodHandle setTaxes = method(missingWrite, village, "setTaxes", float.class);
             MethodHandle getPop = method(missingWrite, village, "getPopulationThreshold");
             MethodHandle setPop = method(missingWrite, village, "setPopulationThreshold", float.class);
             MethodHandle getMar = method(missingWrite, village, "getMarriageThreshold");
             MethodHandle setMar = method(missingWrite, village, "setMarriageThreshold", float.class);
-            Field saveId = field(missingWrite, saveMsgClass, "id");
-            Field saveTaxes = field(missingWrite, saveMsgClass, "taxes");
-            Field savePop = field(missingWrite, saveMsgClass, "populationThreshold");
-            Field saveMar = field(missingWrite, saveMsgClass, "marriageThreshold");
+            MethodHandle saveFieldMethod = optionalMethod(saveMsgClass, "field");
+            MethodHandle saveApplyTo = (saveMsgClass != null && village != null && rankClass != null)
+                    ? optionalMethod(saveMsgClass, "applyTo", village, rankClass) : null;
+            MethodHandle saveVillageIdMethod = optionalMethod(saveMsgClass, "villageId");
+            Field saveId = saveFieldMethod != null ? optionalField(saveMsgClass, "id") : field(missingWrite, saveMsgClass, "id");
+            Field saveTaxes = saveFieldMethod != null ? optionalField(saveMsgClass, "taxes") : field(missingWrite, saveMsgClass, "taxes");
+            Field savePop = saveFieldMethod != null ? optionalField(saveMsgClass, "populationThreshold") : field(missingWrite, saveMsgClass, "populationThreshold");
+            Field saveMar = saveFieldMethod != null ? optionalField(saveMsgClass, "marriageThreshold") : field(missingWrite, saveMsgClass, "marriageThreshold");
+            Class<?> reportBuildingClass = type(root + ".network.c2s.ReportBuildingMessage");
+            MethodHandle reportCanUseBlueprint = optionalMethod(reportBuildingClass, "canUseBlueprint", ServerPlayer.class);
 
             if (missingRead.isEmpty()) {
                 McaBlueprintDiagnostics.report(McaBlueprintDiagnostics.Capability.RANK_READ,
@@ -521,7 +594,8 @@ final class McaAccess {
                     tasksGetRank, tasksGetCompleted, graveyardGet, graveyardReport,
                     respCtor, failCtor, sendToPlayer,
                     getTaxes, setTaxes, getPop, setPop, getMar, setMar,
-                    saveId, saveTaxes, savePop, saveMar);
+                    saveId, saveTaxes, savePop, saveMar,
+                    saveFieldMethod, saveApplyTo, saveVillageIdMethod, reportCanUseBlueprint);
         } catch (Throwable failure) {
             McaBlueprintDiagnostics.report(McaBlueprintDiagnostics.Capability.RANK_READ,
                     McaBlueprintDiagnostics.Status.UNSUPPORTED, failure.toString());
@@ -610,15 +684,45 @@ final class McaAccess {
         return Optional.empty();
     }
 
+    private static Field optionalField(Class<?> owner, String name) {
+        if (owner == null) return null;
+        try {
+            Field f = owner.getDeclaredField(name);
+            f.setAccessible(true);
+            return f;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static boolean canUseBlueprint(ServerPlayer player) {
+        if (player == null || player.isSpectator()) return false;
+        RankResolved r = rankResolved();
+        if (r.reportCanUseBlueprint() != null) {
+            try {
+                return Boolean.TRUE.equals(r.reportCanUseBlueprint().invoke(player));
+            } catch (Throwable ignored) {
+                // Fall back to direct item check.
+            }
+        }
+        Optional<Item> blueprint = BuiltInRegistries.ITEM.getOptional(MCA_BLUEPRINT_ITEM_ID);
+        return blueprint.map(player::isHolding).orElse(true);
+    }
+
+    /** Wraps task id sets into {@link HashSet} so MCA 7.7.2+ {@code PacketFilter} accepts Java serialization. */
+    static Set<String> toFilterSafeSet(Set<String> ids) {
+        return ids == null || ids.isEmpty() ? new HashSet<>() : new HashSet<>(ids);
+    }
+
     @SuppressWarnings("unchecked")
     static Set<String> completedTaskIds(Object village, ServerPlayer player) {
         RankResolved r = rankResolved();
-        if (!r.readReady() || village == null || player == null) return Set.of();
+        if (!r.readReady() || village == null || player == null) return new HashSet<>();
         try {
             Object res = r.tasksGetCompleted().invoke(village, player);
-            return res instanceof Set<?> set ? (Set<String>) set : Set.of();
+            return res instanceof Set<?> set ? toFilterSafeSet((Set<String>) set) : new HashSet<>();
         } catch (Throwable failure) {
-            return Set.of();
+            return new HashSet<>();
         }
     }
 
@@ -649,7 +753,7 @@ final class McaAccess {
         Object rankEnum = mcaRankEnum(rank);
         if (!r.readReady() || rankEnum == null || player == null || village == null) return false;
         try {
-            Object msg = r.respCtor().invoke(village, rankEnum, rep, isVillage, ids);
+            Object msg = r.respCtor().invoke(village, rankEnum, rep, isVillage, toFilterSafeSet(ids));
             r.sendToPlayer().invoke(msg, player);
             return true;
         } catch (Throwable failure) {
@@ -671,11 +775,56 @@ final class McaAccess {
         }
     }
 
+    record PerFieldSave(int villageId, McaRankPolicy.RuleField field) { }
+
+    /** Reads MCA 7.8.x-style per-field SaveVillageMessage when present on newer MCA Forge builds. */
+    static Optional<PerFieldSave> readPerFieldSave(Object msg) {
+        RankResolved r = rankResolved();
+        if (!r.writeReady() || msg == null || r.saveFieldMethod() == null || r.saveApplyTo() == null) {
+            return Optional.empty();
+        }
+        try {
+            int id = r.saveVillageIdMethod() != null
+                    ? (int) r.saveVillageIdMethod().invoke(msg)
+                    : (r.saveId() != null ? r.saveId().getInt(msg) : -1);
+            Object fieldObj = r.saveFieldMethod().invoke(msg);
+            if (!(fieldObj instanceof Enum<?> e)) return Optional.empty();
+            McaRankPolicy.RuleField mapped = switch (e.name()) {
+                case "TAXES" -> McaRankPolicy.RuleField.TAXES;
+                case "POPULATION_THRESHOLD", "POPULATION" -> McaRankPolicy.RuleField.POPULATION;
+                case "MARRIAGE_THRESHOLD", "MARRIAGE" -> McaRankPolicy.RuleField.MARRIAGE;
+                default -> null;
+            };
+            return mapped == null ? Optional.empty() : Optional.of(new PerFieldSave(id, mapped));
+        } catch (Throwable failure) {
+            return Optional.empty();
+        }
+    }
+
+    /** Invokes MCA's own {@code SaveVillageMessage#applyTo(Village, Rank)} when available, marking village/manager dirty. */
+    static boolean applyPerFieldSave(Object msg, Object village, ServerLevel level, McaRankPolicy.McaRank effectiveRank) {
+        RankResolved r = rankResolved();
+        Object rankEnum = mcaRankEnum(effectiveRank);
+        if (!r.writeReady() || msg == null || village == null || level == null || rankEnum == null || r.saveApplyTo() == null) {
+            return false;
+        }
+        try {
+            boolean applied = Boolean.TRUE.equals(r.saveApplyTo().invoke(msg, village, rankEnum));
+            if (applied) {
+                markVillageAndManagerDirty(village, level);
+            }
+            return applied;
+        } catch (Throwable failure) {
+            return false;
+        }
+    }
+
     record ForgeSaveValues(int id, float taxes, float populationThreshold, float marriageThreshold) { }
 
     static Optional<ForgeSaveValues> readForgeSave(Object msg) {
         RankResolved r = rankResolved();
-        if (!r.writeReady() || msg == null) return Optional.empty();
+        if (!r.writeReady() || msg == null || r.saveId() == null || r.saveTaxes() == null
+                || r.savePop() == null || r.saveMar() == null) return Optional.empty();
         try {
             return Optional.of(new ForgeSaveValues(
                     r.saveId().getInt(msg),
@@ -701,9 +850,21 @@ final class McaAccess {
         }
     }
 
-    static boolean applyForgeRuleField(Object village, ServerLevel level, McaRankPolicy.RuleField field, float value) {
+    /**
+     * Applies one validated rule field under NeoForge's {@code SaveVillageMessage#applyTo(Village, Rank)} contract:
+     * requires the effective rank to satisfy MCA's per-field rank gate ({@code MERCHANT}/{@code NOBLE}/{@code MAYOR}),
+     * clamps to {@code [0, 1]}, and marks both the village and its {@code VillageManager} dirty.
+     */
+    static boolean applyForgeRuleField(Object village, ServerLevel level, McaRankPolicy.RuleField field, float value,
+                                       McaRankPolicy.McaRank effectiveRank) {
         RankResolved r = rankResolved();
-        if (!r.writeReady() || village == null || level == null || !Float.isFinite(value)) return false;
+        if (!r.writeReady() || village == null || level == null || field == null || effectiveRank == null
+                || !Float.isFinite(value)) {
+            return false;
+        }
+        if (!effectiveRank.isAtLeast(field.minimum())) {
+            return false;
+        }
         float clamped = Math.max(0f, Math.min(1f, value));
         try {
             switch (field) {
@@ -711,14 +872,18 @@ final class McaAccess {
                 case POPULATION -> r.setPop().invoke(village, clamped);
                 case MARRIAGE -> r.setMar().invoke(village, clamped);
             }
-            if (RESOLVED.villageMarkDirty() != null) RESOLVED.villageMarkDirty().invoke(village);
-            Object manager = RESOLVED.managerGet().invoke(level);
-            if (manager instanceof net.minecraft.world.level.saveddata.SavedData sd) sd.setDirty();
-            else if (manager != null && RESOLVED.managerSetDirty() != null) RESOLVED.managerSetDirty().invoke(manager);
+            markVillageAndManagerDirty(village, level);
             return true;
         } catch (Throwable failure) {
             return false;
         }
+    }
+
+    private static void markVillageAndManagerDirty(Object village, ServerLevel level) throws Throwable {
+        if (RESOLVED.villageMarkDirty() != null) RESOLVED.villageMarkDirty().invoke(village);
+        Object manager = RESOLVED.managerGet().invoke(level);
+        if (manager instanceof net.minecraft.world.level.saveddata.SavedData sd) sd.setDirty();
+        else if (manager != null && RESOLVED.managerSetDirty() != null) RESOLVED.managerSetDirty().invoke(manager);
     }
 
     private record RankResolved(
@@ -745,8 +910,13 @@ final class McaAccess {
             Field saveId,
             Field saveTaxes,
             Field savePop,
-            Field saveMar) {
+            Field saveMar,
+            MethodHandle saveFieldMethod,
+            MethodHandle saveApplyTo,
+            MethodHandle saveVillageIdMethod,
+            MethodHandle reportCanUseBlueprint) {
         static final RankResolved ABSENT = new RankResolved(false, false, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null);
     }
 }

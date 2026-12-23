@@ -1,4 +1,4 @@
-# MCA: Kingdoms (`0.6.1`) — Getting Started
+# MCA: Kingdoms (`0.6.2`) — Getting Started
 
 MCA: Kingdoms gives every village a persistent name, cultural kingdom, and optional town life—without forcing politics, guilds, or warfare onto peaceful worlds.
 
@@ -9,15 +9,15 @@ MCA: Kingdoms gives every village a persistent name, cultural kingdom, and optio
 | Requirement | Forge `1.20.1` | NeoForge `1.21.1` | Notes |
 | --- | --- | --- | --- |
 | **Minecraft** | `1.20.1` | `1.21.1` | Both client and server must match |
-| **Mod Loader** | **Forge `47.x`** *(built `47.4.23`)* | **NeoForge `21.1.x`** *(built `21.1.268`)* | Shared `0.6.1` feature parity |
+| **Mod Loader** | **Forge `47.x`** *(built `47.4.23`)* | **NeoForge `21.1.x`** *(built `21.1.268`)* | Shared `0.6.2` feature parity |
 | **Java** | **Java 17** | **Java 21** | Required runtime |
-| **MCA: Kingdoms** (`mcakingdoms`) | `0.6.1` | `0.6.0` | Install identical jar on client and server |
+| **MCA: Kingdoms** (`mcakingdoms`) | `0.6.2` | `0.6.2` | Install identical jar on client and server |
 | **MCA Reborn** (`mca`, *optional*) | `[7.6,)` *(+ Architectury `9.2.14` on `7.6.26`)* | `[7.7,)` | Adds village records, homes, marriages, and family trees |
 | **MCA: Conversations** (`mcaconversations`, *optional*) | `2.1.0+` *(for `0.6.0` audience)* | `2.1.0+` *(for `0.6.0` audience)* | Enables full in-dialogue governance, staffing, and atlas without opening Kingdom Hub |
 
 Choose **one** runtime jar to put in `mods/` on **both the client and the server**:
-- **`mcakingdoms-0.6.1.jar` *(Full Edition)*** — Settlements, Politics, Conversational Governance, Heraldry, Guilds, Standalone Native Warfare, Companion Bridges, and **Living Realms** (`9` TOML config files).
-- **`mcakingdoms-0.6.1-standalone.jar` *(Standalone Edition)*** — Everything above **except** Living Realms (`8` TOML config files). Safe to switch later without corrupting existing worlds or placed storage blocks.
+- **`mcakingdoms-0.6.2.jar` *(Full Edition)*** — Settlements, Politics, Conversational Governance, Heraldry, Guilds, Standalone Native Warfare, Companion Bridges, and **Living Realms** (`9` TOML config files).
+- **`mcakingdoms-0.6.2-standalone.jar` *(Standalone Edition)*** — Everything above **except** Living Realms (`8` TOML config files). Safe to switch later without corrupting existing worlds or placed storage blocks.
 
 *(Do not install `-api.jar` or `-sources.jar` in `mods/`—those are development artifacts.)*
 

@@ -37,6 +37,11 @@ public final class McaCompat {
         return McaAccess.liveReferences(level);
     }
 
+    /** Cached reflection check for MCA villager FOLLOW move state (zero per-tick reflection allocations). */
+    public static boolean isVillagerFollowing(Entity entity) {
+        return McaAccess.isVillagerFollowing(entity);
+    }
+
     private McaCompat() {
     }
 

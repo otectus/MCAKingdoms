@@ -78,6 +78,10 @@ public final class LvHooks {
         if (start) LvWarBridge.beginAiPass(); else LvWarBridge.endAiPass();
     }
 
+    public static void aiAttacker(Object attacker) {
+        LvWarBridge.aiAttacker(attacker);
+    }
+
     public static boolean canWageWar(Object attacker) {
         LvWarBridge.aiAttacker(attacker);
         return LvAccess.get().map(access -> access.canWageWar(attacker)).orElse(false);
@@ -88,6 +92,11 @@ public final class LvHooks {
         var access = LvAccess.get().orElse(null);
         if (access == null) return true;
         if (access.playerFaction(defender)) return true;
+        return excludedTargetOnly(level, defender);
+    }
+
+    /** Kingdoms-only AI defender exclusion, composed after {@code original.call(defender)} via {@code @WrapOperation}. */
+    public static boolean excludedTargetOnly(ServerLevel level, Object defender) {
         var rt = runtime(level).orElse(null);
         if (rt == null) return false;
         try { return LvWarBridge.aiExcluded(rt, defender); }
@@ -216,12 +225,17 @@ public final class LvHooks {
 
     /** Replaces the provider's discard at a guarded civilian or worker site. */
     public static void guard(Entity entity, String site) {
+        guard(entity, site, entity::discard);
+    }
+
+    /** Composable guard around the provider's {@code discard()} invocation via {@code @WrapOperation}. */
+    public static void guard(Entity entity, String site, Runnable originalDiscard) {
         var rt = entity.level() instanceof ServerLevel level ? runtime(level).orElse(null) : null;
-        try { LvResidents.discard(rt, entity, site); }
+        try { LvResidents.discard(rt, entity, site, originalDiscard); }
         catch (RuntimeException | LinkageError failure) {
             failed("guard:" + site, failure);
             // Fail toward keeping the person: an unremoved body is recoverable, a deleted one is not.
-            if (rt == null) entity.discard();
+            if (rt == null) originalDiscard.run();
         }
     }
 
@@ -288,6 +302,15 @@ public final class LvHooks {
         if (access == null) return false;
         try {
             if (!access.spotClaimable(village, x, z, footprint)) return false;
+            return kingdomsSpotAllowed(village, x, z, footprint);
+        } catch (RuntimeException | LinkageError failure) { failed("building_ground", failure); return false; }
+    }
+
+    /** Kingdoms ground-protection check composed after Living Villages' {@code spotClaimable} via {@code @WrapOperation}. */
+    public static boolean kingdomsSpotAllowed(Object village, int x, int z, Vec3i footprint) {
+        var access = LvAccess.get().orElse(null);
+        if (access == null) return false;
+        try {
             var rt = currentRuntime().orElse(null);
             if (rt == null || !LvConfig.protectBuildings()) return true;
             return LvBindings.buildingRefusal(rt, access.id(village), access.name(village), x, z, footprint).isEmpty();

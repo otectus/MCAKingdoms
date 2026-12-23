@@ -301,12 +301,103 @@ public final class CustodyService {
                 throw purseReadRefusal(read.status());
             }
         }
-        var hybrid = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planHybrid(player, currency, carried, amount)
+        var hybridOpt = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planHybrid(player, currency, carried, amount);
+        if (hybridOpt.isPresent()) {
+            var hybrid = hybridOpt.get();
+            return depositFromCarriedAndPurse(player, storeId, hybrid.inventoryCoins(), hybrid.purseCoins(),
+                    hybrid.purseBronzeDelta(), purpose, ref);
+        }
+        var changeToPurse = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planChangeToPurse(player, currency, carried, amount)
                 .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.fiscal.exact_coins",
                         "Carry coins (or Numismatic purse balance) totaling %s (%s carried).",
                         amount, currency.value(carried)));
-        return depositFromCarriedAndPurse(player, storeId, hybrid.inventoryCoins(), hybrid.purseCoins(),
-                hybrid.purseBronzeDelta(), purpose, ref);
+        return depositFromCarriedWithPurseChange(player, storeId, changeToPurse, purpose, ref);
+    }
+
+    /**
+     * Breaks an indivisible carried denomination (such as {@code 1 gold_coin} when paying 50 silver) by
+     * depositing exact-value {@code storeCoins}, removing {@code removedFromInventory}, and crediting the
+     * exact bronze surplus into the player's Numismatic purse under the same save-confirmed evidence protocol.
+     */
+    public static UUID depositFromCarriedWithPurseChange(
+            ServerPlayer player, UUID storeId,
+            dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.PurseChangePayment plan,
+            String purpose, UUID ref) {
+        MinecraftServer server = player.getServer();
+        List<Stack> storeGoods = plan.storeCoins();
+        List<Stack> removed = plan.removedFromInventory();
+        long purseCreditBronze = plan.purseCreditBronze();
+        if (storeGoods.isEmpty() || removed.isEmpty() || purseCreditBronze <= 0) {
+            throw new Stores.Refusal("realm.mcakingdoms.custody.nothing", "Nothing to hand over.");
+        }
+        if (!PlayerEvidence.room(player)) throw new Stores.Refusal("realm.mcakingdoms.custody.too_many_pending", "You have too many transfers waiting for your next save; wait a moment.");
+        if (!Stack.contains(RealmItems.inventory(player.getInventory()), removed))
+            throw new Stores.Refusal("realm.mcakingdoms.custody.not_carried", "You are not carrying those items.");
+        var preRead = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.readBalance(player);
+        if (!preRead.isOk()) throw purseReadRefusal(preRead.status());
+        UUID op = UUID.randomUUID();
+        UUID expectedTaxpayer = null;
+        if (purpose != null && (purpose.startsWith("TAX:") || purpose.startsWith("SEIZURE:"))) {
+            try { expectedTaxpayer = UUID.fromString(purpose.substring(purpose.indexOf(':') + 1)); } catch (IllegalArgumentException ignored) { }
+        }
+        final UUID taxpayerRef = expectedTaxpayer;
+        RealmService.store(server).commit(server, "deposit", st -> {
+            Store store = st.stores.get(storeId);
+            if (store == null || store.closed) throw new Stores.Refusal("realm.mcakingdoms.store.closed", "This store is closed.");
+            long expectedVal = st.currencyOf(store.realm).value(storeGoods);
+            Stores.depositPending(store, op, player.getUUID(), storeGoods, st.clock, purpose, ref);
+            var u = store.unconfirmed.get(op);
+            if (u != null) {
+                u.expectedStoreGeneration = store.generation;
+                u.expectedTaxpayer = taxpayerRef;
+                u.expectedAmount = expectedVal;
+            }
+            Economy.CustodyOutcome co = new Economy.CustodyOutcome();
+            co.operation = op;
+            co.player = player.getUUID();
+            co.store = storeId;
+            co.storeGeneration = store.generation;
+            co.direction = "DEPOSIT";
+            co.purpose = purpose == null ? "" : purpose;
+            co.ref = ref;
+            co.expectedAmount = expectedVal;
+            co.currencyId = st.currencyOf(store.realm).id;
+            co.state = "PENDING";
+            co.detail = "awaiting player save confirmation";
+            co.updatedAt = st.clock;
+            st.recordOutcome(co);
+            return null;
+        });
+        if (!RealmItems.remove(player.getInventory(), removed)) {
+            undoPendingDeposit(server, storeId, op);
+            throw new Stores.Refusal("realm.mcakingdoms.custody.not_carried", "You are not carrying those items.");
+        }
+        var credit = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.modifyBalance(player, purseCreditBronze);
+        if (!credit.isOk()) {
+            boolean invOk = tryReturnInventory(player, removed);
+            boolean storeOk = undoPendingDeposit(server, storeId, op);
+            if (!invOk || !storeOk) {
+                throw purseRecoveryRefusal(op, 0L, credit, new IllegalStateException("Failed to undo carried items or pending deposit"));
+            }
+            throw purseDebitRefusal(credit);
+        }
+        try {
+            Runnable hook = postDebitHookForTests;
+            if (hook != null) hook.run();
+            CompoundTag detail = new CompoundTag();
+            detail.putString("Kind", "realm_deposit");
+            detail.putUUID("Store", storeId);
+            PlayerEvidence.mark(player, op, detail);
+            return op;
+        } catch (RuntimeException failure) {
+            var undoCredit = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.modifyBalance(player, -purseCreditBronze);
+            boolean invOk = tryReturnInventory(player, removed);
+            boolean storeOk = undoPendingDeposit(server, storeId, op);
+            if (!undoCredit.isOk() || !invOk || !storeOk) {
+                throw purseRecoveryRefusal(op, -purseCreditBronze, undoCredit, failure);
+            }
+            throw failure;
+        }
     }
 
     /**

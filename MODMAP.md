@@ -55,7 +55,7 @@ dev.otectus.mcakingdoms.client.rich                  3 files
 dev.otectus.mcakingdoms.client.townstead             1 file
 dev.otectus.mcakingdoms.client.warfare               7 files
 dev.otectus.mcakingdoms.command                      7 files
-dev.otectus.mcakingdoms.compat                       1 file
+dev.otectus.mcakingdoms.compat                       2 files
 dev.otectus.mcakingdoms.compat.capitals              5 files
 dev.otectus.mcakingdoms.compat.crime                 3 files
 dev.otectus.mcakingdoms.compat.livingvillages        23 files
@@ -74,7 +74,7 @@ dev.otectus.mcakingdoms.compat.townstead.v1          2 files
 dev.otectus.mcakingdoms.compat.waystones             6 files
 dev.otectus.mcakingdoms.config                       2 files
 dev.otectus.mcakingdoms.conversation                 7 files
-dev.otectus.mcakingdoms.core                         18 files
+dev.otectus.mcakingdoms.core                         19 files
 dev.otectus.mcakingdoms.data                         6 files
 dev.otectus.mcakingdoms.development                  15 files
 dev.otectus.mcakingdoms.document                     2 files
@@ -94,9 +94,9 @@ dev.otectus.mcakingdoms.item                         5 files
 dev.otectus.mcakingdoms.kingdom                      3 files
 dev.otectus.mcakingdoms.knowledge                    1 file
 dev.otectus.mcakingdoms.mixin                        28 files
-dev.otectus.mcakingdoms.mixin.mca                    4 files
+dev.otectus.mcakingdoms.mixin.mca                    7 files
 dev.otectus.mcakingdoms.naming                       3 files
-dev.otectus.mcakingdoms.network                      14 files
+dev.otectus.mcakingdoms.network                      15 files
 dev.otectus.mcakingdoms.perf                         2 files
 dev.otectus.mcakingdoms.persistence                  12 files
 dev.otectus.mcakingdoms.politics                     16 files
@@ -233,7 +233,13 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
 ## Current focus
+
+State on `0.6.2` (`main` Forge `1.20.1` & `neoforge/1.21.1`): Compatibility, Numismatic purse, cross-mod safety, and server performance update:
+- **MCA Reborn `7.7.6` / `7.8.5` & Townstead `0.8.2`:** Validated `0.8.2@7.7.6` (Forge) & `0.8.2@7.8.5` (NeoForge); dual-root `McaMixinPlugin` (`forge.net.conczin.mca` & legacy `forge.net.mca`); `hasUnreadableSavedData()` guards; `HashSet` `GetVillageResponse` task sets; `layoutBaseY()`/`layoutTitleY()` Blueprint overlays & `Services` button re-attach; `BlueprintClosedPacket` eviction (`mcakingdoms:main` protocol `12` Forge / `"13"` NeoForge), 60s idle TTL, O(1) `ExternalRefIndex` lookup, and `7,090` lang keys.
+- **Core Numismatic purse & change-to-purse:** Reflection-only `NumismaticPurseCompat` across `CurrencyBridge` & `LvEconomy`, plus `planChangeToPurse` across core, `CustodyService`, `FiscalService`, and `MarketService`.
+- **Cross-mod safety & server perf:** Boolean `mcakingdoms:duty = true` + `mcakingdoms:duty_state`, MCA: Crime detention yield, `CivicIdentityStore` leave/rejoin recovery, `CanonicalActorIds`, MixinExtras `@WrapOperation`/`@Inject` (with JarJar `mixinextras-forge:0.5.4` on Forge and clean Mojmap targets on NeoForge), hardened `RecruitsTransfer` storage reflection, non-allocating `EntityFilters.peekPersistentData`, `KingdomsServiceImpl.shouldObserve`, cached `MethodHandle`s, and `StewardSavedData.hasAnyDueInPersonBriefing` fast path.
 
 State on `0.6.1` (`main` Forge `1.20.1` & `neoforge/1.21.1`): Adds full **Brazilian Portuguese (`pt_br`)** localization (`7,089` keys + `13` Book of Kingdoms guides, hardcoded-text elimination, 1.21.1 `ComponentSerialization` arg sanitization, and GUI scale 1/2/3 clipping/overlap fixes) on top of **Conversational Governance & Staffing** across Full and Standalone editions:
 - **Zero-handoff villager dialogue governance (`api/conversation/KingdomAudienceApi`, `conversation/*`):** Standalone-safe, reflection-friendly `KingdomAudienceApi` (contract `v1`) backed by `AudienceEngine` (8 conditional categories including discretion-gated `Espionage`), `AudienceContext`, `AudienceSessionStore`, `AudienceVoice`, `AudienceAtlas` (conversational Homelands & Known Settlements Atlas), `AudienceTaskRunner` (100% parity over all `254` non-operator `ActionRegistry` tasks: `191 Speak`, `63 Explain`, `0 Handoff`, `0 Excluded`), and `AudienceRuntime`, plus read-only ambient SPIs (`activeDebates`, `warfareStatus`, `attentionSignal`) and `TaskWorkflowService` review-bound `operationId` idempotency. Verified by `ConversationalTaskMatrixTest`, `ConversationalParityAuditTest`, and `KingdomAudienceContractTest`.

@@ -82,7 +82,10 @@ public final class WarfareM2GameTests {
         // Orderly withdrawal in live play + simulated crash during packing.
         if (spawned.get(0) instanceof SoldierEntity soldier) soldier.triggerOrderlyWithdrawal();
         else {
-            var duty = spawned.get(0).getPersistentData().getCompound("mcakingdoms:duty");
+            if (!spawned.get(0).getPersistentData().getBoolean(dev.otectus.mcakingdoms.warfare.service.VillagerDuty.KEY)) {
+                throw new GameTestAssertException("Expected boolean mcakingdoms:duty=true on live duty villager");
+            }
+            var duty = dev.otectus.mcakingdoms.warfare.service.VillagerDuty.dutyState(spawned.get(0));
             EncounterHandoffManager.recordLiveWithdrawal(server, engId, duty.getUUID("Soldier"), duty.getLong("Epoch"));
         }
         EncounterHandoffManager.beginPackingToStrategic(server, engId);

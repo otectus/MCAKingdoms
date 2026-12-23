@@ -1,5 +1,7 @@
 package dev.otectus.mcakingdoms.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.otectus.mcakingdoms.compat.livingvillages.LvHooks;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
@@ -11,7 +13,6 @@ import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -41,9 +42,9 @@ public abstract class LvMaterializationMixin {
         if (LvHooks.refuseConversion(village)) callback.setReturnValue(null);
     }
 
-    @Redirect(method = "syncCivilianBodies", at = @At(value = "INVOKE",
+    @WrapOperation(method = "syncCivilianBodies", at = @At(value = "INVOKE",
             target = "Lcom/diego/recruitsvillages/sim/Population;joblessLive(Lcom/diego/recruitsvillages/data/FactionData;)I"), remap = false, require = 1)
-    private static int mcakingdoms$lvKeepBodies(@Coerce Object village) {
-        return LvHooks.bodyTarget(village, LvHooks.joblessLive(village));
+    private static int mcakingdoms$lvKeepBodies(@Coerce Object village, Operation<Integer> original) {
+        return LvHooks.bodyTarget(village, original.call(village));
     }
 }

@@ -70,9 +70,13 @@ public final class LvResidents {
      * its tags, because the provider re-adopts each post's recorded holder when players return.
      */
     static void discard(LvRuntime rt, Entity entity, String site) {
-        if (rt == null || !(entity instanceof LivingEntity)) { entity.discard(); return; }
+        discard(rt, entity, site, entity::discard);
+    }
+
+    static void discard(LvRuntime rt, Entity entity, String site, Runnable originalDiscard) {
+        if (rt == null || !(entity instanceof LivingEntity)) { originalDiscard.run(); return; }
         var village = villageOf(rt, entity).filter(v -> integrated(rt, v));
-        if (village.isEmpty()) { entity.discard(); return; }
+        if (village.isEmpty()) { originalDiscard.run(); return; }
         var data = entity.getPersistentData();
         if (site.equals("dematerialize")) {
             if (entity instanceof Mob mob) mob.setPersistenceRequired();

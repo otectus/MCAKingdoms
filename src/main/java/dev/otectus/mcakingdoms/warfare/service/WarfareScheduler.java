@@ -170,10 +170,7 @@ public final class WarfareScheduler {
         }
 
         // Step 3: Advance diplomacy expiries, exhaustions, and due convoy deliveries once.
-        int beforeWars = next.wars.hashCode();
-        int beforeDemands = next.demands.hashCode();
-        DiplomacyEngine.tickDiplomacy(next);
-        if (next.wars.hashCode() != beforeWars || next.demands.hashCode() != beforeDemands) {
+        if (DiplomacyEngine.tickDiplomacy(next)) {
             durableChanged = true;
         }
 

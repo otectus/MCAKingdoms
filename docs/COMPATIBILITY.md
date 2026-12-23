@@ -12,12 +12,12 @@ An empty professional snapshot means the world owns that UUID. If a soldier is m
 
 Removing MCA from a populated world can make Minecraft skip its entities. Kingdoms cannot recover missing MCA family data. MCA-backed professionals remain unavailable without the provider. A legacy record has no recoverable MCA history before its first MCA deployment. Off-screen strategic casualties update the roster. Family notifications for deaths outside the loaded world are unverified.
 
-## Companion Overview (`1.20.1` Forge — `0.6.1`)
+## Companion Overview (`1.20.1` Forge — `0.6.2`)
 
 | Companion | Metadata Range | Validated Version(s) | What MCA: Kingdoms Uses It For | Fallback When Absent |
 | --- | --- | --- | --- | --- |
-| **MCA Reborn** (`mca`) | `[7.6,)` | `7.6.26` *(+ Architectury `9.2.14`)*, `7.7.1-beta.5`, `7.7.1-beta.6`, `7.7.2`, **`7.7.5`** | Reads MCA villages, villager homes, buildings, marriages, and family trees for dynasty succession; synchronizes settlement ↔ MCA village names bidirectionally (`McaVillageNameSync`) and temporary scoped Blueprint ranks (`McaBlueprintRankService` via `forge.net.conczin.mca`); restores `DECEASED` residents revived via **MCACorpses** | Recognizes settlements from structures & POIs; vanilla adult villagers for offices |
-| **Townstead** (`townstead`) | `[0.7.6,)` | `0.7.6` *(legacy)*, `0.8.0`, `0.8.1`, **`0.8.2`** *(with MCA `7.7.5`)* | Village Life/Work/News pages, Blueprint civic header, `api.v1` buildings/careers/spirit/needs/schedules, Chronicle posts, reactions | MCA's own buildings & Living Realms internal needs |
+| **MCA Reborn** (`mca`) | `[7.6,)` | `7.6.26` *(+ Architectury `9.2.14`)*, `7.7.1-beta.5`, `7.7.1-beta.6`, `7.7.2`, `7.7.5`, **`7.7.6`** | Reads MCA villages, villager homes, buildings, marriages, and family trees for dynasty succession; synchronizes settlement ↔ MCA village names bidirectionally (`McaVillageNameSync`) and temporary scoped Blueprint ranks (`McaBlueprintRankService` via `forge.net.conczin.mca` & legacy `forge.net.mca`); restores `DECEASED` residents revived via **MCACorpses** | Recognizes settlements from structures & POIs; vanilla adult villagers for offices |
+| **Townstead** (`townstead`) | `[0.7.6,)` | `0.7.6` *(legacy)*, `0.8.0`, `0.8.1`, **`0.8.2`** *(with MCA `7.7.5`/`7.7.6`)* | Village Life/Work/News pages, Blueprint civic header, `api.v1` buildings/careers/spirit/needs/schedules, Chronicle posts, reactions | MCA's own buildings & Living Realms internal needs |
 | **MCA Capitals** (`mcacapitals`) | Optional | `1.1.1` *(MCA 7.6.26)*, `1.3.7` *(MCA 7.7.1+)* | Read-only crown deference per kingdom (`PER_KINGDOM`) while keeping civic offices & development active | Native Kingdoms governments manage crowns |
 | **Waystones** (`waystones`) & **Balm** (`balm`) | `[14.1.21,)` & `[7.3.44,)` | `14.1.21` + `7.3.44` *(naming & edit observer exact-version/SHA-gated)* | Automatic settlement waystone naming, follow renames, backfill, discovery on use, Ledger list, travel rules | Waystones keep Waystones' own names |
 | **Recruits** (`recruits`) | `[1.15.2,)` | `1.15.2` *(released)*, `1.16.0` *(source `0acc0187`)* | `1.15.2`: legacy campaigns, accords, mobilization, transfers. Both: unit lending (`lend`/`recall`) to realm armies. `1.16`: Governor `hire`/`fund` | Uses standalone native `SoldierEntity` companies, supply convoys, and native warfare loop |
@@ -35,16 +35,16 @@ Removing MCA from a populated world can make Minecraft skip its entities. Kingdo
 
 ---
 
-## NeoForge `1.21.1` Dependencies & Tested Siblings (`0.6.1`)
+## NeoForge `1.21.1` Dependencies & Tested Siblings (`0.6.2`)
 
-**NeoForge `1.21.1`** ships **MCA: Kingdoms `0.6.1`** (targeting Java `21` and NeoForge `21.1.x`) at full parity with Forge `1.20.1`, including both `mcakingdoms-0.6.1.jar` (Full) and `mcakingdoms-0.6.1-standalone.jar` (Standalone Native Warfare without Living Realms).
+**NeoForge `1.21.1`** ships **MCA: Kingdoms `0.6.2`** (targeting Java `21` and NeoForge `21.1.x`) at full parity with Forge `1.20.1`, including both `mcakingdoms-0.6.2.jar` (Full) and `mcakingdoms-0.6.2-standalone.jar` (Standalone Native Warfare without Living Realms).
 
 | Component / Sibling (`1.21.1` NeoForge) | Version / Notes | Role |
 | --- | --- | --- |
 | **Minecraft / NeoForge / Java** | `1.21.1` / `21.1.x` / Java `21` | Required runtime |
-| **MCA: Kingdoms** (`mcakingdoms`) | `0.6.1` | Required on both client and server |
-| **MCA Reborn** (`mca`) | `[7.7,)` (optional; tested with `7.8.0-beta.1`, `7.8.2+1.21.1`, **`7.8.4+1.21.1`**) | Villages, homes, family trees for dynasty & succession, plus scoped Blueprint rank sync (`net.conczin.mca`) |
-| **Townstead** (`townstead`) | `[0.7.6,)` (`0.8.1+1.21.1` tested) | Village Life/Work/News pages, `api.v1`, Blueprint civic header |
+| **MCA: Kingdoms** (`mcakingdoms`) | `0.6.2` | Required on both client and server |
+| **MCA Reborn** (`mca`) | `[7.7,)` (optional; tested with `7.8.0-beta.1`, `7.8.2+1.21.1`, `7.8.4+1.21.1`, **`7.8.5+1.21.1`**) | Villages, homes, family trees for dynasty & succession, plus scoped Blueprint rank sync (`net.conczin.mca`) |
+| **Townstead** (`townstead`) | `[0.7.6,)` (`0.8.1+1.21.1`, **`0.8.2+1.21.1`** tested) | Village Life/Work/News pages, `api.v1`, Blueprint civic header |
 | **Waystones** & **Balm** (`1.21.1`) | `[21.1.48,)` & `[21.0.68,)` (optional) | Automatic settlement naming & `WaystoneTeleportEvent.Pre` cancellation |
 | **MCA Quests** (`mcaquests`) | `2.0.0` (optional; guild deeds tested with `2.0.2`) | Guild deeds and realm delivery contracts *(note `2.0.0` external contract checks on `1.21.1`)*. Guild commissions, paid workshop jobs and the four `evolution` commissions need MCA: Quests on Forge; the NeoForge build has no commission boards |
 | **MCA Conversations** (`mcaconversations`) | `2.0.0`, **`2.1.0+`** (optional; protocol `11`) | `kingdom_gate` topics, `realm_court` dialogues, and (`2.1.0+`) full conversational governance via `KingdomAudienceApi` v1 |
@@ -59,7 +59,7 @@ Removing MCA from a populated world can make Minecraft skip its entities. Kingdo
 - MCA: Kingdoms stores all civic data separately from MCA's NBT, **never** overwriting a villager's personal name, family tree, home, genetics, personality, or hearts.
 - Reads MCA village records, positive villager home evidence, and family trees (for Dynasty succession laws and Living Realms succession).
 - **Bidirectional Village Name Sync (`0.5.2`, `McaVillageNameSync`):** Keeps MCA village/blueprint names synchronized both ways with `SettlementRecord.displayName` (clamped to MCA's 32-character village name limit) using a per-village `LastSyncedMcaNames` watermark, so renaming in either mod stays consistent while preserving intentional renames.
-- **Scoped Blueprint Rank Sync (`0.5.4`, `McaBlueprintRankService`):** Maps committed Kingdoms leader/regent/office authority to effective MCA Blueprint rank on `BlueprintScreen` (`GetVillageRequest` / `SaveVillageMessage` per-village rule checks on both Forge `7.7.5` Universal `forge.net.conczin.mca` and NeoForge `7.8.4` `net.conczin.mca`) without touching MCA's global rank requirements config or fabricating task completions. Separate capability diagnostics (`VILLAGE_LINKING`, `RANK_READ`, `RANK_DISPLAY`, `RULE_AUTHORIZATION`) are visible via `help.available` / logs.
+- **Scoped Blueprint Rank Sync (`0.5.4`+, `McaBlueprintRankService`):** Maps committed Kingdoms leader/regent/office authority to effective MCA Blueprint rank on `BlueprintScreen` (`GetVillageRequest` / `SaveVillageMessage` per-village rule checks across Forge `7.6.x` `forge.net.mca`, Forge `7.7.x` `forge.net.conczin.mca`, and NeoForge `7.8.4`/`7.8.5` `net.conczin.mca`) without touching MCA's global rank requirements config or fabricating task completions. Separate capability diagnostics (`VILLAGE_LINKING`, `RANK_READ`, `RANK_DISPLAY`, `RULE_AUTHORIZATION`) are visible via `help.available` / logs.
 - **Important pairing note:** MCA `7.6.26` requires Architectury `9.2.14` (also used in packs with MCA `7.7.5` + Architectury `9.2.14` where installed). **Townstead `0.8.0` / `0.8.1`** enforce exact MCA dependency pins in their own metadata.
 
 ### Townstead (`0.7.6`, `0.8.0`, `0.8.1`, `0.8.2`)
@@ -108,13 +108,13 @@ At server start, Kingdoms selects one Townstead backend for the session:
   - **Modded Storage & Protection (`WorldContainers`):** Supports vanilla double chests and `ForgeCapabilities.ITEM_HANDLER` containers (such as `Sophisticated Storage`), while automatically skipping `Lootr` per-player containers and locked `Locks Reforged` chests.
   - **Biomes, Villages & Production Chains:** Includes biome tags (`Regions Unexplored`, `Traverse`, `Ars Nouveau`, `JNE`, `Deeper and Darker`), village structures/styles (`Lio's Outlandish Villages`, `End`/`Warped`/`Sky` outposts), subterranean/Deepslate/Nether/End resource scans, and workstation chains (`More Villagers`, `VillagersPlus`).
 - **Millénaire & MineColonies:** Both are suppressed from duplicate native settlement recognition by default (`suppressNativeRecognition = true`), show up under *Other peoples' settlements* in the Village Ledger, trigger arrival banners and map markers, and name Waystones. Millénaire's legacy `biomeFallback` preview explicitly retains legacy biome + resolver semantics (`previewLegacyBiomeResolution` -> `Affiliation.BIOME`) rather than conflating regional homeland lookups with biome evidence. MineColonies owners can pledge colonies to a kingdom (`Pledge a colony`), and Millénaire supports an opt-in bidirectional reputation bridge (`compat.millenaire.reputationBridge`).
-- **Standalone vs. Optional Living Realms (`0.6.1`):** `mcakingdoms-0.6.1-standalone.jar` excludes Living Realms completely; in the full jar, setting `[startup].enabled = false` pauses civics while native warfare and charter conversational governance continue normally. `CompanionHealthService` (`/kingdoms warfare companions`) publishes live detection, verified capability, and active native fallback per companion, and `ProviderMatrix` (`/kingdoms integrations`) reports live `mcaconversations` audience API version and `conversation.access` mode.
-- **Client/Server Sync & Network Channels:** Both client and server must run matching **MCA: Kingdoms `0.6.1`** on Forge `1.20.1` or NeoForge `1.21.1`. Logical channels require exact client/server protocol agreement (`Server health` reports any capability or version mismatch; NeoForge `1.21.1` registers all payloads under the shared `mcakingdoms:main` registrar `"12"`):
-  - `mcakingdoms:main` — protocol `11` *(Forge `1.20.1`)* / registrar `"12"` *(NeoForge `1.21.1`)*
+- **Standalone vs. Optional Living Realms (`0.6.2`):** `mcakingdoms-0.6.2-standalone.jar` excludes Living Realms completely; in the full jar, setting `[startup].enabled = false` pauses civics while native warfare and charter conversational governance continue normally. `CompanionHealthService` (`/kingdoms warfare companions`) publishes live detection, verified capability, and active native fallback per companion, and `ProviderMatrix` (`/kingdoms integrations`) reports live `mcaconversations` audience API version and `conversation.access` mode.
+- **Client/Server Sync & Network Channels:** Both client and server must run matching **MCA: Kingdoms `0.6.2`** on Forge `1.20.1` or NeoForge `1.21.1`. Logical channels require exact client/server protocol agreement (`Server health` reports any capability or version mismatch; NeoForge `1.21.1` registers all payloads under the shared `mcakingdoms:main` registrar `"13"`):
+  - `mcakingdoms:main` — protocol `12` *(Forge `1.20.1`)* / registrar `"13"` *(NeoForge `1.21.1`)*
   - `mcakingdoms:politics` — protocol `4`
   - `mcakingdoms:civic` — protocol `4`
   - `mcakingdoms:war_room` — protocol `4`
   - `mcakingdoms:interactions` — protocol `6`
   - `mcakingdoms:townstead_civic` — protocol `2`
-  - `mcakingdoms:field_commands` — protocol `4` *(Forge `1.20.1`; shared registrar `"12"` on NeoForge `1.21.1`)*
+  - `mcakingdoms:field_commands` — protocol `4` *(Forge `1.20.1`; shared registrar `"13"` on NeoForge `1.21.1`)*
   - **MCA: Conversations `2.1.0+` (`network_protocol = 11`):** Binds reflectively to `dev.otectus.mcakingdoms.api.conversation.KingdomAudienceApi` (contract `v1`, included in `mcakingdoms-api.jar` and Standalone-safe, exposing `capabilities`, `open`, `choose`, `check`, `close`, `activeDebates`, `warfareStatus`, and `attentionSignal`). Both mods remain 100% independently usable; older Conversations builds continue using `RealmConversationApi` (`contractVersion == 1`) and `CivicNetworkApi` safely. See [Conversational Governance & Staffing](CONVERSATIONAL_GOVERNANCE.md).

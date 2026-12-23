@@ -1,15 +1,17 @@
 package dev.otectus.mcakingdoms.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import net.minecraftforge.server.ServerLifecycleHooks;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
-import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
-import net.minecraftforge.server.ServerLifecycleHooks;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -25,7 +27,7 @@ public abstract class RecruitsDelayedExecutorMixin {
     @Unique
     private static volatile long mcaKingdoms$generation;
 
-    @Redirect(
+    @WrapOperation(
             method = "<clinit>",
             at = @At(
                     value = "INVOKE",
@@ -35,7 +37,7 @@ public abstract class RecruitsDelayedExecutorMixin {
             remap = false,
             require = 1
     )
-    private static ScheduledExecutorService mcaKingdoms$createInitialScheduler() {
+    private static ScheduledExecutorService mcaKingdoms$createInitialScheduler(Operation<ScheduledExecutorService> original) {
         return mcaKingdoms$newScheduler();
     }
 
@@ -56,24 +58,27 @@ public abstract class RecruitsDelayedExecutorMixin {
      * Preserves native delay while returning provider callbacks to the server thread.
      * Tasks submitted after server shutdown are stale and are discarded.
      */
-    @Overwrite(remap = false)
-    public static synchronized void runLater(Runnable task, long delay) {
-        var server = ServerLifecycleHooks.getCurrentServer();
-        if (server == null || server.isStopped() || scheduler.isShutdown()) return;
-        long generation = mcaKingdoms$generation;
-        var submittingScheduler = scheduler;
-        submittingScheduler.schedule(() -> {
-            if (generation != mcaKingdoms$generation
-                    || submittingScheduler.isShutdown()
-                    || server.isStopped()) return;
-            server.execute(() -> {
-                if (generation == mcaKingdoms$generation
-                        && submittingScheduler == scheduler
-                        && !submittingScheduler.isShutdown()
-                        && ServerLifecycleHooks.getCurrentServer() == server
-                        && !server.isStopped()) task.run();
-            });
-        }, delay, TimeUnit.MILLISECONDS);
+    @Inject(method = "runLater", at = @At("HEAD"), cancellable = true, remap = false, require = 1)
+    private static void mcaKingdoms$runLaterOnServer(Runnable task, long delay, CallbackInfo ci) {
+        ci.cancel();
+        synchronized (RecruitsDelayedExecutorMixin.class) {
+            var server = ServerLifecycleHooks.getCurrentServer();
+            if (server == null || server.isStopped() || scheduler.isShutdown()) return;
+            long generation = mcaKingdoms$generation;
+            var submittingScheduler = scheduler;
+            submittingScheduler.schedule(() -> {
+                if (generation != mcaKingdoms$generation
+                        || submittingScheduler.isShutdown()
+                        || server.isStopped()) return;
+                server.execute(() -> {
+                    if (generation == mcaKingdoms$generation
+                            && submittingScheduler == scheduler
+                            && !submittingScheduler.isShutdown()
+                            && ServerLifecycleHooks.getCurrentServer() == server
+                            && !server.isStopped()) task.run();
+                });
+            }, delay, TimeUnit.MILLISECONDS);
+        }
     }
 
     @Unique

@@ -133,6 +133,27 @@ class NumismaticPurseBridgeTest {
         // Seizure cannot pay partial unbreakable gold coin without change
         var goldOnly = List.of(new Stack("numismaticoverhaul:gold_coin", "", 1L, 64, 0));
         assertTrue(NumismaticPurseBridge.planSeizureBalance(0L, bronze, goldOnly, 50L).isEmpty());
+
+        // Voluntary player payment with 1 gold coin (= 100 silver) for 50 silver breaks change into purse
+        // while preserving runecraft:silver_gold store denominations (50 silver coins).
+        var changePlan = NumismaticPurseBridge.planChangeToPurseBalance(0L, silver, goldOnly, 50L).orElseThrow();
+        assertEquals(100L, silver.value(changePlan.removedFromInventory()));
+        assertEquals(50L, silver.value(changePlan.storeCoins()));
+        assertEquals(5_000L, changePlan.purseCreditBronze());
+
+        // Spare smaller coins are untouched when 1 gold covers the payment alone.
+        var goldAndTenSilver = List.of(
+                new Stack("numismaticoverhaul:gold_coin", "", 1L, 64, 0),
+                new Stack("numismaticoverhaul:silver_coin", "", 10L, 64, 0));
+        var pruned = NumismaticPurseBridge.planChangeToPurseBalance(250L, silver, goldAndTenSilver, 50L).orElseThrow();
+        assertEquals(1, pruned.removedFromInventory().size());
+        assertEquals("numismaticoverhaul:gold_coin", pruned.removedFromInventory().get(0).item);
+        assertEquals(5_000L, pruned.purseCreditBronze());
+        assertEquals(50L, silver.value(pruned.storeCoins()));
+
+        // Non-Numismatic currencies (emeralds) are unaffected.
+        assertTrue(NumismaticPurseBridge.planChangeToPurseBalance(0L, Currency.emeralds(),
+                List.of(new Stack("minecraft:emerald_block", "", 1L, 64, 0)), 4L).isEmpty());
     }
 
     @Test

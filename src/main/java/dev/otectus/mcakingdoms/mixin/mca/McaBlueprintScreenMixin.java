@@ -1,6 +1,7 @@
 package dev.otectus.mcakingdoms.mixin.mca;
 
 import dev.otectus.mcakingdoms.client.mca.McaBlueprintRankClient;
+import dev.otectus.mcakingdoms.client.townstead.TownsteadBlueprintHeader;
 import net.minecraft.client.gui.GuiGraphics;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -21,5 +22,10 @@ public abstract class McaBlueprintScreenMixin {
     @Inject(method = "renderTasks", at = @At("RETURN"), require = 0)
     private void mcakingdoms$afterRenderTasks(GuiGraphics graphics, CallbackInfo ci) {
         McaBlueprintRankClient.afterRenderTasks(this);
+    }
+
+    @Inject(method = "setPage", at = @At("TAIL"), require = 0)
+    private void mcakingdoms$afterSetPage(String page, CallbackInfo ci) {
+        TownsteadBlueprintHeader.onBlueprintPageChanged(this);
     }
 }

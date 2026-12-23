@@ -247,15 +247,19 @@ public final class DiplomacyEngine {
 
     /**
      * Advances open demands and active wars deterministically on simulation clock boundaries.
+     *
+     * @return {@code true} if any demand or war state mutated and requires durable commit.
      */
-    public static void tickDiplomacy(WarfareState state) {
+    public static boolean tickDiplomacy(WarfareState state) {
         long now = state.clock.simTick();
         long day = state.clock.dayNumber();
+        boolean changed = false;
 
         for (Map.Entry<UUID, DiplomacyModel.Demand> entry : new ArrayList<>(state.demands.entrySet())) {
             DiplomacyModel.Demand d = entry.getValue();
             if (d.state() == DiplomacyModel.DemandState.OPEN && now >= d.deadlineTick()) {
                 entry.setValue(d.withState(DiplomacyModel.DemandState.EXPIRED));
+                changed = true;
             }
         }
 
@@ -264,6 +268,7 @@ public final class DiplomacyEngine {
             if (w.phase() == DiplomacyModel.WarPhase.NOTICE && now >= w.noticeUntilTick()) {
                 entry.setValue(w.withPhaseAndClock(DiplomacyModel.WarPhase.ACTIVE,
                         w.ceasefireUntilTick(), w.recoveryUntilTick(), w.score(), w.exhaustion(), null));
+                changed = true;
                 continue;
             }
             if (w.phase() == DiplomacyModel.WarPhase.ACTIVE) {
@@ -285,16 +290,20 @@ public final class DiplomacyEngine {
                     entry.setValue(settled);
                     state.appendHistory(w.primaryAttackerId(), w.contestedSettlementId(), "MANDATORY_CEASEFIRE",
                             "warfare.mcakingdoms.history.mandatory_ceasefire", List.of(w.frozenGoal().name()), true);
+                    changed = true;
                 } else if (!ex.equals(w.exhaustion())) {
                     entry.setValue(w.withPhaseAndClock(w.phase(), w.ceasefireUntilTick(), w.recoveryUntilTick(),
                             w.score(), ex, null));
+                    changed = true;
                 }
                 continue;
             }
             if (w.phase() == DiplomacyModel.WarPhase.RECOVERY_TRUCE && w.recoveryUntilTick() > 0L && now >= w.recoveryUntilTick()) {
                 entry.setValue(w.withPhaseAndClock(DiplomacyModel.WarPhase.CLOSED,
                         w.ceasefireUntilTick(), w.recoveryUntilTick(), w.score(), w.exhaustion(), w.outcomeSummaryKey()));
+                changed = true;
             }
         }
+        return changed;
     }
 }

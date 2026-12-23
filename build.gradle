@@ -60,6 +60,7 @@ configurations {
     realmsCompileOnly.extendsFrom companionCompile
     gameTestImplementation.extendsFrom implementation
     gameTestRuntimeOnly.extendsFrom runtimeOnly
+    jarJarDeps
 }
 
 minecraft {
@@ -146,6 +147,7 @@ configurations.create('townsteadPublished') {
 }
 
 repositories {
+    mavenCentral()
     // Compile-only companion jars for the Living Realms adapters (compat/workers, compat/recruits/governor); pinned below.
     flatDir {
         name = 'CompanionCompileJars'
@@ -187,6 +189,10 @@ dependencies {
     if (localTownsteadModule != null) {
         runtimeOnly fg.deobf(localTownsteadModule)
     }
+
+    compileOnly 'io.github.llamalad7:mixinextras-common:0.5.4'
+    testImplementation 'io.github.llamalad7:mixinextras-common:0.5.4'
+    jarJarDeps('io.github.llamalad7:mixinextras-forge:0.5.4') { transitive = false }
 
     compileOnly files(townsteadApiJar)
     companionCompile fg.deobf('companion.compile:workers:2.1.0')
@@ -353,9 +359,39 @@ tasks.named('processResources', ProcessResources).configure {
     }
 }
 
+def jarJarStageDir = layout.buildDirectory.dir('generated/jarjar-stage')
+def jarJarMetaDir = layout.buildDirectory.dir('generated/jarjar-meta')
+def jarJarMetadataFile = layout.buildDirectory.file('generated/jarjar-meta/META-INF/jarjar/metadata.json')
+
+def stageJarJarDeps = tasks.register('stageJarJarDeps', Sync) {
+    from(configurations.jarJarDeps)
+    into jarJarStageDir.map { it.dir('META-INF/jarjar') }
+}
+
+def generateJarJarMetadata = tasks.register('generateJarJarMetadata') {
+    outputs.file(jarJarMetadataFile)
+    doLast {
+        def file = jarJarMetadataFile.get().asFile
+        file.parentFile.mkdirs()
+        file.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([
+                jars: [
+                        [
+                                identifier  : [group: 'io.github.llamalad7', artifact: 'mixinextras-forge'],
+                                version     : [range: '[0.4.0,)', artifactVersion: '0.5.4'],
+                                path        : 'META-INF/jarjar/mixinextras-forge-0.5.4.jar',
+                                isObfuscated: false,
+                        ],
+                ]
+        ])) + '\n', 'UTF-8')
+    }
+}
+
 tasks.named('jar', Jar).configure {
+    dependsOn stageJarJarDeps, generateJarJarMetadata
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from sourceSets.realms.output
+    from(jarJarStageDir)
+    from(jarJarMetaDir)
     manifest {
         attributes([
                 'Specification-Title'      : mod_id,
@@ -371,10 +407,12 @@ tasks.named('jar', Jar).configure {
 }
 
 tasks.register('standaloneJar', Jar) {
-    dependsOn tasks.named('classes')
+    dependsOn tasks.named('classes'), stageJarJarDeps, generateJarJarMetadata
     archiveClassifier = 'standalone'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from sourceSets.main.output
+    from(jarJarStageDir)
+    from(jarJarMetaDir)
     manifest {
         attributes([
                 'Specification-Title'      : mod_id,

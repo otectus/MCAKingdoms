@@ -6510,6 +6510,7 @@
   "mca.mcakingdoms.rank.earned_here": "Earned here · %s",
   "mca.mcakingdoms.rank.withheld_outlaw": "Office recognition paused · MCA Outlaw here",
   "mca.mcakingdoms.rank.withheld_sanction": "Office recognition withheld · local sanction",
+  "mca.mcakingdoms.rank.merchant_payout_note": "Note: MCA tax emerald payouts still require earned Merchant rank",
   "interaction.mcakingdoms.apply.requirements_unmet": "Requirements are no longer met. Review the conditions below before applying.",
   "interaction.mcakingdoms.hub.journal": "Journal",
   "interaction.mcakingdoms.hub.journal_count": "Journal (%s)",

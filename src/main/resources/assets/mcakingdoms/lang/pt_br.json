@@ -6510,6 +6510,7 @@
   "mca.mcakingdoms.rank.earned_here": "Conquistado aqui · %s",
   "mca.mcakingdoms.rank.withheld_outlaw": "Reconhecimento de cargo pausado · Fora da lei do MCA aqui",
   "mca.mcakingdoms.rank.withheld_sanction": "Reconhecimento de cargo suspenso · sanção local",
+  "mca.mcakingdoms.rank.merchant_payout_note": "Nota: pagamentos de impostos em esmeraldas do MCA ainda exigem o posto Comerciante conquistado",
   "interaction.mcakingdoms.apply.requirements_unmet": "Os requisitos não são mais atendidos. Revise as condições abaixo antes de aplicar.",
   "interaction.mcakingdoms.hub.journal": "Diário",
   "interaction.mcakingdoms.hub.journal_count": "Diário (%s)",
