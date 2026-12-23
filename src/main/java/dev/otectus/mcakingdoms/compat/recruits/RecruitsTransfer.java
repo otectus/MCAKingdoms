@@ -171,12 +171,64 @@ public final class RecruitsTransfer {
             Class.forName(ROOT + "FactionEvents").getMethod(add ? "addRecruitToTeam" : "removeRecruitFromTeam", recruit, Team.class, ServerLevel.class).invoke(null, unit, team, level);
         } catch (ReflectiveOperationException failure) { throw Keyed.refuse("compat.mcakingdoms.recruits.team_restoration","The recruit's team could not be restored.").because(failure); }
     }
-    private static Object field(Object object, Class<?> owner, Class<?> type) {
-        var fields = Arrays.stream(owner.getDeclaredFields()).filter(f -> type.isAssignableFrom(f.getType())).toList();
-        if (fields.size() != 1) throw Keyed.refuse("compat.mcakingdoms.recruits.storage_shape","This version of Recruits stores entities in a way this transfer does not support.");
-        try { fields.get(0).setAccessible(true); return fields.get(0).get(object); }
-        catch (ReflectiveOperationException failure) { throw Keyed.refuse("compat.mcakingdoms.recruits.storage_inaccessible","Recruits' entity storage cannot be read.").because(failure); }
+    private static Object field(Object object, Class<?> owner, Class<?> type, String... preferredNames) {
+        return resolveField(object, owner, type, false, preferredNames);
     }
+
+    /**
+     * Resolves a vanilla/mod field by explicit Mojmap name first (immune to optimization mods adding extra fields
+     * of the same type), falling back to a unique type scan only when none of the known names is declared.
+     */
+    static Object resolveField(Object object, Class<?> owner, Class<?> type, boolean exactType, String... preferredNames) {
+        Field chosen = null;
+        if (preferredNames != null) {
+            for (String name : preferredNames) {
+                try {
+                    Field candidate = owner.getDeclaredField(name);
+                    boolean matches = exactType ? candidate.getType() == type : type.isAssignableFrom(candidate.getType());
+                    if (matches) {
+                        chosen = candidate;
+                        break;
+                    }
+                } catch (NoSuchFieldException ignored) {
+                }
+            }
+        }
+        if (chosen == null) {
+            var fields = Arrays.stream(owner.getDeclaredFields())
+                    .filter(f -> exactType ? f.getType() == type : type.isAssignableFrom(f.getType()))
+                    .toList();
+            if (fields.size() != 1) {
+                throw Keyed.refuse("compat.mcakingdoms.recruits.storage_shape",
+                        "This version of Recruits stores entities in a way this transfer does not support.");
+            }
+            chosen = fields.get(0);
+        }
+        try {
+            chosen.setAccessible(true);
+            return chosen.get(object);
+        } catch (ReflectiveOperationException failure) {
+            throw Keyed.refuse("compat.mcakingdoms.recruits.storage_inaccessible",
+                    "Recruits' entity storage cannot be read.").because(failure);
+        }
+    }
+
+    /**
+     * Resolves the {@link IOWorker} backing {@link EntityStorage}. MC 1.21.1 wraps the worker inside
+     * {@code EntityStorage#simpleRegionStorage} ({@link SimpleRegionStorage#worker}); falls back to a direct
+     * {@code EntityStorage#worker} field if a custom storage preserves the pre-1.21 layout.
+     */
+    static Object resolveStorageWorker(Object storage, Class<?> storageOwner, Class<?> regionType, Class<?> workerType) {
+        try {
+            Object region = resolveField(storage, storageOwner, regionType, false, "simpleRegionStorage");
+            if (region != null) {
+                return resolveField(region, regionType, workerType, false, "worker");
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return resolveField(storage, storageOwner, workerType, false, "worker");
+    }
+
     /**
      * Explicit actor-triggered persistence barrier. Reads the existing worker; it never instantiates or loads entities.
      * Its cost is recorded in {@link TransferFenceMetrics} (H07).
@@ -191,7 +243,7 @@ public final class RecruitsTransfer {
             call(factions, "save", new Class<?>[]{ServerLevel.class}, server.overworld());
         } catch (ReflectiveOperationException failure) { throw Keyed.refuse("compat.mcakingdoms.recruits.faction_persistence","Recruits' faction records cannot be saved.").because(failure); }
         var level = (ServerLevel) unit.level();
-        var manager = (PersistentEntitySectionManager<?>) field(level, ServerLevel.class, PersistentEntitySectionManager.class);
+        var manager = (PersistentEntitySectionManager<?>) field(level, ServerLevel.class, PersistentEntitySectionManager.class, "entityManager");
         int queued = queuedWrites(manager);
         int entities = flushEntityAndOverworldData(unit, manager);
         boolean confirmed = saved(unit, before, transferred);
@@ -209,22 +261,50 @@ public final class RecruitsTransfer {
         var server = unit.getServer();
         @SuppressWarnings("unchecked")
         var cache = (Map<String, net.minecraft.world.level.saveddata.SavedData>) exactField(server.overworld().getDataStorage(),
-                net.minecraft.world.level.storage.DimensionDataStorage.class, Map.class);
+                net.minecraft.world.level.storage.DimensionDataStorage.class, Map.class, "cache");
         var folder = server.getWorldPath(LevelResource.ROOT).resolve("data");
-        for (var entry : List.copyOf(cache.entrySet()))
-            if (entry.getKey().startsWith("recruit") || entry.getKey().equals("scoreboard")) entry.getValue().save(folder.resolve(entry.getKey() + ".dat").toFile(), server.registryAccess());
+        flushFilteredCache(cache, folder, server.registryAccess());
         return entities;
+    }
+
+    /** Flushes non-null Recruits/scoreboard SavedData cache entries safely (absent files are cached as {@code null}). */
+    static int flushFilteredCache(
+            Map<String, net.minecraft.world.level.saveddata.SavedData> cache,
+            java.nio.file.Path folder,
+            net.minecraft.core.HolderLookup.Provider registries) {
+        if (cache == null || cache.isEmpty()) return 0;
+        int flushed = 0;
+        for (var entry : List.copyOf(cache.entrySet())) {
+            String key = entry.getKey();
+            net.minecraft.world.level.saveddata.SavedData value = entry.getValue();
+            if (key != null && value != null && (key.startsWith("recruit") || key.equals("scoreboard"))) {
+                value.save(folder.resolve(key + ".dat").toFile(), registries);
+                flushed++;
+            }
+        }
+        return flushed;
     }
     /** Stores one chunk's entity sections through the manager's own chunk save, as its autosave does for each chunk. */
     private static int storeChunk(PersistentEntitySectionManager<?> manager, long chunk) {
-        var candidates = Arrays.stream(PersistentEntitySectionManager.class.getDeclaredMethods())
-                .filter(m -> m.getReturnType() == boolean.class && Arrays.equals(m.getParameterTypes(), new Class<?>[]{long.class, java.util.function.Consumer.class})).toList();
-        if (candidates.size() != 1) throw Keyed.refuse("compat.mcakingdoms.recruits.storage_shape", "This version of Recruits stores entities in a way this transfer does not support.");
+        Method chosen = null;
+        try {
+            Method m = PersistentEntitySectionManager.class.getDeclaredMethod("storeChunkSections", long.class, java.util.function.Consumer.class);
+            if (m.getReturnType() == boolean.class) {
+                chosen = m;
+            }
+        } catch (NoSuchMethodException ignored) {
+        }
+        if (chosen == null) {
+            var candidates = Arrays.stream(PersistentEntitySectionManager.class.getDeclaredMethods())
+                    .filter(m -> m.getReturnType() == boolean.class && Arrays.equals(m.getParameterTypes(), new Class<?>[]{long.class, java.util.function.Consumer.class})).toList();
+            if (candidates.size() != 1) throw Keyed.refuse("compat.mcakingdoms.recruits.storage_shape", "This version of Recruits stores entities in a way this transfer does not support.");
+            chosen = candidates.get(0);
+        }
         int[] saved = {0};
         java.util.function.Consumer<Object> counted = entity -> saved[0]++;
         try {
-            candidates.get(0).setAccessible(true);
-            if (!(boolean) candidates.get(0).invoke(manager, chunk, counted))
+            chosen.setAccessible(true);
+            if (!(boolean) chosen.invoke(manager, chunk, counted))
                 throw Keyed.refuse("compat.mcakingdoms.recruits.chunk_pending", "The recruit's area is still loading; try again in a moment.");
         } catch (ReflectiveOperationException failure) {
             throw Keyed.refuse("compat.mcakingdoms.recruits.storage_inaccessible", "Recruits' entity storage cannot be read.").because(failure);
@@ -234,18 +314,15 @@ public final class RecruitsTransfer {
     /** Writes the entity I/O worker still has queued; reported with the fence's cost, or -1 when unknown. */
     private static int queuedWrites(PersistentEntitySectionManager<?> manager) {
         try {
-            var storage = field(manager, PersistentEntitySectionManager.class, EntityPersistentStorage.class);
+            var storage = field(manager, PersistentEntitySectionManager.class, EntityPersistentStorage.class, "permanentStorage");
             if (!(storage instanceof EntityStorage)) return -1;
-            var worker = field(storage, EntityStorage.class, IOWorker.class);
-            return ((Map<?, ?>) exactField(worker, IOWorker.class, Map.class)).size();
+            var worker = resolveStorageWorker(storage, EntityStorage.class, SimpleRegionStorage.class, IOWorker.class);
+            return ((Map<?, ?>) exactField(worker, IOWorker.class, Map.class, "pendingWrites")).size();
         } catch (RuntimeException unknown) { return -1; }
     }
-    /** The single field declared exactly as {@code type}; a subtype does not count (IOWorker also holds a fastutil map). */
-    private static Object exactField(Object object, Class<?> owner, Class<?> type) {
-        var fields = Arrays.stream(owner.getDeclaredFields()).filter(f -> f.getType() == type).toList();
-        if (fields.size() != 1) throw Keyed.refuse("compat.mcakingdoms.recruits.storage_shape", "This version of Recruits stores entities in a way this transfer does not support.");
-        try { fields.get(0).setAccessible(true); return fields.get(0).get(object); }
-        catch (ReflectiveOperationException failure) { throw Keyed.refuse("compat.mcakingdoms.recruits.storage_inaccessible", "Recruits' entity storage cannot be read.").because(failure); }
+    /** Resolves an exact-type field by Mojmap name first, falling back to unique exact-type scan. */
+    private static Object exactField(Object object, Class<?> owner, Class<?> type, String... preferredNames) {
+        return resolveField(object, owner, type, true, preferredNames);
     }
     public static boolean saved(Entity unit, Snapshot before, boolean transferred) {
         return saved(unit,before,transferred,true);
@@ -254,10 +331,10 @@ public final class RecruitsTransfer {
         if (!matches(unit, before, transferred,accounting)) return false;
         try {
             var server = unit.getServer(); var level = (ServerLevel) unit.level();
-            var manager = field(level, ServerLevel.class, PersistentEntitySectionManager.class);
-            var storage = field(manager, PersistentEntitySectionManager.class, EntityPersistentStorage.class);
+            var manager = field(level, ServerLevel.class, PersistentEntitySectionManager.class, "entityManager");
+            var storage = field(manager, PersistentEntitySectionManager.class, EntityPersistentStorage.class, "permanentStorage");
             if (!(storage instanceof EntityStorage)) return false;
-            var worker = (IOWorker) field(storage, EntityStorage.class, IOWorker.class);
+            var worker = (IOWorker) resolveStorageWorker(storage, EntityStorage.class, SimpleRegionStorage.class, IOWorker.class);
             worker.synchronize(true).join();
             var chunk = worker.loadAsync(unit.chunkPosition()).join().orElse(null); if (chunk == null) return false;
             CompoundTag saved = null;

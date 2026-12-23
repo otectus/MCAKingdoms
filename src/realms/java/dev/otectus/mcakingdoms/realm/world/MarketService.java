@@ -68,6 +68,7 @@ public final class MarketService {
         List<Stack> allPaid;
         List<Stack> change;
         long purseBronzeDelta;
+        long purseCreditBronze = 0L;
         if (plan != null) {
             invPaid = plan.paid();
             allPaid = plan.paid();
@@ -81,12 +82,22 @@ public final class MarketService {
                     throw CustodyService.purseReadRefusal(read.status());
                 }
             }
-            var hybrid = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planHybrid(buyer, currency, carried, total)
-                    .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.market.cannot_pay", "You cannot pay %s exactly, and the till cannot give change.", total));
-            invPaid = hybrid.inventoryCoins();
-            allPaid = hybrid.allCoins();
-            change = List.of();
-            purseBronzeDelta = hybrid.purseBronzeDelta();
+            var hybridOpt = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planHybrid(buyer, currency, carried, total);
+            if (hybridOpt.isPresent()) {
+                var hybrid = hybridOpt.get();
+                invPaid = hybrid.inventoryCoins();
+                allPaid = hybrid.allCoins();
+                change = List.of();
+                purseBronzeDelta = hybrid.purseBronzeDelta();
+            } else {
+                var changeToPurse = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planChangeToPurse(buyer, currency, carried, total)
+                        .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.market.cannot_pay", "You cannot pay %s exactly, and the till cannot give change.", total));
+                invPaid = changeToPurse.removedFromInventory();
+                allPaid = changeToPurse.storeCoins();
+                change = List.of();
+                purseBronzeDelta = 0L;
+                purseCreditBronze = changeToPurse.purseCreditBronze();
+            }
         }
         List<Stack> toBuyer = new ArrayList<>(List.of(goods));
         Stack.merge(toBuyer, change);
@@ -143,6 +154,13 @@ public final class MarketService {
                 undoSaleCommit(server, storeId, sale, out);
                 throw CustodyService.purseDebitRefusal(debit);
             }
+        } else if (purseCreditBronze > 0) {
+            debit = dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.modifyBalance(buyer, purseCreditBronze);
+            if (!debit.isOk()) {
+                if (!invPaid.isEmpty()) RealmItems.add(buyer.getInventory(), invPaid);
+                undoSaleCommit(server, storeId, sale, out);
+                throw CustodyService.purseDebitRefusal(debit);
+            }
         }
         try {
             RealmItems.add(buyer.getInventory(), toBuyer);
@@ -154,11 +172,13 @@ public final class MarketService {
         } catch (RuntimeException failure) {
             var restore = (purseBronzeDelta > 0 && debit != null)
                     ? dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.restoreBalance(buyer, debit.beforeBronze(), purseBronzeDelta)
-                    : dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.ModifyResult.ok(0L, 0L);
+                    : (purseCreditBronze > 0 && debit != null)
+                            ? dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.modifyBalance(buyer, -purseCreditBronze)
+                            : dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.ModifyResult.ok(0L, 0L);
             if (!invPaid.isEmpty()) RealmItems.add(buyer.getInventory(), invPaid);
             undoSaleCommit(server, storeId, sale, out);
             if (!restore.isOk()) {
-                throw CustodyService.purseRecoveryRefusal(sale, purseBronzeDelta, restore, failure);
+                throw CustodyService.purseRecoveryRefusal(sale, purseBronzeDelta > 0 ? purseBronzeDelta : -purseCreditBronze, restore, failure);
             }
             throw failure;
         }

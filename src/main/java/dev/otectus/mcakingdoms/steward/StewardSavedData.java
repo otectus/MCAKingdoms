@@ -161,6 +161,30 @@ public final class StewardSavedData extends DurableSavedData {
     public boolean writable() { return !readOnly; }
     public long revision() { return revision; }
 
+    /**
+     * O(online players in level) fast-path check for {@link StewardApproachManager#tick}: returns {@code true}
+     * only if at least one non-spectator player in {@code level} prefers {@link GuidanceMode#IN_PERSON} and has a
+     * non-letter {@link BriefingState#QUEUED} or due {@link BriefingState#DEFERRED} term.
+     */
+    public boolean hasAnyDueInPersonBriefing(net.minecraft.server.level.ServerLevel level, long now) {
+        if (readOnly || level == null || terms.isEmpty()) return false;
+        var players = level.players();
+        if (players.isEmpty()) return false;
+        for (var player : players) {
+            if (player.isSpectator() || player.isDeadOrDying()) continue;
+            UUID playerId = player.getUUID();
+            if (guidance(playerId) != GuidanceMode.IN_PERSON) continue;
+            for (TermRecord tr : terms.values()) {
+                if (!playerId.equals(tr.playerId()) || tr.deliveredViaLetter()) continue;
+                if (tr.state() == BriefingState.QUEUED
+                        || (tr.state() == BriefingState.DEFERRED && tr.reminderAt() > 0L && now >= tr.reminderAt())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public GuidanceMode guidance(UUID playerId) {
         return playerId == null ? GuidanceMode.IN_PERSON : preferences.getOrDefault(playerId, GuidanceMode.IN_PERSON);
     }

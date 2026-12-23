@@ -1,6 +1,6 @@
 # Standalone Native Warfare
 
-MCA: Kingdoms `0.6.1` ships **Standalone Native Warfare** on both **Forge `1.20.1`** and **NeoForge `1.21.1`**: a complete polity, diplomacy, supply, garrison, 6-stage siege, tactical command, and aftermath loop that runs out of the box with no external army or economy mod required.
+MCA: Kingdoms `0.6.2` ships **Standalone Native Warfare** on both **Forge `1.20.1`** and **NeoForge `1.21.1`**: a complete polity, diplomacy, supply, garrison, 6-stage siege, tactical command, and aftermath loop that runs out of the box with no external army or economy mod required.
 
 ## Who is on watch?
 
@@ -26,11 +26,11 @@ Run `python3 tools/native/check_life.py <start.log> <resume.log>` on the saved p
 
 | Release Artifact | Included Systems | Config & Data Notes |
 | --- | --- | --- |
-| `mcakingdoms-0.6.1.jar` | Settlements, Politics, Conversational Governance, Guilds, Native Warfare, **Living Realms**, Companion Bridges | Generates all **9** TOML config files (including `mcakingdoms-realms-common.toml`). |
-| `mcakingdoms-0.6.1-standalone.jar` | Settlements, Politics, Conversational Governance, Guilds, **Native Warfare**, Companion Bridges *(excludes Living Realms)* | Generates **8** TOML config files (omits `mcakingdoms-realms-common.toml`). Core still registers the four `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`) so existing blocks never disappear when switching jars. |
-| `mcakingdoms-0.6.1-api.jar` | Developer `compileOnly` API (`dev.otectus.mcakingdoms.api.*`, including `NativeWarfareApi` v1, `KingdomsAuthorityApi`, and `KingdomAudienceApi` v1) | Zero runtime dependency; **do not** place in `mods/`. |
+| `mcakingdoms-0.6.2.jar` | Settlements, Politics, Conversational Governance, Guilds, Native Warfare, **Living Realms**, Companion Bridges | Generates all **9** TOML config files (including `mcakingdoms-realms-common.toml`). |
+| `mcakingdoms-0.6.2-standalone.jar` | Settlements, Politics, Conversational Governance, Guilds, **Native Warfare**, Companion Bridges *(excludes Living Realms)* | Generates **8** TOML config files (omits `mcakingdoms-realms-common.toml`). Core still registers the four `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`) so existing blocks never disappear when switching jars. |
+| `mcakingdoms-0.6.2-api.jar` | Developer `compileOnly` API (`dev.otectus.mcakingdoms.api.*`, including `NativeWarfareApi` v1, `KingdomsAuthorityApi`, and `KingdomAudienceApi` v1) | Zero runtime dependency; **do not** place in `mods/`. |
 
-- **Living Realms Decoupling (`RealmsWarfareBridge`):** Whether you run `mcakingdoms-0.6.1-standalone.jar` or set `[startup].enabled = false` in `config/mcakingdoms-realms-common.toml`, native warfare continues running cleanly from `<world>/data/mcakingdoms_warfare_state.dat` without corrupting dormant `mcakingdoms_realms.dat`. When Living Realms is active, it supplies civic sovereignty, residents, and supplies; reattaching Living Realms later reconciles by deterministic revision so an older civic snapshot never overwrites newer native treaties or war results.
+- **Living Realms Decoupling (`RealmsWarfareBridge`):** Whether you run `mcakingdoms-0.6.2-standalone.jar` or set `[startup].enabled = false` in `config/mcakingdoms-realms-common.toml`, native warfare continues running cleanly from `<world>/data/mcakingdoms_warfare_state.dat` without corrupting dormant `mcakingdoms_realms.dat`. When Living Realms is active, it supplies civic sovereignty, residents, and supplies; reattaching Living Realms later reconciles by deterministic revision so an older civic snapshot never overwrites newer native treaties or war results.
 - **No Recruits Requirement (Optional Legacy Recruits `1.15.2`):** Native warfare provides its own soldiers, equipment custody, convoys, and command wheel without requiring **Recruits**. If **Recruits `1.15.2`** is installed, legacy 0.3.x claim mapping, accords, and temporary recruit deployments remain available alongside (or under) server policy, surfaced directly inside the unified War Room; see [Compatibility](COMPATIBILITY.md).
 
 ---

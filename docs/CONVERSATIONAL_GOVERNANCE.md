@@ -114,7 +114,7 @@ All 11 ordinary `Polity.Role` positions—including previously unstaffed **Treas
 MCA: Conversations is strictly optional. Without MCA: Conversations (or when talking without an MCA villager, or when `conversation.access = OFF`):
 
 - Every 0.6.0 staffing, consent offer, atomic replacement, transfer, resignation, local office amendment, public concern, nonbinding diplomatic draft, limited assignment, Living Realms court staffing, and human-ruler petition decision remains **100% playable** through **Kingdom Hub (`K`)**, the **Journal** (which surfaces pending offers and decisions), books, and `/kingdoms` commands.
-- **Standalone edition** (`mcakingdoms-0.6.1-standalone.jar`) and **Full edition with Living Realms disabled** (`mcakingdoms-realms-common.toml` `[startup] enabled = false`) run all Charter Politics, diplomacy, residence, development, guild, and Native Warfare flows without loading any Living Realms classes or phantom tax/court accounts.
+- **Standalone edition** (`mcakingdoms-0.6.2-standalone.jar`) and **Full edition with Living Realms disabled** (`mcakingdoms-realms-common.toml` `[startup] enabled = false`) run all Charter Politics, diplomacy, residence, development, guild, and Native Warfare flows without loading any Living Realms classes or phantom tax/court accounts.
 
 ---
 
@@ -136,7 +136,7 @@ Under `[conversation]`:
 
 1. **Stop the server cleanly** before upgrading.
 2. **Back up the complete world directory** (including `world/data/mcakingdoms_*.dat`, player data, and MCA data) and your `config/` folder.
-3. **Install matching builds:** `mcakingdoms-0.6.1.jar` (or `mcakingdoms-0.6.1-standalone.jar`) and, if used, `mcaconversations-2.1.0.jar` (`mcaconversations-neoforge-2.1.0+1.21.1.jar` on NeoForge 1.21.1; protocol `11` requires client and server to update together).
+3. **Install matching builds:** `mcakingdoms-0.6.2.jar` (or `mcakingdoms-0.6.2-standalone.jar`) and, if used, `mcaconversations-2.1.0.jar` (`mcaconversations-neoforge-2.1.0+1.21.1.jar` on NeoForge 1.21.1; protocol `11` requires client and server to update together).
 4. **Automatic schema migration (non-destructive):**
    - `mcakingdoms_politics.dat` migrates cleanly from schema `1` → `2`, initializing existing offices to seat generation `1`, preserving all existing charters, signatures, mandates, honors, petitions, and keeping existing governments' `npcAgreementResponse` disabled until explicitly adopted.
    - Living Realms `mcakingdoms_realms.dat` migrates cleanly from schema `1` → `2`, initializing existing court seats to generation `1` and preserving all open petitions, favors, treasuries, and daily spend ledgers.

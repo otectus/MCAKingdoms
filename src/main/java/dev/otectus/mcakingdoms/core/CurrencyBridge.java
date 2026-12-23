@@ -119,20 +119,113 @@ public final class CurrencyBridge {
     }
 
     public static long countPlayerCash(ServerPlayer player, Descriptor descriptor) {
-        if (player == null) return 0L;
+        if (player == null || descriptor == null) return 0L;
         long total = 0L;
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             ItemStack st = player.getInventory().getItem(i);
             if (st.isEmpty()) continue;
             String id = String.valueOf(BuiltInRegistries.ITEM.getKey(st.getItem()));
             var d = descriptor.unit(id).orElse(null);
-            if (d != null) total += d.value() * st.getCount();
+            if (d != null) {
+                long stackVal = Math.multiplyExact(d.value(), (long) st.getCount());
+                total = (Long.MAX_VALUE - total < stackVal) ? Long.MAX_VALUE : total + stackVal;
+            }
+        }
+        OptionalLong unitBronze = NumismaticPurseCompat.bronzePerMinorUnit(descriptor);
+        if (unitBronze.isPresent() && NumismaticPurseCompat.isAvailable()) {
+            long purseUnits = NumismaticPurseCompat.wholeUnits(player, unitBronze.getAsLong());
+            total = (Long.MAX_VALUE - total < purseUnits) ? Long.MAX_VALUE : total + purseUnits;
         }
         return total;
     }
 
+    /**
+     * Plans a hybrid payment using physical coins up to {@code amount} plus Numismatic purse shortfall,
+     * or smallest physical overpayment with exact change returned to the Numismatic purse.
+     */
+    record PursePaymentPlan(Map<String, Long> physicalTake, long purseBronzeDelta) {
+    }
+
+    static Optional<PursePaymentPlan> planWithPurse(Descriptor descriptor, Map<String, Long> available,
+                                                    long purseBronze, long amount) {
+        if (descriptor == null || amount < 0L || purseBronze < 0L) return Optional.empty();
+        if (amount == 0L) return Optional.of(new PursePaymentPlan(Map.of(), 0L));
+        OptionalLong unitBronzeOpt = NumismaticPurseCompat.bronzePerMinorUnit(descriptor);
+        if (unitBronzeOpt.isEmpty()) return Optional.empty();
+        long unitBronze = unitBronzeOpt.getAsLong();
+
+        // 1. Take largest physical coins up to amount and cover any shortfall from purse.
+        Map<String, Long> take = new LinkedHashMap<>();
+        long remaining = amount;
+        for (Denomination d : descriptor.denominations()) {
+            long have = available.getOrDefault(d.itemId(), 0L);
+            if (have <= 0L || d.value() > remaining) continue;
+            long count = Math.min(have, remaining / d.value());
+            if (count > 0L) {
+                take.put(d.itemId(), count);
+                remaining -= Math.multiplyExact(count, d.value());
+            }
+        }
+        long purseUnits = purseBronze / unitBronze;
+        if (remaining <= purseUnits) {
+            try {
+                long debitBronze = remaining == 0L ? 0L : Math.multiplyExact(remaining, unitBronze);
+                return Optional.of(new PursePaymentPlan(Collections.unmodifiableMap(take), -debitBronze));
+            } catch (ArithmeticException overflow) {
+                return Optional.empty();
+            }
+        }
+
+        // 2. Eliminate exact-change lockout (e.g. carrying 1 gold = 100 silver to pay 50 silver):
+        //    overpay with the smallest available higher denomination and return exact change to purse.
+        List<Denomination> denoms = descriptor.denominations();
+        long[] counts = new long[denoms.size()];
+        for (int i = 0; i < denoms.size(); i++) {
+            counts[i] = take.getOrDefault(denoms.get(i).itemId(), 0L);
+        }
+        int bumpIndex = -1;
+        for (int i = denoms.size() - 1; i >= 0; i--) {
+            long have = available.getOrDefault(denoms.get(i).itemId(), 0L);
+            if (have > counts[i]) {
+                bumpIndex = i;
+                break;
+            }
+        }
+        if (bumpIndex < 0) return Optional.empty();
+        counts[bumpIndex]++;
+        long paid = 0L;
+        try {
+            for (int i = 0; i < denoms.size(); i++) {
+                if (counts[i] > 0L) {
+                    paid = Math.addExact(paid, Math.multiplyExact(counts[i], denoms.get(i).value()));
+                }
+            }
+            // Drop any smaller coins no longer needed now that the higher denomination covers them.
+            for (int i = bumpIndex + 1; i < denoms.size(); i++) {
+                long dVal = denoms.get(i).value();
+                long excess = paid - amount;
+                if (counts[i] > 0L && excess >= dVal) {
+                    long drop = Math.min(counts[i], excess / dVal);
+                    counts[i] -= drop;
+                    paid -= Math.multiplyExact(drop, dVal);
+                }
+            }
+            long changeUnits = paid - amount;
+            if (changeUnits <= 0L) return Optional.empty();
+            long changeBronze = Math.multiplyExact(changeUnits, unitBronze);
+            if (purseBronze > Long.MAX_VALUE - changeBronze) return Optional.empty();
+            Map<String, Long> overTake = new LinkedHashMap<>();
+            for (int i = 0; i < denoms.size(); i++) {
+                if (counts[i] > 0L) overTake.put(denoms.get(i).itemId(), counts[i]);
+            }
+            return Optional.of(new PursePaymentPlan(Collections.unmodifiableMap(overTake), changeBronze));
+        } catch (ArithmeticException overflow) {
+            return Optional.empty();
+        }
+    }
+
     public static boolean takePlayerCash(ServerPlayer player, Descriptor descriptor, long amount) {
-        if (player == null || amount < 0) return false;
+        if (player == null || descriptor == null || amount < 0) return false;
         if (amount == 0) return true;
         Map<String, Long> available = new LinkedHashMap<>();
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
@@ -142,7 +235,55 @@ public final class CurrencyBridge {
             if (descriptor.unit(id).isPresent()) available.merge(id, (long) st.getCount(), Long::sum);
         }
         var plan = planExact(descriptor, available, amount).orElse(null);
-        if (plan == null) return false;
+        if (plan != null) {
+            return removePhysicalCoins(player, plan);
+        }
+        if (NumismaticPurseCompat.bronzePerMinorUnit(descriptor).isEmpty() || !NumismaticPurseCompat.isAvailable()) {
+            return false;
+        }
+        OptionalLong purseBronze = NumismaticPurseCompat.balanceBronze(player);
+        if (purseBronze.isEmpty()) return false;
+        PursePaymentPlan pursePlan = planWithPurse(descriptor, available, purseBronze.getAsLong(), amount).orElse(null);
+        if (pursePlan == null) return false;
+
+        long delta = pursePlan.purseBronzeDelta();
+        if (delta < 0L) {
+            long debit = -delta;
+            if (!NumismaticPurseCompat.debitBronze(player, debit)) {
+                return false;
+            }
+            if (!pursePlan.physicalTake().isEmpty() && !removePhysicalCoins(player, pursePlan.physicalTake())) {
+                NumismaticPurseCompat.creditBronze(player, debit);
+                return false;
+            }
+            return true;
+        } else if (delta > 0L) {
+            List<ItemStack> removedBackup = snapshotRemovedPhysical(player, pursePlan.physicalTake());
+            if (!removePhysicalCoins(player, pursePlan.physicalTake())) {
+                return false;
+            }
+            if (!NumismaticPurseCompat.creditBronze(player, delta)) {
+                restorePhysicalBackup(player, removedBackup);
+                return false;
+            }
+            return true;
+        }
+        return removePhysicalCoins(player, pursePlan.physicalTake());
+    }
+
+    private static boolean removePhysicalCoins(ServerPlayer player, Map<String, Long> plan) {
+        if (plan.isEmpty()) return true;
+        // Verify full availability before mutating any slot.
+        Map<String, Long> check = new LinkedHashMap<>();
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            ItemStack st = player.getInventory().getItem(i);
+            if (st.isEmpty()) continue;
+            String id = String.valueOf(BuiltInRegistries.ITEM.getKey(st.getItem()));
+            if (plan.containsKey(id)) check.merge(id, (long) st.getCount(), Long::sum);
+        }
+        for (var entry : plan.entrySet()) {
+            if (check.getOrDefault(entry.getKey(), 0L) < entry.getValue()) return false;
+        }
         for (var entry : plan.entrySet()) {
             long rem = entry.getValue();
             for (int i = 0; i < player.getInventory().getContainerSize() && rem > 0; i++) {
@@ -157,6 +298,34 @@ public final class CurrencyBridge {
         }
         player.getInventory().setChanged();
         return true;
+    }
+
+    private static List<ItemStack> snapshotRemovedPhysical(ServerPlayer player, Map<String, Long> plan) {
+        List<ItemStack> out = new ArrayList<>();
+        for (var entry : plan.entrySet()) {
+            ResourceLocation rl = ResourceLocation.tryParse(entry.getKey());
+            if (rl == null) continue;
+            Item item = BuiltInRegistries.ITEM.getOptional(rl).orElse(Items.AIR);
+            if (item == Items.AIR) continue;
+            long rem = entry.getValue();
+            int max = Math.max(1, item.getDefaultMaxStackSize());
+            while (rem > 0L) {
+                int chunk = (int) Math.min(max, rem);
+                out.add(new ItemStack(item, chunk));
+                rem -= chunk;
+            }
+        }
+        return out;
+    }
+
+    private static void restorePhysicalBackup(ServerPlayer player, List<ItemStack> stacks) {
+        for (ItemStack st : stacks) {
+            ItemStack copy = st.copy();
+            if (!player.getInventory().add(copy) && !copy.isEmpty()) {
+                player.drop(copy, false);
+            }
+        }
+        player.getInventory().setChanged();
     }
 
     public static boolean givePlayerCash(ServerPlayer player, Descriptor descriptor, long amount) {

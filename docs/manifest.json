@@ -19,7 +19,7 @@
       "nav_title": "Getting Started",
       "section": "players",
       "order": 1,
-      "summary": "Install MCA: Kingdoms 0.6.1 on Forge 1.20.1 or NeoForge 1.21.1, press K for Kingdom Hub or V for Field Command, govern through conversation, craft books, and register your residence."
+      "summary": "Install MCA: Kingdoms 0.6.2 on Forge 1.20.1 or NeoForge 1.21.1, press K for Kingdom Hub or V for Field Command, govern through conversation, craft books, and register your residence."
     },
     {
       "file": "SETTLEMENTS_AND_KINGDOMS.md",
@@ -73,7 +73,7 @@
       "nav_title": "Native Warfare",
       "section": "players",
       "order": 7,
-      "summary": "Forge 1.20.1 & NeoForge 1.21.1 (0.6.1) standalone native warfare: leased MCA soldiers, 9 layered uniforms, SoldierEntity roles, 5 military site blocks, War Room V2, Field Command (V), 6-stage sieges, and presets."
+      "summary": "Forge 1.20.1 & NeoForge 1.21.1 (0.6.2) standalone native warfare: leased MCA soldiers, 9 layered uniforms, SoldierEntity roles, 5 military site blocks, War Room V2, Field Command (V), 6-stage sieges, and presets."
     },
     {
       "file": "LIVING_REALMS.md",
@@ -109,7 +109,7 @@
       "nav_title": "Compatibility",
       "section": "pack-makers",
       "order": 11,
-      "summary": "Forge 1.20.1 & NeoForge 1.21.1 (0.6.1) companion versions, MCA Conversations 2.1.0+, Townstead 0.8.2, MCA Blueprint rank sync, all 7 network protocols, capability checks, and safe native fallbacks."
+      "summary": "Forge 1.20.1 & NeoForge 1.21.1 (0.6.2) companion versions, MCA Conversations 2.1.0+, Townstead 0.8.2, MCA Blueprint rank sync, all 7 network protocols, capability checks, and safe native fallbacks."
     },
     {
       "file": "PACK_AUTHORS.md",
@@ -118,7 +118,7 @@
       "nav_title": "Pack Authors",
       "section": "pack-makers",
       "order": 12,
-      "summary": "1.20.1 & 1.21.1 datapack/resource schemas, mcakingdoms_warfare/ definitions, 0.6.1 presets, NativeWarfareApi v1, KingdomsAuthorityApi, KingdomAudienceApi v1, save durability, and upgrades."
+      "summary": "1.20.1 & 1.21.1 datapack/resource schemas, mcakingdoms_warfare/ definitions, 0.6.2 presets, NativeWarfareApi v1, KingdomsAuthorityApi, KingdomAudienceApi v1, save durability, and upgrades."
     },
     {
       "file": "FAQ.md",

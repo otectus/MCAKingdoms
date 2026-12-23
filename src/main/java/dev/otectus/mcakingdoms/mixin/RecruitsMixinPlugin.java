@@ -7,8 +7,6 @@ import java.util.*;
 
 /** Apply audited native patches only to the exact supported provider. */
 public final class RecruitsMixinPlugin implements IMixinConfigPlugin {
-    /** Living Villages mixins whose redirects name Minecraft methods by SRG name, so they only match a production runtime. */
-    private static final Set<String> PRODUCTION_ONLY = Set.of("LvResidentGuardMixin");
     @Override public void onLoad(String mixinPackage) { }
     @Override public String getRefMapperConfig() { return null; }
     @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
@@ -19,12 +17,8 @@ public final class RecruitsMixinPlugin implements IMixinConfigPlugin {
         if (simple.startsWith("Waystones")) return WaystonesGate.applies();
         if (simple.startsWith("Lv")) {
             // Living Villages hooks: the audited 1.1.0 jar with Recruits 1.15.2 only (LvGate); never a partial set.
-            if (!LvGate.applies()) return false;
-            if (PRODUCTION_ONLY.contains(simple) && !LvGate.production()) {
-                System.setProperty("mcakingdoms.livingvillages.residents", "skipped:development_runtime");
-                return false;
-            }
-            return true;
+            // NeoForge 1.21.1 uses Mojmap in both dev and production, so LvResidentGuardMixin applies uniformly.
+            return LvGate.applies();
         }
         var mods = net.neoforged.fml.loading.FMLLoader.getLoadingModList();
         return mods != null && mods.getMods().stream().anyMatch(m -> m.getModId().equals("recruits") && m.getVersion().toString().equals("1.15.2"));

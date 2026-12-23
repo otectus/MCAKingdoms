@@ -21,11 +21,17 @@ public final class TransferAccounting implements AutoCloseable {
         var scope=expect(unit,first,delta,second,other);scope.recovery=true;return scope;
     }
     /** Called only at the exact native hire/disband accounting instruction, after cancellable events. */
-    public static void nativeWrite(net.minecraft.world.entity.Entity unit,Object manager,String method,UUID owner,int amount) {
+    public static void nativeWrite(net.minecraft.world.entity.Entity unit, Runnable original) {
         UUID previous=NATIVE_UNIT.get();NATIVE_UNIT.set(unit.getUUID());
-        try {manager.getClass().getMethod(method,UUID.class,int.class).invoke(manager,owner,amount);}
-        catch(ReflectiveOperationException failure){throw new IllegalStateException("Native transfer accounting failed",failure);}
+        try {original.run();}
         finally{if(previous==null)NATIVE_UNIT.remove();else NATIVE_UNIT.set(previous);}
+    }
+    /** Called only at the exact native hire/disband accounting instruction, after cancellable events. */
+    public static void nativeWrite(net.minecraft.world.entity.Entity unit,Object manager,String method,UUID owner,int amount) {
+        nativeWrite(unit, () -> {
+            try {manager.getClass().getMethod(method,UUID.class,int.class).invoke(manager,owner,amount);}
+            catch(ReflectiveOperationException failure){throw new IllegalStateException("Native transfer accounting failed",failure);}
+        });
     }
     public static void changing(UUID owner,int delta) {
         var server=net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();

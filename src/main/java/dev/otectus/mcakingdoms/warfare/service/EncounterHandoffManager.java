@@ -384,7 +384,7 @@ public final class EncounterHandoffManager {
         List<net.minecraft.world.entity.npc.Villager> returns = new ArrayList<>();
         for (Entity e : level.getAllEntities()) {
             if (e instanceof net.minecraft.world.entity.npc.Villager villager
-                    && villager.getPersistentData().contains(VillagerDuty.KEY)) returns.add(villager);
+                    && VillagerDuty.isOnDuty(villager)) returns.add(villager);
             if (e instanceof SoldierEntity soldier && soldier.soldierId().isPresent()) {
                 var sr = current.soldiers.get(soldier.soldierId().get());
                 if (sr == null || sr.representationEpoch() != soldier.representationEpoch()

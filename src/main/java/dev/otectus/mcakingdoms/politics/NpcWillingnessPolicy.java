@@ -58,12 +58,12 @@ public final class NpcWillingnessPolicy {
                     "Only confirmed adults can serve in office.", false);
         }
         Set<String> tags = entity.getTags();
-        if (tags.contains(TAG_DETAINED)) {
+        if (dev.otectus.mcakingdoms.warfare.service.VillagerDuty.isDetained(entity)) {
             return new Evaluation(Politics.NpcWillingness.CONFLICTED,
                     "politics.mcakingdoms.willingness.detained",
                     "I'm currently in custody and cannot take office.", false);
         }
-        if (tags.contains(TAG_MILITARY_LEASE)) {
+        if (tags.contains(TAG_MILITARY_LEASE) || dev.otectus.mcakingdoms.warfare.service.VillagerDuty.isOnDuty(entity)) {
             return new Evaluation(Politics.NpcWillingness.CONFLICTED,
                     "politics.mcakingdoms.willingness.military_duty",
                     "I'm on active watch and can't take on council accounts as well.", false);
@@ -88,8 +88,11 @@ public final class NpcWillingnessPolicy {
             }
         }
         if (government != null) {
-            Politics.Person asPerson = new Politics.Person(entity.getUUID(), Politics.Kind.NPC);
-            long held = government.offices().values().stream().filter(o -> o.holder().equals(asPerson)).count();
+            UUID actorId = dev.otectus.mcakingdoms.compat.CanonicalActorIds.of(entity);
+            Politics.Person asPerson = new Politics.Person(actorId, Politics.Kind.NPC);
+            Politics.Person rawPerson = new Politics.Person(entity.getUUID(), Politics.Kind.NPC);
+            long held = government.offices().values().stream()
+                    .filter(o -> o.holder().equals(asPerson) || o.holder().equals(rawPerson)).count();
             if (held >= government.constitution().maxOffices()) {
                 return new Evaluation(Politics.NpcWillingness.CONFLICTED,
                         "politics.mcakingdoms.willingness.at_cap",
@@ -163,8 +166,9 @@ public final class NpcWillingnessPolicy {
         for (ServerLevel level : server.getAllLevels()) {
             for (Entity entity : level.getAllEntities()) {
                 if (!(entity instanceof LivingEntity) || entity instanceof net.minecraft.world.entity.player.Player) continue;
-                if (!entity.isAlive() || !seen.add(entity.getUUID())) continue;
-                if (excludeId != null && excludeId.equals(entity.getUUID())) continue;
+                UUID actorId = dev.otectus.mcakingdoms.compat.CanonicalActorIds.of(entity);
+                if (!entity.isAlive() || !seen.add(actorId)) continue;
+                if (excludeId != null && (excludeId.equals(actorId) || excludeId.equals(entity.getUUID()))) continue;
                 if (EntityFilters.isExcluded(entity)) continue;
                 var identity = kingdoms.getCivicIdentity(entity);
                 if (identity.isEmpty() || identity.get().residenceSettlement().isEmpty()) continue;
@@ -174,8 +178,10 @@ public final class NpcWillingnessPolicy {
                 if (canonicalScope != null && !canonicalScope.equals(homeId)) continue;
                 Evaluation eval = evaluate(server, kingdoms, entity, government, officeDefinition, canonicalScope);
                 if (!eval.willing()) continue;
-                Politics.Person person = new Politics.Person(entity.getUUID(), Politics.Kind.NPC);
-                long held = government.offices().values().stream().filter(o -> o.holder().equals(person)).count();
+                Politics.Person person = new Politics.Person(actorId, Politics.Kind.NPC);
+                Politics.Person rawPerson = new Politics.Person(entity.getUUID(), Politics.Kind.NPC);
+                long held = government.offices().values().stream()
+                        .filter(o -> o.holder().equals(person) || o.holder().equals(rawPerson)).count();
                 String profession = professionName(entity);
                 int score = suitabilityScore(officeDefinition, profession, (int) held);
                 String[] reason = strengthFor(officeDefinition, profession, held);

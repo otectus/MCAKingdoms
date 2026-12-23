@@ -238,4 +238,102 @@ class McaBlueprintRankTest {
         assertFalse(McaMixinPlugin.verifyTargetMethod(loader, "synthetic/mca/Target", "other", "(Ljava/lang/String;)V"));
         assertFalse(McaMixinPlugin.verifyTargetMethod(loader, "synthetic/mca/Missing", "sendResponse", "(Ljava/lang/String;)V"));
     }
+
+    @Test
+    void evaluationFingerprintIgnoresGlobalRevisionAndDetectsRankChanges() {
+        UUID sid = UUID.randomUUID();
+        var dim = ResourceLocation.fromNamespaceAndPath("minecraft", "overworld");
+        var auth = directSnapshot(sid, AuthorityResolver.ActingRole.SOVEREIGN, false, 0L, false, true, true);
+        var d1 = new McaRankPolicy.Decision(McaRankPolicy.McaRank.PEASANT, McaRankPolicy.McaRank.MONARCH,
+                McaRankPolicy.McaRank.MONARCH, "office", "mcakingdoms:leader", false, false, 0L, 1L);
+        var d2 = new McaRankPolicy.Decision(McaRankPolicy.McaRank.PEASANT, McaRankPolicy.McaRank.MONARCH,
+                McaRankPolicy.McaRank.MONARCH, "office", "mcakingdoms:leader", false, false, 0L, 999L);
+        var d3 = new McaRankPolicy.Decision(McaRankPolicy.McaRank.PEASANT, McaRankPolicy.McaRank.NOBLE,
+                McaRankPolicy.McaRank.NOBLE, "office", "mcakingdoms:marshal", false, false, 0L, 999L);
+
+        var e1 = new McaBlueprintRankService.Evaluation(dim, 1, sid, "Oakridge", "kingdom.mcakingdoms.madera", d1, auth, 50, true, Set.of());
+        var e2 = new McaBlueprintRankService.Evaluation(dim, 1, sid, "Oakridge", "kingdom.mcakingdoms.madera", d2, auth, 50, true, Set.of());
+        var e3 = new McaBlueprintRankService.Evaluation(dim, 1, sid, "Oakridge", "kingdom.mcakingdoms.madera", d3, auth, 50, true, Set.of());
+
+        assertEquals(e1.fingerprint(), e2.fingerprint(), "Unrelated global revision bumps must not change Blueprint fingerprint");
+        assertNotEquals(e1.fingerprint(), e3.fingerprint(), "Effective rank change must change Blueprint fingerprint");
+        assertFalse(McaBlueprintRankService.isSessionExpired(100L, 100L + McaBlueprintRankService.VIEWER_TTL_TICKS));
+        assertTrue(McaBlueprintRankService.isSessionExpired(100L, 100L + McaBlueprintRankService.VIEWER_TTL_TICKS + 1L));
+    }
+
+    @Test
+    void resolveUniqueIndexedMatchMatchesSingleOwnerAndRejectsAmbiguity() {
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        assertEquals(Optional.of(a), McaBlueprintRankService.resolveUniqueIndexedMatch(Optional.of(a), Set.of(a)));
+        assertEquals(Optional.of(a), McaBlueprintRankService.resolveUniqueIndexedMatch(Optional.empty(), Set.of(a)));
+        assertEquals(Optional.empty(), McaBlueprintRankService.resolveUniqueIndexedMatch(Optional.of(a), Set.of(a, b)));
+        assertEquals(Optional.empty(), McaBlueprintRankService.resolveUniqueIndexedMatch(Optional.of(b), Set.of(a)));
+    }
+
+    @Test
+    void filterSafeSetPassesMcaPacketFilterWhereImmutableSetFails() throws Exception {
+        java.io.ObjectInputFilter mcaPacketFilter = info -> {
+            Class<?> cls = info.serialClass();
+            if (cls == null) return java.io.ObjectInputFilter.Status.UNDECIDED;
+            if (cls == HashSet.class || cls == Map.Entry[].class || cls == Object[].class || cls == String.class) {
+                return java.io.ObjectInputFilter.Status.ALLOWED;
+            }
+            return java.io.ObjectInputFilter.Status.REJECTED;
+        };
+
+        Set<String> immutable = Set.of("task_a", "task_b");
+        assertThrows(java.io.InvalidClassException.class, () -> roundTripWithFilter(immutable, mcaPacketFilter));
+
+        Set<String> safe = McaAccess.toFilterSafeSet(immutable);
+        assertEquals(HashSet.class, safe.getClass());
+        Object deserialized = roundTripWithFilter(safe, mcaPacketFilter);
+        assertEquals(immutable, deserialized);
+
+        Set<String> emptySafe = McaAccess.toFilterSafeSet(Set.of());
+        assertEquals(HashSet.class, emptySafe.getClass());
+        assertEquals(Set.of(), roundTripWithFilter(emptySafe, mcaPacketFilter));
+    }
+
+    private static Object roundTripWithFilter(Object value, java.io.ObjectInputFilter filter) throws Exception {
+        var baos = new java.io.ByteArrayOutputStream();
+        try (var oos = new java.io.ObjectOutputStream(baos)) {
+            oos.writeObject(value);
+        }
+        try (var ois = new java.io.ObjectInputStream(new ByteArrayInputStream(baos.toByteArray()))) {
+            ois.setObjectInputFilter(filter);
+            return ois.readObject();
+        }
+    }
+
+    public static final class UnreadableManagerStub {
+        private final boolean unreadable;
+        UnreadableManagerStub(boolean unreadable) { this.unreadable = unreadable; }
+        public boolean hasUnreadableSavedData() { return unreadable; }
+    }
+
+    @Test
+    void unreadableSavedDataGuardDetectsCorruptMcaVillageManager() throws Throwable {
+        var mh = java.lang.invoke.MethodHandles.publicLookup()
+                .unreflect(UnreadableManagerStub.class.getMethod("hasUnreadableSavedData"));
+        assertTrue(McaAccess.checkUnreadableSavedData(new UnreadableManagerStub(true), mh));
+        assertFalse(McaAccess.checkUnreadableSavedData(new UnreadableManagerStub(false), mh));
+        assertFalse(McaAccess.checkUnreadableSavedData(new UnreadableManagerStub(true), null));
+    }
+
+    @Test
+    void stagedUpstreamMca785JarMatchesMixinAndLayoutTargets() throws Exception {
+        java.nio.file.Path jar = java.nio.file.Path.of(
+                "/home/otectus/.gemini/antigravity-cli/brain/0d0dc4a2-ee77-4e7a-89b0-81db2567bfee/scratch/upstream-mca/jars/mca-neoforge-7.8.5+1.21.1.jar");
+        org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.Files.isRegularFile(jar));
+        try (var loader = new java.net.URLClassLoader(new java.net.URL[]{jar.toUri().toURL()}, null)) {
+            assertTrue(McaMixinPlugin.verifyTargetMethod(loader, "net/conczin/mca/network/c2s/GetVillageRequest", "sendResponse", "(Lnet/minecraft/server/level/ServerPlayer;)V"));
+            assertTrue(McaMixinPlugin.verifyTargetMethod(loader, "net/conczin/mca/network/c2s/SaveVillageMessage", "handleServer", "(Lnet/minecraft/server/level/ServerPlayer;)V"));
+            assertTrue(McaMixinPlugin.verifyTargetMethod(loader, "net/conczin/mca/client/gui/BlueprintScreen", "renderTasks", "(Lnet/minecraft/client/gui/GuiGraphics;)V"));
+            assertTrue(McaMixinPlugin.verifyTargetMethod(loader, "net/conczin/mca/client/gui/BlueprintScreen", "setPage", "(Ljava/lang/String;)V"));
+            assertTrue(McaMixinPlugin.verifyTargetMethod(loader, "net/conczin/mca/client/gui/BlueprintScreen", "layoutBaseY", "()I"));
+            assertTrue(McaMixinPlugin.verifyTargetMethod(loader, "net/conczin/mca/client/gui/BlueprintScreen", "layoutTitleY", "()I"));
+            assertTrue(McaMixinPlugin.verifyTargetMethod(loader, "net/conczin/mca/server/world/data/VillageManager", "hasUnreadableSavedData", "()Z"));
+        }
+    }
 }

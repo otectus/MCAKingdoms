@@ -14,14 +14,14 @@ public abstract class DutyDataMixin implements Uniform {
     @Unique private static final EntityDataAccessor<String> mcakingdoms$kit =
             SynchedEntityData.defineId(Villager.class, EntityDataSerializers.STRING);
 
-    @Inject(method = {"defineSynchedData", "m_8097_"}, at = @At("TAIL"), allow = 1)
+    @Inject(method = "defineSynchedData", at = @At("TAIL"), allow = 1)
     private void mcakingdoms$define(SynchedEntityData.Builder builder, CallbackInfo ci) {
         builder.define(mcakingdoms$kit, "");
     }
 
     // Vanilla residents reach this hook directly. MCA handles wounds before super.die
     // and clears the duty tag on lethal casualties, making this hook idempotent.
-    @Inject(method = {"die", "m_6667_"}, at = @At("HEAD"), cancellable = true, allow = 1)
+    @Inject(method = "die", at = @At("HEAD"), cancellable = true, allow = 1)
     private void mcakingdoms$residentDeath(CallbackInfo ci) {
         if (VillagerDuty.casualty((Villager)(Object)this)) ci.cancel();
     }

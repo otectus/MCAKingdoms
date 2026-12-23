@@ -20,6 +20,7 @@ import org.slf4j.Logger;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -41,8 +42,15 @@ public final class McaBlueprintRankClient {
     private static volatile Field pageField;
     private static volatile Field villageField;
     private static volatile Field rankField;
+    private static volatile Method layoutBaseYMethod;
+    private static volatile Method layoutTitleYMethod;
     private static volatile Method villageGetIdMethod;
     private static volatile Object[] rankConstants;
+
+    /** Computed overlay placement for MCA Blueprint Rank & Rules tabs (tested across MCA 7.7.x and 7.8.5 heights). */
+    public record RankPlacement(int x, int primaryY, int secondaryY) { }
+
+    public record RulesPlacement(int x, int primaryY, int noteY) { }
 
     private McaBlueprintRankClient() {
     }
@@ -69,7 +77,11 @@ public final class McaBlueprintRankClient {
     @SubscribeEvent
     public static void closing(ScreenEvent.Closing event) {
         if (isBlueprint(event.getScreen())) {
-            SAVED_RANK.remove();
+            afterRenderTasks(event.getScreen());
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.getConnection() != null) {
+                NetworkHandler.sendBlueprintClosed();
+            }
         }
     }
 
@@ -77,6 +89,7 @@ public final class McaBlueprintRankClient {
     public static void renderPost(ScreenEvent.Render.Post event) {
         Screen screen = event.getScreen();
         if (!isBlueprint(screen)) return;
+        afterRenderTasks(screen);
         BlueprintRankPacket packet = activeForScreen(screen).orElse(null);
         if (packet == null) return;
         String page = currentPage(screen);
@@ -113,19 +126,75 @@ public final class McaBlueprintRankClient {
                     "Earned here · %s", rankName(earned)).withStyle(ChatFormatting.GRAY);
         }
 
+        OptionalInt layoutBase = probeIntMethod(screen, layoutBaseYMethod);
+        OptionalInt layoutTitle = probeIntMethod(screen, layoutTitleYMethod);
+
         if ("rank".equals(page)) {
-            int x = screen.width / 2 - 70;
-            int y = screen.height / 2 - 73;
-            if (y < 30) {
-                x = screen.width / 2 + 24;
-                y = Math.max(30, screen.height / 2 - 50);
-            }
-            graphics.drawString(mc.font, primaryLine, x, y, 0xFFE8C868, false);
-            graphics.drawString(mc.font, secondaryLine, x, y + 10, 0xFFBBBBBB, false);
+            RankPlacement placement = computeRankPlacement(screen.width, screen.height, layoutBase, layoutTitle);
+            graphics.drawString(mc.font, primaryLine, placement.x(), placement.primaryY(), 0xFFE8C868, false);
+            graphics.drawString(mc.font, secondaryLine, placement.x(), placement.secondaryY(), 0xFFBBBBBB, false);
         } else {
-            int x = screen.width / 2 - 70;
-            int y = Math.max(30, screen.height / 2 - 64);
-            graphics.drawString(mc.font, primaryLine, x, y, 0xFFE8C868, false);
+            boolean showMerchantNote = recognized
+                    && earned.ordinal() < McaRankPolicy.McaRank.MERCHANT.ordinal()
+                    && effective.ordinal() >= McaRankPolicy.McaRank.MERCHANT.ordinal();
+            RulesPlacement placement = computeRulesPlacement(screen.width, screen.height, layoutBase, layoutTitle);
+            graphics.drawString(mc.font, primaryLine, placement.x(), placement.primaryY(), 0xFFE8C868, false);
+            if (showMerchantNote) {
+                Component payoutNote = Component.translatableWithFallback("mca.mcakingdoms.rank.merchant_payout_note",
+                        "Note: MCA tax emerald payouts still require earned Merchant rank").withStyle(ChatFormatting.GRAY);
+                graphics.drawCenteredString(mc.font, payoutNote, screen.width / 2, placement.noteY(), 0xFFBBBBBB);
+            }
+        }
+    }
+
+    /**
+     * Computes disjoint coordinates on the Blueprint Rank tab relative to MCA 7.8.5's {@code layoutBaseY()}/{@code layoutTitleY()}
+     * (falling back to {@code screenHeight / 2} on MCA 7.7.x). Keeps both lines strictly below the village title and
+     * strictly above MCA's stats rows ({@code baseY - 50}).
+     */
+    public static RankPlacement computeRankPlacement(
+            int screenWidth, int screenHeight, OptionalInt layoutBaseY, OptionalInt layoutTitleY) {
+        int baseY = layoutBaseY.orElse(screenHeight / 2);
+        int topFloor = layoutTitleY.isPresent() ? layoutTitleY.getAsInt() + 19 : 30;
+        int statsTop = baseY - 50;
+        int x = screenWidth / 2 - 70;
+        int y = baseY - 73;
+        if (y < topFloor) {
+            y = topFloor;
+        }
+        if (y + 19 > statsTop) {
+            x = screenWidth / 2 + 24;
+            y = Math.max(topFloor, statsTop);
+        }
+        return new RankPlacement(x, y, y + 10);
+    }
+
+    /**
+     * Computes disjoint coordinates on the Blueprint Rules tab relative to MCA 7.8.5's {@code layoutBaseY()}/{@code layoutTitleY()}
+     * (falling back to {@code screenHeight / 2} on MCA 7.7.x). Keeps the primary office line between title and the
+     * Taxes label ({@code baseY - 60}), and the Merchant payout note cleanly below the Marriage buttons ({@code baseY + 70}).
+     */
+    public static RulesPlacement computeRulesPlacement(
+            int screenWidth, int screenHeight, OptionalInt layoutBaseY, OptionalInt layoutTitleY) {
+        int baseY = layoutBaseY.orElse(screenHeight / 2);
+        int topFloor = layoutTitleY.isPresent() ? layoutTitleY.getAsInt() + 19 : 30;
+        int taxesTop = baseY - 60;
+        int x = screenWidth / 2 - 70;
+        int y = Math.max(topFloor, baseY - 73);
+        if (y + 9 > taxesTop) {
+            y = Math.max(topFloor, taxesTop - 10);
+        }
+        int noteY = Math.min(screenHeight - 12, baseY + 76);
+        return new RulesPlacement(x, y, noteY);
+    }
+
+    private static OptionalInt probeIntMethod(Screen screen, Method method) {
+        if (screen == null || method == null) return OptionalInt.empty();
+        try {
+            Object value = method.invoke(screen);
+            return value instanceof Number n ? OptionalInt.of(n.intValue()) : OptionalInt.empty();
+        } catch (Throwable ignored) {
+            return OptionalInt.empty();
         }
     }
 
@@ -226,12 +295,24 @@ public final class McaBlueprintRankClient {
             if (rankType.isEnum()) {
                 rankConstants = rankType.getEnumConstants();
             }
+            layoutBaseYMethod = optionalDeclaredMethod(screenClass, "layoutBaseY");
+            layoutTitleYMethod = optionalDeclaredMethod(screenClass, "layoutTitleY");
             fieldsResolved = true;
         } catch (Throwable failure) {
             warnReflection(failure);
             fieldsResolved = true;
             McaBlueprintDiagnostics.report(McaBlueprintDiagnostics.Capability.RANK_DISPLAY,
                     McaBlueprintDiagnostics.Status.UNSUPPORTED, failure.toString());
+        }
+    }
+
+    private static Method optionalDeclaredMethod(Class<?> owner, String name) {
+        try {
+            Method m = owner.getDeclaredMethod(name);
+            m.setAccessible(true);
+            return m;
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 

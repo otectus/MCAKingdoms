@@ -4,6 +4,7 @@ import dev.otectus.mcakingdoms.api.McaKingdomsApi;
 import dev.otectus.mcakingdoms.api.SettlementView;
 import dev.otectus.mcakingdoms.api.politics.*;
 import dev.otectus.mcakingdoms.compat.EntityFilters;
+import dev.otectus.mcakingdoms.compat.mca.McaCompat;
 import dev.otectus.mcakingdoms.core.OptionalRealmsHook;
 import dev.otectus.mcakingdoms.interaction.InteractionNetwork;
 import dev.otectus.mcakingdoms.politics.AuthorityResolver;
@@ -11,8 +12,8 @@ import dev.otectus.mcakingdoms.politics.GovernmentActionPolicy;
 import dev.otectus.mcakingdoms.steward.StewardSavedData.BriefingState;
 import dev.otectus.mcakingdoms.steward.StewardSavedData.GuidanceMode;
 import dev.otectus.mcakingdoms.steward.StewardSavedData.TermRecord;
+import dev.otectus.mcakingdoms.warfare.service.VillagerDuty;
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -66,6 +67,14 @@ public final class StewardApproachManager {
             return;
         }
         if (ACTIVE.size() >= MAX_ACTIVE) return;
+
+        List<ServerPlayer> players = level.players();
+        if (players.isEmpty()) return;
+        StewardSavedData data = StewardSavedData.get(server);
+        if (!data.writable()) return;
+        long now = server.overworld() == null ? level.getGameTime() : server.overworld().getGameTime();
+        if (!data.hasAnyDueInPersonBriefing(level, now)) return;
+
         if (!eligibleMessenger(level, villager)) return;
 
         Optional<SettlementView> settlementOpt = McaKingdomsApi.get(server).getSettlementAt(level, villager.blockPosition());
@@ -73,17 +82,13 @@ public final class StewardApproachManager {
         SettlementView settlement = settlementOpt.get();
         UUID settlementId = settlement.id();
 
-        StewardSavedData data = StewardSavedData.get(server);
-        if (!data.writable()) return;
-        long now = server.overworld() == null ? level.getGameTime() : server.overworld().getGameTime();
-
         OptionalRealmsHook.StewardBriefingData realms = OptionalRealmsHook.get().stewardBriefingData(server, settlementId);
         UUID preferredNpc = realms.npcStewardId();
         if (preferredNpc == null) {
             preferredNpc = findLegacyNpcOfficial(server, settlement);
         }
 
-        for (ServerPlayer player : level.players()) {
+        for (ServerPlayer player : players) {
             if (player.isSpectator() || player.isDeadOrDying()) continue;
             if (player.getUUID().equals(villager.getUUID())) continue;
             if (villager.distanceToSqr(player) > GREETING_DIST_SQR) continue;
@@ -200,9 +205,9 @@ public final class StewardApproachManager {
         }
         if (v.getTarget() != null || v.getLastHurtByMob() != null || v.hurtTime > 0) return false;
         if (EntityFilters.isExcluded(v)
+                || VillagerDuty.isDetained(v)
                 || v.getPersistentData().getBoolean("mcakingdoms:companion")
                 || v.getPersistentData().getBoolean("mcakingdoms:military_lease")
-                || v.getPersistentData().contains("mcakingdoms:detained")
                 || v.getPersistentData().contains("mcakingdoms:lv_kept")) {
             return false;
         }
@@ -212,16 +217,7 @@ public final class StewardApproachManager {
             return false;
         }
         if (v.isInWaterOrBubble() || v.isInLava()) return false;
-        String ns = BuiltInRegistries.ENTITY_TYPE.getKey(v.getType()).getNamespace();
-        if ("mca".equals(ns)) {
-            try {
-                var brain = v.getClass().getMethod("getVillagerBrain").invoke(v);
-                if ("FOLLOW".equals(String.valueOf(brain.getClass().getMethod("getMoveState").invoke(brain)))) {
-                    return false;
-                }
-            } catch (ReflectiveOperationException ignored) { }
-        }
-        return true;
+        return !McaCompat.isVillagerFollowing(v);
     }
 
     private static UUID findLegacyNpcOfficial(MinecraftServer server, SettlementView settlement) {

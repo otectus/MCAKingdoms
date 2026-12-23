@@ -1,6 +1,7 @@
 package dev.otectus.mcakingdoms.compat.livingvillages;
 
 import dev.otectus.mcakingdoms.compat.livingvillages.LvState.*;
+import dev.otectus.mcakingdoms.core.NumismaticPurseCompat;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -45,9 +46,10 @@ public final class LvEconomy {
     }
 
     private static int owned(ServerPlayer player, Item item) {
-        int count = 0;
+        long count = 0L;
         for (ItemStack stack : player.getInventory().items) if (stack.is(item) && stack.isComponentsPatchEmpty()) count += stack.getCount();
-        return count;
+        count += NumismaticPurseCompat.availableCoinUnits(player, item);
+        return (int) Math.min(Integer.MAX_VALUE, count);
     }
 
     private static int take(ServerPlayer player, Item item, int amount) {
@@ -59,7 +61,9 @@ public final class LvEconomy {
             stack.shrink(used);
             left -= used;
         }
-        player.getInventory().setChanged();
+        if (left < amount) {
+            player.getInventory().setChanged();
+        }
         return amount - left;
     }
 
@@ -93,12 +97,23 @@ public final class LvEconomy {
         next.journal.put(request, new Operation(request, OperationKind.RELIEF, settlement, null, OperationState.INTENT,
                 kind + ":" + before, kind + ":" + (before + amount), rt.now(), 0, 0, false, "supply", ActorKind.PLAYER, player.getUUID()));
         if (!rt.commit(next)) throw LvText.refuse("save_failed", "The change could not be saved, so nothing changed.");
-        int taken = take(player, item, amount);
+        int physicalTaken = take(player, item, amount);
+        int purseTaken = physicalTaken < amount
+                ? NumismaticPurseCompat.debitCoinUnits(player, item, amount - physicalTaken)
+                : 0;
+        int taken = physicalTaken + purseTaken;
         int credited = kind.equals("currency") ? rt.access.credit(village, taken) : rt.access.creditMaterial(village, kind, taken);
         if (credited < taken) {
-            // The provider's store filled meanwhile: what it did not take goes straight back to the player.
-            var back = new ItemStack(item, taken - credited);
-            if (!player.getInventory().add(back)) player.drop(back, false);
+            // The provider's store filled meanwhile: refund unused purse coins first, then return remaining physical stacks.
+            int surplus = taken - credited;
+            int purseRefund = Math.min(surplus, purseTaken);
+            if (purseRefund > 0 && NumismaticPurseCompat.creditCoinUnits(player, item, purseRefund)) {
+                surplus -= purseRefund;
+            }
+            if (surplus > 0) {
+                var back = new ItemStack(item, surplus);
+                if (!player.getInventory().add(back)) player.drop(back, false);
+            }
         }
         rt.access.dirty(rt.server);
         int after = kind.equals("currency") ? rt.access.treasury(village) : rt.access.material(village, kind);

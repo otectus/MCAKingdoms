@@ -6510,6 +6510,7 @@
   "mca.mcakingdoms.rank.earned_here": "Ganado aquí · %s",
   "mca.mcakingdoms.rank.withheld_outlaw": "Reconocimiento de cargo pausado · proscrito de MCA aquí",
   "mca.mcakingdoms.rank.withheld_sanction": "Reconocimiento de cargo retenido · sanción local",
+  "mca.mcakingdoms.rank.merchant_payout_note": "Nota: los pagos de impuestos de MCA aún requieren el rango Comerciante ganado",
   "interaction.mcakingdoms.apply.requirements_unmet": "Ya no se cumplen los requisitos. Revisa las condiciones antes de confirmar.",
   "interaction.mcakingdoms.hub.journal": "Diario",
   "interaction.mcakingdoms.hub.journal_count": "Diario (%s)",

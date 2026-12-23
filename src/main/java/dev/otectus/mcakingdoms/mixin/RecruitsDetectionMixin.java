@@ -1,5 +1,8 @@
 package dev.otectus.mcakingdoms.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.server.level.ServerLevel;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
@@ -9,26 +12,20 @@ import org.spongepowered.asm.mixin.injection.*;
 @Mixin(targets="com.talhanation.recruits.ClaimEvents",remap=false)
 public abstract class RecruitsDetectionMixin {
     /** Guard the caller's whole zero-health completion branch, including removal and civilian cleanup. */
-    @Redirect(method="tickActiveSieges",at=@At(value="INVOKE",target="Lcom/talhanation/recruits/world/RecruitsClaim;getHealth()I",ordinal=1),remap=false,require=1)
-    private int mcakingdoms$eligibleCompletion(@Coerce Object claim,ServerLevel level) {
-        try {
-            int health=(int)claim.getClass().getMethod("getHealth").invoke(claim);
-            return dev.otectus.mcakingdoms.compat.recruits.RecruitsEvents.allowed(level,claim)?health:Math.max(1,health);
-        } catch (ReflectiveOperationException failure) { throw new IllegalStateException("Native siege completion unavailable",failure); }
+    @WrapOperation(method="tickActiveSieges",at=@At(value="INVOKE",target="Lcom/talhanation/recruits/world/RecruitsClaim;getHealth()I",ordinal=1),remap=false,require=1)
+    private int mcakingdoms$eligibleCompletion(@Coerce Object claim,Operation<Integer> original,@Local(argsOnly=true) ServerLevel level) {
+        int health=original.call(claim);
+        return dev.otectus.mcakingdoms.compat.recruits.RecruitsEvents.allowed(level,claim)?health:Math.max(1,health);
     }
-    @Redirect(method="tickDetection",at=@At(value="INVOKE",target="Lcom/talhanation/recruits/ClaimEvents;sendVillagersHome(Lnet/minecraft/server/level/ServerLevel;Lcom/talhanation/recruits/world/RecruitsClaim;)V"),remap=false,require=1)
-    private void mcakingdoms$eligibleCivilianResponse(ServerLevel level,@Coerce Object claim) {
+    @WrapOperation(method="tickDetection",at=@At(value="INVOKE",target="Lcom/talhanation/recruits/ClaimEvents;sendVillagersHome(Lnet/minecraft/server/level/ServerLevel;Lcom/talhanation/recruits/world/RecruitsClaim;)V"),remap=false,require=1)
+    private void mcakingdoms$eligibleCivilianResponse(ServerLevel level,@Coerce Object claim,Operation<Void> original) {
         if (!eligible(claim)) return;
-        try {
-            var method=Class.forName("com.talhanation.recruits.ClaimEvents").getDeclaredMethod("sendVillagersHome",ServerLevel.class,claim.getClass());
-            method.setAccessible(true);method.invoke(null,level,claim);
-        } catch (ReflectiveOperationException failure) { throw new IllegalStateException("Native civilian siege response unavailable",failure); }
+        original.call(level,claim);
     }
-    @Redirect(method="tickDetection",at=@At(value="INVOKE",target="Lcom/talhanation/recruits/world/RecruitsClaimManager;broadcastClaimUpdateToAll(Lnet/minecraft/server/level/ServerLevel;Lcom/talhanation/recruits/world/RecruitsClaim;)V"),remap=false,require=1)
-    private void mcakingdoms$eligibleSiegeBroadcast(@Coerce Object manager,ServerLevel level,@Coerce Object claim) {
+    @WrapOperation(method="tickDetection",at=@At(value="INVOKE",target="Lcom/talhanation/recruits/world/RecruitsClaimManager;broadcastClaimUpdateToAll(Lnet/minecraft/server/level/ServerLevel;Lcom/talhanation/recruits/world/RecruitsClaim;)V"),remap=false,require=1)
+    private void mcakingdoms$eligibleSiegeBroadcast(@Coerce Object manager,ServerLevel level,@Coerce Object claim,Operation<Void> original) {
         if (!eligible(claim)) return;
-        try { manager.getClass().getMethod("broadcastClaimUpdateToAll",ServerLevel.class,claim.getClass()).invoke(manager,level,claim); }
-        catch (ReflectiveOperationException failure) { throw new IllegalStateException("Native siege broadcast unavailable",failure); }
+        original.call(manager,level,claim);
     }
     private static boolean eligible(Object claim) {
         try { return (boolean)claim.getClass().getField("isUnderSiege").get(claim); }

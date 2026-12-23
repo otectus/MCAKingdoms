@@ -16,6 +16,15 @@ final class ExternalRefIndex {
         return Optional.ofNullable(owners.get(new Key(namespace, value)));
     }
 
+    /** O(1) owner lookup for Blueprint & companion external-ref resolution (returns 0 or 1 canonical owner). */
+    Set<UUID> ownersOf(String namespace, String value) {
+        if (namespace == null || namespace.isBlank() || value == null || value.isBlank()) {
+            return Set.of();
+        }
+        UUID owner = owners.get(new Key(namespace, value));
+        return owner == null ? Set.of() : Set.of(owner);
+    }
+
     void clear() {
         owners.clear();
     }

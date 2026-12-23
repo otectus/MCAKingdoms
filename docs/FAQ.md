@@ -97,15 +97,15 @@
 **Do I need Recruits installed to use campaigns, soldiers, or the Field Command wheel (`V`)?**
 - **No.** On both **Forge `1.20.1`** and **NeoForge `1.21.1`**, [Standalone Native Warfare](NATIVE_WARFARE.md) includes its own `mcakingdoms:soldier` companies, 6-stage sieges, supply convoys, Field Journal, War Horn, 5 military site blocks, War Room V2, and Field Command wheel (`V`). Installing **Recruits `1.15.2`** adds optional legacy claim mapping and recruit deployments alongside native warfare.
 
-**What is the difference between `mcakingdoms-0.6.1.jar` and `mcakingdoms-0.6.1-standalone.jar`? Can I switch safely?**
-- Both `mcakingdoms-0.6.1.jar` and `mcakingdoms-0.6.1-standalone.jar` are available. Make sure both client and server use matching `0.6.1` builds.
+**What is the difference between `mcakingdoms-0.6.2.jar` and `mcakingdoms-0.6.2-standalone.jar`? Can I switch safely?**
+- Both `mcakingdoms-0.6.2.jar` and `mcakingdoms-0.6.2-standalone.jar` are available. Make sure both client and server use matching `0.6.2` builds.
 - Switching between them (or toggling `mcakingdoms-realms-common.toml` `[startup].enabled = false`) is safe: `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`) stay registered in core, `mcakingdoms_warfare_state.dat` keeps running independently, and reattaching Living Realms reconciles through `RealmsWarfareBridge` without overwriting newer native war outcomes.
 
 **Why didn't pressing `V` open the Field Command wheel, or why do my soldiers say "No company selected"?**
-- Make sure you are on **MCA: Kingdoms `0.6.1`** (Forge `1.20.1` or NeoForge `1.21.1`), no other mod is consuming the `V` keybind (`key.mcakingdoms.field_command`), and you have enlisted or gained company command authority in a settlement (`War Room` → **Volunteer for Service** / `warfare.enlist`).
+- Make sure you are on **MCA: Kingdoms `0.6.2`** (Forge `1.20.1` or NeoForge `1.21.1`), no other mod is consuming the `V` keybind (`key.mcakingdoms.field_command`), and you have enlisted or gained company command authority in a settlement (`War Room` → **Volunteer for Service** / `warfare.enlist`).
 
 **Does NeoForge `1.21.1` have Standalone Native Warfare?**
-- Yes. **NeoForge `1.21.1` ships `0.6.1`** at full parity with Forge `1.20.1` for Conversational Governance and Standalone Native Warfare (`18` items / `13` blocks, `WarRoomV2Screen`, `FieldCommandWheelScreen`, and both `mcakingdoms-0.6.1.jar` and `mcakingdoms-0.6.1-standalone.jar`).
+- Yes. **NeoForge `1.21.1` ships `0.6.2`** at full parity with Forge `1.20.1` for Conversational Governance and Standalone Native Warfare (`18` items / `13` blocks, `WarRoomV2Screen`, `FieldCommandWheelScreen`, and both `mcakingdoms-0.6.2.jar` and `mcakingdoms-0.6.2-standalone.jar`).
 
 **How do I stop autonomous NPC wars without turning off civilian recovery or routes?**
 - In `config/mcakingdoms-warfare-common.toml`, set `[warfare_presets].preset = "PEACEFUL"` (and/or `[native_warfare].autonomousNpcWars = false`, `[political_warfare].militaryActions = false`), or copy `docs/presets/peaceful/mcakingdoms-warfare-common.toml`. War history, relief contracts, safe return, and non-lethal drills remain intact.

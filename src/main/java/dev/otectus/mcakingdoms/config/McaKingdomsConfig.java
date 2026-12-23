@@ -50,7 +50,7 @@ public final class McaKingdomsConfig {
     /** How MCA Capitals and MCA: Kingdoms share kingdoms (C2). */
     public enum CapitalsInterop { PER_KINGDOM, ALL_READ_ONLY }
     /** Server-authoritative conversational governance level (0.6.0 §12). */
-    public enum ConversationAccess { FULL, READ_ONLY, OFF }
+    public enum ConversationAccess { OFF, READ_ONLY, FULL }
     public static final ModConfigSpec.EnumValue<ConversationAccess> CONVERSATION_ACCESS;
     public static final ModConfigSpec.BooleanValue APPOINTMENT_OFFERS;
     public static final ModConfigSpec.BooleanValue NPC_CLERICAL_DUTIES;

@@ -48,7 +48,7 @@ def marker(name, colour):
     out = ASSETS / f'textures/map_marker/{name}.png'
     out.parent.mkdir(parents=True, exist_ok=True)
     image.save(out)
-    marker_type = DATA / f'moonlight/map_markers/{name}.json'
+    marker_type = DATA / f'moonlight/map_marker/{name}.json'
     marker_type.parent.mkdir(parents=True, exist_ok=True)
     marker_type.write_text('{}\n')
 

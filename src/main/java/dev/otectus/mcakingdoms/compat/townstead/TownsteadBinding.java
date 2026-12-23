@@ -51,6 +51,7 @@ final class TownsteadBinding {
     private Method managerGet;
     private Method managerGetOrEmpty;
     private Method villageGetBuildings;
+    private Method buildingSize;
     private Method buildingIsComplete;
     private Method spiritGet;
     private Constructor<?> reactionContext;
@@ -136,6 +137,7 @@ final class TownsteadBinding {
         if (!capabilities.contains(TownsteadCapability.READ_BUILDINGS)) return new McaRead(false, true, List.of());
         try {
             Object manager = managerGet.invoke(null, level);
+            if (isUnreadableVillageManager(manager)) return new McaRead(false, true, List.of());
             Object optional = managerGetOrEmpty.invoke(manager, villageId);
             if (!(optional instanceof Optional<?> village) || village.isEmpty()) return new McaRead(false, false, List.of());
             Object values = villageGetBuildings.invoke(village.get());
@@ -144,6 +146,64 @@ final class TownsteadBinding {
         } catch (Throwable throwable) {
             disable(TownsteadCapability.READ_BUILDINGS, "runtime MCA building query failed", throwable);
             return new McaRead(false, true, List.of());
+        }
+    }
+
+    /**
+     * Reads MCA building footprint/size across MCA 7.6–7.8.5+ ({@code getFloorFootprintArea}, {@code getBlockCount},
+     * {@code getSize}), clamping {@code long} areas safely to {@code int} and falling back to bounding-box XZ area.
+     */
+    int buildingSize(Object building, BlockPos p0, BlockPos p1) {
+        return extractBuildingSize(building, buildingSize, p0, p1);
+    }
+
+    static Method resolveBuildingSizeMethod(Class<?> buildingClass) {
+        if (buildingClass == null) return null;
+        for (String name : new String[]{"getFloorFootprintArea", "getBlockCount", "getSize"}) {
+            Method candidate = method(buildingClass, name);
+            if (candidate != null && isNumericType(candidate.getReturnType())) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    static int extractBuildingSize(Object building, Method sizeMethod, BlockPos p0, BlockPos p1) {
+        if (building != null) {
+            Method resolved = sizeMethod != null ? sizeMethod : resolveBuildingSizeMethod(building.getClass());
+            if (resolved != null) {
+                try {
+                    Object raw = resolved.invoke(building);
+                    if (raw instanceof Number n) {
+                        long value = n.longValue();
+                        return value <= 0L ? 0 : (int) Math.min(Integer.MAX_VALUE, value);
+                    }
+                } catch (Throwable ignored) {
+                    // Fall through to bounding-box area fallback.
+                }
+            }
+        }
+        if (p0 != null && p1 != null) {
+            long dx = Math.abs((long) p1.getX() - p0.getX()) + 1L;
+            long dz = Math.abs((long) p1.getZ() - p0.getZ()) + 1L;
+            long area = dx > Integer.MAX_VALUE / Math.max(1L, dz) ? Integer.MAX_VALUE : dx * dz;
+            return (int) Math.min(Integer.MAX_VALUE, Math.max(0L, area));
+        }
+        return 0;
+    }
+
+    private static boolean isNumericType(Class<?> returnType) {
+        return returnType == int.class || returnType == long.class || returnType == short.class
+                || returnType == byte.class || Number.class.isAssignableFrom(returnType);
+    }
+
+    private static boolean isUnreadableVillageManager(Object manager) {
+        if (manager == null) return false;
+        try {
+            Method m = method(manager.getClass(), "hasUnreadableSavedData");
+            return m != null && Boolean.TRUE.equals(m.invoke(manager));
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 
@@ -250,8 +310,11 @@ final class TownsteadBinding {
             managerGetOrEmpty = method(manager, "getOrEmpty", int.class);
             villageGetBuildings = method(village, "getBuildings");
             if (managerGet != null && managerGetOrEmpty != null && villageGetBuildings != null
-                    && hasAccessors(building, "getId", "getType", "getSize", "getCenter", "getPos0", "getPos1")) {
-                enable(TownsteadCapability.READ_BUILDINGS, "MCA direct loaded-village query (" + root + ")");
+                    && hasAccessors(building, "getId", "getType", "getCenter", "getPos0", "getPos1")) {
+                buildingSize = resolveBuildingSizeMethod(building);
+                String sizeSource = buildingSize != null ? buildingSize.getName() : "bbox";
+                enable(TownsteadCapability.READ_BUILDINGS,
+                        "MCA direct loaded-village query (" + root + ", size=" + sizeSource + ")");
                 buildingIsComplete = method(building, "isComplete");
                 if (buildingIsComplete != null && buildingIsComplete.getReturnType() == boolean.class) {
                     enable(TownsteadCapability.READ_BUILDING_COMPLETION, "MCA Building#isComplete (" + root + ")");

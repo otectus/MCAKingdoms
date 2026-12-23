@@ -34,8 +34,9 @@ public final class NetworkHandler {
      * 9 (0.5.1): ambient notices (AmbientNoticePacket), direct task opens (InteractionNetwork), WarRoomV2 server sync.
      * 10 (0.5.2): Connected Homelands map request/response payloads (HomelandMapRequestPacket/HomelandMapPacket).
      * 12 (0.5.4): MCA Blueprint office rank synchronization payload (BlueprintRankPacket).
+     * 13 (0.6.2): C2S MCA Blueprint close eviction notification (BlueprintClosedPacket).
      */
-    private static final String PROTOCOL = "12";
+    private static final String PROTOCOL = "13";
     /** The Ledger filter that lists other mods' settlements (Millénaire, MineColonies) the reader has discovered. */
     public static final ResourceLocation EXTERNAL_FILTER = ResourceLocation.fromNamespaceAndPath("mcakingdoms", "external");
     private static final int PAGE_SIZE_WITH_SENTINEL = 21;
@@ -107,6 +108,12 @@ public final class NetworkHandler {
                 context.enqueueWork(() -> homelandMapReceiver.accept(packet)));
         registrar.playToClient(BlueprintRankPacket.TYPE, BlueprintRankPacket.STREAM_CODEC, (packet, context) ->
                 context.enqueueWork(() -> blueprintRankReceiver.accept(packet)));
+        registrar.playToServer(BlueprintClosedPacket.TYPE, BlueprintClosedPacket.STREAM_CODEC, (packet, context) ->
+                context.enqueueWork(() -> {
+                    if (context.player() instanceof ServerPlayer player) {
+                        dev.otectus.mcakingdoms.compat.mca.McaBlueprintRankService.onViewerClosed(player);
+                    }
+                }));
         dev.otectus.mcakingdoms.civic.CivicNetwork.register(registrar);
         dev.otectus.mcakingdoms.interaction.InteractionNetwork.register(registrar);
         dev.otectus.mcakingdoms.politics.PoliticalNetwork.register(registrar);
@@ -148,6 +155,10 @@ public final class NetworkHandler {
         if (player != null && packet != null) {
             PacketDistributor.sendToPlayer(player, packet);
         }
+    }
+
+    public static void sendBlueprintClosed() {
+        PacketDistributor.sendToServer(new BlueprintClosedPacket());
     }
 
     public static long requestHomelandMap(int zoomIndex, long clientKnownRevision) {
@@ -246,6 +257,7 @@ public final class NetworkHandler {
         LAST_LEDGER_REQUEST.remove(playerId);
         LAST_RETRY_RESPONSE.remove(playerId);
         LAST_GALLERY_REQUEST.remove(playerId);
+        dev.otectus.mcakingdoms.territory.HomelandMapService.forgetPlayer(playerId);
         dev.otectus.mcakingdoms.compat.mca.McaBlueprintRankService.forgetPlayer(playerId);
     }
 
@@ -253,6 +265,7 @@ public final class NetworkHandler {
         LAST_LEDGER_REQUEST.clear();
         LAST_RETRY_RESPONSE.clear();
         LAST_GALLERY_REQUEST.clear();
+        dev.otectus.mcakingdoms.territory.HomelandMapService.clearAll();
         dev.otectus.mcakingdoms.compat.mca.McaBlueprintRankService.clearAll();
     }
 

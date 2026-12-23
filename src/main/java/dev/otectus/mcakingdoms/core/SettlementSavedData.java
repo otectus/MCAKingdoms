@@ -91,6 +91,17 @@ final class SettlementSavedData extends dev.otectus.mcakingdoms.persistence.Dura
         return externalRefs.find(namespace, value).flatMap(this::get);
     }
 
+    Set<UUID> canonicalOwnersByExternalRef(String namespace, String value) {
+        Set<UUID> raw = externalRefs.ownersOf(namespace, value);
+        if (raw.isEmpty()) return Set.of();
+        Set<UUID> canonical = new java.util.LinkedHashSet<>();
+        for (UUID id : raw) {
+            UUID resolved = resolveId(id);
+            if (settlements.containsKey(resolved)) canonical.add(resolved);
+        }
+        return Set.copyOf(canonical);
+    }
+
     UUID resolveId(UUID requestedId) {
         UUID current = requestedId;
         for (int i = 0; i < 64; i++) {

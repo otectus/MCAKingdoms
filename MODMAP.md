@@ -54,7 +54,7 @@ dev.otectus.mcakingdoms.client.rich                  3 files
 dev.otectus.mcakingdoms.client.townstead             1 file
 dev.otectus.mcakingdoms.client.warfare               7 files
 dev.otectus.mcakingdoms.command                      7 files
-dev.otectus.mcakingdoms.compat                       1 file
+dev.otectus.mcakingdoms.compat                       2 files
 dev.otectus.mcakingdoms.compat.capitals              5 files
 dev.otectus.mcakingdoms.compat.crime                 3 files
 dev.otectus.mcakingdoms.compat.livingvillages        23 files
@@ -73,7 +73,7 @@ dev.otectus.mcakingdoms.compat.townstead.v1          2 files
 dev.otectus.mcakingdoms.compat.waystones             6 files
 dev.otectus.mcakingdoms.config                       2 files
 dev.otectus.mcakingdoms.conversation                 7 files
-dev.otectus.mcakingdoms.core                         18 files
+dev.otectus.mcakingdoms.core                         19 files
 dev.otectus.mcakingdoms.data                         6 files
 dev.otectus.mcakingdoms.development                  15 files
 dev.otectus.mcakingdoms.document                     2 files
@@ -95,7 +95,7 @@ dev.otectus.mcakingdoms.knowledge                    1 file
 dev.otectus.mcakingdoms.mixin                        28 files
 dev.otectus.mcakingdoms.mixin.mca                    4 files
 dev.otectus.mcakingdoms.naming                       3 files
-dev.otectus.mcakingdoms.network                      14 files
+dev.otectus.mcakingdoms.network                      15 files
 dev.otectus.mcakingdoms.perf                         2 files
 dev.otectus.mcakingdoms.persistence                  12 files
 dev.otectus.mcakingdoms.politics                     16 files
@@ -219,7 +219,13 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
 ## Current focus
+
+State on `0.6.2` (`neoforge/1.21.1`): full parity with Forge `1.20.1`:
+- **MCA Reborn `7.8.5+1.21.1` & Townstead `0.8.2+1.21.1`:** Validated `0.8.2+1.21.1@7.8.5+1.21.1`, `hasUnreadableSavedData()` guards, `HashSet` `GetVillageResponse` task sets, `layoutBaseY()`/`layoutTitleY()` Blueprint overlays & `Services` button re-attach, `BlueprintClosedPacket` eviction (`mcakingdoms:main` registrar `"13"`), 60s idle TTL, O(1) `ExternalRefIndex` lookup, and `7,090` lang keys.
+- **Core Numismatic purse, cross-mod safety & server perf:** `NumismaticPurseCompat` (all 3 adapters) + `planChangeToPurse`, boolean `mcakingdoms:duty = true` + `mcakingdoms:duty_state`, detention yield, `CivicIdentityStore` recovery, `CanonicalActorIds`, MixinExtras `@WrapOperation` + Mojmap mixin targets (`LvResidentGuardMixin` `discard()V`), `SimpleRegionStorage#worker` reflection, non-allocating `EntityFilters.peekPersistentData`, and `StewardSavedData.hasAnyDueInPersonBriefing` fast path.
+- Full + standalone + API + sources artifact builds (`mcakingdoms-0.6.2.jar`, `-standalone.jar`, `-api.jar`, `-sources.jar`).
 
 State on `0.6.1` (`neoforge/1.21.1`): full parity with Forge `1.20.1`:
 - Complete **Brazilian Portuguese (`pt_br`)** localization (`7,089` keys + `13` Book of Kingdoms guides, `LocalizedText`/`SearchText` PT-BR support, hardcoded-English elimination, 1.21.1 `ComponentSerialization` arg sanitization, and GUI scale 1/2/3 clipping/overlap fixes).

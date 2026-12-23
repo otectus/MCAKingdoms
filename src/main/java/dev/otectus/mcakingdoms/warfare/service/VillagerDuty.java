@@ -1,7 +1,9 @@
 package dev.otectus.mcakingdoms.warfare.service;
 
 import com.mojang.logging.LogUtils;
+import dev.otectus.mcakingdoms.compat.EntityFilters;
 import dev.otectus.mcakingdoms.compat.mca.McaCompat;
+import dev.otectus.mcakingdoms.compat.mca.McaFamilyEvidence;
 import dev.otectus.mcakingdoms.core.SafeGround;
 import dev.otectus.mcakingdoms.warfare.MilitaryTargetPolicy;
 import dev.otectus.mcakingdoms.warfare.domain.*;
@@ -10,8 +12,8 @@ import dev.otectus.mcakingdoms.warfare.entity.Uniform;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
-import dev.otectus.mcakingdoms.compat.mca.McaFamilyEvidence;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.*;
@@ -27,15 +29,108 @@ import static dev.otectus.mcakingdoms.warfare.domain.ForceModel.*;
 
 /** Entity-side lease. The army owns orders. The villager owns all civilian data. */
 public final class VillagerDuty {
-    static final String KEY = "mcakingdoms:duty";
+    /** Cross-mod boolean contract: {@code true} in {@code persistentData} while a villager is on active kingdom duty. */
+    public static final String KEY = "mcakingdoms:duty";
+    /** Internal structured duty lease state; migrated automatically from legacy compound payloads at {@link #KEY}. */
+    public static final String STATE_KEY = "mcakingdoms:duty_state";
+    public static final String TAG_CRIME_DETAINED = "mcacrime:detained";
+    public static final String TAG_KINGDOMS_DETAINED = "mcakingdoms:detained";
     private VillagerDuty() {}
 
     public record Combatant(UUID polityId, Optional<UUID> engagementId, boolean isWithdrawing, String stance) {}
 
+    /** True if {@code entity} currently holds an active kingdom duty lease (boolean or legacy compound). */
+    public static boolean isOnDuty(Entity entity) {
+        return entity != null && isOnDuty(EntityFilters.peekPersistentData(entity));
+    }
+
+    public static boolean isOnDuty(CompoundTag persistent) {
+        if (persistent == null || persistent.isEmpty()) return false;
+        if (persistent.contains(STATE_KEY, Tag.TAG_COMPOUND)) return true;
+        if (persistent.contains(KEY, Tag.TAG_COMPOUND)) return true;
+        return persistent.getBoolean(KEY);
+    }
+
+    /**
+     * Reads (and lazily migrates legacy compound-at-{@code mcakingdoms:duty}) duty state from {@code persistent},
+     * ensuring the boolean contract {@code mcakingdoms:duty = true} is published whenever state is present.
+     */
+    public static CompoundTag dutyState(CompoundTag persistent) {
+        if (persistent == null || persistent.isEmpty()) return null;
+        if (persistent.contains(STATE_KEY, Tag.TAG_COMPOUND)) {
+            if (!persistent.contains(KEY, Tag.TAG_BYTE) || !persistent.getBoolean(KEY)) {
+                persistent.putBoolean(KEY, true);
+            }
+            return persistent.getCompound(STATE_KEY);
+        }
+        if (persistent.contains(KEY, Tag.TAG_COMPOUND)) {
+            CompoundTag migrated = persistent.getCompound(KEY).copy();
+            persistent.put(STATE_KEY, migrated);
+            persistent.putBoolean(KEY, true);
+            return migrated;
+        }
+        return null;
+    }
+
+    public static CompoundTag dutyState(Entity entity) {
+        return entity == null ? null : dutyState(EntityFilters.peekPersistentData(entity));
+    }
+
+    public static void markOnDuty(CompoundTag persistent, CompoundTag state) {
+        if (persistent == null || state == null) return;
+        persistent.put(STATE_KEY, state);
+        persistent.putBoolean(KEY, true);
+    }
+
+    public static void clearDuty(CompoundTag persistent) {
+        if (persistent == null) return;
+        persistent.remove(KEY);
+        persistent.remove(STATE_KEY);
+    }
+
+    /** True when MCA: Crime or MCA: Kingdoms marks {@code entity} as detained/in custody. */
+    public static boolean isDetained(Entity entity) {
+        if (entity == null) return false;
+        return isDetained(entity.getTags(), EntityFilters.peekPersistentData(entity));
+    }
+
+    public static boolean isDetained(Set<String> tags, CompoundTag persistent) {
+        if (tags != null && (tags.contains(TAG_CRIME_DETAINED) || tags.contains(TAG_KINGDOMS_DETAINED))) {
+            return true;
+        }
+        if (persistent == null || persistent.isEmpty()) return false;
+        return hasTrueOrObjectMarker(persistent, TAG_CRIME_DETAINED)
+                || hasTrueOrObjectMarker(persistent, TAG_KINGDOMS_DETAINED);
+    }
+
+    private static boolean hasTrueOrObjectMarker(CompoundTag persistent, String key) {
+        if (!persistent.contains(key)) return false;
+        return persistent.contains(key, Tag.TAG_BYTE) ? persistent.getBoolean(key) : true;
+    }
+
+    /** Releases duty cleanly when a villager converts (e.g., zombifies) so the converted mob does not stay on duty. */
+    public static void onEntityConverted(Entity source, Entity outcome) {
+        if (source != null) {
+            CompoundTag sourceData = EntityFilters.peekPersistentData(source);
+            if (isOnDuty(sourceData)) {
+                clearDuty(sourceData);
+                if (source instanceof Uniform uniform) uniform.uniform("");
+            }
+        }
+        if (outcome != null) {
+            CompoundTag outcomeData = EntityFilters.peekPersistentData(outcome);
+            if (isOnDuty(outcomeData)) {
+                clearDuty(outcomeData);
+                if (outcome instanceof Uniform uniform) uniform.uniform("");
+            }
+        }
+    }
+
     public static Combatant combatant(Entity e) {
         if (e instanceof SoldierEntity s) return new Combatant(s.polityId(), s.engagementId(), s.isWithdrawing(), s.stance());
-        if (!(e instanceof Villager v) || !v.getPersistentData().contains(KEY)) return null;
-        var t = v.getPersistentData().getCompound(KEY);
+        if (!(e instanceof Villager v)) return null;
+        var t = dutyState(v);
+        if (t == null || !t.hasUUID("Polity") || !t.hasUUID("Battle")) return null;
         return new Combatant(t.getUUID("Polity"), Optional.of(t.getUUID("Battle")), false, "READY");
     }
 
@@ -61,17 +156,14 @@ public final class VillagerDuty {
     static boolean eligible(Villager v) {
         if (installed()) {
             if (McaFamilyEvidence.ageState(v).filter("ADULT"::equals).isEmpty()) return false;
-            try {
-                var brain = v.getClass().getMethod("getVillagerBrain").invoke(v);
-                if ("FOLLOW".equals(String.valueOf(brain.getClass().getMethod("getMoveState").invoke(brain)))) return false;
-            } catch (ReflectiveOperationException unsupported) {
-                // Some 7.x builds expose no movement state. Other availability checks still apply.
-            }
+            if (McaCompat.isVillagerFollowing(v)) return false;
         }
+        if (isOnDuty(v) || isDetained(v)) return false;
+        CompoundTag persistent = EntityFilters.peekPersistentData(v);
+        boolean companionOrKept = persistent != null && (persistent.getBoolean("mcakingdoms:companion")
+                || persistent.contains("mcakingdoms:lv_kept"));
         return v.isAlive() && !v.isBaby() && !v.isTrading() && !v.isPassenger() && !v.isVehicle()
-                && !v.isNoAi() && !v.isLeashed() && !v.getPersistentData().contains(KEY)
-                && !v.getPersistentData().getBoolean("mcakingdoms:companion")
-                && !v.getPersistentData().contains("mcakingdoms:lv_kept")
+                && !v.isNoAi() && !v.isLeashed() && !companionOrKept
                 && (!installed() || "mca".equals(BuiltInRegistries.ENTITY_TYPE.getKey(v.getType()).getNamespace()));
     }
 
@@ -128,7 +220,7 @@ public final class VillagerDuty {
             if (v.isSleeping()) v.stopSleeping();
             v.getNavigation().stop();
             v.setTarget(null);
-            v.getPersistentData().put(KEY, t);
+            markOnDuty(v.getPersistentData(), t);
             v.moveTo(spot.getX() + .5, spot.getY(), spot.getZ() + .5, 0, 0);
             float health = (float)(v.getMaxHealth() * sr.healthRatio());
             v.setHealth(Math.max(1, resident ? Math.min(v.getHealth(), health) : health));
@@ -148,8 +240,12 @@ public final class VillagerDuty {
 
     /** Finish a loaded return before the proximity scheduler chooses the next active roster. */
     static void reconcileReturn(ServerLevel level, Villager v, WarfareStateData data) {
-        if (!v.getPersistentData().contains(KEY)) return;
-        var tag = v.getPersistentData().getCompound(KEY);
+        var tag = dutyState(v);
+        if (tag == null) return;
+        if (isDetained(v)) {
+            releaseForDetention(v);
+            return;
+        }
         var sr = data.current().soldiers.get(tag.getUUID("Soldier"));
         if (sr == null || sr.representation() != RepresentationState.STRATEGIC
                 || sr.representationEpoch() < tag.getLong("Epoch")) return;
@@ -162,21 +258,44 @@ public final class VillagerDuty {
         standDown(level, v, tag, sr, data);
     }
 
+    /** Yields duty cleanly when MCA: Crime detains a villager without teleporting them out of custody. */
+    private static void releaseForDetention(Villager v) {
+        v.getNavigation().stop();
+        v.setTarget(null);
+        clearDuty(EntityFilters.peekPersistentData(v));
+        if (v instanceof Uniform uniform) uniform.uniform("");
+    }
+
     public static boolean tick(Villager v) {
         if (!(v.level() instanceof ServerLevel level)) return false;
-        if (!v.getPersistentData().contains(KEY)) {
-            if (v.tickCount % 100 == 0 && v.getPersistentData().getBoolean("mcakingdoms:military_lease")) {
+        if (isDetained(v)) {
+            if (isOnDuty(v)) releaseForDetention(v);
+            return false;
+        }
+        var tag = dutyState(v);
+        if (tag == null) {
+            CompoundTag persistent = EntityFilters.peekPersistentData(v);
+            if (persistent != null && persistent.getBoolean(KEY)) {
+                clearDuty(persistent);
+            }
+            if (v.tickCount % 100 == 0 && persistent != null && persistent.getBoolean("mcakingdoms:military_lease")) {
                 var store = WarfareStateData.get(level.getServer());
                 var lease = store.current().residentLeases.get(v.getUUID());
-                if (store.writable() && lease != null && !lease.active()) v.getPersistentData().remove("mcakingdoms:military_lease");
+                if (store.writable() && lease != null && !lease.active()) persistent.remove("mcakingdoms:military_lease");
             }
             return false;
         }
-        var tag = v.getPersistentData().getCompound(KEY);
         var data = WarfareStateData.get(level.getServer());
         var state = data.current();
         var sr = state.soldiers.get(tag.getUUID("Soldier"));
-        if (!data.writable() || sr == null) return true;
+        if (!data.writable() || sr == null) {
+            if (data.writable() && sr == null) {
+                clearDuty(v.getPersistentData());
+                if (v instanceof Uniform uniform) uniform.uniform("");
+                return false;
+            }
+            return true;
+        }
         var person = state.servicePeople.get(sr.soldierId());
         if (tag.getBoolean("Resident")) {
             if (!v.getUUID().equals(sr.linkedResidentUuid())) return true;
@@ -221,7 +340,7 @@ public final class VillagerDuty {
             if (home.isEmpty()) return;
             var pos = home.get();
             v.teleportTo(pos.getX() + .5, pos.getY(), pos.getZ() + .5);
-            v.getPersistentData().remove(KEY);
+            clearDuty(v.getPersistentData());
             ((Uniform)v).uniform("");
             var lease = data.current().residentLeases.get(v.getUUID());
             if (lease == null || !lease.active()) v.getPersistentData().remove("mcakingdoms:military_lease");
@@ -242,33 +361,38 @@ public final class VillagerDuty {
         if (v.isPassenger()) v.stopRiding();
         var next = data.snapshot();
         CompoundTag snapshot = new CompoundTag();
-        v.getPersistentData().remove(KEY);
+        clearDuty(v.getPersistentData());
         try {
             if (!v.save(snapshot)) return;
         } finally {
-            v.getPersistentData().put(KEY, tag);
+            markOnDuty(v.getPersistentData(), tag);
         }
         next.servicePeople.put(sr.soldierId(), new WarfareState.ServicePerson(v.getUUID(), snapshot.toString(), tag.getLong("Epoch")));
         if (sr.fitForDuty() && sr.representationEpoch() <= tag.getLong("Epoch") + 1) next.soldiers.put(sr.soldierId(), sr.withStatusAndMetrics(sr.status(),
                 sr.readiness(), sr.cohesion(), sr.fatigue(), sr.morale(), v.getHealth() / v.getMaxHealth(), null));
-        if (data.commit(level.getServer(), next)) v.discard();
+        if (data.commit(level.getServer(), next)) {
+            clearDuty(v.getPersistentData());
+            v.discard();
+        }
     }
 
     public static boolean casualty(Villager v) {
-        if (!(v.level() instanceof ServerLevel level) || !v.getPersistentData().contains(KEY)) return false;
-        var tag = v.getPersistentData().getCompound(KEY);
+        if (!(v.level() instanceof ServerLevel level)) return false;
+        var tag = dutyState(v);
+        if (tag == null) return false;
         var id = tag.getUUID("Soldier");
         var server = level.getServer();
         EncounterHandoffManager.recordLiveCasualty(server, tag.getUUID("Battle"), id, tag.getLong("Epoch"));
         var data = WarfareStateData.get(server);
         var sr = data.current().soldiers.get(id);
-        if (sr != null && sr.status() == SoldierStatus.DEAD) {
-            v.getPersistentData().remove(KEY);
+        if (sr == null || sr.status() == SoldierStatus.DEAD) {
+            clearDuty(v.getPersistentData());
+            if (v instanceof Uniform uniform) uniform.uniform("");
             return false;
         }
         v.setHealth(Math.max(1, v.getMaxHealth() * .35f));
         v.clearFire();
-        if (sr != null && sr.status() == SoldierStatus.RECOVERING) standDown(level, v, tag, sr, data);
+        if (sr.status() == SoldierStatus.RECOVERING) standDown(level, v, tag, sr, data);
         return true;
     }
 

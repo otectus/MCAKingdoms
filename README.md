@@ -1,4 +1,4 @@
-# MCA: Kingdoms (`0.6.1`)
+# MCA: Kingdoms (`0.6.2`)
 
 **MCA: Kingdoms** is a server-authoritative settlement identity and civic life mod for **Minecraft `1.20.1` (Forge `47.x`)** and **Minecraft `1.21.1` (NeoForge `21.1.x`)**. It recognizes generated villages and player-built settlements, gives each one a persistent identity and one of six cultural kingdoms (`Serenum`, `Lunari`, `Madera`, `Anemosia`, `Yew`, `Shimaguni`) via **Connected Homelands** (`HOMELANDS` default; opt-in `BIOME` rules preserved), and builds optional guilds, governance, **conversational governance** (`MCA: Conversations 2.1.0+`), heraldry, **Living Realms**, and **Standalone Native Warfare** on top.
 
@@ -17,14 +17,14 @@ Browse all **12 full-resolution `0.5.2` screenshots** (Kingdom Hub, Homelands Ma
 - **Forge `1.20.1`:** Minecraft `1.20.1`, Forge `47.x` (built `47.4.23`), Java `17`
 - **NeoForge `1.21.1`:** Minecraft `1.21.1`, NeoForge `21.1.x` (built `21.1.268`), Java `21`
 - **Install on both client and server:**
-  - `mcakingdoms-0.6.1.jar` — **Full Edition** (Core + Standalone Native Warfare + **Living Realms**)
-  - `mcakingdoms-0.6.1-standalone.jar` — **Standalone Edition** (Core + Standalone Native Warfare, excluding Living Realms)
-- **Developer artifacts (do not place in `mods/`):** `mcakingdoms-0.6.1-api.jar` (includes `McaKingdomsApi`, `KingdomsRealmsApi`, `NativeWarfareApi` v1, `KingdomsAuthorityApi`, and `KingdomAudienceApi` v1), `mcakingdoms-0.6.1-sources.jar`
+  - `mcakingdoms-0.6.2.jar` — **Full Edition** (Core + Standalone Native Warfare + **Living Realms**)
+  - `mcakingdoms-0.6.2-standalone.jar` — **Standalone Edition** (Core + Standalone Native Warfare, excluding Living Realms)
+- **Developer artifacts (do not place in `mods/`):** `mcakingdoms-0.6.2-api.jar` (includes `McaKingdomsApi`, `KingdomsRealmsApi`, `NativeWarfareApi` v1, `KingdomsAuthorityApi`, and `KingdomAudienceApi` v1), `mcakingdoms-0.6.2-sources.jar`
 - Every companion mod (`MCA Reborn`, `MCA: Conversations 2.1.0+`, `Townstead` through `0.8.2`, `Waystones`, `MCA Quests`/`Reputation`/`Crime`, `Recruits`, `Living Villages`, `Villager Workers`, `Millénaire`, `MineColonies`, map mods, `Custom Trade Currency`, `Numismatic Overhaul` Forge `2.0.2` / NeoForge `2.0.0`–`2.0.1` & `4.0.0`) is optional; see [Compatibility](docs/COMPATIBILITY.md).
 
 ## First-Session Quickstart
 
-1. Install `mcakingdoms-0.6.1.jar` (or `-standalone.jar`) in `mods/` on client and server.
+1. Install `mcakingdoms-0.6.2.jar` (or `-standalone.jar`) in `mods/` on client and server.
 2. Walk into any village (or build at least `5` POIs including a bed or bell and run **Look for a settlement around me**).
 3. Press **`K`** (**Open Kingdom Hub**) to see your homeland & settlement bearings, open the **Homelands** map view, check **Known Settlements**, inspect **Features on this server**, or open **Browse open local jobs** / **Guilds**.
 4. Sleep in a bed inside a settlement and choose **Make this my home** (after reviewing any Living Realms tax terms).
@@ -66,7 +66,7 @@ python3 tools/test/verify_artifacts.py
 ```
 
 - **Forge dev mixins (`main`):** ForgeGradle dev runs pass `-mixin.config=mcakingdoms.mixins.json` cleanly via `build.gradle`.
-- **NeoForge artifacts (`neoforge/1.21.1`):** `./gradlew check build` produces the matching `mcakingdoms-0.6.1*.jar` artifacts.
+- **NeoForge artifacts (`neoforge/1.21.1`):** `./gradlew check build` produces the matching `mcakingdoms-0.6.2*.jar` artifacts.
 
 ## License
 

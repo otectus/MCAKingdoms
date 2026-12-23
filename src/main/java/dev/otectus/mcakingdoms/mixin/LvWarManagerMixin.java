@@ -1,5 +1,8 @@
 package dev.otectus.mcakingdoms.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.otectus.mcakingdoms.compat.livingvillages.LvHooks;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -8,7 +11,6 @@ import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -48,17 +50,18 @@ public abstract class LvWarManagerMixin {
         LvHooks.aiPass(false);
     }
 
-    @Redirect(method = "considerAiWars", at = @At(value = "INVOKE",
+    @WrapOperation(method = "considerAiWars", at = @At(value = "INVOKE",
             target = "Lcom/diego/recruitsvillages/war/WarManager;canWageWar(Lcom/diego/recruitsvillages/data/FactionData;)Z"), remap = false, require = 1)
-    private static boolean mcakingdoms$lvAttacker(@Coerce Object attacker) {
-        return LvHooks.canWageWar(attacker);
+    private static boolean mcakingdoms$lvAttacker(@Coerce Object attacker, Operation<Boolean> original) {
+        LvHooks.aiAttacker(attacker);
+        return original.call(attacker);
     }
 
     /** The third isPlayerFaction() in considerAiWars is the defender exclusion; a refused target is skipped like the native ones. */
-    @Redirect(method = "considerAiWars", at = @At(value = "INVOKE", target = "Lcom/diego/recruitsvillages/data/FactionData;isPlayerFaction()Z",
+    @WrapOperation(method = "considerAiWars", at = @At(value = "INVOKE", target = "Lcom/diego/recruitsvillages/data/FactionData;isPlayerFaction()Z",
             ordinal = 2), remap = false, require = 1)
-    private static boolean mcakingdoms$lvTarget(@Coerce Object defender, ServerLevel level) {
-        return LvHooks.excludedTarget(level, defender);
+    private static boolean mcakingdoms$lvTarget(@Coerce Object defender, Operation<Boolean> original, @Local(argsOnly = true) ServerLevel level) {
+        return original.call(defender) || LvHooks.excludedTargetOnly(level, defender);
     }
 
     @Inject(method = "startBattle", at = @At("HEAD"), cancellable = true, remap = false, require = 1)

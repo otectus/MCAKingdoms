@@ -190,6 +190,8 @@ public final class KingdomsServiceImpl implements KingdomsService {
     private final Map<ResourceLocation, CivicEvidenceProvider> evidenceProviders = new LinkedHashMap<>();
     /** The registered providers in order, replaced on every (un)registration so sampling never copies the map (0.4.1). */
     private volatile List<CivicEvidenceProvider> evidenceProviderList = List.of();
+    /** True when any third-party (non-MCA) civic evidence provider is registered and needs broad entity observation. */
+    private volatile boolean hasExternalEvidenceProviders;
     private final Map<ResourceLocation, VillageFootprintSource> footprintSources = new LinkedHashMap<>();
     private final VillageFootprints footprints = new VillageFootprints(() -> Map.copyOf(footprintSources));
     /** Per external-reference namespace: the references that still exist in a level, when the provider can say. */
@@ -296,6 +298,12 @@ public final class KingdomsServiceImpl implements KingdomsService {
     public Optional<SettlementView> getSettlementByExternalRef(String namespace, String value) {
         requireServerThread();
         return data.getByExternalRef(namespace, value).map(record -> (SettlementView) record.snapshot());
+    }
+
+    /** O(1) indexed canonical owners for {@code (namespace, value)} without scanning settlement pages. */
+    public Set<UUID> canonicalSettlementsForExternalRef(String namespace, String value) {
+        requireServerThread();
+        return data.canonicalOwnersByExternalRef(namespace, value);
     }
 
     @Override
@@ -943,11 +951,17 @@ public final class KingdomsServiceImpl implements KingdomsService {
     public Registration registerCivicEvidenceProvider(ResourceLocation owner, CivicEvidenceProvider provider) {
         requireServerThread();
         Registration registration = register(evidenceProviders, owner, provider, "civic evidence provider");
-        evidenceProviderList = List.copyOf(evidenceProviders.values());
+        refreshEvidenceProviders();
         return () -> {
             registration.close();
-            evidenceProviderList = List.copyOf(evidenceProviders.values());
+            refreshEvidenceProviders();
         };
+    }
+
+    private void refreshEvidenceProviders() {
+        evidenceProviderList = List.copyOf(evidenceProviders.values());
+        ResourceLocation mcaSource = ResourceLocation.fromNamespaceAndPath("mcakingdoms", "mca");
+        hasExternalEvidenceProviders = evidenceProviders.keySet().stream().anyMatch(id -> !mcaSource.equals(id));
     }
 
     @Override
@@ -1217,9 +1231,30 @@ public final class KingdomsServiceImpl implements KingdomsService {
         return report;
     }
 
+    /**
+     * Fast pre-filter for {@code EntityJoinLevelEvent} and {@code EntityTickEvent.Post}: skips irrelevant non-civic mobs
+     * (animals, fish, monsters, etc.) before reading persistent NBT or invoking evidence providers unless a third-party
+     * {@link CivicEvidenceProvider} is registered.
+     */
+    public boolean shouldObserve(Entity entity) {
+        if (entity == null || !entity.isAlive() || entity instanceof net.minecraft.world.entity.player.Player) {
+            return false;
+        }
+        if (hasExternalEvidenceProviders) {
+            return !dev.otectus.mcakingdoms.compat.EntityFilters.isExcluded(entity);
+        }
+        if (!(entity instanceof net.minecraft.world.entity.npc.Villager)
+                && !entity.getType().is(CIVIC_RESIDENTS)
+                && !dev.otectus.mcakingdoms.compat.mca.McaPopulation.isMcaVillager(entity)) {
+            return false;
+        }
+        return !dev.otectus.mcakingdoms.compat.EntityFilters.isExcluded(entity);
+    }
+
     public void observeEntity(Entity entity) {
         requireEntity(entity);
-        if (dev.otectus.mcakingdoms.compat.EntityFilters.isExcluded(entity)) return;
+        if (!shouldObserve(entity)) return;
+        dev.otectus.mcakingdoms.citizen.CivicIdentityStore.tryRecover(entity);
         for (CivicEvidenceProvider provider : evidenceProviderList) {
             dev.otectus.mcakingdoms.perf.KingdomsTiming.count(dev.otectus.mcakingdoms.perf.KingdomsTiming.Counter.PROVIDER_PROBES, 1);
             Optional<CivicIdentityHint> hint = provider.observe(entity);

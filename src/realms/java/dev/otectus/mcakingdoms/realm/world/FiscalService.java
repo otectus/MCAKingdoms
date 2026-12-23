@@ -759,7 +759,8 @@ public final class FiscalService {
             if (read.isOk()) purseVal = read.minorUnits();
         }
         boolean exact = amount > 0 && (currency.plan(carried, List.of(), amount).filter(p -> p.change().isEmpty()).isPresent()
-                || dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planHybrid(player, currency, carried, amount).isPresent());
+                || dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planHybrid(player, currency, carried, amount).isPresent()
+                || dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.planChangeToPurse(player, currency, carried, amount).isPresent());
         if (closed && excess > 0) {
             return new PaymentQuote(false, false, "realm.mcakingdoms.fiscal.closed_overpay",
                     Component.translatableWithFallback("realm.mcakingdoms.fiscal.closed_overpay",

@@ -29,6 +29,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
@@ -406,17 +407,28 @@ public final class McaKingdoms {
     @SubscribeEvent
     public void entityJoined(EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level)
-                || !(event.getEntity() instanceof LivingEntity)
-                || event.getEntity() instanceof Player) {
+                || !(event.getEntity() instanceof LivingEntity entity)
+                || entity instanceof Player) {
             return;
         }
+        RuntimeState runtime = RUNTIMES.get(level.getServer());
+        if (runtime == null || !runtime.service().shouldObserve(entity)) return;
         long timed = KingdomsTiming.begin();
         try {
-            RuntimeState runtime = RUNTIMES.get(level.getServer());
-            if (runtime != null) runtime.service().observeEntity(event.getEntity());
+            runtime.service().observeEntity(entity);
         } finally {
             KingdomsTiming.end(KingdomsTiming.Section.ENTITY_JOIN, timed);
         }
+    }
+
+    @SubscribeEvent
+    public void entityLeft(EntityLeaveLevelEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel)
+                || !(event.getEntity() instanceof LivingEntity entity)
+                || entity instanceof Player) {
+            return;
+        }
+        dev.otectus.mcakingdoms.citizen.CivicIdentityStore.rememberForRecovery(entity);
     }
 
     @SubscribeEvent
@@ -424,11 +436,12 @@ public final class McaKingdoms {
         if (!(event.getEntity() instanceof LivingEntity entity) || !(entity.level() instanceof ServerLevel level) || entity instanceof Player) return;
         int interval = McaKingdomsConfig.CIVIC_EVIDENCE_INTERVAL.get();
         if (Math.floorMod(entity.tickCount + entity.getId(), interval) != 0) return;
+        RuntimeState runtime = RUNTIMES.get(level.getServer());
+        if (runtime == null || !runtime.service().shouldObserve(entity)) return;
         long timed = KingdomsTiming.begin();
         try {
             KingdomsTiming.count(KingdomsTiming.Counter.LIVING_SAMPLES, 1);
-            RuntimeState runtime = RUNTIMES.get(level.getServer());
-            if (runtime != null) runtime.service().observeEntity(entity);
+            runtime.service().observeEntity(entity);
         } finally {
             KingdomsTiming.end(KingdomsTiming.Section.LIVING_SAMPLE, timed);
         }
@@ -449,6 +462,7 @@ public final class McaKingdoms {
 
     @SubscribeEvent
     public void livingConverted(LivingConversionEvent.Post event) {
+        dev.otectus.mcakingdoms.warfare.service.VillagerDuty.onEntityConverted(event.getEntity(), event.getOutcome());
         MinecraftServer server = event.getEntity().getServer();
         RuntimeState runtime = server == null ? null : RUNTIMES.get(server);
         if (runtime != null) runtime.service().copyIdentity(event.getEntity(), event.getOutcome());
@@ -504,6 +518,8 @@ public final class McaKingdoms {
     @SubscribeEvent
     public void serverStopped(ServerStoppedEvent event) {
         BED_PROMPTS.clear();
+        dev.otectus.mcakingdoms.citizen.CivicIdentityStore.clearRecoveryCache();
+        dev.otectus.mcakingdoms.compat.maps.MapMarkers.clear();
         dev.otectus.mcakingdoms.compat.mca.McaVillageNameSync.clear();
         dev.otectus.mcakingdoms.compat.recruits.RecruitsEvents.clear();
         dev.otectus.mcakingdoms.compat.livingvillages.LvHooks.clear();

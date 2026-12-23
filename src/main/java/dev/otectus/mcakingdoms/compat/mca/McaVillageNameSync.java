@@ -111,7 +111,7 @@ public final class McaVillageNameSync {
                 if (parsed == null) continue;
                 ServerLevel target = server.getLevel(ResourceKey.create(
                         net.minecraft.core.registries.Registries.DIMENSION, parsed.dimension()));
-                if (target == null) continue;
+                if (target == null || McaAccess.hasUnreadableSavedData(target)) continue;
                 Object village = McaAccess.findVillage(target, parsed.villageId()).orElse(null);
                 if (village == null) continue;
                 String current = normalizeBlankToNull(McaAccess.villageName(village).orElse(""));
@@ -203,7 +203,7 @@ public final class McaVillageNameSync {
             if (parsed.isEmpty()) continue;
             ServerLevel targetLevel = server.getLevel(
                     ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, parsed.get().dimension()));
-            if (targetLevel == null) continue;
+            if (targetLevel == null || McaAccess.hasUnreadableSavedData(targetLevel)) continue;
             Optional<Object> villageOpt = McaAccess.findVillage(targetLevel, parsed.get().villageId());
             if (villageOpt.isEmpty()) continue;
             String current = McaAccess.villageName(villageOpt.get()).orElse("");

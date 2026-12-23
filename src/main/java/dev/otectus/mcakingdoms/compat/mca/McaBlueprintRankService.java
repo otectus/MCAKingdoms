@@ -23,13 +23,16 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class McaBlueprintRankService {
     private static final int MAX_VIEWERS = 512;
+    /** Idle Blueprint session TTL (60s) as a server-side safety net if a client close packet is missed. */
+    static final long VIEWER_TTL_TICKS = 1_200L;
 
     private record ViewerSession(
             ResourceLocation dimension,
             int villageId,
             UUID settlementId,
             String lastFingerprint,
-            long regencyExpiresAt) { }
+            long regencyExpiresAt,
+            long lastActivityTick) { }
 
     public record Evaluation(
             ResourceLocation dimension,
@@ -42,8 +45,14 @@ public final class McaBlueprintRankService {
             int reputation,
             boolean isVillage,
             Set<String> completedIds) {
+        /**
+         * Stable viewer-visible state fingerprint. Intentionally excludes global {@code decision.revision()} so
+         * unrelated world/political revisions never broadcast unsolicited {@code GetVillageResponse} packets.
+         */
         public String fingerprint() {
             return (settlementId == null ? "-" : settlementId.toString()) + "|"
+                    + (settlementName == null ? "" : settlementName) + "|"
+                    + (kingdomNameKey == null ? "" : kingdomNameKey) + "|"
                     + decision.earnedRank().ordinal() + "|"
                     + (decision.officeRank() == null ? -1 : decision.officeRank().ordinal()) + "|"
                     + decision.effectiveRank().ordinal() + "|"
@@ -51,7 +60,8 @@ public final class McaBlueprintRankService {
                     + decision.withheldForOutlaw() + "|"
                     + decision.withheldForSanction() + "|"
                     + decision.expiresAt() + "|"
-                    + decision.revision();
+                    + reputation + "|"
+                    + isVillage;
         }
     }
 
@@ -72,25 +82,18 @@ public final class McaBlueprintRankService {
         Optional<SettlementView> direct = api.getSettlementForMcaVillage(dimension, villageId);
         Optional<UUID> directCanonical = direct.map(v -> api.resolveSettlementId(v.id()));
 
-        Map<UUID, Set<String>> refsByCanonical = new LinkedHashMap<>();
-        int offset = 0;
-        while (offset < 4096) {
-            List<SettlementView> page = api.getSettlementPage(Optional.empty(), offset, 64);
-            if (page.isEmpty()) break;
-            for (SettlementView v : page) {
-                UUID canId = api.resolveSettlementId(v.id());
-                Set<String> mcaRefs = api.getSettlementExternalRefs(canId).getOrDefault(McaAccess.EXTERNAL_REF, Set.of());
-                if (!mcaRefs.isEmpty()) {
-                    refsByCanonical.computeIfAbsent(canId, ignored -> new LinkedHashSet<>()).addAll(mcaRefs);
-                }
-            }
-            if (page.size() < 64) break;
-            offset += 64;
+        Optional<UUID> resolvedId;
+        int claimCount;
+        if (api instanceof KingdomsServiceImpl impl) {
+            Set<UUID> indexedOwners = impl.canonicalSettlementsForExternalRef(McaAccess.EXTERNAL_REF, expectedRef);
+            claimCount = indexedOwners.size();
+            resolvedId = resolveUniqueIndexedMatch(directCanonical, indexedOwners);
+        } else {
+            claimCount = directCanonical.isPresent() ? 1 : 0;
+            resolvedId = directCanonical;
         }
 
-        Optional<UUID> resolvedId = resolveUniqueCanonicalMatch(directCanonical, refsByCanonical, expectedRef);
         if (resolvedId.isEmpty()) {
-            long claimCount = refsByCanonical.values().stream().filter(s -> s.contains(expectedRef)).count();
             if (claimCount > 1) {
                 McaBlueprintDiagnostics.report(McaBlueprintDiagnostics.Capability.VILLAGE_LINKING,
                         McaBlueprintDiagnostics.Status.UNSUPPORTED,
@@ -104,6 +107,21 @@ public final class McaBlueprintRankService {
         McaBlueprintDiagnostics.report(McaBlueprintDiagnostics.Capability.VILLAGE_LINKING,
                 McaBlueprintDiagnostics.Status.AVAILABLE, expectedRef);
         return api.getSettlement(resolvedId.get());
+    }
+
+    /** Pure O(1) indexed canonical match resolver enforcing uniqueness without scanning settlements. */
+    static Optional<UUID> resolveUniqueIndexedMatch(Optional<UUID> directCanonical, Set<UUID> indexedOwners) {
+        if (indexedOwners == null || indexedOwners.isEmpty()) {
+            return directCanonical;
+        }
+        if (indexedOwners.size() > 1) {
+            return Optional.empty();
+        }
+        UUID found = indexedOwners.iterator().next();
+        if (directCanonical.isPresent() && !directCanonical.get().equals(found)) {
+            return Optional.empty();
+        }
+        return Optional.of(found);
     }
 
     static Optional<UUID> resolveUniqueCanonicalMatch(
@@ -222,6 +240,7 @@ public final class McaBlueprintRankService {
         }
         Object village = nearest.get();
         Evaluation eval = evaluateForVillage(player.getServer(), player, player.serverLevel().dimension().location(), village);
+        touchViewerActivity(player, eval);
         boolean strict = IntegrationConfig.McaBlueprint.strictLocalOwnership();
         if (!McaRankPolicy.mayEditField(incoming.field(), eval.decision(), strict, eval.authority())) {
             handleNeoForgeGetVillage(player);
@@ -230,14 +249,25 @@ public final class McaBlueprintRankService {
         return McaAccess.applyNeoForgeSave(msg, village, eval.decision().effectiveRank());
     }
 
+    private static void touchViewerActivity(ServerPlayer player, Evaluation eval) {
+        if (player == null || player.getServer() == null) return;
+        ViewerSession existing = ACTIVE_VIEWERS.get(player.getUUID());
+        if (existing != null) {
+            ACTIVE_VIEWERS.put(player.getUUID(), new ViewerSession(
+                    eval.dimension(), eval.villageId(), eval.settlementId(), existing.lastFingerprint(),
+                    eval.decision().expiresAt(), player.getServer().getTickCount()));
+        }
+    }
+
     private static boolean sendSync(ServerPlayer player, Object village, Evaluation eval) {
         boolean sentMca = McaAccess.sendGetVillageResponse(
                 player, village, eval.decision().effectiveRank(), eval.reputation(), eval.isVillage(), eval.completedIds());
         if (!sentMca) return false;
         NetworkHandler.sendBlueprintRank(player, toPacket(eval));
         if (ACTIVE_VIEWERS.size() < MAX_VIEWERS || ACTIVE_VIEWERS.containsKey(player.getUUID())) {
+            long tick = player.getServer() == null ? 0L : player.getServer().getTickCount();
             ACTIVE_VIEWERS.put(player.getUUID(), new ViewerSession(
-                    eval.dimension(), eval.villageId(), eval.settlementId(), eval.fingerprint(), eval.decision().expiresAt()));
+                    eval.dimension(), eval.villageId(), eval.settlementId(), eval.fingerprint(), eval.decision().expiresAt(), tick));
         }
         return true;
     }
@@ -279,12 +309,20 @@ public final class McaBlueprintRankService {
         refreshOne(player.getServer(), player.getUUID());
     }
 
+    public static void onViewerClosed(ServerPlayer player) {
+        if (player != null) ACTIVE_VIEWERS.remove(player.getUUID());
+    }
+
     public static void forgetPlayer(UUID playerId) {
         if (playerId != null) ACTIVE_VIEWERS.remove(playerId);
     }
 
     public static void clearAll() {
         ACTIVE_VIEWERS.clear();
+    }
+
+    static boolean isSessionExpired(long lastActivityTick, long currentTick) {
+        return currentTick >= lastActivityTick && (currentTick - lastActivityTick) > VIEWER_TTL_TICKS;
     }
 
     private static void refreshViewers(MinecraftServer server, UUID settlementFilter) {
@@ -304,6 +342,10 @@ public final class McaBlueprintRankService {
         }
         ViewerSession prev = ACTIVE_VIEWERS.get(playerId);
         if (prev == null) return;
+        if (isSessionExpired(prev.lastActivityTick(), server.getTickCount()) || !McaAccess.canUseBlueprint(player)) {
+            ACTIVE_VIEWERS.remove(playerId);
+            return;
+        }
         ResourceLocation curDim = player.serverLevel().dimension().location();
         if (!curDim.equals(prev.dimension())) {
             ACTIVE_VIEWERS.remove(playerId);
