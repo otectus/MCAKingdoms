@@ -1,6 +1,6 @@
-# MCA: Kingdoms (`0.5.2`) — Showcase Gallery
+# MCA: Kingdoms — Showcase Gallery (`0.5.2` Captures · `0.7.0` Parity)
 
-Live in-game screenshots captured on **Minecraft `1.20.1` (Forge `47.4.23`)** running **MCA: Kingdoms `0.5.2`** (Full edition, `1440×810` at GUI scale `2`). All screens and blocks share full feature parity with **NeoForge `1.21.1` (`0.5.2`)**.
+Live in-game screenshots captured on **Minecraft `1.20.1` (Forge `47.4.23`)** during the `0.5.2` visual pass (Full edition, `1440×810` at GUI scale `2`). All screens and blocks share full feature parity across **Forge `1.20.1`** and **NeoForge `1.21.1`** in **`0.7.0`** (where the War Room has been streamlined into 5 tabs and Settings into 4 tabs).
 
 ---
 
@@ -40,7 +40,7 @@ The **Village Ledger** lists discovered settlements with each kingdom's crest, s
 
 ![Book of Kingdoms crimson manuscript spread showing live Village Ledger crafting recipe](screenshots/05-book-of-kingdoms.png)
 
-The **Book of Kingdoms** (`99` topics across `8` chapters in Full; `91` in Standalone) renders server-synced crafting recipes directly from the active `RecipeManager`, alongside chapter tabs `I`–`VIII`, bookmarks, search, and one-click task links.
+The **Book of Kingdoms** (`101` topics across `8` chapters in Full; `93` in Standalone in `0.7.0`, localized in `en_us`, `pt_br`, `es_es`, and `zh_cn`) renders server-synced crafting recipes directly from the active `RecipeManager`, alongside chapter tabs `I`–`VIII`, bookmarks, search, and one-click task links.
 
 ---
 
@@ -80,7 +80,7 @@ The **Guilds** screen displays active membership, rank progress (`Volunteer` →
 
 ![War Room V2 Command Headquarters brief surface](screenshots/10-war-room-brief.png)
 
-**War Room V2** unifies warfare into `7` surfaces (`1. Brief` through `7. Log`, plus conditional `8. Recruits` when legacy Recruits `1.15.2` is installed), displaying live ruleset preset (`LIVING_WORLD`), governing polity, active wars/pacts, and task actions.
+In `0.7.0`, **War Room V2** streamlines this `0.5.2` 7-surface layout into **5 tabs** (`Situation`, `Map`, `Forces`, `Diplomacy`, and `History`), displaying the live ruleset preset (`LIVING_WORLD`), governing polity, active wars/pacts, and role-ordered actions with disabled reasons.
 
 ---
 

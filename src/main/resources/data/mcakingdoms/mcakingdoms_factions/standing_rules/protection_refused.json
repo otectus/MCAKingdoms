@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "event": "mcakingdoms:protection_refused",
+  "delta": -15,
+  "recipient": "actor",
+  "kingdom": "target",
+  "daily_limit": 0,
+  "description": "standing.mcakingdoms.protection_refused"
+}

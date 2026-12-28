@@ -82,6 +82,26 @@ public final class WaystonesIntegration {
         return ModList.get().getModContainerById(mod).map(c -> c.getModInfo().getVersion().toString()).orElse("");
     }
 
+    static boolean versionAtLeast(String raw, int reqMajor, int reqMinor, int reqPatch) {
+        if (raw == null || raw.isBlank()) return false;
+        String[] parts = raw.trim().split("[^0-9]+");
+        int[] nums = new int[3];
+        int idx = 0;
+        for (String p : parts) {
+            if (p.isEmpty()) continue;
+            try {
+                nums[idx++] = Integer.parseInt(p);
+            } catch (NumberFormatException ignored) {
+                return false;
+            }
+            if (idx == 3) break;
+        }
+        if (idx == 0) return false;
+        if (nums[0] != reqMajor) return nums[0] > reqMajor;
+        if (nums[1] != reqMinor) return nums[1] > reqMinor;
+        return nums[2] >= reqPatch;
+    }
+
     /**
      * Binds Waystones and registers the two Balm listeners, once per game (common setup, when every mod is constructed).
      * The settings switch is read per event, so turning it off stops naming at once.
@@ -89,9 +109,9 @@ public final class WaystonesIntegration {
     public static synchronized void setup() {
         String waystones = version("waystones"), balm = version("balm");
         if (waystones.isEmpty()) { status = new Status(Readiness.ABSENT, "", balm, "Waystones is not installed"); return; }
-        if (!waystones.equals(TESTED_WAYSTONES) || !balm.equals(TESTED_BALM)) {
-            status = new Status(Readiness.UNSUPPORTED, waystones, balm, "the integration is tested with Waystones " + TESTED_WAYSTONES + " and Balm " + TESTED_BALM);
-            LOG.warn("[MCA: Kingdoms] Waystones {} with Balm {} is not the tested pair ({} with {}); waystones keep their own names", waystones, balm, TESTED_WAYSTONES, TESTED_BALM);
+        if (!versionAtLeast(waystones, 21, 1, 48) || !versionAtLeast(balm, 21, 0, 68)) {
+            status = new Status(Readiness.UNSUPPORTED, waystones, balm, "requires Waystones [21.1.48,) and Balm [21.0.68,)");
+            LOG.warn("[MCA: Kingdoms] Waystones {} with Balm {} is below the supported [21.1.48,) / [21.0.68,) baseline; waystones keep their own names", waystones, balm);
             return;
         }
         var bound = WaystonesAccess.bind();
@@ -113,7 +133,10 @@ public final class WaystonesIntegration {
             }
         });
         access = bind;
-        status = new Status(Readiness.READY, waystones, balm, "");
+        String note = (waystones.equals(TESTED_WAYSTONES) && balm.equals(TESTED_BALM))
+                ? ""
+                : "tested with Waystones " + TESTED_WAYSTONES + " and Balm " + TESTED_BALM + "; player-edit observer stays off on untested builds so already-named stones are never renamed";
+        status = new Status(Readiness.READY, waystones, balm, note);
         LOG.info("[MCA: Kingdoms] Waystones {} with Balm {}: new waystones in settlements take the settlement's name", waystones, balm);
     }
 
@@ -211,7 +234,9 @@ public final class WaystonesIntegration {
         if (kingdom.isEmpty()) return "";
         try {
             return McaKingdomsApi.get(server).getKingdom(kingdom.get())
-                    .map(k -> net.minecraft.network.chat.Component.translatable(k.translationKey()).getString()).orElse("");
+                    .map(k -> dev.otectus.mcakingdoms.interaction.PlayerWords.resolveComponent(
+                            net.minecraft.network.chat.Component.translatableWithFallback(k.translationKey(),
+                                    dev.otectus.mcakingdoms.interaction.ActionRegistry.words(k.id().getPath())))).orElse("");
         } catch (IllegalStateException notReady) {
             return "";
         }
@@ -220,7 +245,10 @@ public final class WaystonesIntegration {
     /** The biome's name at a position as the server reads it; loads nothing (an unloaded chunk answers from the generator). */
     static String biomeName(ServerLevel level, BlockPos pos) {
         return level.getBiome(pos).unwrapKey()
-                .map(key -> net.minecraft.network.chat.Component.translatable(net.minecraft.Util.makeDescriptionId("biome", key.location())).getString())
+                .map(key -> dev.otectus.mcakingdoms.interaction.PlayerWords.resolveComponent(
+                        net.minecraft.network.chat.Component.translatableWithFallback(
+                                net.minecraft.Util.makeDescriptionId("biome", key.location()),
+                                dev.otectus.mcakingdoms.interaction.ActionRegistry.words(key.location().getPath()))))
                 .orElse("");
     }
 

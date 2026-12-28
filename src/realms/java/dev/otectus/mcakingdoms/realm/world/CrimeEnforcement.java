@@ -84,6 +84,7 @@ public final class CrimeEnforcement {
         try { s = RealmService.state(server); } catch (RuntimeException notReady) { return false; }
         Justice.Warrant w = s.warrants.get(warrant);
         if (w == null || w.status != Justice.WarrantStatus.ACTIVE || !PROVIDER.equals(w.provider) || s.clock >= w.expiresAt) return false;
+        if (!LawPolicy.effective(Fiscal.inForce(s, w.realm, s.clock).orElse(null)).arrest()) return false;
         if (w.caseId != null && FiscalHoldService.isCaseHeld(s, s.cases.get(w.caseId))) return false;
         return McaKingdomsApi.get(server).getSettlementForMcaVillage(dimension, village)
                 .map(v -> w.realm.equals(s.sovereignty.get(v.id()))).orElse(false);
@@ -92,6 +93,7 @@ public final class CrimeEnforcement {
     /** Marks a new arrest warrant as Crime's to execute (inside the escalating commit). */
     static void adopt(RealmState s, Justice.Warrant w) {
         if (!active() || w.kind != Justice.WarrantKind.ARREST || !w.provider.isEmpty()) return;
+        if (!LawPolicy.effective(Fiscal.inForce(s, w.realm, s.clock).orElse(null)).arrest()) return;
         if (w.caseId != null && FiscalHoldService.isCaseHeld(s, s.cases.get(w.caseId))) return;
         w.provider = PROVIDER;
         w.providerOperation = RealmState.stableId("crime-request", w.id.toString());
@@ -112,6 +114,7 @@ public final class CrimeEnforcement {
         if (!FiscalEnforcementBridge.available()) return;
         for (Justice.Warrant w : s.warrants.values()) {
             if (!PROVIDER.equals(w.provider) || w.providerPending.isEmpty() || w.providerAttempts >= MAX_ATTEMPTS) continue;
+            if ("REQUEST".equals(w.providerPending) && !LawPolicy.effective(Fiscal.inForce(s, w.realm, s.clock).orElse(null)).arrest()) continue;
             if ("REQUEST".equals(w.providerPending) && w.caseId != null && FiscalHoldService.isCaseHeld(s, s.cases.get(w.caseId))) continue;
             UUID id = w.id;
             String action = w.providerPending;
@@ -286,6 +289,7 @@ public final class CrimeEnforcement {
         RealmState s = RealmService.state(server);
         Justice.Warrant w = s.warrants.get(warrantId);
         if (player == null || w == null) return;
+        if (!LawPolicy.effective(Fiscal.inForce(s, w.realm, s.clock).orElse(null)).seizure()) return;
         var c = s.cases.get(w.caseId);
         var treasury = RealmService.treasury(s, w.realm).orElse(null);
         if (c == null || treasury == null || FiscalHoldService.isCaseHeld(s, c)) return;

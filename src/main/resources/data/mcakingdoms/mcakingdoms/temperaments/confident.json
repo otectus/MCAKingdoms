@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "personalities": [
+    "mca:confident"
+  ],
+  "ambition": 10,
+  "martial": 10,
+  "generosity": 0,
+  "caution": -10,
+  "promise_keeping": 0
+}

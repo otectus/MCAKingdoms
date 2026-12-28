@@ -68,7 +68,34 @@ public final class RealmDefinitions extends SimplePreparableReloadListener<Realm
     public record Seed(ResourceLocation id, String name, String culture, List<String> settlements, String capital, long treasury, List<Stack> stock,
                        String preset, String rulerName) { }
 
-    public record Doctrine(ResourceLocation id, Map<String, Integer> weights, boolean spareCivilians, boolean captureCivilians, boolean damageBuildings) { }
+    public record DoctrineThresholds(
+            double foodImportDays,
+            int reliefGrievance,
+            int reliefLegitimacy,
+            int warAmbition,
+            int warMartial,
+            double warFoodDays,
+            int demobilizeWeariness,
+            double targetStrengthRatio) {
+        public static final DoctrineThresholds DEFAULT = new DoctrineThresholds(2.0, 55, 45, 65, 55, 4.0, 60, 2.0);
+    }
+
+    public record Doctrine(
+            ResourceLocation id,
+            Map<String, Integer> weights,
+            boolean spareCivilians,
+            boolean captureCivilians,
+            boolean damageBuildings,
+            DoctrineThresholds thresholds,
+            List<String> personalities) {
+        public Doctrine(ResourceLocation id, Map<String, Integer> weights, boolean spareCivilians, boolean captureCivilians, boolean damageBuildings) {
+            this(id, weights, spareCivilians, captureCivilians, damageBuildings, DoctrineThresholds.DEFAULT, List.of());
+        }
+
+        public int weight(String key) {
+            return weights.getOrDefault(key, 0);
+        }
+    }
 
     public record MissionDef(ResourceLocation id, Conflict.MissionType type, List<Stack> equipment, int difficulty, int detection, long prepareTicks,
                              long deadlineTicks, Conflict.EventClass eventClass) { }
@@ -159,6 +186,9 @@ public final class RealmDefinitions extends SimplePreparableReloadListener<Realm
 
     public void clear() {
         pending = null;
+        active = Snapshot.EMPTY;
+        Authority.install(Map.of());
+        dev.otectus.mcakingdoms.realm.world.Valuation.install(Map.of());
     }
 
     /** Parses and validates every family; problems name the file and the field. Public for the example-pack tests. */
@@ -184,7 +214,8 @@ public final class RealmDefinitions extends SimplePreparableReloadListener<Realm
                     if (!entry.getValue().isJsonObject()) throw new IllegalArgumentException("root must be a JSON object " + DefinitionProblems.found(entry.getValue()));
                     JsonObject json = entry.getValue().getAsJsonObject();
                     int schema = json.has("schema") ? json.get("schema").getAsInt() : 1;
-                    if (schema != 1) throw new IllegalArgumentException("unsupported schema " + schema);
+                    boolean validSchema = schema == 1 || (schema == 2 && "ruler_doctrines".equals(family.getKey()));
+                    if (!validSchema) throw new IllegalArgumentException("unsupported schema " + schema);
                     switch (family.getKey()) {
                         case "production_chains" -> chains.put(id, chain(id, json));
                         case "building_plans" -> plans.put(id, plan(id, json));
@@ -192,8 +223,8 @@ public final class RealmDefinitions extends SimplePreparableReloadListener<Realm
                         case "realm_seeds" -> seeds.put(id, seed(id, json));
                         case "official_roles" -> { var r = role(json); roles.put(r.getKey(), r.getValue()); }
                         case "commodity_values" -> { for (var v : json.getAsJsonObject("values").entrySet()) { long h = Math.round(v.getValue().getAsDouble() * 100); range(h, 0, 10_000_000, "values." + v.getKey()); values.put(v.getKey(), h); } }
-                        case "ruler_doctrines" -> rulers.put(id, doctrine(id, json));
-                        case "military_doctrines" -> military.put(id, doctrine(id, json));
+                        case "ruler_doctrines" -> rulers.put(id, doctrine(id, json, true));
+                        case "military_doctrines" -> military.put(id, doctrine(id, json, false));
                         case "covert_missions" -> missions.put(id, mission(id, json));
                         case "domain_quest_templates" -> jobs.put(id, job(id, json));
                         case "vassal_charters" -> charters.put(id, charter(id, json));
@@ -440,15 +471,57 @@ public final class RealmDefinitions extends SimplePreparableReloadListener<Realm
         return Map.entry(role, new Authority.RoleTerms(powers, lng(json, "daily_limit", 0, -1, 1_000_000), List.copyOf(legacy)));
     }
 
-    static Doctrine doctrine(ResourceLocation id, JsonObject json) {
+    private static final Set<String> RULER_DOCTRINE_FIELDS = Set.of(
+            "schema", "weights", "thresholds", "personalities", "spare_civilians", "capture_civilians", "damage_buildings");
+    private static final Set<String> DOCTRINE_THRESHOLD_FIELDS = Set.of(
+            "food_import_days", "relief_grievance", "relief_legitimacy",
+            "war_ambition", "war_martial", "war_food_days", "demobilize_weariness", "target_strength_ratio");
+
+    static Doctrine doctrine(ResourceLocation id, JsonObject json, boolean ruler) {
+        if (ruler) {
+            for (String key : json.keySet()) {
+                if (!RULER_DOCTRINE_FIELDS.contains(key)) {
+                    throw new IllegalArgumentException("unknown ruler_doctrines field '" + key + "'");
+                }
+            }
+        }
         Map<String, Integer> weights = new LinkedHashMap<>();
         if (json.has("weights")) for (var e : json.getAsJsonObject("weights").entrySet()) {
             int w = e.getValue().getAsInt();
             range(w, -100, 100, "weights." + e.getKey());
-            weights.put(e.getKey(), w);
+            weights.put(e.getKey(), ruler ? Math.max(-40, Math.min(40, w)) : w);
+        }
+        DoctrineThresholds thresholds = DoctrineThresholds.DEFAULT;
+        if (json.has("thresholds")) {
+            JsonObject t = json.getAsJsonObject("thresholds");
+            for (String key : t.keySet()) {
+                if (!DOCTRINE_THRESHOLD_FIELDS.contains(key)) {
+                    throw new IllegalArgumentException("unknown thresholds field '" + key + "'");
+                }
+            }
+            double foodImport = t.has("food_import_days") ? t.get("food_import_days").getAsDouble() : 2.0;
+            int reliefGriev = integer(t, "relief_grievance", 55, 0, 100);
+            int reliefLegit = integer(t, "relief_legitimacy", 45, 0, 100);
+            int warAmb = integer(t, "war_ambition", 65, 0, 100);
+            int warMar = integer(t, "war_martial", 55, 0, 100);
+            double warFood = t.has("war_food_days") ? t.get("war_food_days").getAsDouble() : 4.0;
+            int demobWear = integer(t, "demobilize_weariness", 60, 0, 100);
+            double ratio = t.has("target_strength_ratio") ? t.get("target_strength_ratio").getAsDouble() : 2.0;
+            if (foodImport < 0.0 || foodImport > 30.0) throw new IllegalArgumentException("thresholds.food_import_days must be 0..30");
+            if (warFood < 0.0 || warFood > 30.0) throw new IllegalArgumentException("thresholds.war_food_days must be 0..30");
+            if (ratio < 0.5 || ratio > 10.0) throw new IllegalArgumentException("thresholds.target_strength_ratio must be 0.5..10.0");
+            thresholds = new DoctrineThresholds(foodImport, reliefGriev, reliefLegit, warAmb, warMar, warFood, demobWear, ratio);
+        }
+        List<String> personalities = new ArrayList<>();
+        if (json.has("personalities")) {
+            for (JsonElement e : json.getAsJsonArray("personalities")) {
+                personalities.add(e.getAsString());
+            }
         }
         return new Doctrine(id, Map.copyOf(weights), !json.has("spare_civilians") || json.get("spare_civilians").getAsBoolean(),
-                json.has("capture_civilians") && json.get("capture_civilians").getAsBoolean(), json.has("damage_buildings") && json.get("damage_buildings").getAsBoolean());
+                json.has("capture_civilians") && json.get("capture_civilians").getAsBoolean(),
+                json.has("damage_buildings") && json.get("damage_buildings").getAsBoolean(),
+                thresholds, List.copyOf(personalities));
     }
 
     static MissionDef mission(ResourceLocation id, JsonObject json) {

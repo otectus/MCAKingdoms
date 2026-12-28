@@ -38,6 +38,7 @@ public final class PinnedTask {
         @SubscribeEvent
         public static void layers(RegisterGuiLayersEvent event) {
             event.registerAboveAll(ResourceLocation.fromNamespaceAndPath("mcakingdoms", "pinned_task"), (g, deltaTracker) -> {
+                if (KingdomsPresentationHooks.isPinnedHudSuppressed()) return;
                 var minecraft = Minecraft.getInstance();
                 var pinned = ClientState.get().pinnedTask();
                 if (pinned.isEmpty() || minecraft.options.hideGui || minecraft.screen != null || minecraft.player == null || minecraft.getDebugOverlay().showDebugScreen()) return;

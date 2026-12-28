@@ -1,0 +1,16 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="mcakingdoms_client_test"
+version="0.6.3"
+displayName="MCA: Kingdoms Client Test Harness"
+description="Opt-in client UI verification harness for NeoForge 1.21.1 (never shipped in release jars)."
+
+[[dependencies.mcakingdoms_client_test]]
+modId="mcakingdoms"
+type="required"
+versionRange="[0.6,)"
+ordering="AFTER"
+side="CLIENT"

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "personalities": [
+    "mca:anxious",
+    "mca:sensitive"
+  ],
+  "ambition": -5,
+  "martial": -10,
+  "generosity": 0,
+  "caution": 15,
+  "promise_keeping": 5
+}

@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "event": "mcakingdoms:tax_paid_on_time",
+  "delta": 2,
+  "recipient": "actor",
+  "kingdom": "settlement",
+  "daily_limit": 4,
+  "description": "standing.mcakingdoms.tax_paid"
+}

@@ -28,6 +28,9 @@ public record TownsteadCivicRequestPacket(long requestId, ResourceLocation dimen
     }
 
     public static TownsteadCivicRequestPacket decode(FriendlyByteBuf buffer) {
-        return new TownsteadCivicRequestPacket(buffer.readVarLong(), buffer.readResourceLocation(), buffer.readVarInt());
+        long reqId = buffer.readVarLong();
+        ResourceLocation dim = ResourceLocation.tryParse(buffer.readUtf(128));
+        if (dim == null) throw new IllegalArgumentException("Invalid civic dimension ResourceLocation");
+        return new TownsteadCivicRequestPacket(reqId, dim, buffer.readVarInt());
     }
 }

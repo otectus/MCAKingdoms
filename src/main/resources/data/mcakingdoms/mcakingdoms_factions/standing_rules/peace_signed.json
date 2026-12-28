@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "event": "mcakingdoms:peace_signed",
+  "delta": 25,
+  "recipient": "actor",
+  "kingdom": "target",
+  "daily_limit": 25,
+  "description": "standing.mcakingdoms.peace_signed"
+}

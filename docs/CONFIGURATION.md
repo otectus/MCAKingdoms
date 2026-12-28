@@ -1,6 +1,6 @@
 # Configuration Reference
 
-MCA: Kingdoms creates **nine TOML files** inside the instance's `config/` directory in the full build (`mcakingdoms-0.6.2.jar`) or **eight TOML files** in `mcakingdoms-0.6.2-standalone.jar` (which excludes Living Realms and omits `mcakingdoms-realms-common.toml`): eight (or seven) **common** files (authoritative on the server, and on the integrated server in single-player) plus one **client** file (`mcakingdoms-client.toml`).
+MCA: Kingdoms creates **nine TOML files** inside the instance's `config/` directory in the full build (`mcakingdoms-0.7.0.jar`) or **eight TOML files** in `mcakingdoms-0.7.0-standalone.jar` (which excludes Living Realms and omits `mcakingdoms-realms-common.toml`): eight (or seven) **common** files (authoritative on the server, and on the integrated server in single-player) plus one **client** file (`mcakingdoms-client.toml`).
 
 > [!TIP]
 > **Modpacks & Dedicated Servers:** Put pre-configured common files in your instance's `config/` folder (or `defaultconfigs/` if your pack tools synchronize `config/` defaults). Never copy `mcakingdoms-client-state.json`—that file holds each player's personal bookmarks and history.
@@ -15,13 +15,13 @@ Forge and NeoForge watch all TOML files and reload saved edits automatically:
 
 **Units:** Durations are in **game ticks** (`20` ticks = `1` second at full TPS; `24,000` ticks = `1` Minecraft day = `20` real minutes). Distances are in **blocks** unless noted as **chunks** (`16` blocks).
 
-Inspect live switches and effective settings anytime via **Server health** (`K`), **Features on this server** (players), or `/kingdoms health`. Also see [Configuration Presets](presets/README.md) for peaceful and warfare example setups.
+Inspect live switches and effective settings anytime via **Server rules** (`K` → Rules / `/kingdoms rules [topic]`), **Server health** (`K` / `/kingdoms health`), or **Features on this server** (players). Operators also receive automatic configuration warnings in `/kingdoms health` when conflicting or high-impact settings are combined (capital transfer vs capital protection, `fieldMode = ALL`, `realmArmies = NATIVE` while native warfare is off, `annexation = OCCUPATION` with offline loss disabled, `maxCompanySize > professionalPoolPerTown`, or an unknown `dynasty.defaultLaw`). Also see [Configuration Presets](presets/README.md) for peaceful and warfare example setups.
 
 ---
 
-## `mcakingdoms-common.toml` *(49 keys)*
+## `mcakingdoms-common.toml` *(60 keys)*
 
-Connected Homelands (`[territory]`), core settlement recognition, civic identity, founding, Capitals interop, heraldry, dynasty, settlement development, Waystones timing, and conversational governance (`[conversation]`).
+Connected Homelands (`[territory]`), core settlement recognition, civic identity, founding & survival interregnum recovery, Capitals interop, heraldry, dynasty, settlement development, Waystones timing, conversational governance (`[conversation]`), and villager political feelings (`[immersion]`).
 
 ### `[territory]`
 
@@ -52,13 +52,19 @@ Connected Homelands (`[territory]`), core settlement recognition, civic identity
 | `poiSurfaceOnly` | `true` | `true` / `false` | `live` | Ignore POI clusters whose mean height is >24 blocks below the surface |
 | `candidateOverlapFraction` | `0.5` | `0.1`–`1.0` | `live` | Spatial fallback only: share of smaller bounds that two settlements must overlap to match |
 
-### `[politics]`
+### `[politics]` *(9 keys)*
 
 | Key | Default | Range / Allowed | Applies | Effect |
 | --- | --- | --- | --- | --- |
 | `openFounding` | `true` | `true` / `false` | `live` | Allow a player with a verified civic residence in an ungoverned kingdom to found its government with themselves as leader |
 | `politicalNotices` | `true` | `true` / `false` | `live` | Send committed foundings, accessions, vacancies, and death memorials to players who opted in |
 | `officeBadges` | `true` | `true` / `false` | `live` | Send public office lines for holders tracked by nearby clients |
+| `electorateScope` | `REGISTERED` | `REGISTERED`, `ONLINE` | `live` | Who may vote in resident elections (`REGISTERED`: active registered residents; `ONLINE`: connected residents when voting opens) |
+| `electorateActivityDays` | `14` | `1`–`365` | `live` | Real days within which a registered resident must have logged in to count as an eligible voter under `REGISTERED` |
+| `offerExpiryTicks` | `72000` | `1200`–`2400000` | `live` | Ticks office offers, drafts, and local assignments wait for an answer (`72000` = 3 game days) |
+| `agreementProposalTicks` | `720000` | `24000`–`7200000` | `live` | Ticks a proposed inter-kingdom agreement stays open (`720000` = 30 game days) |
+| `interregnumRecovery` | `COUNCIL_THEN_ELECTION` | `COUNCIL_THEN_ELECTION`, `OPERATOR_ONLY` | `live` | How a native-crown kingdom without a lawful successor recovers a leader (`COUNCIL_THEN_ELECTION` survival recovery vs. `OPERATOR_ONLY`) |
+| `interregnumGraceTicks` | `72000` | `0`–`2400000` | `live` | Ticks the throne stays empty after mourning before automatic interregnum recovery begins (`72000` = 3 game days) |
 
 ### `[civicIdentity]`
 
@@ -87,6 +93,7 @@ Connected Homelands (`[territory]`), core settlement recognition, civic identity
 | `dynasty.mourningTicks` | `24000` | `0`–`2400000` | `live` | Ticks a kingdom mourns a deceased ruler (`0` disables) |
 | `dynasty.claimCooldownTicks` | `24000` | `0`–`2400000` | `live` | Ticks before a player can appeal the same decided claim kind (`0` disables) |
 | `dynasty.announcements` | `true` | `true` / `false` | `live` | Notify connected officials when succession laws change or cases open/wait |
+| `dynasty.defaultLaw` | `"mcakingdoms:designated_then_lineage"` | Loaded succession law ID | `live` | Succession law assigned to newly founded governments (existing saved governments keep their saved law; unknown IDs fall back to `mcakingdoms:manual_only`) |
 
 ### `[development]` & `[waystones]`
 
@@ -115,12 +122,21 @@ Server-authoritative controls for the conversational governance bridge (`Kingdom
 | `npcClericalDuties` | `true` | `true` / `false` | `live` | Enables bounded clerical maintenance by NPC officials (Registrar, Reeve of Works, Speaker for the Commons, Herald) |
 | `publicConcernIntervalTicks` | `2400` | `200`–`72000` | `live` | Ticks between bounded public-concern evaluation passes per settlement |
 | `civilianNpcResponses` | `true` | `true` / `false` | `live` | Allows governments whose charter opted into civilian NPC responses to evaluate incoming recognition and eligible nonmilitary accords |
+| `stewardReminderTicks` | `12000` | `1200`–`168000` | `live` | Shortest time in ticks between steward reminders on the same subject (`12000` = half a game day) |
+
+### `[immersion]` *(3 keys — `0.7.0`)*
+
+| Key | Default | Range / Allowed | Applies | Effect |
+| --- | --- | --- | --- | --- |
+| `villagerFeelings` | `true` | `true` / `false` | `live` | Let villagers' MCA hearts and personality temperaments (`mcakingdoms/temperaments/*.json`) apply a small read-only modifier on petitions, NPC elections, court offers, and dialogue (never affects permissions, taxes, punishments, or inheritance) |
+| `feelingsStrength` | `1.0` | `0.0`–`2.0` | `live` | Multiplier on villager feeling strength (`0.0` disables; final modifier is always bounded to `±20`) |
+| `mcaHeartsFromGovernance` | `false` | `true` / `false` | `live` | Opt-in: allow good governance (resolved petitions or rescued residents) to raise a villager's MCA hearts by at most `+3` per day (never removes hearts) |
 
 ---
 
-## `mcakingdoms-client.toml` *(14 keys — Client Only)*
+## `mcakingdoms-client.toml` *(15 keys — Client Only)*
 
-Editable in `config/mcakingdoms-client.toml` or via **Kingdom Tasks → Settings** (`mcakingdoms-client-state.json` separately holds bookmarks/favourites/recents).
+Editable in `config/mcakingdoms-client.toml` or via the 4-tab **Kingdom Hub → Settings** screen (`Arrival`, `News`, `Help`, `Badges`; `mcakingdoms-client-state.json` separately holds bookmarks/favourites/recents).
 
 | Section & Key | Default | Range / Allowed | Effect |
 | --- | --- | --- | --- |
@@ -129,15 +145,16 @@ Editable in `config/mcakingdoms-client.toml` or via **Kingdom Tasks → Settings
 | `entryOverlay.kingdomBordersOnly` | `false` | `true` / `false` | Show title only when crossing into a different kingdom |
 | `entryOverlay.durationTicks` | `80` | `20`–`400` | Entry title display duration in client ticks |
 | `entryOverlay.y` | `54` | `0`–`1000` | Vertical screen offset in pixels from top |
-| `onboarding.showIntro` | `true` | `true` / `false` | Show intro paragraph at top of Kingdom Tasks start view |
-| `tasks.openTo` | `START` | `START`, `ALL_TASKS` | Screen opened by the Kingdom Tasks key (`K`) |
+| `onboarding.showIntro` | `true` | `true` / `false` | Show intro paragraph at top of Kingdom Hub start view |
+| `tasks.openTo` | `START` | `START`, `ALL_TASKS` | Screen opened by the Kingdom Hub key (`K`) |
 | `guide.reducedMotion` | `false` | `true` / `false` | Stop cycling multi-item recipe ingredients in Book of Kingdoms |
 | `politics.notices` | `OFF` | `OFF`, `CHAT`, `BANNER` | Display server-sent political notices (`OFF`, chat line, or silent banner + chat) |
 | `politics.officeBadges` | `true` | `true` / `false` | Show office badge line above nearby public officials |
 | `politics.officeBadgeDistance` | `16` | `4`–`48` | Render distance in blocks for office badges |
-| `politics.stewardGuidance` | `IN_PERSON` | `IN_PERSON`, `LETTERS_ONLY`, `QUIET` | How Steward Briefings are delivered (`IN_PERSON` NPC approach with letter fallback, `LETTERS_ONLY`, or `QUIET` manual Journal only) |
-| `fieldHud.quietMode` | `false` | `true` / `false` | Hide the compact Field Command HUD plaque while keeping chat/War Room notices |
-| `realms.ambientNotices` | `true` | `true` / `false` | Show throttled Living Realms local notices (food shortages, public jobs, alerts) in chat |
+| `politics.stewardGuidance` | `IN_PERSON` | `IN_PERSON`, `LETTERS_ONLY`, `QUIET` | Local Steward style preference (`IN_PERSON` NPC approach with letter fallback, `LETTERS_ONLY`, or `QUIET` manual Journal only) |
+| `fieldHud.quietMode` | `false` | `true` / `false` | Hide the compact Field Command status HUD plaque (`Show field status: Hidden`) while keeping chat/War Room notices |
+| `realms.ambientNotices` | `true` | `true` / `false` | Show throttled Living Realms local notices (`Village news`: food shortages, public jobs, alerts) in chat |
+| `notices.minimumImportance` | `ROUTINE` | `ROUTINE`, `NOTABLE`, `URGENT` | Minimum importance for optional on-screen political/village news (legal bills, warrants, elections, and pending answers always appear, and Journal keeps all) |
 
 ---
 
@@ -172,9 +189,9 @@ Kingdom standing and optional **MCA Reputation** sync (`live`):
 
 ---
 
-## `mcakingdoms-warfare-common.toml` *(13 `[political_warfare]` keys + 18 Native Warfare keys = 31 keys)*
+## `mcakingdoms-warfare-common.toml` *(14 `[political_warfare]` keys + 33 Native Warfare keys = 47 keys)*
 
-### `[political_warfare]` *(13 keys — `live` unless noted)*
+### `[political_warfare]` *(14 keys — `live` unless noted)*
 
 | Key | Default | Range | Effect |
 | --- | --- | --- | --- |
@@ -191,11 +208,12 @@ Kingdom standing and optional **MCA Reputation** sync (`live`):
 | `unitsPerCommander` | `16` | `1`–`64` | Maximum simultaneously deployed legacy recruits per player |
 | `reconcileInterval` | `100` | `20`–`1200` | Ticks between bounded state reconciliation batches |
 | `claimsPerBatch` | `8` | `1`–`32` | Control records and campaigns checked per reconciliation batch |
+| `recordRetentionDays` | `30` | `1`–`365` | Game days finished Recruits campaigns, accords, and unreferenced receipts remain in detail before archiving |
 
-### `[warfare_presets]`, `[native_warfare]`, and `[warfare_policy]`
+### `[warfare_presets]`, `[native_warfare]`, `[warfare_companies]`, `[warfare_timing]`, `[warfare_outcomes]`, and `[warfare_policy]`
 
 > [!NOTE]
-> The `[warfare_presets]`, `[native_warfare]`, `[warfare_policy]`, and `[warfare_limits]` sections apply on **both** **Forge `1.20.1`** and **NeoForge `1.21.1`**.
+> The `[warfare_presets]`, `[native_warfare]`, `[warfare_companies]`, `[warfare_timing]`, `[warfare_outcomes]`, `[warfare_policy]`, and `[warfare_limits]` sections apply on **both** **Forge `1.20.1`** and **NeoForge `1.21.1`**.
 
 Precedence: **Server prohibitions & legal vetoes** win first, then **explicit world choices**, then **preset defaults**, then **datapack tuning**. Existing restrictive choices survive upgrade; disabling Living Realms `[startup].enabled` never disables native warfare.
 
@@ -207,6 +225,20 @@ Precedence: **Server prohibitions & legal vetoes** win first, then **explicit wo
 | `native_warfare.useCivicBridgeIfAvailable` | `true` | `true` / `false` | `live` | Reuse Living Realms sovereignty/residents/supplies when active |
 | `native_warfare.foundingProtectionDays` | `3` | `0`–`30` | `live` | Simulation days (`24000` ticks/day) newly enrolled towns are shielded from offensive wars & annexation |
 | `native_warfare.allowTemporaryFieldworks` | `true` | `true` / `false` | `live` | Allow journaled reversible siege fieldworks restored on termination |
+| `native_warfare.realmArmies` | `AUTO` | `AUTO`, `NATIVE`, `REALMS` | `live` | Executor for wars started by Living Realms (`AUTO`: Native Warfare on fresh worlds, Realms on older upgraded worlds; `NATIVE`: force Native Warfare; `REALMS`: keep legacy realm armies) |
+| `warfare_companies.companiesPerTown` | `2` | `0`–`8` | `live` | Maximum companies one settlement can maintain |
+| `warfare_companies.maxCompanySize` | `16` | `4`–`64` | `live` | Maximum soldiers in a newly raised company (existing larger companies remain intact) |
+| `warfare_companies.raiseCostPerSoldier` | `2` | `0`–`100` | `live` | Cost in service credits (or realm money when Living Realms funds it) to equip each new soldier |
+| `warfare_companies.nutritionPerSoldierDay` | `6` | `0`–`20` | `live` | Food consumed per soldier per day on campaign (home duty uses half; `0` disables soldier hunger) |
+| `warfare_companies.raiseCooldownDays` | `3` | `0`–`30` | `live` | Game days before the same settlement can raise another company (waived after disbanding without fighting) |
+| `warfare_timing.demandWindowTicks` | `24000` | `1200`–`168000` | `live` | Ticks to answer a diplomatic demand before it may escalate to war (`FRONTIER` uses half) |
+| `warfare_timing.noticeTicks` | `12000` | `1200`–`168000` | `live` | Warning ticks between declaring a Native Warfare war and the first attack |
+| `warfare_timing.warDurationDays` | `7` | `1`–`60` | `live` | Maximum active period of a Native Warfare war in game days |
+| `warfare_timing.ceasefireTicks` | `12000` | `1200`–`168000` | `live` | Ticks for both sides to ratify peace terms after fighting stops before default terms apply |
+| `warfare_timing.truceDays` | `3` | `1`–`60` | `live` | Peace truce period in game days after a war concludes |
+| `warfare_timing.warCooldownDays` | `10` | `0`–`200` | `live` | Minimum game days before the same NPC power can initiate another war (adjusted by preset) |
+| `warfare_outcomes.occupationDays` | `5` | `1`–`60` | `live` | Maximum game days a captured settlement stays occupied (shared by Native Warfare and Living Realms) |
+| `warfare_outcomes.annexation` | `TREATY` | `NEVER`, `TREATY`, `OCCUPATION` | `live` | How territory may change hands (`NEVER`, signed `TREATY`, or completed `OCCUPATION`; capital and offline protections always win) |
 | `warfare_policy.allowPvpWarfare` | `false` | `true` / `false` | `live` | Affirmative opt-in for voluntary enlisted PvP warfare (requires server PvP enabled) |
 | `warfare_policy.allowCapitalTransfer` | `false` | `true` / `false` | `live` | Affirmative opt-in allowing capital transfer when `protectCapitals = false` |
 | `warfare_policy.allowOfflineTerritorialLoss` | `false` | `true` / `false` | `live` | Affirmative opt-in allowing offline territorial loss after grace expiry |
@@ -214,7 +246,7 @@ Precedence: **Server prohibitions & legal vetoes** win first, then **explicit wo
 | `warfare_policy.allowCivilianCapture` | `false` | `true` / `false` | `live` | Affirmative opt-in for identity-preserving non-combatant capture/detention |
 | `warfare_policy.casualtyMode` | `REVERSIBLE_WOUNDS_FIRST` | `REVERSIBLE_WOUNDS_FIRST`, `BALANCED`, `LETHAL` | `live` | Soldier casualty handling (`REVERSIBLE_WOUNDS_FIRST` favors retreat and convalescence) |
 
-### `[warfare_limits]` *(6 keys)*
+### `[warfare_limits]` *(7 keys)*
 
 | Key | Default | Range | Applies | Effect |
 | --- | --- | --- | --- | --- |
@@ -224,6 +256,7 @@ Precedence: **Server prohibitions & legal vetoes** win first, then **explicit wo
 | `professionalPoolPerTown` | `24` | `0`–`128` | `live` | Cap on native standing-garrison professionals per settled town |
 | `civilianFloorReserve` | `4` | `0`–`64` | `live` | Minimum adult residents retained for civilian life when levying or recruiting |
 | `maxPacketRatePerSec` | `10` | `1`–`60` | `live` | Maximum War Room / Field Command packets processed per player per second |
+| `maxConcurrentNpcWars` | `3` | `0`–`32` | `live` | Maximum NPC-initiated Native Warfare wars running simultaneously (`0` stops new NPC-started wars) |
 
 ---
 
@@ -241,7 +274,7 @@ Root-level keys (no section; `live`). Worlds still require explicit operator opt
 
 ---
 
-## `mcakingdoms-integrations-common.toml` *(59 keys)*
+## `mcakingdoms-integrations-common.toml` *(62 keys)*
 
 ### `[kingdomGating]` *(2 keys)*
 
@@ -281,13 +314,15 @@ Active only with **Recruits `1.15.2`** and the audited **Recruits: Living Villag
 | `matchDistance` | `48` | `0`–`256` | Anchor distance (blocks) to match an existing Overworld settlement |
 | `allowUnprotectedResidents` | `false` | `true` / `false` *(start)* | Allow starting a world with integrated residents even when protection hooks are inactive |
 
-### `[compat]` & Subsections *(33 keys — `live`)*
+### `[compat]` & Subsections *(32 keys — `live`)*
 
 | Key | Default | Range / Allowed | Effect |
 | --- | --- | --- | --- |
 | `enableWaystonesCompat` | `true` | `true` / `false` | Master switch for Waystones integration |
 | `enableMillenaireCompat` | `true` | `true` / `false` | Master switch for Millénaire settlement resolution |
 | `enableMinecoloniesCompat` | `true` | `true` / `false` | Master switch for MineColonies settlement resolution |
+| `enableValarianCompat` | `true` | `true` / `false` | *(0.7.0)* Read-only Valarian Conquest (`4.2.2`) faction structure presentation (`mcakingdoms_compat/valarian_factions/*.json`); never mutates entities, AI, claims, or cultural kingdoms |
+| `enableWarringNationsCompat` | `true` | `true` / `false` | *(0.7.0, NeoForge 1.21.1 only)* Read-only Warring Nations (`4.0.0`) public API political/claim context overlay (`ExternalPoliticalApi`); no-op on Forge `1.20.1`, never mutates nations, FTB claims, or native crowns |
 | `enableMapMarkers` | `true` | `true` / `false` | Enable Moonlight, JourneyMap, and Surveyor/Antique Atlas markers |
 | `enableQuestTriggers` | `true` | `true` / `false` | Enable `mcakingdoms:kingdoms_event` advancement criterion |
 | `enableModdedVillageTag` | `true` | `true` / `false` | Include `#mcakingdoms:settlement_structures` in village discovery |
@@ -314,10 +349,16 @@ Active only with **Recruits `1.15.2`** and the audited **Recruits: Living Villag
 | `minecolonies.arrivalBanner` | `ALWAYS` | `ALWAYS`, `FIRST_VISIT`, `NEVER` | Arrival banner frequency in MineColonies colonies |
 | `minecolonies.affiliateByOwnerResidence` | `true` | `true` / `false` | Affiliate unpledged colonies with their owner's civic residence kingdom |
 | `minecolonies.allowDeclaredAffiliation` | `true` | `true` / `false` | Allow **Pledge a colony** task |
-| `mcaBlueprint.enabled` | `true` | `true` / `false` | Enable scoped Kingdoms office/regency recognition on linked MCA Blueprint screens and server rule checks |
-| `mcaBlueprint.strictLocalOwnership` | `false` | `true` / `false` | Require explicit local settlement ownership before syncing Blueprint rank recognition |
-| `mcaBlueprint.allowNativeMayor` | `true` | `true` / `false` | Allow native MCA mayors to retain Blueprint authority alongside synced Kingdoms offices |
-| `mcaBlueprint.officeRanks` | `["mcakingdoms:leader=MONARCH", "mcakingdoms:chancellor=NOBLE", "mcakingdoms:local_steward=NOBLE"]` | list of `officeId=MCA_RANK` | Maps Kingdoms offices to temporary scoped MCA Blueprint rank equivalents |
+| `valarian.suppressNativeRecognition` | `true` | `true` / `false` | *(0.7.0)* Suppress automatic MCA: Kingdoms settlements inside Valarian Conquest strongholds, castles, outposts, and villages |
+
+### `[mcaBlueprint]` *(4 keys — `live`)*
+
+| Key | Default | Range / Allowed | Effect |
+| --- | --- | --- | --- |
+| `enabled` | `true` | `true` / `false` | Enable scoped Kingdoms office/regency recognition on linked MCA Blueprint screens and server rule checks |
+| `strictLocalOwnership` | `false` | `true` / `false` | Require explicit local settlement ownership before syncing Blueprint rank recognition |
+| `allowNativeMayor` | `true` | `true` / `false` | Allow native MCA mayors to retain Blueprint authority alongside synced Kingdoms offices |
+| `officeRanks` | `["mcakingdoms:leader=MONARCH", "mcakingdoms:chancellor=NOBLE", "mcakingdoms:local_steward=NOBLE"]` | list of `officeId=MCA_RANK` | Maps Kingdoms offices to temporary scoped MCA Blueprint rank equivalents |
 
 ---
 
@@ -351,9 +392,9 @@ Section `[townstead]`:
 
 ---
 
-## `mcakingdoms-realms-common.toml` *(51 keys — Full edition only)*
+## `mcakingdoms-realms-common.toml` *(64 keys — Full edition only)*
 
-Settings for **Living Realms (omitted in `mcakingdoms-0.6.2-standalone.jar`)**. Turning a system off stops new dependent work while keeping payments, appeals, release, refunds, and cancellations functional.
+Settings for **Living Realms (omitted in `mcakingdoms-0.7.0-standalone.jar`)**. Turning a system off stops new dependent work while keeping payments, appeals, release, refunds, and cancellations functional.
 
 | Section & Key | Default | Range / Allowed | Effect |
 | --- | --- | --- | --- |
@@ -365,14 +406,20 @@ Settings for **Living Realms (omitted in `mcakingdoms-0.6.2-standalone.jar`)**. 
 | `economy.configuredCurrencyId` | `"mcakingdoms:configured"` | String | Stable currency ID (change if denominations change value) |
 | `economy.newWorldTreasurySeed` | `16` | `0`–`10000` | One-time starting treasury for new realms in new worlds |
 | `economy.storeSlots` | `54` | `9`–`270` | Slots per storehouse |
+| `economy.npcFoodPurchases` | `ASK` | `ASK`, `NEVER`, `ALLOW` | Whether hungry NPC realms may buy food from player-led settlements (`ASK`: propose 2-day offer; `NEVER`: never buy from player sellers; `ALLOW`: automatic sale retaining `essentialReserveDays + 4` days reserve) |
 | `production.enabled` | `true` | `true` / `false` | Run physical settlement production chains |
 | `production.cyclesPerPass` | `12` | `1`–`256` | Production cycles executed per pass server-wide |
 | `production.surveyRadius` | `48` | `16`–`128` | Max radius from anchor for resource site surveys (loaded chunks only) |
+| `production.quarryMode` | `NATURAL` | `NATURAL`, `DESIGNATED`, `OFF` | Where villagers may dig stone/ore (`NATURAL`: natural outcrops away from builds; `DESIGNATED`: marked worksites only; `OFF`) |
+| `production.fieldMode` | `VILLAGE` | `VILLAGE`, `DESIGNATED`, `ALL`, `OFF` | Which crops villagers may harvest (`VILLAGE`: village/realm/MCA/Townstead fields; `DESIGNATED`: marked worksites only; `ALL`: includes player fields; `OFF`) |
+| `production.buildClearance` | `6` | `0`–`16` | Minimum clearance in blocks kept between gathering work and `#mcakingdoms:constructed` builds/structures (`0` disables clearance check) |
+| `production.trackPlacedBlocks` | `true` | `true` / `false` | Track player-placed stone, ore, logs, and crops per dimension near settlements so villagers leave them untouched |
 | `population.needs` | `true` | `true` / `false` | Simulate food/water needs when Townstead is absent |
 | `population.deprivationProtection` | `true` | `true` / `false` | Cancel starvation/thirst damage for managed people, soldiers, and captives |
 | `population.immigrantsPerTenDays` | `2` | `0`–`16` | Max generated newcomers per 10 days (requires free beds and food) |
 | `population.essentialReserveDays` | `2` | `0`–`30` | Days of food kept in reserve by ruler plans |
 | `population.civilianFloorPercent` | `60` | `20`–`95` | Minimum % of adults kept in civilian work when mustering |
+| `population.grievanceDecayPerDay` | `2` | `0`–`20` | Daily decay of old grievances once their cause has stopped (`0` disables automatic decay) |
 | `fiscal.enabled` | `true` | `true` / `false` | Enable new tax assessments and collection |
 | `fiscal.productionLevyBp` | `1000` | `0`–`9000` | Default NPC production levy in basis points (`1000` = `10%`) |
 | `fiscal.tradeTaxBp` | `500` | `0`–`9000` | Default NPC trade tax in basis points (`5%`) |
@@ -392,7 +439,11 @@ Settings for **Living Realms (omitted in `mcakingdoms-0.6.2-standalone.jar`)**. 
 | `law.crimeEnforcement` | `true` | `true` / `false` | Let MCA: Crime `0.8.2+` guards execute realm tax warrants |
 | `law.questContracts` | `true` | `true` / `false` | Place item-delivery realm jobs into MCA Quests `1.9.1+` journal |
 | `law.arrestRange` | `16` | `4`–`64` | Blocks within which a guard challenges a wanted player to surrender |
+| `law.custodyHistoryDays` | `30` | `1`–`365` | Days finished detention records are kept before pruning (open cases and stored belongings are never removed) |
+| `law.playerRansom` | `true` | `true` / `false` | Allow players to pay ransom to free eligible captives (existing payments still finish when `false`) |
+| `law.covertConsequences` | `true` | `true` / `false` | Apply warrants, lost standing, and diplomatic consequences to exposed covert agents |
 | `diplomacy.vassalDepth` | `3` | `1`–`6` | Maximum acyclic liege-vassal chain depth |
+| `diplomacy.tributeArrearsLimit` | `3` | `1`–`12` | Missed tribute periods (excluding verified food hardship) before the overlord may demand settlement |
 | `warfare.armies` | `true` | `true` / `false` | Enable realm armies of equipped adult residents |
 | `warfare.civilianCapture` | `false` | `true` / `false` | Allow admitted battles to capture civilians (identity kept) |
 | `warfare.propertyDamage` | `false` | `true` / `false` | Allow admitted battles to damage eligible buildings (journaled) |
@@ -402,7 +453,10 @@ Settings for **Living Realms (omitted in `mcakingdoms-0.6.2-standalone.jar`)**. 
 | `events.admissionRadius` | `192` | `32`–`512` | Blocks within which an affiliated player admits a major event |
 | `events.ticketMinutes` | `12` | `1`–`60` | Max minutes an admitted event keeps its area chunk-ticketed after player exit |
 | `rulers.planner` | `true` | `true` / `false` | Allow autonomous NPC ruler governance |
+| `rulers.uprisings` | `true` | `true` / `false` | Allow badly treated settlements to rise up (turning off ends open uprisings without a winner) |
 | `rulers.thinkInterval` | `6000` | `1200`–`48000` | Simulation ticks between decisions per NPC ruler |
+| `rulers.targetPlayers` | `PROVOKED` | `NEVER`, `PROVOKED`, `ALWAYS` | When NPC rulers may start wars against player-led realms (`PROVOKED`: recorded attack, breach, or unpaid demand in last 30 days) |
+| `rulers.warCooldownDays` | `20` | `1`–`200` | Minimum game days between wars started by the same NPC ruler (realm armies) |
 | `budgets.schedulerInterval` | `20` | `5`–`200` | Ticks between Living Realms scheduler passes |
 | `budgets.settlementsPerPass` | `4` | `1`–`64` | Round-robin settlements processed per pass |
 | `budgets.fiscalPerPass` | `16` | `1`–`256` | Taxpayers and cases processed per pass |

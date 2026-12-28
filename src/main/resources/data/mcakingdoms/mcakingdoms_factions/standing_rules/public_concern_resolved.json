@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "event": "mcakingdoms:public_concern_resolved",
+  "delta": 8,
+  "recipient": "actor",
+  "kingdom": "settlement",
+  "daily_limit": 16,
+  "description": "standing.mcakingdoms.concern_resolved"
+}

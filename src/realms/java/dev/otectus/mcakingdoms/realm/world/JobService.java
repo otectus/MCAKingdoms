@@ -19,18 +19,50 @@ public final class JobService {
     private JobService() {
     }
 
+    /** Looks up the lowest-ID {@code domain_quest_templates} entry matching {@code kind} (SPEC-21 / LR-21). */
+    public static Optional<dev.otectus.mcakingdoms.realm.RealmDefinitions.JobTemplate> templateFor(
+            dev.otectus.mcakingdoms.realm.RealmDefinitions.Snapshot defs, JobKind kind) {
+        if (defs == null || kind == null || defs.jobs().isEmpty()) return Optional.empty();
+        return defs.jobs().values().stream()
+                .filter(t -> t.kind() == kind)
+                .min(Comparator.comparing(t -> t.id().toString()));
+    }
+
     /** Offers a job with its reward reserved; returns empty (and records why on the caller's side) when unfunded. */
     public static Optional<Job> offer(RealmState s, UUID realm, UUID settlement, JobKind kind, UUID ref, String refKind, List<Stack> wanted,
+                                      long reward, String title, String detail, long duration) {
+        return offer(s, dev.otectus.mcakingdoms.realm.RealmDefinitions.active(),
+                realm, settlement, kind, ref, refKind, wanted, reward, title, detail, duration);
+    }
+
+    /** Offers a job applying any matching datapack {@code domain_quest_templates} entry for {@code kind} (SPEC-21 / LR-21). */
+    public static Optional<Job> offer(RealmState s, dev.otectus.mcakingdoms.realm.RealmDefinitions.Snapshot defs,
+                                      UUID realm, UUID settlement, JobKind kind, UUID ref, String refKind, List<Stack> wanted,
                                       long reward, String title, String detail, long duration) {
         for (Job j : s.jobs.values())
             if (j.ref != null && j.ref.equals(ref) && j.kind == kind && (j.status == JobStatus.OPEN || j.status == JobStatus.ACCEPTED)) return Optional.of(j);
         Economy.Store treasury = RealmService.treasury(s, realm).orElse(null);
         if (treasury == null) return Optional.empty();
+        String effTitle = title;
+        String effDetail = detail;
+        long effDuration = duration;
+        long effReward = reward;
+        var tplOpt = templateFor(defs, kind);
+        if (tplOpt.isPresent()) {
+            var tpl = tplOpt.get();
+            if (tpl.titleKey() != null && !tpl.titleKey().isBlank()) effTitle = tpl.titleKey();
+            if (tpl.detailKey() != null && !tpl.detailKey().isBlank()) effDetail = tpl.detailKey();
+            if (tpl.deadlineTicks() > 0L) effDuration = tpl.deadlineTicks();
+            if (!"posted".equals(refKind) && reward > 0L && tpl.rewardPerUnit() > 0L) {
+                long units = Math.max(1L, Stack.totalCount(wanted == null ? List.of() : wanted));
+                effReward = Math.multiplyExact(tpl.rewardPerUnit(), units);
+            }
+        }
         Currency currency = s.currencyOf(realm);
         UUID id = UUID.randomUUID();
-        if (reward > 0) {
-            if (Stores.availableMoney(treasury, currency) < reward) return Optional.empty();
-            Stores.reserve(treasury, id, "job reward", id, List.of(), reward, currency, s.clock, s.clock + duration);
+        if (effReward > 0) {
+            if (Stores.availableMoney(treasury, currency) < effReward) return Optional.empty();
+            Stores.reserve(treasury, id, "job reward", id, List.of(), effReward, currency, s.clock, s.clock + effDuration);
         }
         Job j = new Job();
         j.id = id;
@@ -40,13 +72,13 @@ public final class JobService {
         j.ref = ref;
         j.refKind = refKind;
         j.wanted = Stack.copyAll(wanted);
-        j.reward = reward;
-        j.rewardReservation = reward > 0 ? id : null;
+        j.reward = effReward;
+        j.rewardReservation = effReward > 0 ? id : null;
         j.rewardStore = treasury.id;
         j.createdAt = s.clock;
-        j.expires = s.clock + duration;
-        j.title = title;
-        j.detail = detail;
+        j.expires = s.clock + effDuration;
+        j.title = effTitle;
+        j.detail = effDetail;
         s.jobs.put(id, j);
         return Optional.of(j);
     }
@@ -113,7 +145,12 @@ public final class JobService {
     static void deliveryConfirmed(MinecraftServer server, RealmState s, Economy.Store store, Economy.Unconfirmed u) {
         Job j = s.jobs.get(UUID.fromString(u.purpose.substring(4)));
         if (j == null) return;
+        JobStatus before = j.status;
         credited(s, j, store, u.goods, u.player, "job delivery");
+        if (before != JobStatus.COMPLETED && j.status == JobStatus.COMPLETED && server != null && j.player != null && j.realm != null) {
+            dev.otectus.mcakingdoms.factions.Consequences.dispatch(
+                    server, "mcakingdoms:realm_job_completed", j.player, RealmService.kingdomIdOf(s, j.realm), j.id);
+        }
     }
 
     /** Goods that reached the job's store (a confirmed hand-over here, or an MCA: Quests delivery receipt): counted once. */

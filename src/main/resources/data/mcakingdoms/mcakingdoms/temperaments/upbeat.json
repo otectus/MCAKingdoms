@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "personalities": [
+    "mca:upbeat",
+    "mca:peppy",
+    "mca:playful"
+  ],
+  "ambition": 5,
+  "martial": 0,
+  "generosity": 5,
+  "caution": -5,
+  "promise_keeping": 0
+}

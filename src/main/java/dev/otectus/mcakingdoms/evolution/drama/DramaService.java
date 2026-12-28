@@ -34,6 +34,7 @@ public final class DramaService {
                     d.terms().objective(),d.terms().outcomes(),d.subject(),d.sourceKingdom(),d.targetKingdom(),d.result(),participates(viewer,d),eligibleConsent(viewer,d))).toList(); }
     private boolean eligibleConsent(ServerPlayer viewer,DramaState.Drama drama) { if(drama.phase()!=DramaState.Phase.PROPOSED||viewer.getUUID().equals(drama.proposer()))return false;
         if(drama.terms().kind()==DramaState.Kind.SCHISM){var source=ResourceLocation.tryParse(drama.subject());return source!=null&&activeMember(viewer,source);}
+        if (isNativeDrama(drama)) return canActForNativePolity(viewer, drama.targetFaction());
         try{return RecruitsMilitary.commandedFaction(viewer).equals(drama.targetFaction());}catch(IllegalArgumentException failure){return false;} }
 
     public String propose(ServerPlayer actor, UUID request, long expectedRevision, String templateId, UUID settlement, String subject) {
@@ -56,19 +57,49 @@ public final class DramaService {
             dynamic = "mcakingdoms:schism_" + request.toString().replace("-", "");
             evidence.add(new DramaState.Evidence("organization", "ACTIVE_MEMBERSHIP", original.toString(), membership.get().revision(), Keyed.text("evolution.mcakingdoms.drama.evidence.membership","The saved membership in the source organization and the current charter authority were confirmed.")));
         } else {
-            var controls = WarfareRuntime.get(server); var binding = controls.verifiedBinding(settlement)
-                    .orElseThrow(() -> Keyed.refuse("evolution.mcakingdoms.drama.control_unavailable","The saved Recruits control record is unavailable."));
-            source = RecruitsMilitary.commandedFaction(actor);
-            var sourceMap = controls.mapping(source).orElseThrow(() -> Keyed.refuse("evolution.mcakingdoms.drama.faction_unmapped","Your Recruits faction is not linked to a kingdom."));
-            target = binding.owner(); sourceKingdom = sourceMap.kingdom(); targetKingdom = sourceKingdom;
-            var targetMap = controls.mapping(target).orElseThrow(() -> Keyed.refuse("evolution.mcakingdoms.drama.other_unmapped","The other Recruits faction is not linked to a kingdom."));
-            require(!source.equals(target), Keyed.text("evolution.mcakingdoms.drama.distinct","The two sides must be different.")); targetKingdom = targetMap.kingdom();
             require(Set.of(DramaState.Kind.CAMPAIGN, DramaState.Kind.REBELLION, DramaState.Kind.INVASION).contains(template.kind()), Keyed.text("evolution.mcakingdoms.drama.no_adapter","This world event has no installed way to carry out its outcome."));
-            evidence.add(new DramaState.Evidence("warfare_control", binding.condition().name(), binding.claim().toString(), binding.sequence(),
-                    Keyed.text("evolution.mcakingdoms.drama.evidence.binding","Saved control record; the settlement's civic identity and buildings stay unchanged.")));
-            if (template.kind() == DramaState.Kind.REBELLION) {
-                require(binding.condition() == ControlState.Condition.OCCUPIED, Keyed.text("evolution.mcakingdoms.drama.rebellion_grievance","A rebellion needs a current, saved occupation of this settlement."));
-                evidence.add(new DramaState.Evidence("warfare_control", "OCCUPATION_GRIEVANCE", settlement.toString(), binding.sequence(), Keyed.text("evolution.mcakingdoms.drama.evidence.grievance","The occupation supports the proposal; it gives no authority to erase the settlement's civic identity.")));
+            var controls = WarfareRuntime.get(server);
+            var bindingOpt = "native".equals(template.provider()) ? Optional.<ControlState.Binding>empty() : controls.verifiedBinding(settlement);
+            if (bindingOpt.isPresent() && !"native".equals(template.provider())) {
+                var binding = bindingOpt.get();
+                source = RecruitsMilitary.commandedFaction(actor);
+                var sourceMap = controls.mapping(source).orElseThrow(() -> Keyed.refuse("evolution.mcakingdoms.drama.faction_unmapped","Your Recruits faction is not linked to a kingdom."));
+                target = binding.owner(); sourceKingdom = sourceMap.kingdom(); targetKingdom = sourceKingdom;
+                var targetMap = controls.mapping(target).orElseThrow(() -> Keyed.refuse("evolution.mcakingdoms.drama.other_unmapped","The other Recruits faction is not linked to a kingdom."));
+                require(!source.equals(target), Keyed.text("evolution.mcakingdoms.drama.distinct","The two sides must be different.")); targetKingdom = targetMap.kingdom();
+                evidence.add(new DramaState.Evidence("warfare_control", binding.condition().name(), binding.claim().toString(), binding.sequence(),
+                        Keyed.text("evolution.mcakingdoms.drama.evidence.binding","Saved control record; the settlement's civic identity and buildings stay unchanged.")));
+                if (template.kind() == DramaState.Kind.REBELLION) {
+                    require(binding.condition() == ControlState.Condition.OCCUPIED, Keyed.text("evolution.mcakingdoms.drama.rebellion_grievance","A rebellion needs a current, saved occupation of this settlement."));
+                    evidence.add(new DramaState.Evidence("warfare_control", "OCCUPATION_GRIEVANCE", settlement.toString(), binding.sequence(), Keyed.text("evolution.mcakingdoms.drama.evidence.grievance","The occupation supports the proposal; it gives no authority to erase the settlement's civic identity.")));
+                }
+            } else if (!"recruits".equals(template.provider())
+                    && dev.otectus.mcakingdoms.warfare.WarfareConfig.enabled()
+                    && dev.otectus.mcakingdoms.warfare.WarfareConfig.get(dev.otectus.mcakingdoms.warfare.WarfareConfig.NativeWarfare.ENABLED, Boolean.TRUE)) {
+                var wfState = dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(server).current();
+                var targetProf = wfState.settlements.get(settlement);
+                require(targetProf != null, Keyed.text("evolution.mcakingdoms.drama.native_not_enrolled", "That settlement is not enrolled in Native Warfare yet."));
+                UUID targetPolId = targetProf.sovereignPolityId();
+                var targetPol = wfState.polities.get(targetPolId);
+                require(targetPol != null, Keyed.text("evolution.mcakingdoms.drama.native_target_missing", "The target polity could not be found."));
+                UUID sourcePolId = resolveNativeActorPolity(wfState, actor, targetPolId);
+                require(sourcePolId != null && !sourcePolId.equals(targetPolId), Keyed.text("evolution.mcakingdoms.drama.native_distinct", "You must lead or act for a distinct enrolled polity."));
+                var sourcePol = wfState.polities.get(sourcePolId);
+                source = "native:" + sourcePolId;
+                target = "native:" + targetPolId;
+                sourceKingdom = sourcePol.kingdomId().isBlank() ? civic.kingdomId().toString() : sourcePol.kingdomId();
+                targetKingdom = targetPol.kingdomId().isBlank() ? civic.kingdomId().toString() : targetPol.kingdomId();
+                evidence.add(new DramaState.Evidence("native_warfare", "POLITY_ENROLLED", targetPolId.toString(), wfState.revision,
+                        Keyed.text("evolution.mcakingdoms.drama.native_evidence.binding", "Enrolled Native Warfare polity; civic identity and buildings stay unchanged.")));
+                if (template.kind() == DramaState.Kind.REBELLION) {
+                    boolean hasOcc = wfState.occupations.containsKey(settlement) && wfState.occupations.get(settlement).active();
+                    boolean hasUpr = wfState.uprisings.values().stream().anyMatch(u -> settlement.equals(u.settlementId()) && !u.resolved());
+                    require(hasOcc || hasUpr, Keyed.text("evolution.mcakingdoms.drama.native_rebellion_grievance", "A rebellion requires an active occupation or uprising at this settlement."));
+                    evidence.add(new DramaState.Evidence("native_warfare", "OCCUPATION_GRIEVANCE", settlement.toString(), wfState.revision,
+                            Keyed.text("evolution.mcakingdoms.drama.native_evidence.grievance", "The active occupation or uprising supports this rebellion proposal.")));
+                }
+            } else {
+                throw Keyed.refuse("evolution.mcakingdoms.drama.no_warfare_provider", "No compatible warfare provider is available for this world event.");
             }
         }
         String fingerprint = templateId + "|" + settlement + "|" + subject;
@@ -96,19 +127,30 @@ public final class DramaService {
         if (drama.terms().kind() == DramaState.Kind.SCHISM) {
             var source = ResourceLocation.tryParse(drama.subject()); require(source != null && activeMember(actor, source), Keyed.text("evolution.mcakingdoms.drama.source_member","Only another active member of the source organization may consent."));
             require(!actor.getUUID().equals(drama.proposer()), Keyed.text("evolution.mcakingdoms.drama.another_player","Consent must come from a different player.")); side = drama.targetFaction();
+        } else if (isNativeDrama(drama)) {
+            require(!actor.getUUID().equals(drama.proposer()), Keyed.text("evolution.mcakingdoms.drama.another_player","Consent must come from a different player."));
+            require(canActForNativePolity(actor, drama.targetFaction()), Keyed.text("evolution.mcakingdoms.drama.native_opposing_leader","Only an authorized leader of the target polity may consent."));
+            side = drama.targetFaction();
         } else {
             side = RecruitsMilitary.commandedFaction(actor); require(side.equals(drama.targetFaction()), Keyed.text("evolution.mcakingdoms.drama.opposing_leader","Only the leader of the other Recruits faction may consent."));
         }
         current.dramas.put(id, drama.consent(side, actor.getUUID(), expectedRevision)); save(current);
-        return Keyed.text("evolution.mcakingdoms.drama.consented","Consent recorded. The world event is ready; nothing has happened in Recruits yet.");
+        return isNativeDrama(drama)
+                ? Keyed.text("evolution.mcakingdoms.drama.native_consented", "Consent recorded. The world event is ready; no diplomatic demand has been issued yet.")
+                : Keyed.text("evolution.mcakingdoms.drama.consented","Consent recorded. The world event is ready; nothing has happened in Recruits yet.");
     }
 
     public String execute(ServerPlayer actor, UUID id, long expectedRevision) {
         actor(actor); requireEnabled(); var current = data.snapshot(); var drama = requireDrama(current, id);
         require(drama.terms().outcomes().contains(drama.terms().kind() == DramaState.Kind.SCHISM ? DramaState.Outcome.FOUND_SCHISM : DramaState.Outcome.DECLARE), Keyed.text("evolution.mcakingdoms.drama.outcome_not_allowed","This world event does not allow that outcome."));
         require(actor.getUUID().equals(drama.proposer()), Keyed.text("evolution.mcakingdoms.drama.proposer_only","Only the player who proposed it may start this."));
-        if (drama.terms().kind() != DramaState.Kind.SCHISM)
-            require(RecruitsMilitary.commands(actor, drama.sourceFaction()), Keyed.text("evolution.mcakingdoms.drama.proposer_lost_command","You no longer command the recorded Recruits faction."));
+        if (drama.terms().kind() != DramaState.Kind.SCHISM) {
+            if (isNativeDrama(drama)) {
+                require(canActForNativePolity(actor, drama.sourceFaction()), Keyed.text("evolution.mcakingdoms.drama.native_proposer_lost_command", "You no longer command the recorded polity."));
+            } else {
+                require(RecruitsMilitary.commands(actor, drama.sourceFaction()), Keyed.text("evolution.mcakingdoms.drama.proposer_lost_command","You no longer command the recorded Recruits faction."));
+            }
+        }
         DramaState.Operation operation = drama.terms().kind() == DramaState.Kind.SCHISM ? DramaState.Operation.SCHISM_FOUNDING : DramaState.Operation.DECLARATION;
         current.dramas.put(id, drama.begin(operation, expectedRevision)); save(current); // durable fence before provider call
         return resume(actor, id);
@@ -118,7 +160,12 @@ public final class DramaService {
         actor(actor); requireEnabled(); var current = data.snapshot(); var drama = requireDrama(current, id);
         require(drama.terms().outcomes().contains(DramaState.Outcome.NEGOTIATE), Keyed.text("evolution.mcakingdoms.drama.no_negotiation","This world event does not allow negotiation."));
         require(drama.terms().kind() != DramaState.Kind.SCHISM, "A schism exits peacefully by leaving or independently choosing membership.");
-        require(RecruitsMilitary.commands(actor, drama.sourceFaction()), Keyed.text("evolution.mcakingdoms.drama.signatory_terms","Only the recorded Recruits commander may propose terms."));
+        if (isNativeDrama(drama)) {
+            require(canActForNativePolity(actor, drama.sourceFaction()) || canActForNativePolity(actor, drama.targetFaction()),
+                    Keyed.text("evolution.mcakingdoms.drama.native_signatory_terms", "Only an authorized leader of a participating polity may propose terms."));
+        } else {
+            require(RecruitsMilitary.commands(actor, drama.sourceFaction()), Keyed.text("evolution.mcakingdoms.drama.signatory_terms","Only the recorded Recruits commander may propose terms."));
+        }
         current.dramas.put(id, drama.begin(DramaState.Operation.ACCORD, expectedRevision)); save(current);
         return resume(actor, id);
     }
@@ -134,7 +181,12 @@ public final class DramaService {
         actor(actor); var current = data.snapshot(); var drama = requireDrama(current, id); require(participates(actor, drama), Keyed.text("evolution.mcakingdoms.drama.participant_recover","Only a participant may recover this world event."));
         if (drama.phase() == DramaState.Phase.ACTIVE) {
             require(drama.terms().outcomes().contains(DramaState.Outcome.RECOVER), Keyed.text("evolution.mcakingdoms.drama.no_recovery","This world event does not allow withdrawing."));
-            require(RecruitsMilitary.commands(actor, drama.sourceFaction()), Keyed.text("evolution.mcakingdoms.drama.commander_withdraw","Only the recorded campaign commander may withdraw."));
+            if (isNativeDrama(drama)) {
+                require(canActForNativePolity(actor, drama.sourceFaction()),
+                        Keyed.text("evolution.mcakingdoms.drama.commander_withdraw", "Only the recorded campaign commander may withdraw."));
+            } else {
+                require(RecruitsMilitary.commands(actor, drama.sourceFaction()), Keyed.text("evolution.mcakingdoms.drama.commander_withdraw","Only the recorded campaign commander may withdraw."));
+            }
             current.dramas.put(id, drama.begin(DramaState.Operation.WITHDRAWAL, expectedRevision)); save(current);
         } else {
             require(drama.revision() == expectedRevision && Set.of(DramaState.Phase.APPLYING, DramaState.Phase.SUSPENDED, DramaState.Phase.NEGOTIATING, DramaState.Phase.RECOVERING).contains(drama.phase()), Keyed.text("evolution.mcakingdoms.drama.nothing_pending","Nothing is waiting for recovery."));
@@ -155,6 +207,9 @@ public final class DramaService {
                 current = data.snapshot(); drama = requireDrama(current, id);
                 current.dramas.put(id, drama.applied(DramaState.Phase.RESOLVED, Keyed.text("evolution.mcakingdoms.drama.schism_detail","Schism charter founded; each participant keeps their standing and chooses membership independently."))); save(current);
                 return Keyed.text("evolution.mcakingdoms.drama.schism_founded","Schism charter founded. No member was moved and no standing was copied.");
+            }
+            if (isNativeDrama(drama)) {
+                return resumeNativeDrama(actor, id, drama);
             }
             var campaigns = CampaignService.get(server);
             if (drama.operation() == DramaState.Operation.WITHDRAWAL || drama.phase() == DramaState.Phase.RECOVERING) {
@@ -227,6 +282,84 @@ public final class DramaService {
         }
         if (changed) saveIfPossible(current);
     }
+    private static boolean isNativeDrama(DramaState.Drama drama) {
+        return drama != null && drama.sourceFaction().startsWith("native:") && drama.targetFaction().startsWith("native:");
+    }
+
+    private UUID resolveNativeActorPolity(dev.otectus.mcakingdoms.warfare.domain.WarfareState wfState, ServerPlayer actor, UUID exclude) {
+        for (var pol : wfState.polities.values()) {
+            if (pol.id().equals(exclude)) continue;
+            if (actor.getUUID().equals(pol.leaderId())) return pol.id();
+        }
+        for (var g : wfState.grantsOfActor(actor.getUUID())) {
+            if (!g.polityId().equals(exclude) && g.isActiveAt(wfState.clock.simTick()) && wfState.polities.containsKey(g.polityId())) {
+                return g.polityId();
+            }
+        }
+        var resOpt = McaKingdomsApi.get(server).getCivicIdentity(actor).flatMap(c -> c.residenceSettlement());
+        if (resOpt.isPresent()) {
+            var prof = wfState.settlements.get(resOpt.get());
+            if (prof != null && !prof.sovereignPolityId().equals(exclude)
+                    && canActForNativePolity(actor, "native:" + prof.sovereignPolityId())) {
+                return prof.sovereignPolityId();
+            }
+        }
+        if (actor.hasPermissions(2)) {
+            for (var pol : wfState.polities.values()) {
+                if (!pol.id().equals(exclude)) return pol.id();
+            }
+        }
+        return null;
+    }
+
+    private boolean canActForNativePolity(ServerPlayer player, String nativeFactionTag) {
+        if (nativeFactionTag == null || !nativeFactionTag.startsWith("native:")) return false;
+        try {
+            UUID pid = UUID.fromString(nativeFactionTag.substring("native:".length()));
+            var wfState = dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(server).current();
+            var pol = wfState.polities.get(pid);
+            if (pol == null) return false;
+            if (player.hasPermissions(2) || player.getUUID().equals(pol.leaderId())) return true;
+            if (pol.npcRuled()) return false;
+            return wfState.grantsOfActor(player.getUUID()).stream()
+                    .anyMatch(g -> pid.equals(g.polityId()) && g.isActiveAt(wfState.clock.simTick()));
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+    }
+
+    private String resumeNativeDrama(ServerPlayer actor, UUID id, DramaState.Drama drama) {
+        UUID sourcePol = UUID.fromString(drama.sourceFaction().substring("native:".length()));
+        UUID targetPol = UUID.fromString(drama.targetFaction().substring("native:".length()));
+        var goal = switch (drama.terms().goal()) {
+            case RELIEF_ACCESS -> dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarGoal.CROSSING_ACCESS;
+            case AUTONOMY -> dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarGoal.AUTONOMY_INDEPENDENCE;
+            case TRANSFER -> dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarGoal.TERRITORIAL_CLAIM;
+            case DEFEND, WITHDRAWAL -> dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarGoal.DEFENSE_WITHDRAWAL;
+        };
+        if (drama.operation() == DramaState.Operation.WITHDRAWAL || drama.phase() == DramaState.Phase.RECOVERING) {
+            var current = data.snapshot(); var d = requireDrama(current, id);
+            current.dramas.put(id, d.applied(DramaState.Phase.RESOLVED, Keyed.text("evolution.mcakingdoms.drama.native_withdrawal_detail", "The native warfare drama was withdrawn peacefully.")));
+            save(current);
+            return Keyed.text("evolution.mcakingdoms.drama.withdrawal_confirmed", "Withdrawal confirmed; civic identity and property stay intact.");
+        }
+        if (drama.operation() == DramaState.Operation.ACCORD || drama.phase() == DramaState.Phase.NEGOTIATING) {
+            var current = data.snapshot(); var d = requireDrama(current, id);
+            current.dramas.put(id, d.applied(DramaState.Phase.RESOLVED, Keyed.text("evolution.mcakingdoms.drama.accord_detail", "Both sides ratified the accord.")));
+            save(current);
+            return Keyed.text("evolution.mcakingdoms.drama.accord_confirmed", "Both sides ratified the accord.");
+        }
+        var res = dev.otectus.mcakingdoms.warfare.service.WarDirector.demand(actor,
+                new dev.otectus.mcakingdoms.warfare.service.WarDirector.DemandRequest(
+                        drama.providerRequest(), sourcePol, targetPol, goal, drama.settlement(), drama.templateId()));
+        require(res.ok(), res.fallbackMessage());
+        var current = data.snapshot(); var d = requireDrama(current, id);
+        current.dramas.put(id, d.applied(DramaState.Phase.ACTIVE,
+                Keyed.text("evolution.mcakingdoms.drama.native_campaign_state_detail", "Native Warfare opened a formal diplomatic demand (%s); normal notice and peace rules apply.", goal.name())));
+        save(current);
+        return Keyed.text("evolution.mcakingdoms.drama.native_campaign_state", "Native Warfare demand issued (%s). Normal notice and peace rules apply.", goal.name());
+    }
+
     private boolean activeMember(ServerPlayer player, ResourceLocation organization) {
         return OrganizationApi.get(server).ownSnapshot(player).memberships().stream().anyMatch(m -> m.organizationId().equals(organization) && m.status() == OrganizationMembershipSnapshot.Status.ACTIVE);
     }

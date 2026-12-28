@@ -318,11 +318,13 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob, Uni
     /** Stabilizes injured allies using finite medical supplies (never reverses death). */
     private static final class MedicStabilizeGoal extends Goal {
         private final SoldierEntity medic;
-        private SoldierEntity patient;
+        private Mob patient;
         private int cooldown;
+        private int repathTicks;
 
         private MedicStabilizeGoal(SoldierEntity medic) {
             this.medic = medic;
+            this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
         }
 
         @Override
@@ -334,10 +336,14 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob, Uni
                 cooldown--;
                 return false;
             }
-            List<SoldierEntity> nearby = medic.level().getEntitiesOfClass(
-                    SoldierEntity.class, medic.getBoundingBox().inflate(10.0D),
-                    s -> s.isAlive() && s.getHealth() < s.getMaxHealth() - 1.0F
-                            && Objects.equals(s.polityId(), medic.polityId()));
+            List<Mob> nearby = medic.level().getEntitiesOfClass(
+                    Mob.class, medic.getBoundingBox().inflate(10.0D),
+                    m -> {
+                        if (m == medic || !m.isAlive() || m.getHealth() >= m.getMaxHealth() - 1.0F) return false;
+                        var unit = dev.otectus.mcakingdoms.warfare.service.VillagerDuty.combatant(m);
+                        return unit != null && Objects.equals(unit.polityId(), medic.polityId())
+                                && Objects.equals(unit.engagementId(), medic.engagementId());
+                    });
             if (nearby.isEmpty()) return false;
             nearby.sort(Comparator.comparingDouble(medic::distanceToSqr));
             this.patient = nearby.get(0);
@@ -345,20 +351,37 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob, Uni
         }
 
         @Override
+        public boolean canContinueToUse() {
+            return patient != null && patient.isAlive()
+                    && patient.getHealth() < patient.getMaxHealth() - 0.5F
+                    && medic.medicalStock() > 0 && !medic.isWithdrawing();
+        }
+
+        @Override
         public void start() {
+            repathTicks = 0;
             if (patient != null && medic.medicalStock() > 0) {
                 medic.getNavigation().moveTo(patient, 1.05D);
             }
         }
 
         @Override
+        public void stop() {
+            patient = null;
+        }
+
+        @Override
         public void tick() {
             if (patient == null || !patient.isAlive() || medic.medicalStock() <= 0) return;
+            medic.getLookControl().setLookAt(patient, 30.0F, 30.0F);
             if (medic.distanceToSqr(patient) <= 6.25D) {
                 patient.heal(6.0F);
                 medic.setMedicalStock(medic.medicalStock() - 1);
                 cooldown = 60;
                 patient = null;
+            } else if (++repathTicks >= 15 || !medic.getNavigation().isInProgress()) {
+                repathTicks = 0;
+                medic.getNavigation().moveTo(patient, 1.05D);
             }
         }
     }
@@ -370,12 +393,21 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob, Uni
 
         private FormationSlotGoal(SoldierEntity soldier) {
             this.soldier = soldier;
+            this.setFlags(EnumSet.of(Goal.Flag.MOVE));
         }
 
         @Override
         public boolean canUse() {
-            return !soldier.isWithdrawing() && soldier.getTarget() == null
-                    && soldier.companyId().isPresent() && soldier.level() instanceof ServerLevel;
+            if (soldier.isWithdrawing() || soldier.getTarget() != null || soldier.companyId().isEmpty()) {
+                return false;
+            }
+            if (!(soldier.level() instanceof ServerLevel sl)) return false;
+            return WarfareStateData.get(sl.getServer()).current().activeOrderForCompany(soldier.companyId().get()) != null;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return canUse();
         }
 
         @Override
@@ -388,24 +420,22 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob, Uni
             if (!(soldier.level() instanceof ServerLevel sl) || soldier.companyId().isEmpty()) return;
             UUID cid = soldier.companyId().get();
             var state = WarfareStateData.get(sl.getServer()).current();
-            for (var order : state.fieldOrders.values()) {
-                if (cid.equals(order.companyId()) && order.status() == dev.otectus.mcakingdoms.warfare.domain.FieldOrderModel.OrderStatus.EXECUTING) {
-                    var company = state.companies.get(cid);
-                    int size = company == null ? 1 : Math.max(1, company.soldierIds().size());
-                    boolean narrow = sl.getBlockState(soldier.blockPosition()).getCollisionShape(sl, soldier.blockPosition()).isEmpty()
-                            && sl.getBlockState(soldier.blockPosition().north()).blocksMotion()
-                            && sl.getBlockState(soldier.blockPosition().south()).blocksMotion();
-                    var slots = FormationEngine.computeSlots(order.formation(), size, order.facingYaw(), 1.5, narrow);
-                    int idx = Math.min(soldier.formationSlotIndex(), slots.size() - 1);
-                    if (idx >= 0) {
-                        var slot = slots.get(idx);
-                        double tx = order.targetX() + 0.5 + slot.dx();
-                        double tz = order.targetZ() + 0.5 + slot.dz();
-                        if (soldier.distanceToSqr(tx, order.targetY(), tz) > 2.25D) {
-                            soldier.getNavigation().moveTo(tx, order.targetY(), tz, 1.0D);
-                        }
+            var order = state.activeOrderForCompany(cid);
+            if (order != null) {
+                var company = state.companies.get(cid);
+                int size = company == null ? 1 : Math.max(1, company.soldierIds().size());
+                boolean narrow = sl.getBlockState(soldier.blockPosition()).getCollisionShape(sl, soldier.blockPosition()).isEmpty()
+                        && sl.getBlockState(soldier.blockPosition().north()).blocksMotion()
+                        && sl.getBlockState(soldier.blockPosition().south()).blocksMotion();
+                var slots = FormationEngine.computeSlots(order.formation(), size, order.facingYaw(), 1.5, narrow);
+                int idx = Math.min(soldier.formationSlotIndex(), slots.size() - 1);
+                if (idx >= 0) {
+                    var slot = slots.get(idx);
+                    double tx = order.targetX() + 0.5 + slot.dx();
+                    double tz = order.targetZ() + 0.5 + slot.dz();
+                    if (soldier.distanceToSqr(tx, order.targetY(), tz) > 2.25D) {
+                        soldier.getNavigation().moveTo(tx, order.targetY(), tz, 1.0D);
                     }
-                    break;
                 }
             }
         }

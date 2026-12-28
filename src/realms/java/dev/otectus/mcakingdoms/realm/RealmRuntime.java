@@ -95,6 +95,18 @@ public final class RealmRuntime {
         started = true;
     }
 
+    /** Runs strictly after MCA Capitals' NORMAL-priority ServerStartedEvent loader so Capitals records are populated first. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void startedCapitalsSync(ServerStartedEvent event) {
+        MinecraftServer server = event.getServer();
+        if (!started || DORMANT.contains(server)) return;
+        try {
+            dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.get(server).reconcileNow(true);
+        } catch (RuntimeException failure) {
+            LogUtils.getLogger().warn("[MCA: Kingdoms] Post-start Capitals/Living Realms reconciliation failed", failure);
+        }
+    }
+
     /** Before the final save, while the levels are loaded: queued pass writes finish and their world effects run (0.4.1). */
     @SubscribeEvent
     public static void stopping(net.neoforged.neoforge.event.server.ServerStoppingEvent event) {
@@ -115,6 +127,7 @@ public final class RealmRuntime {
         dev.otectus.mcakingdoms.api.realms.KingdomsRealmsApi.detach(event.getServer());
         JusticeService.clear();
         EventGate.clear();
+        WarService.clear(event.getServer());
         FiscalService.clearAmbient();
         TownsteadCooperation.clear();
         LOADED_CHUNKS.remove(event.getServer());
@@ -427,10 +440,22 @@ public final class RealmRuntime {
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void placed(BlockEvent.EntityPlaceEvent event) {
+        if (event.isCanceled() || !(event.getLevel() instanceof ServerLevel level) || !started || DORMANT.contains(level.getServer())) return;
+        if (!(event.getEntity() instanceof net.minecraft.world.entity.player.Player)) return;
+        try {
+            PlacedBlocks.onPlayerPlaced(level, event.getPos(), event.getPlacedBlock());
+        } catch (RuntimeException failure) {
+            fail("placed_blocks", failure);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void broken(BlockEvent.BreakEvent event) {
         if (event.isCanceled() || !(event.getLevel() instanceof ServerLevel level) || !started || DORMANT.contains(level.getServer())) return;
         var block = event.getState().getBlock();
         try {
+            PlacedBlocks.onBlockBroken(level, event.getPos());
             if (block instanceof dev.otectus.mcakingdoms.core.CustodyCompatBlocks.StoreBlock) CustodyService.anchorBroken(level.getServer(), level, event.getPos());
             if (block instanceof dev.otectus.mcakingdoms.core.CustodyCompatBlocks.CellBlock) JusticeService.cellBroken(level.getServer(), level, event.getPos());
         } catch (RuntimeException failure) {
@@ -457,10 +482,21 @@ public final class RealmRuntime {
         if (!(event.getEntity() instanceof ServerPlayer player) || !started || DORMANT.contains(player.getServer())) return;
         MinecraftServer server = player.getServer();
         try {
+            PlacedBlocks.syncPlayerHome(player);
             FiscalService.migrateOnLogin(server, player);
-            FiscalService.digest(server, player).forEach(player::sendSystemMessage);
+            FiscalService.deliverLoginDigest(server, player);
         } catch (RuntimeException failure) {
             fail("login", failure);
+        }
+    }
+
+    @SubscribeEvent
+    public static void loggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !started || DORMANT.contains(player.getServer())) return;
+        try {
+            PlacedBlocks.syncPlayerHome(player);
+        } catch (RuntimeException failure) {
+            fail("logout", failure);
         }
     }
 

@@ -56,11 +56,15 @@ public final class HomelandsClassificationGameTests {
         HomelandLayout layout = impl.layoutFor(level.dimension())
                 .orElseThrow(() -> new GameTestAssertException("Overworld HomelandLayout unavailable"));
 
-        // Collect 3 distinct homeland coordinates dynamically on any world seed.
+        // Collect distinct homeland coordinates dynamically on any world seed (2D scan prevents rare 1D horizontal stripe hits).
         Map<ResourceLocation, BlockPos> sampleAnchors = new LinkedHashMap<>();
-        for (int x = -12_288; x <= 12_288 && sampleAnchors.size() < 4; x += 256) {
-            BlockPos pos = new BlockPos(x, 64, 16_000);
-            sampleAnchors.putIfAbsent(layout.at(pos.getX(), pos.getZ()), pos);
+        int[] zRows = {16_000, 12_000, 8_000, 4_000, -4_000, -12_000};
+        for (int z : zRows) {
+            for (int x = -12_288; x <= 12_288 && sampleAnchors.size() < 4; x += 256) {
+                BlockPos pos = new BlockPos(x, 64, z);
+                sampleAnchors.putIfAbsent(layout.at(pos.getX(), pos.getZ()), pos);
+            }
+            if (sampleAnchors.size() >= 4) break;
         }
         check(sampleAnchors.size() >= 2, "Expected at least 2 distinct homeland regions across 24k scan");
 

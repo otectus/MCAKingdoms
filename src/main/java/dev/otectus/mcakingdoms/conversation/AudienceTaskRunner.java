@@ -90,20 +90,20 @@ final class AudienceTaskRunner {
         Optional<ActionRegistry.Task> taskOpt = ActionRegistry.find(taskId);
         if (taskOpt.isEmpty() || taskOpt.get().operator()) {
             return engine.renderResultPage(ctx, session, categoryId, "REFUSED",
-                    AudienceVoice.refusalLine(ctx.voiceRegister(), "That matter isn't available here."),
+                    AudienceVoice.refusalLineComponent(ctx.voiceRegister(), "That matter isn't available here."),
                     null, categories, Map.of());
         }
         ActionRegistry.Task task = taskOpt.get();
         TaskMeta.Availability avail = TaskMeta.availability(task, ctx.server());
         if (!avail.usable()) {
             return engine.renderResultPage(ctx, session, categoryId, "REFUSED",
-                    AudienceVoice.refusalLine(ctx.voiceRegister(), avail.reason().getString()),
+                    AudienceVoice.refusalLineComponent(ctx.voiceRegister(), PlayerWords.resolveComponent(avail.reason())),
                     null, categories, Map.of());
         }
-        boolean readOnly = McaKingdomsConfig.CONVERSATION_ACCESS.get() == McaKingdomsConfig.ConversationAccess.READ_ONLY;
+        boolean readOnly = McaKingdomsConfig.conversationAccess() == McaKingdomsConfig.ConversationAccess.READ_ONLY;
         if (readOnly && task.consequential()) {
             return engine.renderResultPage(ctx, session, categoryId, "REFUSED",
-                    AudienceVoice.refusalLine(ctx.voiceRegister(),
+                    AudienceVoice.refusalLineComponent(ctx.voiceRegister(),
                             "This server keeps conversational governance read-only, so \"" + taskTitle(task) + "\" cannot be committed here."),
                     null, categories, Map.of());
         }
@@ -317,11 +317,11 @@ final class AudienceTaskRunner {
                 return renderDraft(engine, ctx, session, categoryId, task, draft, "", categories);
             }
             case "task_commit" -> {
-                boolean readOnly = McaKingdomsConfig.CONVERSATION_ACCESS.get() == McaKingdomsConfig.ConversationAccess.READ_ONLY;
+                boolean readOnly = McaKingdomsConfig.conversationAccess() == McaKingdomsConfig.ConversationAccess.READ_ONLY;
                 if (readOnly && task.consequential()) {
                     engine.store().recordRefusal();
                     return engine.renderResultPage(ctx, session, categoryId, "REFUSED",
-                            AudienceVoice.refusalLine(ctx.voiceRegister(), "Conversational governance is read-only on this server."),
+                            AudienceVoice.refusalLineComponent(ctx.voiceRegister(), "Conversational governance is read-only on this server."),
                             null, categories, Map.of());
                 }
                 TaskWorkflowService.ReviewSnapshot snap = bound.review() != null ? bound.review() : draft.review;
@@ -333,7 +333,7 @@ final class AudienceTaskRunner {
                 if (!session.markCommitted(snap.operationId())) {
                     engine.store().recordStale();
                     return engine.renderResultPage(ctx, session, categoryId, "REFUSED",
-                            AudienceVoice.refusalLine(ctx.voiceRegister(), "That decision was already submitted."),
+                            AudienceVoice.refusalLineComponent(ctx.voiceRegister(), "That decision was already submitted."),
                             snap.operationId(), categories, Map.of());
                 }
                 return executeAndRenderTaskResult(engine, ctx, session, categoryId, task, draft, snap, categories);
@@ -362,7 +362,7 @@ final class AudienceTaskRunner {
 
         session.activeTask = null;
         String outcome = result.state().name();
-        String msg = result.message().getString();
+        String msg = PlayerWords.resolveComponent(result.message());
         if (result.state() == ActionRegistry.Outcome.State.APPLIED || result.state() == ActionRegistry.Outcome.State.PENDING) {
             engine.store().recordCommit();
             engine.store().recordCheck(new AudienceSessionStore.CheckHandle(
@@ -371,11 +371,11 @@ final class AudienceTaskRunner {
         } else if (result.state() == ActionRegistry.Outcome.State.REFUSED) {
             engine.store().recordRefusal();
         }
-        String voiced = switch (result.state()) {
-            case APPLIED -> AudienceVoice.committedSuccess(ctx.voiceRegister(), msg);
-            case PENDING -> AudienceVoice.committedPending(ctx.voiceRegister(), msg);
-            case READ -> msg;
-            default -> AudienceVoice.refusalLine(ctx.voiceRegister(), msg);
+        Component voicedComp = switch (result.state()) {
+            case APPLIED -> AudienceVoice.committedSuccessComponent(ctx.voiceRegister(), msg);
+            case PENDING -> AudienceVoice.committedPendingComponent(ctx.voiceRegister(), msg);
+            case READ -> result.message();
+            default -> AudienceVoice.refusalLineComponent(ctx.voiceRegister(), msg);
         };
 
         AudienceContext fresh = AudienceContext.resolve(ctx.viewer(), ctx.speaker(), session.focusedSettlementId);
@@ -396,7 +396,7 @@ final class AudienceTaskRunner {
                 || result.state() == ActionRegistry.Outcome.State.PENDING
                 || result.state() == ActionRegistry.Outcome.State.UNKNOWN)
                 ? result.operationId() : null;
-        return engine.renderResultPage(fresh, session, categoryId, outcome, voiced, opForCheck, freshCats, extra);
+        return engine.renderResultPage(fresh, session, categoryId, outcome, voicedComp, opForCheck, freshCats, extra);
     }
 
     private static Map<String, Object> renderDraft(AudienceEngine engine, AudienceContext ctx, AudienceSessionStore.Session session,
@@ -433,8 +433,8 @@ final class AudienceTaskRunner {
             List<ActionRegistry.Choice> filtered = new ArrayList<>();
             for (ActionRegistry.Choice ch : allOptions) {
                 if (query.isEmpty()
-                        || ch.shown().getString().toLowerCase(Locale.ROOT).contains(query)
-                        || ch.shownDetail().getString().toLowerCase(Locale.ROOT).contains(query)) {
+                        || PlayerWords.resolveComponent(ch.shown()).toLowerCase(Locale.ROOT).contains(query)
+                        || PlayerWords.resolveComponent(ch.shownDetail()).toLowerCase(Locale.ROOT).contains(query)) {
                     filtered.add(ch);
                 }
             }
@@ -443,7 +443,7 @@ final class AudienceTaskRunner {
                 String hint = "";
                 if (!field.targetKind().isBlank()) {
                     hint = ActionRegistry.targetHint(field.targetKind(), partial)
-                            .map(h -> PlayerWords.component(h, partial).getString()).orElse("");
+                            .map(h -> PlayerWords.resolveComponent(PlayerWords.component(h, partial))).orElse("");
                 }
                 speaker.append(query.isEmpty()
                         ? (hint.isBlank() ? "No choices are currently available for " + field.label() + "." : hint)
@@ -461,7 +461,7 @@ final class AudienceTaskRunner {
                 // Disambiguate duplicate labels cleanly.
                 Map<String, Integer> counts = new HashMap<>();
                 for (ActionRegistry.Choice ch : filtered) {
-                    counts.merge(ch.shown().getString().toLowerCase(Locale.ROOT), 1, Integer::sum);
+                    counts.merge(PlayerWords.resolveComponent(ch.shown()).toLowerCase(Locale.ROOT), 1, Integer::sum);
                 }
                 int perPage = field.kind() == ActionRegistry.Kind.MULTI ? 3 : CHOICES_PER_PAGE;
                 int totalPages = Math.max(1, (filtered.size() + perPage - 1) / perPage);
@@ -472,8 +472,8 @@ final class AudienceTaskRunner {
 
                 for (int i = start; i < end; i++) {
                     ActionRegistry.Choice ch = filtered.get(i);
-                    String shown = ch.shown().getString();
-                    String detail = ch.shownDetail().getString();
+                    String shown = PlayerWords.resolveComponent(ch.shown());
+                    String detail = PlayerWords.resolveComponent(ch.shownDetail());
                     boolean unavailable = ch.metadata().containsKey(ActionRegistry.UNAVAILABLE);
                     boolean dup = counts.getOrDefault(shown.toLowerCase(Locale.ROOT), 0) > 1;
                     String label = shown + (dup && !detail.isBlank() ? " (" + trim(detail, 28) + ")" : "");
@@ -518,7 +518,7 @@ final class AudienceTaskRunner {
         } else if (field.kind() == ActionRegistry.Kind.NUMBER) {
             ActionRegistry.Constraint bounds = field.constraint(partial);
             String current = draft.values.getOrDefault(field.key(), field.initial());
-            String rangeDesc = bounds != null ? bounds.describe().getString() : "Enter a whole number.";
+            String rangeDesc = bounds != null ? PlayerWords.resolveComponent(bounds.describe()) : "Enter a whole number.";
             speaker.append("Enter ").append(field.label()).append(" for ").append(title).append(". ").append(rangeDesc);
 
             rows.add(engine.addInputNavChoice(session, categoryId, "task_input", Map.of("fieldKey", field.key()),
@@ -541,7 +541,7 @@ final class AudienceTaskRunner {
             }
         } else {
             // TEXT field
-            String helpText = PlayerWords.component(field.help(), partial).getString();
+            String helpText = PlayerWords.resolveComponent(PlayerWords.component(field.help(), partial));
             speaker.append("Enter ").append(field.label()).append(" for ").append(title).append(".");
             if (!helpText.isBlank()) speaker.append(" ").append(helpText);
             rows.add(engine.addInputNavChoice(session, categoryId, "task_input", Map.of("fieldKey", field.key()),
@@ -591,7 +591,7 @@ final class AudienceTaskRunner {
 
         TaskWorkflowService.ReviewSnapshot snap = TaskWorkflowService.prepareReview(ctx.viewer(), task.id(), draft.values);
         draft.review = snap;
-        boolean readOnly = McaKingdomsConfig.CONVERSATION_ACCESS.get() == McaKingdomsConfig.ConversationAccess.READ_ONLY;
+        boolean readOnly = McaKingdomsConfig.conversationAccess() == McaKingdomsConfig.ConversationAccess.READ_ONLY;
 
         String title = taskTitle(task);
         StringBuilder summary = new StringBuilder();
@@ -600,16 +600,16 @@ final class AudienceTaskRunner {
             for (ActionRegistry.Field f : task.fields()) {
                 String val = snap.values().getOrDefault(f.key(), "");
                 String shown = snap.selected().containsKey(f.key())
-                        ? snap.selected().get(f.key()).shown().getString()
+                        ? PlayerWords.resolveComponent(snap.selected().get(f.key()).shown())
                         : (val.isBlank() ? "(none)" : val);
                 summary.append("\n").append(f.label()).append(": ").append(shown);
             }
         }
         for (ActionRegistry.Requirement req : snap.requirements()) {
-            summary.append("\n").append(req.line().getString());
+            summary.append("\n").append(PlayerWords.resolveComponent(req.line()));
         }
         for (Component eff : snap.effects()) {
-            String line = eff.getString();
+            String line = PlayerWords.resolveComponent(eff);
             if (!line.isBlank()) summary.append("\n• ").append(line);
         }
 
@@ -621,7 +621,7 @@ final class AudienceTaskRunner {
             speaker.append("Here's the current review for ").append(title)
                     .append(". Conversational governance is read-only on this server, so this cannot be committed here.");
             rows.add(engine.addTaskChoiceRow(session, categoryId, "task_commit", Map.of(),
-                    snap.applyLabel().getString(), "Read-only mode active", false,
+                    PlayerWords.resolveComponent(snap.applyLabel()), "Read-only mode active", false,
                     "Conversational governance is read-only on this server.", false));
         } else if (snap.ready()) {
             speaker.append(task.consequential()
@@ -630,7 +630,7 @@ final class AudienceTaskRunner {
             UUID handle = UUID.randomUUID();
             session.choices.put(handle, new AudienceSessionStore.BoundChoice(
                     handle, categoryId, "task_commit", Map.of("taskId", task.id()), snap, snap.operationId(), task.consequential()));
-            rows.add(engine.rowMapPublic(handle, categoryId, snap.applyLabel().getString(),
+            rows.add(engine.rowMapPublic(handle, categoryId, snap.applyLabel(),
                     task.consequential() ? "Confirm reviewed terms" : "Read current records", "",
                     true, true, task.consequential() ? "Confirm" : "", "", 0, "",
                     task.consequential(), false, false));
@@ -638,7 +638,7 @@ final class AudienceTaskRunner {
             Optional<ActionRegistry.Requirement> firstUnmet = snap.requirements().stream()
                     .filter(r -> r.check() == ActionRegistry.Requirement.Check.UNMET).findFirst();
             speaker.append("Cannot record ").append(title).append(" yet: ")
-                    .append(firstUnmet.map(r -> r.line().getString()).orElse("some requirements or answers are incomplete."));
+                    .append(firstUnmet.map(r -> PlayerWords.resolveComponent(r.line())).orElse("some requirements or answers are incomplete."));
         }
 
         if (!task.fields().isEmpty()) {
@@ -704,7 +704,7 @@ final class AudienceTaskRunner {
         String prefixFilter = params.getOrDefault("prefix", "").trim().toLowerCase(Locale.ROOT);
         String query = params.getOrDefault("input", params.getOrDefault("query", "")).trim().toLowerCase(Locale.ROOT);
         int page = parseInt(params.get("page"), 0);
-        boolean readOnly = McaKingdomsConfig.CONVERSATION_ACCESS.get() == McaKingdomsConfig.ConversationAccess.READ_ONLY;
+        boolean readOnly = McaKingdomsConfig.conversationAccess() == McaKingdomsConfig.ConversationAccess.READ_ONLY;
 
         List<ActionRegistry.Task> all = usablePlayerTasks(ctx.server(), ctx.viewer());
         List<ActionRegistry.Task> matching = new ArrayList<>();
@@ -932,11 +932,11 @@ final class AudienceTaskRunner {
     }
 
     static String taskTitle(ActionRegistry.Task task) {
-        return Component.translatableWithFallback(task.titleKey(), task.title()).getString();
+        return PlayerWords.resolveComponent(Component.translatableWithFallback(task.titleKey(), task.title()));
     }
 
     static String taskHelp(ActionRegistry.Task task) {
-        return Component.translatableWithFallback(task.helpKey(), task.help()).getString();
+        return PlayerWords.resolveComponent(Component.translatableWithFallback(task.helpKey(), task.help()));
     }
 
     private static String trim(String text, int max) {

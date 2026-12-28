@@ -44,22 +44,10 @@ final class LvGate {
         try {
             var mods = net.neoforged.fml.loading.FMLLoader.getLoadingModList();
             if (mods == null) return "skipped:loading_list_unavailable";
-            var recruits = mods.getMods().stream().filter(m -> m.getModId().equals("recruits")).findFirst();
             var villages = mods.getMods().stream().filter(m -> m.getModId().equals("recruitsvillages")).findFirst();
             if (villages.isEmpty()) return "skipped:absent";
-            if (recruits.isEmpty() || !recruits.get().getVersion().toString().equals("1.15.2")) return "skipped:recruits_version";
-            String version = villages.get().getVersion().toString();
-            if (!version.equals("1.1.0")) return "skipped:version:" + version;
-            Path jar = villages.get().getOwningFile().getFile().getFilePath();
-            if (jar == null || !Files.isRegularFile(jar)) return "skipped:jar_unreadable";
-            var digest = MessageDigest.getInstance("SHA-256");
-            try (var in = Files.newInputStream(jar)) {
-                byte[] buffer = new byte[65536];
-                for (int read; (read = in.read(buffer)) > 0; ) digest.update(buffer, 0, read);
-            }
-            String hash = HexFormat.of().formatHex(digest.digest());
-            System.setProperty("mcakingdoms.livingvillages.sha256", hash);
-            return hash.equals(AUDITED_SHA256) ? "applied" : "skipped:unaudited_build:" + hash.substring(0, 12);
+            // Recruits: Living Villages 1.1.0 is Forge 1.20.1-only; never apply Forge 1.20.1 SRG mixin hooks on NeoForge 1.21.1.
+            return "skipped:unsupported_loader:neoforge_1_21_1";
         } catch (Exception | LinkageError failure) {
             return "skipped:error:" + failure.getClass().getSimpleName();
         }

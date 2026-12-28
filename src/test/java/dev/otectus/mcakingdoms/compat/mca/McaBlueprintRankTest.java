@@ -336,4 +336,14 @@ class McaBlueprintRankTest {
             assertTrue(McaMixinPlugin.verifyTargetMethod(loader, "net/conczin/mca/server/world/data/VillageManager", "hasUnreadableSavedData", "()Z"));
         }
     }
+
+    @Test
+    void blueprintSaveRejectedAndResyncedWhenPlayerLacksBlueprint() {
+        var resynced = new java.util.concurrent.atomic.AtomicInteger();
+        assertFalse(McaBlueprintRankService.allowBlueprintSave(false, resynced::incrementAndGet));
+        assertEquals(1, resynced.get(), "Rejected save without Blueprint must resync client to saved village rules");
+
+        assertTrue(McaBlueprintRankService.allowBlueprintSave(true, resynced::incrementAndGet));
+        assertEquals(1, resynced.get(), "Authorized Blueprint save must not trigger rejection resync");
+    }
 }

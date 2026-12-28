@@ -209,6 +209,7 @@ public final class StewardSavedData extends DurableSavedData {
         if (existing != null && existing.termReceipt() == receipt && existing.kind() == kind && existing.state() != BriefingState.EXPIRED) {
             return false;
         }
+        Map<String, TermRecord> snapshot = new LinkedHashMap<>(terms);
         if (existing == null && terms.size() >= CAPACITY) {
             purgeOldTerminal();
             if (terms.size() >= CAPACITY) return false;
@@ -216,25 +217,41 @@ public final class StewardSavedData extends DurableSavedData {
         TermRecord created = new TermRecord(key, playerId, bodyKey, settlementId, receipt, kind,
                 BriefingState.QUEUED, now, 0L, null, false, false);
         terms.put(key, created);
-        return flush(server);
+        if (!flush(server)) {
+            terms.clear();
+            terms.putAll(snapshot);
+            return false;
+        }
+        return true;
     }
 
     public boolean updateTerm(MinecraftServer server, TermRecord next) {
         if (readOnly || next == null) return false;
-        terms.put(next.key(), next);
-        return flush(server);
+        TermRecord previous = terms.put(next.key(), next);
+        if (!flush(server)) {
+            if (previous == null) terms.remove(next.key());
+            else terms.put(next.key(), previous);
+            return false;
+        }
+        return true;
     }
 
     public boolean setGuidance(MinecraftServer server, UUID playerId, GuidanceMode mode) {
         if (readOnly || playerId == null || mode == null) return false;
         if (preferences.get(playerId) == mode) return true;
         if (!preferences.containsKey(playerId) && preferences.size() >= CAPACITY) return false;
-        preferences.put(playerId, mode);
-        return flush(server);
+        GuidanceMode previous = preferences.put(playerId, mode);
+        if (!flush(server)) {
+            if (previous == null) preferences.remove(playerId);
+            else preferences.put(playerId, previous);
+            return false;
+        }
+        return true;
     }
 
     public int expireBodyForOthers(MinecraftServer server, String bodyKey, UUID activeHolderId) {
         if (readOnly || bodyKey == null) return 0;
+        Map<String, TermRecord> snapshot = new LinkedHashMap<>(terms);
         int changed = 0;
         for (var entry : List.copyOf(terms.entrySet())) {
             TermRecord tr = entry.getValue();
@@ -243,7 +260,11 @@ public final class StewardSavedData extends DurableSavedData {
                 changed++;
             }
         }
-        if (changed > 0 && server != null) flush(server);
+        if (changed > 0 && server != null && !flush(server)) {
+            terms.clear();
+            terms.putAll(snapshot);
+            return 0;
+        }
         return changed;
     }
 
@@ -258,12 +279,18 @@ public final class StewardSavedData extends DurableSavedData {
         revision++;
         setDirty(true);
         if (server == null) return true;
+        java.nio.file.Path dataDir = server.getWorldPath(LevelResource.ROOT).resolve("data");
+        if (!java.nio.file.Files.isDirectory(dataDir)) {
+            return true;
+        }
         try {
-            AtomicSavedDataWriter.write(server.getWorldPath(LevelResource.ROOT).resolve("data").resolve(NAME + ".dat").toFile(), save(new CompoundTag()));
+            AtomicSavedDataWriter.write(dataDir.resolve(NAME + ".dat").toFile(), save(new CompoundTag()));
             setDirty(false);
             return true;
         } catch (IOException failure) {
-            return true;
+            revision--;
+            com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] Failed to save {}.dat; keeping previous steward state", NAME, failure);
+            return false;
         }
     }
 }

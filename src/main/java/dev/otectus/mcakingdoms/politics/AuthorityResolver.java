@@ -6,6 +6,8 @@ import dev.otectus.mcakingdoms.api.politics.KingdomsPoliticsApi;
 import dev.otectus.mcakingdoms.api.politics.PoliticalService;
 import dev.otectus.mcakingdoms.api.politics.PoliticalTransition;
 import dev.otectus.mcakingdoms.api.politics.Politics;
+import dev.otectus.mcakingdoms.compat.capitals.CapitalsBridge;
+import dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop;
 import dev.otectus.mcakingdoms.compat.townstead.TownsteadAuthority;
 import dev.otectus.mcakingdoms.core.OptionalRealmsHook;
 import dev.otectus.mcakingdoms.interaction.Names;
@@ -19,8 +21,9 @@ import java.util.function.Predicate;
 
 /**
  * Single read-only server authority resolver for hubs, steward briefings, recommendations and companion adapters (A1).
- * Unifies canonical settlements, active/dormant/interregnum legacy governments, Townstead external local ownership, and
- * optional Living Realms court/fiscal snapshots without referencing any {@code realm.*} class directly.
+ * Unifies canonical settlements, MCA Capitals sovereign records, active/dormant/interregnum legacy governments,
+ * Townstead external local ownership, and optional Living Realms court/fiscal snapshots without referencing any
+ * {@code realm.*} class directly.
  */
 public final class AuthorityResolver {
     private AuthorityResolver() {
@@ -44,6 +47,19 @@ public final class AuthorityResolver {
         REGENT,
         LEADER,
         SOVEREIGN
+    }
+
+    /** Read-only projection of a live governing MCA Capitals capital applicable to this settlement or kingdom. */
+    public record CapitalsCrownInfo(
+            UUID capitalId,
+            UUID sovereignId,
+            String sovereignName,
+            boolean playerSovereign,
+            boolean governsThisSettlement,
+            boolean governsKingdom) {
+        public CapitalsCrownInfo {
+            sovereignName = sovereignName == null ? "" : sovereignName;
+        }
     }
 
     public record OfficeSummary(
@@ -133,6 +149,49 @@ public final class AuthorityResolver {
             }
         } catch (RuntimeException ignored) { }
 
+        CapitalsCrownInfo capitalsCrown = null;
+        final boolean sharedRealm = gov != null || "LEGACY_KINGDOM".equals(realms.realmOrigin());
+        try {
+            if (!CapitalsInterop.legacyAllReadOnly()) {
+                CapitalsInterop interop = CapitalsInterop.get(server);
+                if (!CapitalsBridge.capabilities().readable()) {
+                    if (interop.hasUnreleasedCapitalsLockForSettlement(settlement.id(), sharedRealm)) {
+                        // Fail closed when MCA Capitals was uninstalled while a MAPPED/FORCE_CAPITALS binding remains unreleased.
+                        capitalsCrown = new CapitalsCrownInfo(null, null, "", false, true, sharedRealm);
+                    }
+                } else {
+                    boolean quarantined = interop.isSettlementQuarantined(settlement.id());
+                    boolean degraded = interop.isReadDegraded();
+                    if (quarantined || degraded) {
+                        boolean lockedHere = quarantined || (sharedRealm && !interop.isForcedNativeForKingdom(kingdom))
+                                || (!interop.isForcedNativeForSettlement(settlement.id())
+                                && dev.otectus.mcakingdoms.compat.capitals.CapitalsSavedData.get(server).bindings().values().stream()
+                                .anyMatch(b -> b.status() != dev.otectus.mcakingdoms.compat.capitals.CapitalsSavedData.Status.RELEASED
+                                        && settlement.id().equals(b.settlement())));
+                        if (lockedHere) {
+                            // Fail closed on contested/degraded external crown: suppress legacy crown grant while keeping civic offices intact.
+                            capitalsCrown = new CapitalsCrownInfo(null, null, "", false, true, sharedRealm);
+                        }
+                    } else {
+                        Optional<CapitalsBridge.CapitalView> directCap = interop.activeCapitalForSettlement(settlement.id());
+                        Optional<CapitalsBridge.CapitalView> kingdomCap = interop.activeCrownOf(kingdom);
+                        CapitalsBridge.CapitalView chosen = directCap.or(() -> sharedRealm ? kingdomCap : Optional.empty()).orElse(null);
+                        if (chosen != null) {
+                            boolean governsThis = directCap.isPresent() && directCap.get().id().equals(chosen.id());
+                            boolean governsKingdom = kingdomCap.isPresent() && kingdomCap.get().id().equals(chosen.id());
+                            capitalsCrown = new CapitalsCrownInfo(
+                                    chosen.id(),
+                                    chosen.effectiveSovereignId(),
+                                    chosen.sovereignName(server),
+                                    chosen.effectivePlayerSovereign(server),
+                                    governsThis,
+                                    governsKingdom);
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) { }
+
         long gameTime = 0L;
         try {
             if (server.overworld() != null) gameTime = server.overworld().getGameTime();
@@ -141,7 +200,27 @@ public final class AuthorityResolver {
         UUID viewerId = viewer == null ? null : viewer.getUUID();
         Function<UUID, String> personNames = id -> id == null ? "" : Names.person(server, id);
         return resolveFromData(settlement, gov, profileAvailable, regency, gameTime, externalRefused, externalOwner,
-                politicalAvailable, officeDefAvailable, api::resolveSettlementId, personNames, realms, viewerId);
+                politicalAvailable, officeDefAvailable, api::resolveSettlementId, personNames, realms, viewerId, capitalsCrown);
+    }
+
+    /** Backward-compatible pure resolver overload without MCA Capitals context. */
+    public static Snapshot resolveFromData(
+            SettlementView settlement,
+            Politics.Government government,
+            boolean profileAvailable,
+            PoliticalTransition.Regency regency,
+            long gameTime,
+            boolean externalLocalRefusal,
+            String externalOwnerName,
+            boolean politicalAvailable,
+            Predicate<String> officeDefinitionAvailable,
+            Function<UUID, UUID> canonicalResolver,
+            Function<UUID, String> personNames,
+            OptionalRealmsHook.RealmsAuthoritySnapshot realms,
+            UUID viewerId) {
+        return resolveFromData(settlement, government, profileAvailable, regency, gameTime, externalLocalRefusal,
+                externalOwnerName, politicalAvailable, officeDefinitionAvailable, canonicalResolver, personNames,
+                realms, viewerId, null);
     }
 
     /**
@@ -161,7 +240,8 @@ public final class AuthorityResolver {
             Function<UUID, UUID> canonicalResolver,
             Function<UUID, String> personNames,
             OptionalRealmsHook.RealmsAuthoritySnapshot realms,
-            UUID viewerId) {
+            UUID viewerId,
+            CapitalsCrownInfo capitalsCrown) {
 
         OptionalRealmsHook.RealmsAuthoritySnapshot safeRealms = realms == null
                 ? OptionalRealmsHook.RealmsAuthoritySnapshot.absent()
@@ -189,9 +269,30 @@ public final class AuthorityResolver {
         boolean viewerIsLegacyOfficial = false;
         boolean viewerIsLegacyLocalSteward = false;
 
+        boolean capitalsActive = capitalsCrown != null && (capitalsCrown.governsThisSettlement() || capitalsCrown.governsKingdom());
+        boolean viewerIsCapitalsSovereign = capitalsActive
+                && capitalsCrown.playerSovereign()
+                && viewerId != null
+                && viewerId.equals(capitalsCrown.sovereignId());
+
+        if (capitalsActive && capitalsCrown.sovereignId() != null) {
+            String capName = !capitalsCrown.sovereignName().isBlank()
+                    ? capitalsCrown.sovereignName()
+                    : personNames.apply(capitalsCrown.sovereignId());
+            leaderSummary = new OfficeSummary(
+                    "capitals:sovereign",
+                    GovernmentActionPolicy.LEADER,
+                    capitalsCrown.governsKingdom() ? null : canonical,
+                    capitalsCrown.governsKingdom(),
+                    capitalsCrown.sovereignId(),
+                    capName,
+                    capitalsCrown.playerSovereign(),
+                    true);
+        }
+
         if (government != null && !dormant) {
             Politics.Office leader = government.offices().get(GovernmentActionPolicy.LEADER);
-            if (effectiveState == Politics.State.ACTIVE
+            if (leaderSummary == null && !capitalsActive && effectiveState == Politics.State.ACTIVE
                     && leader != null && leader.holder() != null && leader.settlement() == null
                     && officeDefinitionAvailable.test(leader.definitionId())) {
                 boolean isPlayer = leader.holder().kind() == Politics.Kind.PLAYER;
@@ -206,6 +307,11 @@ public final class AuthorityResolver {
                     if (office == null || office.holder() == null) continue;
                     if (!viewerId.equals(office.holder().id()) || office.holder().kind() != Politics.Kind.PLAYER) continue;
                     if (!officeDefinitionAvailable.test(office.definitionId())) continue;
+                    // When Capitals actively governs the crown, a stale legacy leader who is not the Capitals sovereign does not claim crown authority.
+                    if (capitalsActive && GovernmentActionPolicy.LEADER.equals(office.definitionId())
+                            && (capitalsCrown.sovereignId() == null || !viewerId.equals(capitalsCrown.sovereignId()))) {
+                        continue;
+                    }
 
                     boolean realmWide = office.settlement() == null;
                     UUID scope = realmWide ? null : canonicalResolver.apply(office.settlement());
@@ -233,6 +339,11 @@ public final class AuthorityResolver {
             }
         }
 
+        if (viewerIsCapitalsSovereign) {
+            if (capitalsCrown.governsKingdom()) viewerHasRealmLegacy = true;
+            if (!externalLocalRefusal) viewerHasLocalLegacy = true;
+        }
+
         boolean activeRegency = government != null && !dormant && regency != null
                 && regency.active() && gameTime < regency.expiresAt() && regency.regent() != null;
         UUID regentId = activeRegency ? regency.regent().id() : null;
@@ -246,13 +357,14 @@ public final class AuthorityResolver {
             if (!externalLocalRefusal) viewerHasLocalLegacy = true;
         }
 
+        // Also account for native Living Realms authority when present & not suppressed by a dormant legacy government.
         boolean realmsReady = safeRealms.status() == OptionalRealmsHook.ModuleStatus.READY;
         boolean realmsNativeOrigin = realmsReady && !"LEGACY_KINGDOM".equals(safeRealms.realmOrigin()) && !safeRealms.realmOrigin().isEmpty();
         boolean viewerIsNativeRuler = realmsNativeOrigin && safeRealms.viewerIsRuler() && !externalLocalRefusal;
         boolean viewerIsNativeRegent = realmsNativeOrigin && safeRealms.viewerIsRegent() && !externalLocalRefusal;
         boolean viewerIsNativeOfficial = realmsNativeOrigin && safeRealms.viewerIsOfficial() && !externalLocalRefusal;
 
-        if (leaderSummary == null && realmsNativeOrigin && safeRealms.rulerId() != null) {
+        if (leaderSummary == null && !capitalsActive && realmsNativeOrigin && safeRealms.rulerId() != null) {
             leaderSummary = new OfficeSummary("court:ruler", "court:ruler",
                     safeRealms.realmSettlementCount() <= 1 ? canonical : null,
                     safeRealms.realmSettlementCount() > 1,
@@ -263,7 +375,10 @@ public final class AuthorityResolver {
         boolean viewerHasLocalAuthority = viewerHasLocalLegacy || viewerIsNativeRuler || viewerIsNativeRegent || viewerIsNativeOfficial;
 
         ActingRole actingRole;
-        if (viewerIsLegacySovereign || (viewerIsNativeRuler && safeRealms.realmSettlementCount() > 1)) {
+        if (viewerIsCapitalsSovereign) {
+            actingRole = (capitalsCrown.governsKingdom() || safeRealms.realmSettlementCount() > 1)
+                    ? ActingRole.SOVEREIGN : ActingRole.SOVEREIGN;
+        } else if (viewerIsLegacySovereign || (viewerIsNativeRuler && safeRealms.realmSettlementCount() > 1)) {
             actingRole = ActingRole.SOVEREIGN;
         } else if (viewerIsNativeRuler) {
             actingRole = ActingRole.LEADER;
@@ -278,7 +393,7 @@ public final class AuthorityResolver {
         }
 
         ResolutionState state;
-        if (!politicalAvailable && safeRealms.status() == OptionalRealmsHook.ModuleStatus.UNAVAILABLE) {
+        if (!politicalAvailable && safeRealms.status() == OptionalRealmsHook.ModuleStatus.UNAVAILABLE && !capitalsActive) {
             state = ResolutionState.UNAVAILABLE;
         } else if (viewerHasLocalAuthority || viewerHasRealmAuthority) {
             state = ResolutionState.KNOWN;

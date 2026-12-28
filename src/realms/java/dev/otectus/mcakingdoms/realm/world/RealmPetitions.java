@@ -121,13 +121,34 @@ public final class RealmPetitions {
                 .anyMatch(t -> playerId.equals(t.player) && realmId.equals(t.realm) && t.closedAt < 0);
     }
 
+    /** Combines faction standing (clamp(standing/25, -20, +20), SPEC-14) and daily village feeling (SPEC-15) for petitions. */
+    static int petitionFactionAndFeelingBonus(MinecraftServer server, Polity.Realm realm, UUID playerId) {
+        if (server == null || realm == null || playerId == null) return 0;
+        int bonus = 0;
+        try {
+            String kingdom = (realm.legacyKingdom != null && !realm.legacyKingdom.isBlank())
+                    ? realm.legacyKingdom : realm.culture;
+            net.minecraft.resources.ResourceLocation rl = kingdom == null ? null : net.minecraft.resources.ResourceLocation.tryParse(kingdom);
+            if (rl != null) {
+                int raw = dev.otectus.mcakingdoms.api.factions.KingdomsFactionsApi.get(server)
+                        .getStanding(playerId, rl).map(s -> s.score()).orElse(0);
+                bonus += dev.otectus.mcakingdoms.factions.Consequences.petitionStandingBonus(raw);
+            }
+        } catch (RuntimeException ignored) { }
+        if (realm.capital != null) {
+            bonus += dev.otectus.mcakingdoms.immersion.VillageFeelingService.feelingTerm(server, realm.capital, playerId);
+        }
+        return Math.max(-25, Math.min(25, bonus));
+    }
+
     static void decide(MinecraftServer server, RealmState s, Polity.Realm realm, Petition p, ServerPlayer player) {
         boolean outlaw = JusticeService.outlaw(s, p.player, realm.id);
         boolean resident = isResidentOfRealm(server, s, p.player, realm.id, player);
         int service = service(s, realm.id, p.player);
         // Only count an explicitly offered favour (never quietly consume an unoffered favour!).
         Favor offeredFavor = resolveExplicitFavor(s, realm, p);
-        int standing = (resident ? 20 : 0) + service * 15 + (offeredFavor != null ? 25 : 0) - (outlaw ? 100 : 0);
+        int standing = (resident ? 20 : 0) + service * 15 + (offeredFavor != null ? 25 : 0) - (outlaw ? 100 : 0)
+                + petitionFactionAndFeelingBonus(server, realm, p.player);
         var t = realm.traits;
         var capital = realm.capital == null ? null : s.life.get(realm.capital);
         int grievance = capital == null ? 0 : capital.grievance;
@@ -160,7 +181,8 @@ public final class RealmPetitions {
             if (realm == null || realm.status != Polity.Status.ACTIVE)
                 throw new Stores.Refusal("realm.mcakingdoms.view.no_realm", "No active realm governs this petition.");
             RealmService.require(server, realm.id, actor, Polity.Power.GOVERN);
-            if (RealmService.isRulerIncapacitated(s, realm) && realm.court.ruler != null && realm.court.ruler.id.equals(actor.getUUID()))
+            var liveRuler = RealmService.ruler(server, realm).orElse(null);
+            if (RealmService.isRulerIncapacitated(server, s, realm) && liveRuler != null && actor.getUUID().equals(liveRuler.id))
                 throw new Stores.Refusal("realm.mcakingdoms.court.ruler_incapacitated", "An incapacitated ruler cannot decide petitions while in custody.");
             if (p.player.equals(actor.getUUID()) && p.kind == PetitionKind.EXEMPTION)
                 throw new Stores.Refusal("realm.mcakingdoms.petition.refused.self_interest", "You cannot grant yourself a tax exemption through a petition.");
@@ -176,7 +198,8 @@ public final class RealmPetitions {
             boolean resident = isResidentOfRealm(server, s, p.player, realm.id, onlinePetitioner);
             int service = service(s, realm.id, p.player);
             Favor offeredFavor = resolveExplicitFavor(s, realm, p);
-            int standing = (resident ? 20 : 0) + service * 15 + (offeredFavor != null ? 25 : 0) - (outlaw ? 100 : 0);
+            int standing = (resident ? 20 : 0) + service * 15 + (offeredFavor != null ? 25 : 0) - (outlaw ? 100 : 0)
+                + petitionFactionAndFeelingBonus(server, realm, p.player);
             var capital = realm.capital == null ? null : s.life.get(realm.capital);
             int grievance = capital == null ? 0 : capital.grievance;
             Outcome eval = evaluateAndApply(server, s, realm, p, false, outlaw, resident, service, standing, grievance, realm.traits, actor.getGameProfile().getName());
@@ -192,6 +215,7 @@ public final class RealmPetitions {
             p.resultRef = eval.resultRef;
             p.decidedBy = actor.getUUID();
             p.decideAt = s.clock;
+            if (capital != null) PopulationService.ease(capital, Society.GrievanceKind.IGNORED_PETITION, 2);
             return p;
         });
     }

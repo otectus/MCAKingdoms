@@ -1,9 +1,9 @@
-# Conversational Governance ActionRegistry Coverage Matrix (0.6.0)
+# Conversational Governance ActionRegistry Coverage Matrix (0.7.0)
 
 Verified against initialized `ActionRegistry.all()` by `ConversationalTaskMatrixTest` on both Forge 1.20.1 and NeoForge 1.21.1.
 
-- **Total registered tasks:** 316 (254 non-operator player tasks + 62 operator/administrative tasks).
-- **Breakdown of 254 non-operator tasks:** **191 Speak** · **63 Explain** (also directly executable read-only in dialogue) · **0 Handoff** · **0 Excluded**.
+- **Total registered tasks:** 330 (268 non-operator player tasks + 62 operator/administrative tasks).
+- **Breakdown of 268 non-operator tasks:** **203 Speak** · **65 Explain** (also directly executable read-only in dialogue) · **0 Handoff** · **0 Excluded**.
 - **Operator tasks (62):** Retained exclusively in Kingdom Hub / `/kingdoms` administrative commands (`TaskMeta.Audience.OPERATOR`, never projected to non-operators).
 
 ## Non-Operator Task Classification
@@ -130,6 +130,7 @@ Verified against initialized `ActionRegistry.all()` by `ConversationalTaskMatrix
 | `politics.limited_assignment` | Government | Speak | Work | Speak directly via Local/Diplomacy introductions and Work -> Active local assignments (`limited_intro`, `assignment_resolve`). |
 | `politics.name_successor` | Government | Speak | Politics / Work | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
 | `politics.office_duty` | Government | Explain | Politics | Live read-only facts explained in Politics (or Kingdom Hub detail view when browsing full archives). Also directly runnable read-only via AudienceTaskRunner. |
+| `politics.petition_desk` | Government | Explain | Politics | Unified read-only petition desk across government charters, native councils and Living Realms courts. Also directly runnable read-only via AudienceTaskRunner. |
 | `politics.petition_honor` | Government | Speak | Politics / Work | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
 | `politics.petition_institution` | Government | Speak | Politics / Work | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
 | `politics.petition_introduction` | Government | Speak | Diplomacy | Speak directly via Diplomacy -> Introduction petition (`diplomacy_intro_petition`). |
@@ -170,6 +171,8 @@ Verified against initialized `ActionRegistry.all()` by `ConversationalTaskMatrix
 | `protection.request` | Protection | Speak | Politics / Work | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
 | `protection.sign` | Protection | Speak | Politics / Work | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
 | `realm.answer_offer` | Government | Speak | Politics | Speak directly in Politics -> Pending offers (`court_answer_offer`). |
+| `realm.answer_trade` | Government | Speak | Treasury | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
+| `realm.pay_ransom` | Settlements | Speak | Justice | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
 | `realm.appoint_official` | Government | Speak | Politics | Speak directly in Politics for all 11 native court posts (`court_appoint`). |
 | `realm.army_home` | Conflict | Speak | Defence | Speak directly in Defence -> Bring our people home (`realm_army_home`). |
 | `realm.budget` | Settlements | Explain | Treasury | Live read-only facts explained in Treasury (or Kingdom Hub detail view when browsing full archives). Also directly runnable read-only via AudienceTaskRunner. |
@@ -177,9 +180,11 @@ Verified against initialized `ActionRegistry.all()` by `ConversationalTaskMatrix
 | `realm.charter_end` | Government | Speak | Politics / Work | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
 | `realm.charter_propose` | Government | Speak | Politics / Work | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
 | `realm.charter_sign` | Government | Speak | Politics / Work | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
+| `realm.clear_worksite` | Government | Speak | Politics / Work | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
 | `realm.decide_petition` | Government | Speak | Politics | Speak directly in Politics -> Hear open requests (`petition_decide`). |
 | `realm.dismiss_official` | Government | Speak | Politics | Speak directly in Politics with 3-day staffing hold (`court_dismiss`). |
 | `realm.job` | Government | Speak | Politics / Work | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
+| `realm.mark_worksite` | Government | Speak | Politics / Work | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
 | `realm.muster` | Conflict | Speak | Defence | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
 | `realm.news` | Settlements | Explain | Politics | Live read-only facts explained in Politics (or Kingdom Hub detail view when browsing full archives). Also directly runnable read-only via AudienceTaskRunner. |
 | `realm.order` | Government | Speak | Politics / Work | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
@@ -205,6 +210,7 @@ Verified against initialized `ActionRegistry.all()` by `ConversationalTaskMatrix
 | `taxes.register` | Settlements | Speak | Politics / Work | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
 | `taxes.status` | Settlements | Explain | Treasury | Live read-only facts explained in Treasury (or Kingdom Hub detail view when browsing full archives). Also directly runnable read-only via AudienceTaskRunner. |
 | `territory.here` | Settlements | Explain | Local Affairs | Live read-only facts explained in Local Affairs (or Kingdom Hub detail view when browsing full archives). Also directly runnable read-only via AudienceTaskRunner. |
+| `territory.settlement` | Settlements | Explain | Local Affairs | Non-operator settlement homeland & border inspection (`AudienceAtlas` inspect target) without loading chunks. Also directly runnable read-only via AudienceTaskRunner. |
 | `townstead.government` | Townstead villages | Explain | Local Affairs | Read-only Townstead local ownership status surfaced without overriding Townstead persona dialogue. Also directly runnable read-only via AudienceTaskRunner. |
 | `townstead.life` | Townstead villages | Explain | Local Affairs | Read-only Townstead village life status; Townstead owns its own village/persona conversation flows. Also directly runnable read-only via AudienceTaskRunner. |
 | `townstead.news` | Townstead villages | Explain | Local Affairs | Read-only Townstead news summary; Townstead owns its own village narrative. Also directly runnable read-only via AudienceTaskRunner. |
@@ -244,6 +250,14 @@ Verified against initialized `ActionRegistry.all()` by `ConversationalTaskMatrix
 | `warfare.discharge` | Warfare | Speak | Defence | Speak directly in Defence -> Seek lawful discharge (`warfare_discharge`). |
 | `warfare.drill` | Warfare | Speak | Defence | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
 | `warfare.enlist` | Warfare | Speak | Defence | Speak directly in Defence -> Enlist in watch (`warfare_enlist`). |
+| `warfare.answer_treaty` | Warfare | Speak | Diplomacy | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
+| `warfare.declare_native_war` | Warfare | Speak | Diplomacy | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
+| `warfare.disband_company` | Warfare | Speak | Defence | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
+| `warfare.issue_demand` | Warfare | Speak | Diplomacy | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
+| `warfare.launch_operation` | Warfare | Speak | Defence | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
+| `warfare.propose_peace` | Warfare | Speak | Diplomacy | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
+| `warfare.raise_company` | Warfare | Speak | Defence | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
+| `warfare.recall_operation` | Warfare | Speak | Defence | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |
 | `warfare.here` | Warfare | Explain | Defence | Live read-only facts explained in Defence (or Kingdom Hub detail view when browsing full archives). Also directly runnable read-only via AudienceTaskRunner. |
 | `warfare.inspect` | Warfare | Explain | Defence | Live read-only facts explained in Defence (or Kingdom Hub detail view when browsing full archives). Also directly runnable read-only via AudienceTaskRunner. |
 | `warfare.map_here` | Warfare | Speak | Defence | In-dialogue reviewed workflow via AudienceTaskRunner + TaskWorkflowService (zero mandatory GUI handoff in FULL mode). |

@@ -217,7 +217,16 @@ public final class DiplomacyEngine {
         if (war == null) throw new IllegalArgumentException("warfare.mcakingdoms.diplomacy.war_missing");
 
         long now = state.clock.simTick();
+        if (now >= offer.expiresTick()
+                || (war.phase() != DiplomacyModel.WarPhase.NOTICE
+                && war.phase() != DiplomacyModel.WarPhase.ACTIVE
+                && war.phase() != DiplomacyModel.WarPhase.CEASEFIRE)) {
+            throw new IllegalArgumentException("warfare.mcakingdoms.diplomacy.treaty_expired");
+        }
         state.treaties.put(offerId, offer.activate());
+        if (offer.clauses().contains(DiplomacyModel.OfferClause.REPARATIONS) && offer.reparationsAmount() > 0L) {
+            transferLedgerReparations(state, war, offer);
+        }
         if (offer.clauses().contains(DiplomacyModel.OfferClause.REOPEN_CROSSING_TOLL_CAP)
                 && war.contestedNodeId() != null && state.routes.containsKey(war.contestedNodeId())) {
             var node = state.routes.get(war.contestedNodeId());
@@ -225,17 +234,11 @@ public final class DiplomacyEngine {
         }
         // Release captives and end occupation cleanly if peace ends war without territorial cession.
         if (!offer.clauses().contains(DiplomacyModel.OfferClause.ELIGIBLE_CESSION)
-                && war.contestedSettlementId() != null && state.settlements.containsKey(war.contestedSettlementId())) {
-            var s = state.settlements.get(war.contestedSettlementId());
-            if (s.occupierPolityId() != null) {
-                state.settlements.put(s.settlementId(), new PolityModel.SettlementMilitaryProfile(
-                        s.settlementId(), s.dimensionId(), s.anchorX(), s.anchorY(), s.anchorZ(), s.radius(),
-                        s.sovereignPolityId(), null, s.recognizedKingdomId(), s.cultureId(), s.externalClaimId(),
-                        s.excluded(), s.pendingMerge(), s.ruinOrPlaceholder(), s.census(), s.protection(),
-                        s.knownNeighborPolities(), s.garrisonNotes(), s.enrolledTick(), s.revision() + 1L));
-            }
+                && war.contestedSettlementId() != null) {
+            PeaceTerms.liftOccupation(state, war.contestedSettlementId());
         }
-        long truceDuration = offer.ceasefireTicks() > 0L ? offer.ceasefireTicks() : 3L * WarfareClock.TICKS_PER_DAY;
+        PeaceTerms.releaseWarCaptives(state, war);
+        long truceDuration = offer.ceasefireTicks() > 0L ? offer.ceasefireTicks() : PeaceTerms.DEFAULT_TRUCE_TICKS;
         DiplomacyModel.War updated = war.withPhaseAndClock(
                 DiplomacyModel.WarPhase.RECOVERY_TRUCE, now, Math.addExact(now, truceDuration),
                 war.score(), war.exhaustion(), "warfare.mcakingdoms.outcome.treaty_ratified");
@@ -246,11 +249,20 @@ public final class DiplomacyEngine {
     }
 
     /**
-     * Advances open demands and active wars deterministically on simulation clock boundaries.
+     * Advances open demands and active wars deterministically on simulation clock boundaries using default policy.
      *
      * @return {@code true} if any demand or war state mutated and requires durable commit.
      */
     public static boolean tickDiplomacy(WarfareState state) {
+        return tickDiplomacy(state, PeaceTerms.PolicyParams.defaults());
+    }
+
+    /**
+     * Advances open demands, active wars, ceasefires, pending settlements, and recovery truces deterministically
+     * on simulation clock boundaries (SPEC-17.5, NW-06, MIG-04, MIG-05).
+     */
+    public static boolean tickDiplomacy(WarfareState state, PeaceTerms.PolicyParams rawPolicy) {
+        PeaceTerms.PolicyParams policy = rawPolicy == null ? PeaceTerms.PolicyParams.defaults() : rawPolicy;
         long now = state.clock.simTick();
         long day = state.clock.dayNumber();
         boolean changed = false;
@@ -258,52 +270,139 @@ public final class DiplomacyEngine {
         for (Map.Entry<UUID, DiplomacyModel.Demand> entry : new ArrayList<>(state.demands.entrySet())) {
             DiplomacyModel.Demand d = entry.getValue();
             if (d.state() == DiplomacyModel.DemandState.OPEN && now >= d.deadlineTick()) {
-                entry.setValue(d.withState(DiplomacyModel.DemandState.EXPIRED));
+                state.demands.put(entry.getKey(), d.withState(DiplomacyModel.DemandState.EXPIRED));
                 changed = true;
             }
         }
 
-        for (Map.Entry<UUID, DiplomacyModel.War> entry : new ArrayList<>(state.wars.entrySet())) {
-            DiplomacyModel.War w = entry.getValue();
-            if (w.phase() == DiplomacyModel.WarPhase.NOTICE && now >= w.noticeUntilTick()) {
-                entry.setValue(w.withPhaseAndClock(DiplomacyModel.WarPhase.ACTIVE,
-                        w.ceasefireUntilTick(), w.recoveryUntilTick(), w.score(), w.exhaustion(), null));
-                changed = true;
-                continue;
-            }
-            if (w.phase() == DiplomacyModel.WarPhase.ACTIVE) {
-                DiplomacyModel.ExhaustionState ex = w.exhaustion();
-                if (day > ex.lastSampleDay()) {
-                    long elapsedDays = day - ex.lastSampleDay();
-                    int timeDelta = (int) Math.min(10L, elapsedDays * 5L);
-                    ex = new DiplomacyModel.ExhaustionState(
-                            ex.attackerExhaustion() + timeDelta,
-                            ex.defenderExhaustion() + timeDelta,
-                            day);
-                }
-                if (ex.mandatoryCeasefireReached() || now >= w.activeUntilTick()) {
-                    long recoveryEnd = Math.addExact(now, 3L * WarfareClock.TICKS_PER_DAY);
-                    // Compulsory settlement / ceasefire conference: never force unapproved permanent cession.
-                    DiplomacyModel.War settled = w.withPhaseAndClock(
-                            DiplomacyModel.WarPhase.RECOVERY_TRUCE, now, recoveryEnd,
-                            w.score(), ex, "warfare.mcakingdoms.outcome.mandatory_ceasefire");
-                    entry.setValue(settled);
-                    state.appendHistory(w.primaryAttackerId(), w.contestedSettlementId(), "MANDATORY_CEASEFIRE",
-                            "warfare.mcakingdoms.history.mandatory_ceasefire", List.of(w.frozenGoal().name()), true);
-                    changed = true;
-                } else if (!ex.equals(w.exhaustion())) {
-                    entry.setValue(w.withPhaseAndClock(w.phase(), w.ceasefireUntilTick(), w.recoveryUntilTick(),
-                            w.score(), ex, null));
-                    changed = true;
-                }
-                continue;
-            }
-            if (w.phase() == DiplomacyModel.WarPhase.RECOVERY_TRUCE && w.recoveryUntilTick() > 0L && now >= w.recoveryUntilTick()) {
-                entry.setValue(w.withPhaseAndClock(DiplomacyModel.WarPhase.CLOSED,
-                        w.ceasefireUntilTick(), w.recoveryUntilTick(), w.score(), w.exhaustion(), w.outcomeSummaryKey()));
+        for (Map.Entry<UUID, DiplomacyModel.TreatyOffer> entry : new ArrayList<>(state.treaties.entrySet())) {
+            DiplomacyModel.TreatyOffer t = entry.getValue();
+            if (t == null || t.active() || t.rejected()) continue;
+            DiplomacyModel.War w = state.wars.get(t.warId());
+            boolean warClosedForTreaties = w == null
+                    || (w.phase() != DiplomacyModel.WarPhase.NOTICE
+                    && w.phase() != DiplomacyModel.WarPhase.ACTIVE
+                    && w.phase() != DiplomacyModel.WarPhase.CEASEFIRE);
+            if (now >= t.expiresTick() || warClosedForTreaties) {
+                state.treaties.put(entry.getKey(), new DiplomacyModel.TreatyOffer(
+                        t.id(), t.warId(), t.version(), t.proposerPolityId(), t.recipientPolityId(),
+                        t.clauses(), t.summaryTerms(), t.tollCap(), t.ceasefireTicks(),
+                        t.reparationsAmount(), t.signedByPolityIds(), t.requiredSignatoryPolities(),
+                        false, true, t.expiresTick()));
                 changed = true;
             }
         }
+
+        for (UUID warId : new ArrayList<>(state.wars.keySet())) {
+            DiplomacyModel.War w = state.wars.get(warId);
+            if (w == null || w.phase() == DiplomacyModel.WarPhase.CLOSED) continue;
+            switch (w.phase()) {
+                case NOTICE -> {
+                    if (now >= w.noticeUntilTick()) {
+                        state.wars.put(warId, w.withPhaseAndClock(DiplomacyModel.WarPhase.ACTIVE,
+                                w.ceasefireUntilTick(), w.recoveryUntilTick(), w.score(), w.exhaustion(), null));
+                        changed = true;
+                    }
+                }
+                case ACTIVE -> {
+                    DiplomacyModel.ExhaustionState ex = w.exhaustion();
+                    if (day > ex.lastSampleDay()) {
+                        long elapsedDays = day - ex.lastSampleDay();
+                        int timeDelta = (int) Math.min(10L, elapsedDays * 5L);
+                        ex = new DiplomacyModel.ExhaustionState(
+                                ex.attackerExhaustion() + timeDelta,
+                                ex.defenderExhaustion() + timeDelta,
+                                day);
+                    }
+                    if (ex.mandatoryCeasefireReached() || now >= w.activeUntilTick()) {
+                        long recoveryEnd = Math.addExact(now, policy.truceTicks());
+                        PeaceTerms.liftOccupation(state, w.contestedSettlementId());
+                        PeaceTerms.releaseWarCaptives(state, w);
+                        DiplomacyModel.War settled = w.withPhaseAndClock(
+                                DiplomacyModel.WarPhase.RECOVERY_TRUCE, now, recoveryEnd,
+                                w.score(), ex, "warfare.mcakingdoms.outcome.mandatory_ceasefire");
+                        state.wars.put(warId, settled);
+                        state.appendHistory(w.primaryAttackerId(), w.contestedSettlementId(), "MANDATORY_CEASEFIRE",
+                                "warfare.mcakingdoms.history.mandatory_ceasefire", List.of(w.frozenGoal().name()), true);
+                        changed = true;
+                    } else if (!ex.equals(w.exhaustion())) {
+                        state.wars.put(warId, w.withPhaseAndClock(w.phase(), w.ceasefireUntilTick(), w.recoveryUntilTick(),
+                                w.score(), ex, null));
+                        changed = true;
+                    }
+                }
+                case CEASEFIRE -> {
+                    if (now >= w.ceasefireUntilTick()) {
+                        DiplomacyModel.War pending = w.withPhaseAndClock(
+                                DiplomacyModel.WarPhase.SETTLEMENT_PENDING,
+                                w.ceasefireUntilTick(), w.recoveryUntilTick(),
+                                w.score(), w.exhaustion(), w.outcomeSummaryKey());
+                        state.wars.put(warId, pending);
+                        PeaceTerms.applyDefaultTerms(state, pending, policy);
+                        changed = true;
+                    }
+                }
+                case SETTLEMENT_PENDING -> {
+                    PeaceTerms.applyDefaultTerms(state, w, policy);
+                    changed = true;
+                }
+                case RECOVERY_TRUCE -> {
+                    if (w.recoveryUntilTick() > 0L && now >= w.recoveryUntilTick()) {
+                        state.wars.put(warId, w.withPhaseAndClock(DiplomacyModel.WarPhase.CLOSED,
+                                w.ceasefireUntilTick(), w.recoveryUntilTick(), w.score(), w.exhaustion(), w.outcomeSummaryKey()));
+                        changed = true;
+                    }
+                }
+                default -> { }
+            }
+        }
         return changed;
+    }
+
+    private static void transferLedgerReparations(
+            WarfareState state, DiplomacyModel.War war, DiplomacyModel.TreatyOffer offer) {
+        int net = war.score().netAttackerScore();
+        UUID payerId;
+        UUID payeeId;
+        if (net > 0) {
+            payerId = war.primaryDefenderId();
+            payeeId = war.primaryAttackerId();
+        } else if (net < 0) {
+            payerId = war.primaryAttackerId();
+            payeeId = war.primaryDefenderId();
+        } else {
+            payerId = offer.recipientPolityId();
+            payeeId = offer.proposerPolityId();
+        }
+        PolityModel.Polity payer = state.polities.get(payerId);
+        PolityModel.Polity payee = state.polities.get(payeeId);
+        if (payer == null || payee == null) return;
+        LogisticsModel.QuartermasterLedger payerLedger = state.ledgers.get(payer.seatSettlementId());
+        LogisticsModel.QuartermasterLedger payeeLedger = state.ledgers.get(payee.seatSettlementId());
+        if (payerLedger == null || payeeLedger == null) return;
+
+        long remaining = offer.reparationsAmount();
+        long fromEscrow = Math.min(remaining, payerLedger.treasuryEscrow());
+        remaining -= fromEscrow;
+        long fromCredits = Math.min(remaining, payerLedger.serviceCredits());
+        long totalPaid = fromEscrow + fromCredits;
+        if (totalPaid <= 0L) return;
+
+        state.ledgers.put(payerLedger.settlementId(), new LogisticsModel.QuartermasterLedger(
+                payerLedger.settlementId(), payerLedger.polityId(),
+                payerLedger.serviceCredits() - fromCredits, payerLedger.maxServiceCredits(),
+                payerLedger.foodReserveUnits(), payerLedger.medicalStock(), payerLedger.buildingMaterials(),
+                payerLedger.treasuryEscrow() - fromEscrow,
+                payerLedger.starterGrantReceipts(), payerLedger.lastIncomeDay(), payerLedger.revision() + 1L));
+
+        long creditRoom = Math.max(0L, payeeLedger.maxServiceCredits() - payeeLedger.serviceCredits());
+        long toCredits = Math.min(totalPaid, creditRoom);
+        long toEscrow = totalPaid - toCredits;
+        state.ledgers.put(payeeLedger.settlementId(), new LogisticsModel.QuartermasterLedger(
+                payeeLedger.settlementId(), payeeLedger.polityId(),
+                payeeLedger.serviceCredits() + toCredits, payeeLedger.maxServiceCredits(),
+                payeeLedger.foodReserveUnits(), payeeLedger.medicalStock(), payeeLedger.buildingMaterials(),
+                Math.addExact(payeeLedger.treasuryEscrow(), toEscrow),
+                payeeLedger.starterGrantReceipts(), payeeLedger.lastIncomeDay(), payeeLedger.revision() + 1L));
     }
 }

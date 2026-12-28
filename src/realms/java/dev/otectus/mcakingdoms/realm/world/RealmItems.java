@@ -80,6 +80,13 @@ public final class RealmItems {
         if (!stack.nbt.isEmpty()) {
             try {
                 CompoundTag parsed = TagParser.parseTag(stack.nbt);
+                if (parsed.contains("Damage", net.minecraft.nbt.Tag.TAG_ANY_NUMERIC)) {
+                    int legacyDamage = parsed.getInt("Damage");
+                    parsed.remove("Damage");
+                    if (!parsed.contains("minecraft:damage", net.minecraft.nbt.Tag.TAG_ANY_NUMERIC) && legacyDamage > 0) {
+                        parsed.putInt("minecraft:damage", legacyDamage);
+                    }
+                }
                 patch = DataComponentPatch.CODEC.parse(nbtOps(), parsed).result().orElse(DataComponentPatch.EMPTY);
             } catch (com.mojang.brigadier.exceptions.CommandSyntaxException damaged) { return out; }
         }

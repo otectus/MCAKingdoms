@@ -646,6 +646,44 @@ public final class DevelopmentService {
                 ResourceLocation id = ResourceLocation.tryParse(kingdom);
                 if (id != null) net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new dev.otectus.mcakingdoms.api.event.PublicWorkCompletedEvent(
                         server, p.id(), p.settlement(), id, p.template(), p.proposer(), p.approver(), built));
+                String standingKingdom = dev.otectus.mcakingdoms.factions.Consequences.resolveTargetKingdom(
+                        server, "mcakingdoms:public_work_completed", p.settlement(), kingdom);
+                Set<UUID> contributorIds = new LinkedHashSet<>();
+                for (var contrib : p.contributions()) {
+                    if (contrib.player() != null) contributorIds.add(contrib.player());
+                }
+                Set<UUID> recipients = new LinkedHashSet<>(dev.otectus.mcakingdoms.factions.Consequences.resolveRecipients(
+                        "mcakingdoms:public_work_completed", p.proposer(), contributorIds));
+                String recipientMode = dev.otectus.mcakingdoms.factions.StandingRules.rule("mcakingdoms:public_work_completed")
+                        .map(dev.otectus.mcakingdoms.factions.StandingRules.Rule::recipient).orElse("contributors");
+                if (!"contributors".equalsIgnoreCase(recipientMode) || contributorIds.isEmpty()) {
+                    if (p.proposer() != null) recipients.add(p.proposer());
+                    if (p.approver() != null) recipients.add(p.approver());
+                }
+                for (UUID recipient : recipients) {
+                    dev.otectus.mcakingdoms.factions.Consequences.dispatch(server, "mcakingdoms:public_work_completed",
+                            recipient, standingKingdom,
+                            UUID.nameUUIDFromBytes(("public_work|" + p.id() + "|" + recipient).getBytes(StandardCharsets.UTF_8)));
+                }
+                if (dev.otectus.mcakingdoms.immersion.VillageFeelingService.governanceHeartsEnabled() && !recipients.isEmpty()) {
+                    long simDay = now / DAY;
+                    settlement(p.settlement()).ifPresent(sv -> {
+                        ServerLevel lvl = server.getLevel(sv.dimension());
+                        if (lvl != null && dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(lvl, sv.anchor())) {
+                            int r = Math.max(24, Math.min(64, sv.radius()));
+                            List<net.minecraft.world.entity.npc.Villager> residents = lvl.getEntitiesOfClass(
+                                    net.minecraft.world.entity.npc.Villager.class,
+                                    new net.minecraft.world.phys.AABB(sv.anchor()).inflate(r, 16, r),
+                                    v -> v.isAlive() && !v.isBaby());
+                            for (int i = 0; i < Math.min(4, residents.size()); i++) {
+                                for (UUID recipient : recipients) {
+                                    dev.otectus.mcakingdoms.immersion.VillageFeelingService.rewardGovernanceHearts(
+                                            residents.get(i), recipient, 1, simDay);
+                                }
+                            }
+                        }
+                    });
+                }
             } catch (RuntimeException listenerFailure) {
                 LOG.error("A public work was completed but a listener failed; nothing was undone", listenerFailure);
             }

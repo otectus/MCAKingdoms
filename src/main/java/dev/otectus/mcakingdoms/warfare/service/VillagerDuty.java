@@ -113,6 +113,10 @@ public final class VillagerDuty {
         if (source != null) {
             CompoundTag sourceData = EntityFilters.peekPersistentData(source);
             if (isOnDuty(sourceData)) {
+                CompoundTag tag = dutyState(sourceData);
+                if (source.level() instanceof ServerLevel level && tag != null) {
+                    releaseInterruptedDutyInState(level, tag, source.getUUID(), true);
+                }
                 clearDuty(sourceData);
                 if (source instanceof Uniform uniform) uniform.uniform("");
             }
@@ -124,6 +128,49 @@ public final class VillagerDuty {
                 if (outcome instanceof Uniform uniform) uniform.uniform("");
             }
         }
+    }
+
+    private static void releaseInterruptedDutyInState(
+            ServerLevel level, CompoundTag tag, UUID entityUuid, boolean converted) {
+        if (!tag.hasUUID("Soldier")) return;
+        WarfareStateData data = WarfareStateData.get(level.getServer());
+        if (!data.writable()) return;
+        UUID soldierId = tag.getUUID("Soldier");
+        WarfareState next = data.snapshot();
+        SoldierRecord sr = next.soldiers.get(soldierId);
+        if (sr == null) return;
+        long nowTick = next.clock.simTick();
+        SoldierStatus nextStatus = converted ? SoldierStatus.RECOVERING : SoldierStatus.WITHDRAWN;
+        if (converted && sr.homeSettlementId() != null) {
+            next.wounds.put(soldierId, new AftermathModel.WoundRecord(
+                    soldierId, sr.homeSettlementId(), AftermathModel.WoundStatus.CONVALESCING,
+                    nowTick, Math.addExact(nowTick, WarfareClock.TICKS_PER_DAY), false,
+                    "duty_converted:" + soldierId + ":" + nowTick, 1L));
+            if (entityUuid != null) {
+                next.residentLeases.remove(entityUuid);
+            }
+        }
+        next.servicePeople.remove(soldierId);
+        next.soldiers.put(soldierId, sr.withStatusAndMetrics(
+                        nextStatus, sr.readiness() - 10, sr.cohesion() - 10, sr.fatigue() + 15,
+                        sr.morale() - 10, converted ? 0.35 : sr.healthRatio(),
+                        converted ? "entity_converted" : "detained_release")
+                .withRepresentation(null, RepresentationState.STRATEGIC, sr.representationEpoch()));
+        if (tag.hasUUID("Battle")) {
+            UUID battleId = tag.getUUID("Battle");
+            EngagementModel.Engagement eng = next.engagements.get(battleId);
+            if (eng != null && !eng.concluded()) {
+                next.engagements.put(battleId, eng.withSides(
+                        EncounterHandoffManager.removeSoldierFromEngagementSide(eng.attackers(), soldierId),
+                        EncounterHandoffManager.removeSoldierFromEngagementSide(eng.defenders(), soldierId)));
+                long ceasefireTicks = Math.max(1200L,
+                        dev.otectus.mcakingdoms.warfare.WarfareConfig.get(
+                                dev.otectus.mcakingdoms.warfare.WarfareConfig.Timing.CEASEFIRE_TICKS, 12000));
+                EncounterHandoffManager.concludeLiveIfSideEliminatedInState(next, battleId, ceasefireTicks);
+            }
+        }
+        next.revision = Math.addExact(next.revision, 1L);
+        data.commit(level.getServer(), next);
     }
 
     public static Combatant combatant(Entity e) {
@@ -154,7 +201,9 @@ public final class VillagerDuty {
     }
 
     static boolean eligible(Villager v) {
-        if (installed()) {
+        boolean mcaVillager = installed()
+                && "mca".equals(BuiltInRegistries.ENTITY_TYPE.getKey(v.getType()).getNamespace());
+        if (mcaVillager) {
             if (McaFamilyEvidence.ageState(v).filter("ADULT"::equals).isEmpty()) return false;
             if (McaCompat.isVillagerFollowing(v)) return false;
         }
@@ -163,8 +212,7 @@ public final class VillagerDuty {
         boolean companionOrKept = persistent != null && (persistent.getBoolean("mcakingdoms:companion")
                 || persistent.contains("mcakingdoms:lv_kept"));
         return v.isAlive() && !v.isBaby() && !v.isTrading() && !v.isPassenger() && !v.isVehicle()
-                && !v.isNoAi() && !v.isLeashed() && !companionOrKept
-                && (!installed() || "mca".equals(BuiltInRegistries.ENTITY_TYPE.getKey(v.getType()).getNamespace()));
+                && !v.isNoAi() && !v.isLeashed() && !companionOrKept;
     }
 
     static UUID generatedId(SoldierRecord sr) {
@@ -262,7 +310,12 @@ public final class VillagerDuty {
     private static void releaseForDetention(Villager v) {
         v.getNavigation().stop();
         v.setTarget(null);
-        clearDuty(EntityFilters.peekPersistentData(v));
+        CompoundTag persistent = EntityFilters.peekPersistentData(v);
+        CompoundTag tag = dutyState(persistent);
+        if (v.level() instanceof ServerLevel level && tag != null) {
+            releaseInterruptedDutyInState(level, tag, v.getUUID(), false);
+        }
+        clearDuty(persistent);
         if (v instanceof Uniform uniform) uniform.uniform("");
     }
 
@@ -451,15 +504,14 @@ public final class VillagerDuty {
             }
             return;
         }
-        for (var order : state.fieldOrders.values()) {
-            if (!sr.companyId().equals(order.companyId()) || order.status() != FieldOrderModel.OrderStatus.EXECUTING) continue;
+        var order = state.activeOrderForCompany(sr.companyId());
+        if (order != null) {
             var company = state.companies.get(sr.companyId());
             if (company == null) return;
             var slots = FormationEngine.computeSlots(order.formation(), Math.max(1, company.soldierIds().size()), order.facingYaw(), 1.5, false);
             var slot = slots.get(Math.min(t.getInt("Slot"), slots.size() - 1));
             double x = order.targetX() + .5 + slot.dx(), z = order.targetZ() + .5 + slot.dz();
             if (v.distanceToSqr(x, order.targetY(), z) > 2.25) v.getNavigation().moveTo(x, order.targetY(), z, 1);
-            return;
         }
     }
 }

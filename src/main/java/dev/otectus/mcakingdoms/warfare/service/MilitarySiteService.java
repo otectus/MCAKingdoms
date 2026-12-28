@@ -120,11 +120,16 @@ public final class MilitarySiteService {
             }
             existing = created.get();
         }
+        Component fnName = Component.translatableWithFallback(
+                "warfare.mcakingdoms.site.function." + function.name().toLowerCase(Locale.ROOT),
+                function.name().toLowerCase(Locale.ROOT).replace('_', ' '));
+        Component reloc = existing.relocationRequired()
+                ? Component.translatableWithFallback("warfare.mcakingdoms.site.relocation_needed", " [Relocation Needed]")
+                : Component.empty();
         return Component.translatableWithFallback("warfare.mcakingdoms.site.status",
                 "%s · Load %s/%s · Fallback (%s, %s, %s)%s",
-                function.name(), existing.activeLoad(), existing.capacity(),
-                existing.fallbackX(), existing.fallbackY(), existing.fallbackZ(),
-                existing.relocationRequired() ? " [Relocation Needed]" : "");
+                fnName, existing.activeLoad(), existing.capacity(),
+                existing.fallbackX(), existing.fallbackY(), existing.fallbackZ(), reloc);
     }
 
     /** Breaking a site block preserves virtual stocks/rosters cleanly and shifts to settlement fallback. */

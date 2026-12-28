@@ -66,8 +66,8 @@ final class CivicSavedData extends dev.otectus.mcakingdoms.persistence.DurableSa
     static CivicSavedData load(CompoundTag tag) {
         var data=new CivicSavedData();
         try {
-            if(!tag.contains("Schema",Tag.TAG_INT)||tag.getInt("Schema")!=1||!tag.contains("Payload",Tag.TAG_STRING)) throw new IllegalArgumentException("Unsupported civic schema");
-            data.state=JSON.fromJson(tag.getString("Payload"),State.class); Objects.requireNonNull(data.state).validate();
+            if(!tag.contains("Schema",Tag.TAG_INT)||tag.getInt("Schema")!=1||!dev.otectus.mcakingdoms.persistence.NbtJsonPayload.has(tag,"Payload")) throw new IllegalArgumentException("Unsupported civic schema");
+            data.state=JSON.fromJson(dev.otectus.mcakingdoms.persistence.NbtJsonPayload.read(tag,"Payload",32_000_000),State.class); Objects.requireNonNull(data.state).validate();
         } catch(RuntimeException failure) { data.state=new State();data.preserved=tag.copy();data.diagnostic="Civic network is read-only: "+failure.getMessage(); }
         return data;
     }
@@ -79,13 +79,13 @@ final class CivicSavedData extends dev.otectus.mcakingdoms.persistence.DurableSa
     boolean commit(MinecraftServer server,State candidate) {
         if(!writable()) return false; candidate.validate();
         try {
-            CompoundTag tag=new CompoundTag();tag.putInt("Schema",1);tag.putString("Payload",JSON.toJson(candidate));
+            CompoundTag tag=new CompoundTag();tag.putInt("Schema",1);dev.otectus.mcakingdoms.persistence.NbtJsonPayload.put(tag,"Payload",JSON.toJson(candidate));
             AtomicSavedDataWriter.write(server.getWorldPath(LevelResource.ROOT).resolve("data").resolve(NAME+".dat").toFile(),tag);
             state=candidate;setDirty(false);return true;
         } catch(java.io.IOException failure) { com.mojang.logging.LogUtils.getLogger().error("Civic transaction was not saved",failure);return false; }
     }
     @Override public boolean isDirty() { return writable()&&super.isDirty(); }
     @Override public CompoundTag save(CompoundTag tag) {
-        if(!writable()) return preserved.copy();tag.putInt("Schema",1);tag.putString("Payload",JSON.toJson(state));return tag;
+        if(!writable()) return preserved.copy();tag.putInt("Schema",1);dev.otectus.mcakingdoms.persistence.NbtJsonPayload.put(tag,"Payload",JSON.toJson(state));return tag;
     }
 }

@@ -108,7 +108,9 @@ final class TownsteadChronicleBridge {
                 if (record == null) return;
                 KingdomsPoliticsApi.get(server).institution(record).ifPresent(institution ->
                         project(notice.id(), INSTITUTION, notice.actor(), institution.settlement(), Map.of(
-                                "institution", net.minecraft.network.chat.Component.translatable(institution.titleKey()).getString(),
+                                "institution", dev.otectus.mcakingdoms.interaction.PlayerWords.resolveComponent(
+                                        net.minecraft.network.chat.Component.translatableWithFallback(institution.titleKey(),
+                                                dev.otectus.mcakingdoms.interaction.PlayerWords.text(institution.titleKey()))),
                                 "settlement", name(institution.settlement()))));
             }
             case SIGN -> {
@@ -223,7 +225,10 @@ final class TownsteadChronicleBridge {
 
     private String kingdomName(String kingdom) {
         var id = net.minecraft.resources.ResourceLocation.tryParse(kingdom);
-        return id == null ? kingdom : kingdoms.getKingdom(id).map(k -> net.minecraft.network.chat.Component.translatable(k.translationKey()).getString()).orElse(kingdom);
+        return id == null ? kingdom : kingdoms.getKingdom(id)
+                .map(k -> dev.otectus.mcakingdoms.interaction.PlayerWords.resolveComponent(
+                        net.minecraft.network.chat.Component.translatableWithFallback(k.translationKey(),
+                                dev.otectus.mcakingdoms.interaction.ActionRegistry.words(k.id().getPath())))).orElse(kingdom);
     }
 
     private static UUID uuid(String value) {

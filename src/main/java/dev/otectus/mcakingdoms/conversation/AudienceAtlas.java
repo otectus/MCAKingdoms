@@ -205,8 +205,17 @@ final class AudienceAtlas {
 
         GovernmentService gs = KingdomsPoliticsApi.get(server) instanceof GovernmentService g ? g : null;
         if (gs != null) {
-            var govOpt = gs.government(s.kingdomId().toString());
-            if (govOpt.isPresent()) {
+            String kId = s.kingdomId().toString();
+            var govOpt = gs.government(kId);
+            var capOpt = dev.otectus.mcakingdoms.compat.capitals.CapitalsBridge.capabilities().readable()
+                    && !dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.legacyAllReadOnly()
+                    ? dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.get(server).activeCapitalForSettlement(s.id())
+                    .or(() -> govOpt.isPresent() ? dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.get(server).activeCrownOf(kId) : Optional.empty())
+                    : Optional.<dev.otectus.mcakingdoms.compat.capitals.CapitalsBridge.CapitalView>empty();
+            if (capOpt.isPresent()) {
+                String sov = capOpt.get().effectiveSovereignId() == null ? "interregnum" : capOpt.get().sovereignName(server);
+                sb.append("Sovereign (MCA Capitals): ").append(sov).append(". ");
+            } else if (govOpt.isPresent()) {
                 Politics.Office leader = govOpt.get().offices().get(GovernmentActionPolicy.LEADER);
                 sb.append("Council: ").append(govOpt.get().offices().size()).append(" office(s)")
                         .append(leader == null ? " (interregnum). " : " (leader: " + engine.resolvePersonName(leader.holder()) + "). ");
@@ -235,7 +244,7 @@ final class AudienceAtlas {
         rows.add(engine.addTaskStartChoice(session, categoryId, "settlement.inspect",
                 Map.of("settlement", s.id().toString()),
                 "Full settlement ledger record", "Read complete settlement & authority record", false));
-        rows.add(engine.addTaskStartChoice(session, categoryId, "territory.inspect",
+        rows.add(engine.addTaskStartChoice(session, categoryId, "territory.settlement",
                 Map.of("settlement", s.id().toString()),
                 "Inspect territory & homeland status", "Detailed border and territory reading", false));
         if (engine.isTaskUsable("townstead.life")) {

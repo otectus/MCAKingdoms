@@ -74,6 +74,18 @@ public final class PolityModel {
         public boolean eligibleForOffensiveArmy() {
             return verified && adults >= 4 && reserveCapacity >= 1;
         }
+
+        /** Fact equality ignoring {@code capturedTick}, so unchanged censuses never trigger disk rewrites (SPEC-03 / NW-03). */
+        public boolean sameFacts(CensusSnapshot other) {
+            if (other == null) return false;
+            return verified == other.verified
+                    && inhabitants == other.inhabitants
+                    && adults == other.adults
+                    && reserveCapacity == other.reserveCapacity
+                    && foodUnits == other.foodUnits
+                    && treasuryReserve == other.treasuryReserve
+                    && Objects.equals(sourceTag, other.sourceTag);
+        }
     }
 
     public record ProtectionFlags(
@@ -169,6 +181,22 @@ public final class PolityModel {
         public Polity withIdentity(String nextDisplayName, String nextLeaderName, String nextKingdomId, long nextRevision) {
             return new Polity(id, nextDisplayName, origin, nextKingdomId, cultureId, seatSettlementId, memberSettlementIds,
                     leaderId, nextLeaderName, npcRuled, successionRule, regentId, doctrineId,
+                    civilizationProfileId, defensePactIds, overlordPolityId, tributaryIds, controlMode, protection,
+                    foundedTick, nextRevision);
+        }
+
+        public Polity withReconciledFacts(
+                String nextDisplayName,
+                PolityOrigin nextOrigin,
+                String nextKingdomId,
+                Set<UUID> nextMembers,
+                UUID nextSeat,
+                UUID nextLeaderId,
+                String nextLeaderName,
+                boolean nextNpcRuled,
+                long nextRevision) {
+            return new Polity(id, nextDisplayName, nextOrigin, nextKingdomId, cultureId, nextSeat, nextMembers,
+                    nextLeaderId, nextLeaderName, nextNpcRuled, successionRule, regentId, doctrineId,
                     civilizationProfileId, defensePactIds, overlordPolityId, tributaryIds, controlMode, protection,
                     foundedTick, nextRevision);
         }

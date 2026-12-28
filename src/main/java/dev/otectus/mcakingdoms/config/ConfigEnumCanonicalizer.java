@@ -30,6 +30,22 @@ public final class ConfigEnumCanonicalizer {
 
     public static void onConfigReloading(ModConfigEvent.Reloading event) {
         canonicalize(event.getConfig());
+        ModConfig cfg = event.getConfig();
+        if (cfg != null && McaKingdomsApi.MOD_ID.equals(cfg.getModId())) {
+            var server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
+            if (server != null) {
+                server.execute(() -> {
+                    try {
+                        dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.get(server).refreshPolicy();
+                    } catch (RuntimeException ignored) {
+                        // Warfare store not ready yet or read-only.
+                    }
+                    try {
+                        EffectiveRulesService.broadcastAll(server);
+                    } catch (RuntimeException ignored) { }
+                });
+            }
+        }
     }
 
     public static void canonicalize(ModConfig config) {

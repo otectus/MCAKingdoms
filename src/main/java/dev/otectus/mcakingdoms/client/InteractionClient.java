@@ -18,7 +18,18 @@ public final class InteractionClient {
     @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event){event.register(OPEN);}
     public static void init(){
         InteractionNetwork.receive(KingdomActionsScreen::receive);
-        InteractionNetwork.onOpenTask(p->open(Minecraft.getInstance().screen,p.task(),p.search(),p.prefill()));
+        InteractionNetwork.onOpenTask(p -> {
+            if ("__war_room__".equals(p.task())) {
+                java.util.UUID sid = null;
+                if (p.prefill() != null && !p.prefill().isBlank()) {
+                    try { sid = java.util.UUID.fromString(p.prefill().strip()); } catch (IllegalArgumentException ignored) { }
+                }
+                Minecraft.getInstance().setScreen(new dev.otectus.mcakingdoms.client.warfare.WarRoomV2Screen(
+                        Minecraft.getInstance().screen, sid, p.search() == null ? "" : p.search()));
+                return;
+            }
+            open(Minecraft.getInstance().screen, p.task(), p.search(), p.prefill());
+        });
     }
     public static void open(Screen parent,String task,String search){open(parent,task,search,"");}
     /** Opens a task with context from the calling screen; {@code prefill} is a JSON object of field key to value (for example the shown settlement). */
@@ -29,6 +40,6 @@ public final class InteractionClient {
                 ? Component.translatable("overlay.mcakingdoms.hub_unbound")
                 : Component.translatable("overlay.mcakingdoms.hub_cue", OPEN.getTranslatedKeyMessage());
     }
-    static void tickKeys(){while(OPEN.consumeClick())if(Minecraft.getInstance().player!=null&&Minecraft.getInstance().screen==null)open(null,"","");}
+    static void tickKeys(){while(OPEN.consumeClick())if(Minecraft.getInstance().player!=null&&Minecraft.getInstance().screen==null&&!KingdomsPresentationHooks.tryInterceptOpenHub())open(null,"","");}
     private InteractionClient(){}
 }

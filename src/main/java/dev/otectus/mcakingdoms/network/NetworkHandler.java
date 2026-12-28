@@ -35,8 +35,9 @@ public final class NetworkHandler {
      * 10 (0.5.2): Connected Homelands map request/response payloads (HomelandMapRequestPacket/HomelandMapPacket).
      * 12 (0.5.4): MCA Blueprint office rank synchronization payload (BlueprintRankPacket).
      * 13 (0.6.2): C2S MCA Blueprint close eviction notification (BlueprintClosedPacket).
+     * 14 (0.6.3): S2C synced server rules payload (EffectiveRulesPacket).
      */
-    private static final String PROTOCOL = "13";
+    private static final String PROTOCOL = "14";
     /** The Ledger filter that lists other mods' settlements (Millénaire, MineColonies) the reader has discovered. */
     public static final ResourceLocation EXTERNAL_FILTER = ResourceLocation.fromNamespaceAndPath("mcakingdoms", "external");
     private static final int PAGE_SIZE_WITH_SENTINEL = 21;
@@ -59,6 +60,7 @@ public final class NetworkHandler {
     private static volatile Consumer<AmbientNoticePacket> ambientNoticeReceiver = ignored -> { };
     private static volatile Consumer<HomelandMapPacket> homelandMapReceiver = ignored -> { };
     private static volatile Consumer<BlueprintRankPacket> blueprintRankReceiver = ignored -> { };
+    private static volatile Consumer<EffectiveRulesPacket> effectiveRulesReceiver = ignored -> { };
 
     private NetworkHandler() {
     }
@@ -114,6 +116,8 @@ public final class NetworkHandler {
                         dev.otectus.mcakingdoms.compat.mca.McaBlueprintRankService.onViewerClosed(player);
                     }
                 }));
+        registrar.playToClient(EffectiveRulesPacket.TYPE, EffectiveRulesPacket.STREAM_CODEC, (packet, context) ->
+                context.enqueueWork(() -> effectiveRulesReceiver.accept(packet)));
         dev.otectus.mcakingdoms.civic.CivicNetwork.register(registrar);
         dev.otectus.mcakingdoms.interaction.InteractionNetwork.register(registrar);
         dev.otectus.mcakingdoms.politics.PoliticalNetwork.register(registrar);
@@ -149,6 +153,16 @@ public final class NetworkHandler {
 
     public static void setBlueprintRankReceiver(Consumer<BlueprintRankPacket> receiver) {
         blueprintRankReceiver = receiver == null ? ignored -> { } : receiver;
+    }
+
+    public static void setEffectiveRulesReceiver(Consumer<EffectiveRulesPacket> receiver) {
+        effectiveRulesReceiver = receiver == null ? ignored -> { } : receiver;
+    }
+
+    public static void sendEffectiveRules(ServerPlayer player, EffectiveRulesPacket packet) {
+        if (player != null && packet != null) {
+            PacketDistributor.sendToPlayer(player, packet);
+        }
     }
 
     public static void sendBlueprintRank(ServerPlayer player, BlueprintRankPacket packet) {

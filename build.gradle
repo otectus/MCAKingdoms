@@ -56,6 +56,12 @@ sourceSets {
         java.setSrcDirs(['examples/addon/src/main/java'])
         resources.setSrcDirs([])
     }
+    clientTest {
+        java.setSrcDirs(['src/clientTest/java'])
+        resources.setSrcDirs(['src/clientTest/resources'])
+        compileClasspath += sourceSets.main.output + sourceSets.realms.output + sourceSets.main.compileClasspath
+        runtimeClasspath += output + sourceSets.main.output + sourceSets.realms.output + sourceSets.main.runtimeClasspath
+    }
 }
 
 configurations {
@@ -80,6 +86,7 @@ neoForge {
     addModdingDependenciesTo sourceSets.test
     addModdingDependenciesTo sourceSets.gameTest
     addModdingDependenciesTo sourceSets.addonExample
+    addModdingDependenciesTo sourceSets.clientTest
 
     mods {
         "${mod_id}" {
@@ -356,6 +363,11 @@ tasks.named('jar', Jar).configure {
     }
 }
 
+tasks.named('sourcesJar', Jar).configure {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from sourceSets.realms.allSource
+}
+
 tasks.register('standaloneJar', Jar) {
     dependsOn tasks.named('classes')
     archiveClassifier = 'standalone'
@@ -374,9 +386,17 @@ tasks.register('standaloneJar', Jar) {
 }
 
 tasks.register('verifyStandaloneJar') {
-    dependsOn tasks.named('standaloneJar')
+    dependsOn tasks.named('standaloneJar'), tasks.named('compileRealmsJava'), tasks.named('processRealmsResources')
     doLast {
         def jarFile = tasks.named('standaloneJar').get().archiveFile.get().asFile
+        def realmsExclusive = new LinkedHashSet<String>()
+        sourceSets.realms.output.files.each { rootDir ->
+            if (!rootDir.isDirectory()) return
+            def base = rootDir.toPath()
+            rootDir.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                realmsExclusive.add(base.relativize(f.toPath()).toString().replace('\\', '/'))
+            }
+        }
         def forbiddenEntries = []
         def domainLeaks = []
         def forbiddenDomainRefs = ['net/minecraft/', 'dev/otectus/mcakingdoms/realm/', 'dev/otectus/mcakingdoms/client/',
@@ -384,7 +404,9 @@ tasks.register('verifyStandaloneJar') {
         new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
             zip.entries().each { entry ->
                 String name = entry.name
-                if (name.startsWith('dev/otectus/mcakingdoms/realm/') || name.startsWith('data/mcakingdoms/mcakingdoms_realms/')
+                if (realmsExclusive.contains(name)
+                        || name.startsWith('dev/otectus/mcakingdoms/realm/')
+                        || name.startsWith('data/mcakingdoms/mcakingdoms_realms/')
                         || name == 'dev/otectus/mcakingdoms/interaction/RealmTasks.class'
                         || name.startsWith('dev/otectus/mcakingdoms/compat/companions/')) {
                     forbiddenEntries << name
@@ -484,6 +506,7 @@ tasks.named('check').configure {
     dependsOn tasks.named('standaloneTest')
     dependsOn tasks.named('compileAddonExampleJava')
     dependsOn tasks.named('compileGameTestJava')
+    dependsOn tasks.named('compileClientTestJava')
 }
 
 sourceSets.addonExample {

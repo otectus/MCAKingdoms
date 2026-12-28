@@ -128,6 +128,73 @@ public final class CampaignState {
         }
         return changed;
     }
+
+    /**
+     * Prunes finished campaigns, finished accords (not backing an active sovereign decision), and their unreferenced
+     * receipts older than {@code retentionTicks} in bounded batches of {@code maxBatch} (SPEC-18 / RC-01 / MIG-10).
+     * Active, pending, notice, occupied, or suspended records are never touched; each removed record adds one compact
+     * archival entry to {@link #history}.
+     */
+    public int pruneOldRecords(long nowTick, long retentionTicks, int maxBatch) {
+        if (maxBatch <= 0 || retentionTicks < 0L) return 0;
+        long cutoff = nowTick - retentionTicks;
+        int pruned = 0;
+
+        // 1. Prune finished campaigns older than retention window.
+        List<Campaign> expiredCampaigns = campaigns.values().stream()
+                .filter(c -> (c.phase() == Phase.RESOLVED || c.phase() == Phase.EXPIRED) && c.expires() <= cutoff)
+                .sorted(Comparator.comparingLong(Campaign::expires).thenComparing(Campaign::id))
+                .limit(maxBatch)
+                .toList();
+        for (Campaign c : expiredCampaigns) {
+            campaigns.remove(c.id());
+            receipts.remove(c.id());
+            appendArchiveNotice(c.settlement(), "campaign_archived", c.commander(), nowTick,
+                    c.goal().name() + ":" + c.phase().name());
+            pruned++;
+        }
+
+        // 2. Prune finished accords not backing any decision.
+        if (pruned < maxBatch) {
+            Set<UUID> decisionAccords = new HashSet<>();
+            for (Decision d : decisions.values()) {
+                if (d != null && d.accord() != null) decisionAccords.add(d.accord());
+            }
+            List<Accord> expiredAccords = accords.values().stream()
+                    .filter(a -> (a.phase() == TreatyPhase.EXPIRED || a.phase() == TreatyPhase.REJECTED || a.phase() == TreatyPhase.BREACHED)
+                            && a.expires() <= cutoff && !decisionAccords.contains(a.id()))
+                    .sorted(Comparator.comparingLong(Accord::expires).thenComparing(Accord::id))
+                    .limit(maxBatch - pruned)
+                    .toList();
+            for (Accord a : expiredAccords) {
+                accords.remove(a.id());
+                receipts.remove(a.id());
+                UUID actor = a.signatures().values().stream().findFirst().orElse(new UUID(0L, 0L));
+                appendArchiveNotice(a.settlement(), "accord_archived", actor, nowTick,
+                        a.sovereignty().name() + ":" + a.phase().name());
+                pruned++;
+            }
+        }
+
+        // 3. Prune unreferenced receipts when receipt storage grows large, preserving every live record's receipt.
+        if (pruned < maxBatch && receipts.size() > CAPACITY * 3) {
+            for (UUID id : new ArrayList<>(receipts.keySet())) {
+                if (pruned >= maxBatch) break;
+                if (!campaigns.containsKey(id) && !accords.containsKey(id) && !contracts.containsKey(id)) {
+                    receipts.remove(id);
+                    pruned++;
+                }
+            }
+        }
+        return pruned;
+    }
+
+    private void appendArchiveNotice(UUID settlement, String action, UUID actor, long at, String detail) {
+        history.add(new Notice(UUID.randomUUID(), settlement, action, actor, Math.max(0L, at), detail));
+        while (history.size() > CAPACITY) {
+            history.remove(0);
+        }
+    }
     public void validate() {
         if (revision < 0 || campaigns == null || accords == null || decisions == null || contracts == null || receipts == null || history == null
                 || campaigns.size() > CAPACITY || accords.size() > CAPACITY || decisions.size() > CAPACITY || contracts.size() > CAPACITY

@@ -14,8 +14,12 @@
 | --- | :---: | --- |
 | `/kingdoms` | `0` | Show command overview and quoting tips |
 | `/kingdoms open [<task>]` | `0` | Open the Kingdom Hub (or a specific task screen) directly on your client |
-| `/kingdoms help [topic]` | `0` | Show clickable syntax suggestions for a topic (`quoting`, `village`, `territory`, `kingdom`, `citizen`, `politics`, `guild`, `faction`, `open`, `residence`, `realm`, `warfare`, `dynasty`, `development`, `economy`, `maintenance`, `definitions`, `capitals`, `compat`, `waystones`, `external`, `livingvillages`, `integrations`, `evolution`, `reload`, `health`); clicking copies to chat without running |
-| `/kingdoms health` | `2` | Full Server health report (switches, providers/capabilities, saved-data writability, capacity >=80%, last reload, Ultima migration, reconciliation state) |
+| `/kingdoms help [topic]` | `0` | Show clickable syntax suggestions for a topic (`quoting`, `village`, `territory`, `kingdom`, `citizen`, `politics`, `guild`, `faction`, `open`, `residence`, `realm`, `warfare`, `dynasty`, `development`, `economy`, `maintenance`, `definitions`, `capitals`, `admin`, `compat`, `waystones`, `external`, `livingvillages`, `integrations`, `evolution`, `reload`, `rules`, `health`); clicking copies to chat without running |
+| `/kingdoms rules [topic]` | `0` | Print the effective gameplay rules currently synced from the server (optional topic filter: `world`, `government`, `war`, `people`, `notices`, `integrations`) |
+| `/kingdoms health` | `2` | Full Server health report (switches, configuration warnings, providers/capabilities, saved-data writability, capacity >=80%, last reload, Ultima migration, reconciliation state) |
+| `/kingdoms health production` | `2` | Inspect Living Realms quarry/field protection modes, build clearance, tracked player-placed blocks, and marked/unsafe worksites |
+| `/kingdoms health warfare` | `2` | Inspect effective warfare preset, `realmArmies` executor, active/stuck operations, overdue demands/convoys, capacity, and configuration notices |
+| `/kingdoms work mark <quarry\|field>` | Realm `BUILD`/`GOVERN` or `2` | Open **Mark a worksite** (`realm.mark_worksite`) prefilled for a quarry or field at your current town |
 | `/kingdoms integrations` | `2` | Detailed installed version & capability probe report for all companions |
 | `/kingdoms reload` | `2` | Reload datapacks and report each definition domain as accepted, partial, or failed |
 
@@ -75,7 +79,7 @@ Political mutation commands check in-game office/mandate authority on the server
 | `/kingdoms politics inspect <kingdom> [tab]` | `0` | Inspect a kingdom tab (`overview`, `council`, `agreements`, `petitions`, `institutions`, `honors`, `history`) |
 | `/kingdoms politics bootstrap <kingdom> <settlement> <charter> [leaderPlayer]` | `2` or `openFounding` | Establish a kingdom's first government |
 | `/kingdoms politics seat <kingdom> <settlement>` | `0` | Move the kingdom's capital seat (`SEAT`) |
-| `/kingdoms politics appoint <kingdom> <office> <entity> [settlement]` | `0` | Appoint a player or adult NPC to an office (`APPOINT`) |
+| `/kingdoms politics appoint <kingdom> <office> <entity> [settlement]` | `0` | Appoint yourself or an eligible adult NPC to an office (`APPOINT`; targeting another player returns `offer_required`—use Kingdom Hub or villager dialogue to send a consent-based `OfficeOffer`, or `/kingdoms admin office assign` for operator overrides) |
 | `/kingdoms politics remove <kingdom> <office> [settlement]` | `0` | Remove an office holder (`APPOINT`) |
 | `/kingdoms politics delegate <kingdom> <player> <permission>` | `0` | Delegate a political permission to a player (`DELEGATE`) |
 | `/kingdoms politics revoke <kingdom> <player>` | `0` | Revoke delegated mandates from a player (`DELEGATE`) |
@@ -145,6 +149,8 @@ Political mutation commands check in-game office/mandate authority on the server
 | Command | Perm | Description |
 | --- | :---: | --- |
 | `/kingdoms warfare here` | `0` | Inspect control of the settlement/claim where you stand |
+| `/kingdoms warfare room` | `0` | Open the 5-tab War Room for your current town (or print a console warfare summary) |
+| `/kingdoms warfare repair <operationId> [confirm]` | `3` | Dry-run audit of a warfare operation; adding `confirm` closes only an invalid/orphaned operation and releases dangling company assignments |
 | `/kingdoms warfare inspect <settlement>` | `0` | View control history for a settlement |
 | `/kingdoms warfare campaigns <settlement>` | `0` | List active campaigns and accords for a settlement |
 | `/kingdoms warfare map_here <kingdomId>` | `2` | Map the current Recruits faction claim area to a kingdom |
@@ -191,7 +197,7 @@ Political mutation commands check in-game office/mandate authority on the server
 
 | Command | Perm | Description |
 | --- | :---: | --- |
-| `/kingdoms evolution configure <enabled> <drama>` | `2` | Enable or disable world evolution and world drama for this world |
+| `/kingdoms evolution configure <enabled> <drama>` | `2` | Enable or disable ordinary world evolution (`enabled`) and authored world drama (`drama`) independently (both default `false`, opt-in; e.g., `/kingdoms evolution configure true true` or legacy `/kingdoms-evolution configure true true`) |
 | `/kingdoms evolution region <settlement> <enabled>` | `2` | Enable or pause evolution eligibility for one settlement |
 | `/kingdoms evolution digest <enabled>` | `0` | Subscribe or unsubscribe from periodic opportunity digests |
 | `/kingdoms evolution list [offset]` | `0` | List visible evolving-world opportunities (`0`–`4096`) |
@@ -240,11 +246,49 @@ Political mutation commands check in-game office/mandate authority on the server
 | `/kingdoms realm recruits fund <claimUuid> <amount>` | `0` | Queue funding from realm treasury to a bound Recruits `1.16` Governor (`1`–`1,000,000`) |
 | `/kingdoms realm recruits claims` | `0` | List bound Recruits claims and companion status |
 
+## Administrative Governance & Overrides (`/kingdoms admin`) *(Operators / Console)*
+
+All `/kingdoms admin` commands require operator permission level `2` (both on commands and on Kingdom Hub `AdminTasks`: `admin.inspect_here`, `admin.conflicts`, `admin.overrides`, `admin.repair_settlement`, `admin.override_clear`, `admin.sovereign_transfer`), work from both in-game operators and the dedicated server console, preserve residents, treasuries, ongoing construction/jobs, guilds, family, standing, agreements, claims, and military records, emit structured `[MCA: Kingdoms][ADMIN AUDIT]` server log entries, and persist administrative overrides so automatic reconciliation never silently reverts them. Destructive operations require a short-lived (60-second) single-use confirmation token bound to your operator identity, target, and live authority state revision (stale tokens are refused automatically if state changed after preview). Player selectors on `claim`, `set-player`, and `transfer` accept online names, `@s`, cached offline usernames, or raw player UUIDs. Creative mode alone never grants operator authority.
+
+| Command | Perm | Description |
+| --- | :---: | --- |
+| `/kingdoms admin authority inspect ["settlement"] [action]` | `2` | Full authority & action breakdown (`BUILD`, `GOVERN`, `STORE_MANAGE`, `APPOINT`, `DECLARE_WAR`): settlement, cultural kingdom, Capitals snapshot status, realm/court, public authority API flags, decisive block reason, and revision stamp |
+| `/kingdoms admin inspect settlement ["settlement"]` | `2` | Inspect unified settlement authority across Settlements, MCA Capitals, Politics, Living Realms, Native Warfare, and active admin overrides (defaults to your current position) |
+| `/kingdoms admin inspect kingdom <kingdom>` | `2` | Inspect unified kingdom authority, settlements, Capitals crown/bindings, government offices, regency, and active overrides |
+| `/kingdoms admin conflicts` | `2` | List authority mismatches, quarantined/unlinked/stale Capitals bindings, and deceased/orphaned NPC rulers across all subsystems |
+| `/kingdoms admin overrides` | `2` | List all persisted Capitals and Living Realms administrative overrides |
+| `/kingdoms admin settlement claim "<settlement>" <kingdom> [pin\|<playerOrUuid>]` | `2` | Forcibly claim a settlement for a kingdom (unlocking temporarily if locked, optionally pinning an override or assigning an online/offline/UUID player sovereign) |
+| `/kingdoms admin settlement release "<settlement>" [confirm <token>]` | `2` | Release a settlement from sovereign governance into an independent vacant realm with a pinned override (destructive; revision-bound confirmation required) |
+| `/kingdoms admin settlement transfer "<settlement>" <targetKingdom> [confirm <token>]` | `2` | Forcibly transfer a settlement to another kingdom, clearing conflicting local offices/charters and re-seating capitals cleanly (destructive; revision-bound confirmation required) |
+| `/kingdoms admin batch transfer <targetKingdom> "<settlementsCsv>" [confirm <token>]` | `2` | Preview per-settlement cultural/realm outcomes and confirm a reviewed multi-settlement transfer for an explicitly named comma-separated list of settlements (never absorbs unlisted towns sharing a culture) |
+| `/kingdoms admin rollback [confirm <token>]` | `2` | Safely roll back the most recent reversible native admin mutation in this session; automatically refused if MCA Capitals state or authority revision moved since that change |
+| `/kingdoms admin government establish <kingdom> "<capital>" [<profile>] [<leaderPlayer>]` | `2` | Establish a political government directly at a settlement (defaulting to the kingdom's bundled charter when `<profile>` is omitted) |
+| `/kingdoms admin government replace <kingdom> "<capital>" <profile> [leader <player>] [confirm <token>]` | `2` | Replace an existing government's capital, constitution profile, and optional leader (destructive; revision-bound confirmation required) |
+| `/kingdoms admin government dissolve <kingdom> [confirm <token>]` | `2` | Dissolve a kingdom government, clean up dependent rules/elections/regencies, and restore independent settlement realms (destructive; revision-bound confirmation required) |
+| `/kingdoms admin sovereign set-player settlement "<settlement>" <playerOrUuid>` | `2` | Assign an online/offline/UUID player sovereign to a settlement (and its capital government if applicable) with a persisted override |
+| `/kingdoms admin sovereign set-player kingdom <kingdom> <playerOrUuid> [pin]` | `2` | Assign an online/offline/UUID player sovereign to a kingdom government (auto-pinning if overriding Capitals or when `pin` is specified) |
+| `/kingdoms admin sovereign set-npc settlement "<settlement>" <entity>` | `2` | Assign an NPC/entity sovereign to a settlement with a persisted override |
+| `/kingdoms admin sovereign set-npc kingdom <kingdom> <entity> [pin]` | `2` | Assign an NPC/entity sovereign to a kingdom government |
+| `/kingdoms admin sovereign remove settlement\|kingdom <target> [confirm <token>]` | `2` | Vacate the sovereign seat and pin an override so automatic reconciliation does not re-assign a ruler (destructive; revision-bound confirmation required) |
+| `/kingdoms admin sovereign transfer settlement\|kingdom <target> <playerOrUuid> [confirm <token>]` | `2` | Transfer sovereignty cleanly to a new online/offline/UUID player and pin the override (destructive; revision-bound confirmation required) |
+| `/kingdoms admin office list <kingdom>` | `2` | List all occupied political offices in a kingdom |
+| `/kingdoms admin office assign <kingdom> <office> <entity> ["settlement"]` | `2` | Directly assign any kingdom-wide or settlement-scoped political office |
+| `/kingdoms admin office remove <kingdom> <office> ["settlement"]` | `2` | Directly vacate a political office |
+| `/kingdoms admin office realm-assign "<settlement>" <role> <entity>` | `2` | Directly assign a Living Realms court role (`STEWARD`, `TREASURER`, `CLERK`, `COLLECTOR`, `QUARTERMASTER`, `MARSHAL`, `ENVOY`, `SPYMASTER`, `MAGISTRATE`, `MASTER_BUILDER`, `WARDEN`, `REGENT`) |
+| `/kingdoms admin office realm-remove "<settlement>" <role>` | `2` | Directly remove a Living Realms court role |
+| `/kingdoms admin override force-native settlement\|kingdom <target> [confirm <token>]` | `2` | Persist a `FORCE_NATIVE` override so MCA Capitals does not supersede native governance on this settlement or kingdom (destructive; confirmation required) |
+| `/kingdoms admin override force-capitals <kingdom> <capitalUuid>` | `2` | Pin a specific governing MCA Capitals capital as authoritative crown for a kingdom |
+| `/kingdoms admin override clear settlement\|kingdom <target>` | `2` | Remove persisted administrative governance overrides and re-synchronize immediately |
+| `/kingdoms admin repair preview` | `2` | Preview all detected authority conflicts and stale bindings and generate a confirmation token |
+| `/kingdoms admin repair apply <token>` | `2` | Reconcile Capitals, Politics, Living Realms, Blueprint ranks, and Native Warfare and release stale non-governing Capitals bindings |
+| `/kingdoms admin repair settlement "<settlement>"` | `2` | Reconcile and repair governance authority records for a single settlement |
+
 ## Companion Bridges *(Capitals, Townstead, Living Villages, Waystones, External)*
 
 | Command | Perm | Description |
 | --- | :---: | --- |
-| `/kingdoms capitals report` | `2` | Dry-run report of all MCA Capitals and kingdom mappings |
+| `/kingdoms capitals report` | `2` | Dry-run report of all MCA Capitals, live sovereigns (player/NPC/vacant), kingdom mappings, and active admin overrides |
+| `/kingdoms capitals sync` | `2` | Force an immediate reconciliation of MCA Capitals mappings, sovereign authority, Politics, Living Realms, Blueprint ranks, and Native Warfare |
 | `/kingdoms capitals accept\|release <capitalUuid>` | `2` | Accept a quarantined capital or release a stopped capital back to Kingdoms |
 | `/kingdoms compat townstead status` | `2` | Show Townstead versions, backend, capability states, and mapping diagnostics |
 | `/kingdoms compat townstead queues` | `2` | Show Townstead event queue, refresh ages, and Chronicle projection counts |
@@ -255,8 +299,10 @@ Political mutation commands check in-game office/mandate authority on the server
 | `/kingdoms compat townstead authority <settlement> clear\|acknowledge` | `2` | Clear authority decision or acknowledge restored Townstead backup baseline |
 | `/kingdoms waystones status` | `2` | Show Waystones/Balm status, edit-observer state, and stage counts |
 | `/kingdoms waystones backfill [apply]` | `2` | Dry run (or name up to 64 unnamed stones per run) inside settlements |
-| `/kingdoms external status\|list` | `2` | Show Millénaire/MineColonies bridge status, culture mappings, and external settlements |
-| `/kingdoms livingvillages status` | `2` | Show Living Villages tuple, capabilities, policies, and queues |
+| `/kingdoms external status\|list` | `2` | Show Millénaire, MineColonies, Valarian Conquest, and Warring Nations bridge status, culture/faction mappings, and external settlements |
+| `/kingdoms external nations` | `2` | List Warring Nations player nations and active wars (read-only; NeoForge `1.21.1`, reports unavailable on Forge `1.20.1`) |
+| `/kingdoms external overlap` | `2` | Inspect read-only Warring Nations chunk-claim overlap for the settlement where you stand (`unclaimed`, `single_full`, `single_partial`, `contested`, or `unavailable`) |
+| `/kingdoms livingvillages status` | `2` | Show Living Villages tuple, capabilities, policies, and queues *(Forge `1.20.1` with Recruits `1.15.2` + Living Villages `1.1.0`)* |
 | `/kingdoms livingvillages inspect <settlement>` | `2` | Inspect Living Villages binding, realm, and conflict details |
 | `/kingdoms livingvillages reconcile [settlement]` | `2` | Queue all or one Living Villages village for reconciliation |
 | `/kingdoms livingvillages migration preview\|apply` | `2` | Preview or re-run Living Villages import batches |

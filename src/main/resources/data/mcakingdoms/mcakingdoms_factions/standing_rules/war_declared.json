@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "event": "mcakingdoms:war_declared",
+  "delta": -40,
+  "recipient": "actor",
+  "kingdom": "target",
+  "daily_limit": 0,
+  "description": "standing.mcakingdoms.war_declared"
+}

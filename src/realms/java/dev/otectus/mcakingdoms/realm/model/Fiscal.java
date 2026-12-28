@@ -491,6 +491,11 @@ public final class Fiscal {
 
     /** The stage a case has reached at {@code now}, from its enforceable assessments, installment terms and appeals. */
     public static Stage stage(RealmState s, Case c, long now) {
+        return stage(s, c, now, true, true, true);
+    }
+
+    /** Stage evaluation honoring both ordinance terms and live server law limits (SPEC-10 / LR-10). */
+    public static Stage stage(RealmState s, Case c, long now, boolean cfgSeizure, boolean cfgArrest, boolean cfgOutlawry) {
         long worst = -1;
         boolean anyOpen = false, anyDue = false, anyGrace = false;
         Ordinance policy = null;
@@ -511,7 +516,9 @@ public final class Fiscal {
         if (worst <= 0) return anyGrace ? Stage.GRACE : anyDue ? Stage.DUE : Stage.ISSUED;
         if (worst == 1) return Stage.DELINQUENT;
         if (worst == 2) return Stage.COLLECTION_AUTHORIZED;
-        boolean seizure = policy == null || policy.seizure, arrest = policy == null || policy.arrest, outlawry = policy == null || policy.outlawry;
+        boolean seizure = (policy == null || policy.seizure) && cfgSeizure;
+        boolean arrest = (policy == null || policy.arrest) && cfgArrest;
+        boolean outlawry = (policy == null || policy.outlawry) && cfgOutlawry;
         if (worst == 3) return seizure ? Stage.SEIZURE : Stage.COLLECTION_AUTHORIZED;
         if (worst == 4) return arrest ? Stage.ARREST_ELIGIBLE : seizure ? Stage.SEIZURE : Stage.COLLECTION_AUTHORIZED;
         return outlawry ? Stage.OUTLAW : arrest ? Stage.ARREST_ELIGIBLE : seizure ? Stage.SEIZURE : Stage.COLLECTION_AUTHORIZED;
@@ -740,6 +747,10 @@ public final class Fiscal {
     // ---- notices ----------------------------------------------------------------------------------------------------
 
     public static Notice notice(RealmState s, UUID player, UUID realm, String key, UUID ref, String... args) {
+        return noticeWithClass(s, player, realm, key, ref, "LEGAL", args);
+    }
+
+    public static Notice noticeWithClass(RealmState s, UUID player, UUID realm, String key, UUID ref, String noticeClass, String... args) {
         Notice n = new Notice();
         n.id = UUID.randomUUID();
         n.player = player;
@@ -747,6 +758,7 @@ public final class Fiscal {
         n.tick = s.clock;
         n.key = key;
         n.ref = ref;
+        n.noticeClass = (noticeClass == null || noticeClass.isEmpty()) ? "LEGAL" : noticeClass;
         n.args.addAll(List.of(args));
         s.notices.put(n.id, n);
         while (s.notices.size() > RealmState.NOTICES) {

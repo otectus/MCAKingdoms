@@ -126,7 +126,7 @@ public final class WarfareMigrationService {
             }
         }
 
-        // 2. Import legacy CampaignState campaigns converting remaining deadline ticks cleanly (never shortening!).
+        // 2. Import legacy CampaignState campaigns preserving original attacker & defender sides and dimension (NW-10).
         if (camp != null) {
             for (CampaignState.Campaign c : camp.campaigns.values()) {
                 UUID receiptId = WarfareIds.importReceiptId(CampaignSavedData.NAME, c.id().toString(), 1, "campaign");
@@ -134,23 +134,43 @@ public final class WarfareMigrationService {
                     alreadyImported++;
                     continue;
                 }
-                UUID attPol = WarfareIds.polityForSettlement(c.settlement());
-                ensureMinimalPolity(target, attPol, c.attacker(), c.settlement(), validNs(c.kingdom()), simNow);
-                UUID defSeat = WarfareIds.deterministic("migrated:def:" + c.defender());
-                UUID defPol = WarfareIds.polityForSettlement(defSeat);
-                ensureMinimalPolity(target, defPol, c.defender(), defSeat, validNs(c.kingdom()), simNow);
+                // Defender holds the contested settlement; attacker is a distinct polity derived from c.attacker().
+                UUID defPol = target.settlements.containsKey(c.settlement())
+                        ? target.settlements.get(c.settlement()).sovereignPolityId()
+                        : WarfareIds.polityForSettlement(c.settlement());
+                ensureMinimalPolity(target, defPol, c.defender(), c.settlement(), validNs(c.kingdom()), simNow);
+
+                boolean attackerKnown = c.attacker() != null && !c.attacker().isBlank()
+                        && !c.attacker().equals(c.defender())
+                        && !"unknown".equalsIgnoreCase(c.attacker())
+                        && !"unclaimed".equalsIgnoreCase(c.attacker())
+                        && c.phase() != CampaignState.Phase.SUSPENDED;
+                UUID attSeat = WarfareIds.deterministic("migrated:att:" + (attackerKnown ? c.attacker() : c.id().toString()));
+                UUID attPol = WarfareIds.polityForSettlement(attSeat);
+                ensureMinimalPolity(target, attPol, attackerKnown ? c.attacker() : "Unknown Attacker", attSeat, validNs(c.kingdom()), simNow);
 
                 long remainingNotice = Math.max(20L, c.noticeUntil() - legacyWorldTick);
                 long remainingActive = Math.max(1200L, c.expires() - Math.max(legacyWorldTick, c.noticeUntil()));
                 DiplomacyModel.WarGoal goal = mapLegacyGoal(c.goal());
                 UUID migratedWarId = WarfareIds.deterministic("migrated:war:" + c.id());
                 if (!target.wars.containsKey(migratedWarId)) {
-                    DiplomacyModel.WarPhase phase = switch (c.phase()) {
-                        case NOTICE -> DiplomacyModel.WarPhase.NOTICE;
-                        case RESOLVED -> DiplomacyModel.WarPhase.RECOVERY_TRUCE;
-                        case EXPIRED -> DiplomacyModel.WarPhase.CLOSED;
-                        default -> DiplomacyModel.WarPhase.ACTIVE;
-                    };
+                    DiplomacyModel.WarPhase phase;
+                    String summaryKey;
+                    if (!attackerKnown && (c.phase() == CampaignState.Phase.ACTIVE || c.phase() == CampaignState.Phase.NOTICE)) {
+                        // Ambiguous attacker -> keep in NOTICE review rather than activating immediately (SPEC-17.10).
+                        phase = DiplomacyModel.WarPhase.NOTICE;
+                        remainingNotice = Math.max(remainingNotice, WarfareClock.TICKS_PER_DAY);
+                        summaryKey = "warfare.mcakingdoms.migration.needs_review";
+                        notes.add("warfare.mcakingdoms.migration.needs_review");
+                    } else {
+                        phase = switch (c.phase()) {
+                            case NOTICE -> DiplomacyModel.WarPhase.NOTICE;
+                            case RESOLVED -> DiplomacyModel.WarPhase.RECOVERY_TRUCE;
+                            case EXPIRED -> DiplomacyModel.WarPhase.CLOSED;
+                            default -> DiplomacyModel.WarPhase.ACTIVE;
+                        };
+                        summaryKey = "warfare.mcakingdoms.migration.imported";
+                    }
                     target.wars.put(migratedWarId, new DiplomacyModel.War(
                             migratedWarId, null, goal, attPol, defPol, Set.of(), Set.of(),
                             c.claim(), c.settlement(), Set.of(c.settlement()), goal == DiplomacyModel.WarGoal.TERRITORIAL_CLAIM,
@@ -158,7 +178,7 @@ public final class WarfareMigrationService {
                             Math.addExact(simNow, remainingNotice + remainingActive), 0L, 0L,
                             DiplomacyModel.ScoreLedger.zero(),
                             DiplomacyModel.ExhaustionState.initial(target.clock.dayNumber()),
-                            target.rulesetHash, "warfare.mcakingdoms.migration.imported", 1L));
+                            target.rulesetHash, summaryKey, 1L));
                 }
                 if (!dryRun) {
                     UUID jOpId = WarfareIds.deterministic("mig_journal:" + c.id());

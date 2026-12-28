@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class AudienceSessionStore {
     public static final int MAX_SESSIONS_PER_SERVER = 512;
+    public static final int MAX_SESSIONS_PER_VIEWER = 4;
     public static final int MAX_CHECKS = 2048;
     public static final long SESSION_TTL_TICKS = 6_000L;
 
@@ -106,18 +107,38 @@ public final class AudienceSessionStore {
         return viewerId + "|" + sessionId;
     }
 
-    public Session openOrReset(UUID viewerId, UUID speakerId, UUID sessionId, String dimension, long now) {
+    public synchronized Session openOrReset(UUID viewerId, UUID speakerId, UUID sessionId, String dimension, long now) {
         totalOpens.incrementAndGet();
         pruneExpired(now);
+        String k = key(viewerId, sessionId);
+        if (!sessions.containsKey(k)) {
+            enforceViewerCap(viewerId);
+            if (sessions.size() >= MAX_SESSIONS_PER_SERVER) {
+                pruneExpiredAll(now);
+                while (sessions.size() >= MAX_SESSIONS_PER_SERVER) {
+                    evictOldest(null);
+                }
+            }
+        }
         // One transient audience per active conversation per viewer+session.
         Session s = new Session(sessionId, viewerId, speakerId, dimension, now);
         s.pageRevision = 1L;
-        sessions.put(key(viewerId, sessionId), s);
+        sessions.put(k, s);
         return s;
     }
 
     public Session get(UUID viewerId, UUID sessionId) {
         return sessions.get(key(viewerId, sessionId));
+    }
+
+    public Session get(UUID viewerId, UUID sessionId, long now) {
+        String k = key(viewerId, sessionId);
+        Session s = sessions.get(k);
+        if (s != null && now >= s.lastActiveTick && now - s.lastActiveTick > SESSION_TTL_TICKS) {
+            sessions.remove(k, s);
+            return null;
+        }
+        return s;
     }
 
     public void close(UUID viewerId, UUID sessionId) {
@@ -164,6 +185,39 @@ public final class AudienceSessionStore {
 
     private void pruneExpired(long now) {
         if (sessions.size() < MAX_SESSIONS_PER_SERVER / 2) return;
-        sessions.entrySet().removeIf(e -> now - e.getValue().lastActiveTick > SESSION_TTL_TICKS);
+        pruneExpiredAll(now);
+    }
+
+    private void pruneExpiredAll(long now) {
+        sessions.entrySet().removeIf(e -> now >= e.getValue().lastActiveTick
+                && now - e.getValue().lastActiveTick > SESSION_TTL_TICKS);
+    }
+
+    private void enforceViewerCap(UUID viewerId) {
+        if (viewerId == null) return;
+        int count = 0;
+        for (Session existing : sessions.values()) {
+            if (viewerId.equals(existing.viewerId)) count++;
+        }
+        while (count >= MAX_SESSIONS_PER_VIEWER) {
+            if (!evictOldest(viewerId)) break;
+            count--;
+        }
+    }
+
+    private boolean evictOldest(UUID viewerFilter) {
+        String oldestKey = null;
+        long oldestTick = Long.MAX_VALUE;
+        for (var entry : sessions.entrySet()) {
+            Session s = entry.getValue();
+            if (viewerFilter != null && !viewerFilter.equals(s.viewerId)) continue;
+            if (oldestKey == null || s.lastActiveTick < oldestTick) {
+                oldestKey = entry.getKey();
+                oldestTick = s.lastActiveTick;
+            }
+        }
+        if (oldestKey == null) return false;
+        sessions.remove(oldestKey);
+        return true;
     }
 }

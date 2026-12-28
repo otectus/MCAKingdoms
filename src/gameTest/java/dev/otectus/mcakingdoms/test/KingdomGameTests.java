@@ -151,11 +151,11 @@ public class KingdomGameTests {
     public static void loadedPoiClusterDiscoveredLazily(GameTestHelper h) {
         var level=h.getLevel();
         var base=h.absolutePos(new BlockPos(500,2,0));
+        level.getChunkAt(new BlockPos(base.getX()+2,64,base.getZ()+6));
         // The default detector ignores underground POIs. Sea level may be deep inside a hill.
         int surface=level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                 base.getX()+2, base.getZ()+6);
         var center=base.atY(Math.max(level.getSeaLevel(),surface));
-        level.getChunkAt(center);
         level.setChunkForced(center.getX()>>4,center.getZ()>>4,true);
         level.setBlockAndUpdate(center.below(),net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(center,net.minecraft.world.level.block.Blocks.BELL.defaultBlockState());

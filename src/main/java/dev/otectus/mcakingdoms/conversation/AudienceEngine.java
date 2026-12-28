@@ -62,13 +62,14 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
 
     @Override
     public Map<String, Object> capabilities(MinecraftServer srv) {
-        McaKingdomsConfig.ConversationAccess access = McaKingdomsConfig.CONVERSATION_ACCESS.get();
+        McaKingdomsConfig.ConversationAccess access = McaKingdomsConfig.conversationAccess();
         boolean available = access != McaKingdomsConfig.ConversationAccess.OFF;
         boolean realmsOn = OptionalRealmsHook.get().isCivicEnabled();
         boolean warfareOn = FieldCommandNetwork.activeNativeWarfare();
         boolean devOn = McaKingdomsConfig.DEVELOPMENT_MODE.get() != dev.otectus.mcakingdoms.development.DevelopmentMode.OFF;
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("contractVersion", KingdomAudienceApi.CONTRACT_VERSION);
+        out.put("supportedContractVersions", KingdomAudienceApi.supportedContractVersions());
         out.put("available", available);
         out.put("access", access.name());
         out.put("accessMode", access.name());
@@ -90,7 +91,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
 
     @Override
     public Map<String, Object> open(ServerPlayer viewer, Entity speaker, UUID sessionId) {
-        McaKingdomsConfig.ConversationAccess access = McaKingdomsConfig.CONVERSATION_ACCESS.get();
+        McaKingdomsConfig.ConversationAccess access = McaKingdomsConfig.conversationAccess();
         if (access == McaKingdomsConfig.ConversationAccess.OFF) {
             return refused("conversation_disabled", "Conversational governance is disabled on this server.");
         }
@@ -117,7 +118,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
     @Override
     public Map<String, Object> choose(ServerPlayer viewer, Entity speaker, UUID sessionId,
                                       long pageRevision, UUID choiceHandle, String input) {
-        McaKingdomsConfig.ConversationAccess access = McaKingdomsConfig.CONVERSATION_ACCESS.get();
+        McaKingdomsConfig.ConversationAccess access = McaKingdomsConfig.conversationAccess();
         if (access == McaKingdomsConfig.ConversationAccess.OFF) {
             return refused("conversation_disabled", "Conversational governance is disabled on this server.");
         }
@@ -126,7 +127,8 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             store.recordRefusal();
             return refused("too_far", "Move closer to continue this conversation.");
         }
-        AudienceSessionStore.Session session = store.get(viewer.getUUID(), sessionId);
+        long now = server.overworld().getGameTime();
+        AudienceSessionStore.Session session = store.get(viewer.getUUID(), sessionId, now);
         if (session == null || !session.speakerId.equals(speaker.getUUID())
                 || !session.dimension.equals(viewer.serverLevel().dimension().location().toString())) {
             store.recordStale();
@@ -217,7 +219,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 if (access == McaKingdomsConfig.ConversationAccess.READ_ONLY) {
                     store.recordRefusal();
                     return renderResultPage(ctx, session, bound.categoryId(), "REFUSED",
-                            AudienceVoice.refusalLine(ctx.voiceRegister(), "This server keeps conversational governance read-only."),
+                            AudienceVoice.refusalLineComponent(ctx.voiceRegister(), "This server keeps conversational governance read-only."),
                             null, categories, Map.of());
                 }
                 return executeCommit(ctx, session, bound, cleanInput, categories);
@@ -242,7 +244,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             Optional<ActionRegistry.Outcome> probed = TaskWorkflowService.check(viewer, h.taskId(), h.recordRef());
             if (probed.isPresent()) {
                 ActionRegistry.Outcome o = probed.get();
-                String text = PlayerWords.component(o.message(), new ActionRegistry.Context(viewer, Map.of(), Map.of())).getString();
+                String text = PlayerWords.resolveComponent(PlayerWords.component(o.message(), new ActionRegistry.Context(viewer, Map.of(), Map.of())));
                 return Map.of("ok", true, "status", o.state().name(), "outcome", o.state().name(),
                         "reasonKey", "check.probed", "reference", o.operation(), "summary", text, "message", text);
             }
@@ -258,7 +260,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
 
     @Override
     public List<Map<String, Object>> activeDebates(ServerLevel level, String settlementId) {
-        if (McaKingdomsConfig.CONVERSATION_ACCESS.get() == McaKingdomsConfig.ConversationAccess.OFF) {
+        if (McaKingdomsConfig.conversationAccess() == McaKingdomsConfig.ConversationAccess.OFF) {
             return List.of();
         }
         UUID sid = parseUuid(settlementId);
@@ -359,7 +361,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
 
     @Override
     public Map<String, Object> attentionSignal(ServerPlayer viewer, Entity speaker) {
-        if (McaKingdomsConfig.CONVERSATION_ACCESS.get() == McaKingdomsConfig.ConversationAccess.OFF) {
+        if (McaKingdomsConfig.conversationAccess() == McaKingdomsConfig.ConversationAccess.OFF) {
             return Map.of();
         }
         if (viewer == null || speaker == null || !speaker.isAlive()
@@ -469,7 +471,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         boolean hasWork = ctx.civicContact().isPresent() || (ctx.realms().present() && !ctx.realms().openJobs().isEmpty())
                 || hasActiveAssignments(ctx) || hasActiveProjects(ctx);
         if (hasWork) {
-            out.add(catSpec(CAT_WORK, "mcaconversations.cinematic.category.work", "work", 30, false, ""));
+            out.add(catSpec(CAT_WORK, "gui.mcaconversations.cinematic.cat.work", "work", 30, false, ""));
         }
         return out;
     }
@@ -501,11 +503,15 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
 
         List<Map<String, Object>> rows = new ArrayList<>();
         String speakerLine;
+        Component speakerComp = null;
         String scopeLine = scopeSummary(ctx);
         String reviewSummary = "";
 
         switch (subjectKey) {
-            case "root" -> speakerLine = buildCategoryRoot(ctx, session, categoryId, rows);
+            case "root" -> {
+                speakerComp = buildCategoryRootComponent(ctx, session, categoryId, rows);
+                speakerLine = PlayerWords.resolveComponent(speakerComp);
+            }
             case "who_handles" -> speakerLine = buildWhoHandles(ctx, session, categoryId, rows);
             case "where_am_i" -> speakerLine = buildWhereAmI(ctx, session, categoryId, rows);
             case "atlas_list" -> speakerLine = AudienceAtlas.buildAtlasList(this, ctx, session, categoryId, params, rows);
@@ -570,11 +576,17 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             case "work_guilds" -> speakerLine = buildWorkGuilds(ctx, session, categoryId, rows);
             case "work_replace_contact" -> speakerLine = buildWorkReplaceContact(ctx, session, categoryId, params, rows);
             case "work_assignments" -> speakerLine = buildWorkAssignments(ctx, session, categoryId, rows);
-            default -> speakerLine = buildCategoryRoot(ctx, session, categoryId, rows);
+            default -> {
+                speakerComp = buildCategoryRootComponent(ctx, session, categoryId, rows);
+                speakerLine = PlayerWords.resolveComponent(speakerComp);
+            }
         }
 
         if (banner != null && !banner.isBlank()) {
             speakerLine = banner + " " + speakerLine;
+            speakerComp = speakerComp != null
+                    ? Component.literal(banner + " ").append(speakerComp)
+                    : null;
         }
         // Always ensure Back / Close fit inside the 8-row page budget.
         int reserveNav = (!subjectKey.equals("root") ? 1 : 0) + 1;
@@ -592,7 +604,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         // Populate live options and switch handles on EVERY qualifying category so sidebar tabs & chat work immediately.
         populateCategoryOptions(ctx, session, categoryId, rows, categories);
 
-        return buildPage(ctx, session, categoryId, subjectKey, speakerLine, scopeLine, reviewSummary, categories, rows,
+        return buildPage(ctx, session, categoryId, subjectKey, speakerLine, speakerComp, scopeLine, reviewSummary, categories, rows,
                 !subjectKey.equals("root"), backChoiceHandle, false, "", "", "", "READ", "", "");
     }
 
@@ -600,6 +612,11 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
 
     private String buildCategoryRoot(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId,
                                      List<Map<String, Object>> rows) {
+        return PlayerWords.resolveComponent(buildCategoryRootComponent(ctx, session, categoryId, rows));
+    }
+
+    private Component buildCategoryRootComponent(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId,
+                                                 List<Map<String, Object>> rows) {
         return switch (categoryId) {
             case CAT_LOCAL_AFFAIRS -> {
                 String urgent = firstUrgentLocalFact(ctx);
@@ -633,7 +650,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "task_directory",
                                 "heading", "All kingdom matters"),
                         "Ask about another kingdom matter...", "Search & run any enabled kingdom action right here", false, false, false));
-                yield AudienceVoice.localAffairsOpening(ctx.voiceRegister(), ctx.placeLabel(), urgent);
+                yield AudienceVoice.localAffairsOpeningComponent(ctx.voiceRegister(), ctx.placeLabel(), urgent);
             }
             case CAT_POLITICS -> {
                 boolean canAppointAny = ctx.viewerCanAppointCharter() || (ctx.realms().present() && ctx.realms().viewerCanAppoint() && !"LEGACY_KINGDOM".equals(ctx.realms().origin()));
@@ -683,7 +700,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "staffing_resign"),
                             "I'd like to step down.", "Resign one non-crown office you hold", false, false, false));
                 }
-                yield AudienceVoice.politicsOpening(ctx.voiceRegister(), ctx.bodyLabel(), canAppointAny,
+                yield AudienceVoice.politicsOpeningComponent(ctx.voiceRegister(), ctx.bodyLabel(), canAppointAny,
                         !ctx.primarySpeakerRoleTitle().isBlank(), ctx.primarySpeakerRoleTitle());
             }
             case CAT_DIPLOMACY -> {
@@ -704,7 +721,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                             "Vassal charters & protection", "Compare tribute, terms, and exit rules", false, false, false));
                 }
                 boolean hasPeers = countOtherGovernments(ctx) > 0 || (ctx.realms().present() && !ctx.realms().knownRealms().isEmpty());
-                yield AudienceVoice.diplomacyOpening(ctx.voiceRegister(), ctx.bodyLabel(), hasPeers);
+                yield AudienceVoice.diplomacyOpeningComponent(ctx.voiceRegister(), ctx.bodyLabel(), hasPeers);
             }
             case CAT_TREASURY -> {
                 boolean hasBills = ctx.realms().present() && !ctx.realms().unpaidBills().isEmpty();
@@ -725,7 +742,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                                 "prefix", "taxes.,economy.,market.,realm.budget,realm.preset,realm.resolve_treasury",
                                 "heading", "Treasury, taxes & trade"),
                         "More treasury & market matters", "Register/close tax roll, stalls, loans, or trade", false, false, false));
-                yield AudienceVoice.treasuryOpening(ctx.voiceRegister(), hasBills, ctx.realms().treasuryAvailable(), ctx.realms().currencyUnit());
+                yield AudienceVoice.treasuryOpeningComponent(ctx.voiceRegister(), hasBills, ctx.realms().treasuryAvailable(), ctx.realms().currencyUnit());
             }
             case CAT_JUSTICE -> {
                 boolean hasWarrants = ctx.realms().present() && !ctx.realms().activeWarrants().isEmpty();
@@ -738,7 +755,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     rows.add(addTaskStartChoice(session, categoryId, "taxes.appeal", Map.of(),
                             "File a formal tax appeal", "Contest an assessment before the magistrate", false));
                 }
-                yield AudienceVoice.justiceOpening(ctx.voiceRegister(), hasWarrants || ctx.realms().viewerOutlaw());
+                yield AudienceVoice.justiceOpeningComponent(ctx.voiceRegister(), hasWarrants || ctx.realms().viewerOutlaw());
             }
             case CAT_DEFENCE -> {
                 rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "defence_command"),
@@ -754,7 +771,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                                 "prefix", "warfare.,protection.,transfer.,realm.muster,realm.army_home",
                                 "heading", "Defence, musters & campaigns"),
                         "All military & garrison actions", "Search enabled military and garrison orders", false, false, false));
-                yield AudienceVoice.defenceOpening(ctx.voiceRegister(), ctx.viewerIsEnlisted());
+                yield AudienceVoice.defenceOpeningComponent(ctx.voiceRegister(), ctx.viewerIsEnlisted());
             }
             case CAT_ESPIONAGE -> {
                 boolean hasLiveMission = !ctx.realms().activeMissions().isEmpty();
@@ -789,7 +806,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "task_directory",
                                 "prefix", "covert.,world.", "heading", "Espionage & frontier reconnaissance"),
                         "All espionage & recon actions", "Search covert missions and frontier scouting tasks", false, false, false));
-                yield AudienceVoice.espionageOpening(ctx.voiceRegister(), hasLiveMission,
+                yield AudienceVoice.espionageOpeningComponent(ctx.voiceRegister(), hasLiveMission,
                         ctx.realms().speakerIsViewerCovertContact(), intelTotal);
             }
             case CAT_WORK -> {
@@ -809,9 +826,11 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "development"),
                             "Deliver supplies to a public work", "Check exact remaining materials", false, false, false));
                 }
-                yield "Here's the real work waiting around " + ctx.placeLabel() + ". Pick a named job to see exact quantities and pay.";
+                yield Component.translatableWithFallback("audience.mcakingdoms.work.open",
+                        "Here's the real work waiting around %s. Pick a named job to see exact quantities and pay.", ctx.placeLabel());
             }
-            default -> "What can I help you with in " + ctx.placeLabel() + "?";
+            default -> Component.translatableWithFallback("audience.mcakingdoms.default.open",
+                    "What can I help you with in %s?", ctx.placeLabel());
         };
     }
 
@@ -1367,7 +1386,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     rows.add(addCommitChoice(session, categoryId, "charter_nomination_confirm",
                             Map.of("offerId", o.id().toString()),
                             "Confirm in person: " + title + " for " + candName,
-                            "Finalizes your pending NPC nomination in " + o.kingdom(), true));
+                            "Finalizes your pending NPC nomination in " + kingdomDisplayName(o.kingdom()), true));
                     rows.add(addCommitChoice(session, categoryId, "charter_offer_withdraw",
                             Map.of("offerId", o.id().toString()),
                             "Withdraw nomination: " + title + " (" + candName + ")", "Cancels nomination", false));
@@ -1376,7 +1395,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     String incNote = o.expectedIncumbent() != null ? " succeeding " + resolvePersonName(o.expectedIncumbent()) : "";
                     rows.add(addCommitChoice(session, categoryId, "charter_offer_answer",
                             Map.of("offerId", o.id().toString(), "accept", "true"),
-                            "Accept: " + title + incNote, "Take office in " + o.kingdom(), true));
+                            "Accept: " + title + incNote, "Take office in " + kingdomDisplayName(o.kingdom()), true));
                     rows.add(addCommitChoice(session, categoryId, "charter_offer_answer",
                             Map.of("offerId", o.id().toString(), "accept", "false"),
                             "Decline: " + title, "Leave seat unchanged", false));
@@ -1500,7 +1519,21 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         sb.append(". ");
         String hl = AudienceAtlas.homelandSummary(server, ctx.viewer(), ctx.contextSettlement());
         if (!hl.isBlank()) sb.append(hl).append(" ");
-        if (ctx.representedGovernment() != null) {
+        var capOpt = dev.otectus.mcakingdoms.compat.capitals.CapitalsBridge.capabilities().readable()
+                && !dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.legacyAllReadOnly()
+                ? (ctx.contextSettlement() != null
+                        ? dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.get(server).activeCapitalForSettlement(ctx.contextSettlement().id())
+                        .or(() -> ctx.representedGovernment() != null && !ctx.representedKingdomId().isBlank()
+                                ? dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.get(server).activeCrownOf(ctx.representedKingdomId())
+                                : Optional.empty())
+                        : (!ctx.representedKingdomId().isBlank() && ctx.representedGovernment() != null
+                                ? dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.get(server).activeCrownOf(ctx.representedKingdomId())
+                                : Optional.<dev.otectus.mcakingdoms.compat.capitals.CapitalsBridge.CapitalView>empty()))
+                : Optional.<dev.otectus.mcakingdoms.compat.capitals.CapitalsBridge.CapitalView>empty();
+        if (capOpt.isPresent()) {
+            String sov = capOpt.get().effectiveSovereignId() == null ? "in interregnum" : "ruled by " + capOpt.get().sovereignName(server);
+            sb.append("Crown (MCA Capitals): ").append(sov).append(". ");
+        } else if (ctx.representedGovernment() != null) {
             Politics.Office leader = ctx.representedGovernment().offices().get(GovernmentActionPolicy.LEADER);
             sb.append("Charter council: ").append(leader == null ? "in interregnum" : "led by " + resolvePersonName(leader.holder())).append(". ");
         } else {
@@ -1589,7 +1622,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             OptionalRealmsHook.get().appendResidenceEffects(server, targetId, realmEffects);
             ActionRegistry.Context effectCtx = new ActionRegistry.Context(ctx.viewer(), Map.of(), Map.of());
             for (Object eff : realmEffects) {
-                String line = PlayerWords.component(eff, effectCtx).getString();
+                String line = PlayerWords.resolveComponent(PlayerWords.component(eff, effectCtx));
                 if (!line.isBlank()) review.append("• ").append(line).append("\n");
             }
         }
@@ -1674,7 +1707,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         }
         if (!b.recommendationTask().isBlank() && isTaskUsable(b.recommendationTask())) {
             rows.add(addTaskStartChoice(session, categoryId, b.recommendationTask(), Map.of(),
-                    b.recommendationLabel().getString(), b.consequenceLine().getString(), true));
+                    PlayerWords.resolveComponent(b.recommendationLabel()), PlayerWords.resolveComponent(b.consequenceLine()), true));
         }
         rows.add(addCommitChoice(session, categoryId, "steward_ack",
                 Map.of("settlementId", sid == null ? "" : sid.toString()),
@@ -1684,7 +1717,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 "Remind me later", "Defer this briefing for half a day", false));
         rows.add(addNavChoice(session, categoryId, "nav", Map.of("category", categoryId, "subject", "atlas_list"),
                 "Check another settlement", "Switch focus to another settlement's briefing", false, false, false));
-        return b.greeting().getString() + " " + b.reason().getString();
+        return PlayerWords.resolveComponent(b.greeting()) + " " + PlayerWords.resolveComponent(b.reason());
     }
 
     private String buildConcerns(AudienceContext ctx, AudienceSessionStore.Session session, String categoryId, List<Map<String, Object>> rows) {
@@ -1779,9 +1812,9 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 .filter(p -> sid.equals(api.resolveSettlementId(p.settlement())) && p.state().open()).toList();
         for (int i = 0; i < Math.min(3, projects.size()); i++) {
             var p = projects.get(i);
-            String title = DevelopmentService.templateTitle(p.template()).getString();
+            String title = PlayerWords.resolveComponent(DevelopmentService.templateTitle(p.template()));
             String missing = p.demand().stream().filter(r -> r.remaining() > 0)
-                    .map(r -> r.remaining() + " " + r.ingredient()).reduce((a, b) -> a + ", " + b).orElse("funded");
+                    .map(r -> r.remaining() + " " + ingredientLabel(r.ingredient())).reduce((a, b) -> a + ", " + b).orElse("funded");
             rows.add(addTaskStartChoice(session, categoryId, "development.contribute",
                     Map.of("work", p.id().toString()),
                     "Deliver to " + title, "Still needs: " + missing, i == 0));
@@ -1996,12 +2029,14 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         if (gs == null) return "Political agreement records are unavailable.";
         int added = 0;
         for (var awaiting : gs.awaitingSignature(ctx.viewer(), 3)) {
+            String awaitTitle = PlayerWords.resolveComponent(awaiting.title());
+            String awaitKingdomName = kingdomDisplayName(awaiting.kingdom());
             rows.add(addNavChoice(session, categoryId, "nav",
                     Map.of("category", categoryId, "subject", "diplomacy_sign_review",
                             "kingdom", awaiting.kingdom(), "agreementId", awaiting.agreement().toString(),
-                            "title", awaiting.title().getString()),
-                    "Review proposal: " + awaiting.title().getString(),
-                    "Inspect exact terms before signing or declining for " + awaiting.kingdom(), true, false, false));
+                            "title", awaitTitle),
+                    "Review proposal: " + awaitTitle,
+                    "Inspect exact terms before signing or declining for " + awaitKingdomName, true, false, false));
             added++;
         }
         if (ctx.actingGovernment() != null && added < 5) {
@@ -2009,12 +2044,13 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             for (var ag : gs.activeAgreements(mine)) {
                 if (added >= 5) break;
                 String other = mine.equals(ag.proposer()) ? ag.recipient() : ag.proposer();
+                String otherName = kingdomDisplayName(other);
                 rows.add(addNavChoice(session, categoryId, "nav",
                         Map.of("category", categoryId, "subject", "diplomacy_sign_review",
                                 "kingdom", mine, "agreementId", ag.id().toString(),
-                                "title", officeTitle(ag.definitionId()) + " (" + other + ")",
+                                "title", officeTitle(ag.definitionId()) + " (" + otherName + ")",
                                 "mode", "active"),
-                        "Active: " + officeTitle(ag.definitionId()) + " — " + other,
+                        "Active: " + officeTitle(ag.definitionId()) + " — " + otherName,
                         "Review or end this active agreement", false, false, false));
                 added++;
             }
@@ -2041,13 +2077,23 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         long snapshotRev = gs.revision();
         String termsHash = "";
         String summaryText = title;
+        String kingdomLabel = kingdomDisplayName(kingdom);
         // Scan pages cleanly (bounded) to locate the exact agreement row and snapshot its termsHash at review time!
         for (int pg = 0; pg < 5; pg++) {
             var page = gs.page(ctx.viewer(), UUID.randomUUID(), kingdom, "agreements", pg);
-            for (var r : page.rows()) {
+            var presented = gs.present(ctx.viewer(), page);
+            for (int i = 0; i < page.rows().size(); i++) {
+                var r = page.rows().get(i);
                 if (aid.equals(r.id())) {
                     termsHash = r.termsHash();
-                    summaryText = r.title() + (r.detail().isBlank() ? "" : "\n" + r.detail());
+                    if (i < presented.size()) {
+                        var pr = presented.get(i);
+                        String pTitle = PlayerWords.resolveComponent(pr.title());
+                        String pDetail = PlayerWords.resolveComponent(pr.detail());
+                        summaryText = pTitle + (pDetail.isBlank() ? "" : "\n" + pDetail);
+                    } else {
+                        summaryText = title;
+                    }
                     break;
                 }
             }
@@ -2060,18 +2106,18 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         base.put("_rev", String.valueOf(snapshotRev));
         if (activeMode) {
             rows.add(addCommitChoice(session, categoryId, "diplomacy_terminate", base,
-                    "Terminate agreement", "Ends this active agreement for " + kingdom, true));
+                    "Terminate agreement", "Ends this active agreement for " + kingdomLabel, true));
             return new String[]{
-                    "Review this active agreement before ending it for " + kingdom + ".",
+                    "Review this active agreement before ending it for " + kingdomLabel + ".",
                     summaryText + "\nSnapshot revision: " + snapshotRev
             };
         }
         rows.add(addCommitChoice(session, categoryId, "diplomacy_sign", base,
-                "Sign: " + title, "Ratifies these exact frozen terms for " + kingdom, true));
+                "Sign: " + title, "Ratifies these exact frozen terms for " + kingdomLabel, true));
         rows.add(addCommitChoice(session, categoryId, "diplomacy_decline", base,
                 "Decline proposal", "Refuses this proposal without signing", false));
         return new String[]{
-                "Here are the exact frozen terms waiting for " + kingdom + "'s seal. If anything changes before you confirm, I'll stop and show you.",
+                "Here are the exact frozen terms waiting for " + kingdomLabel + "'s seal. If anything changes before you confirm, I'll stop and show you.",
                 summaryText + (termsHash.isBlank() ? "" : "\nTerms hash: " + termsHash.substring(0, Math.min(10, termsHash.length())))
         };
     }
@@ -2086,7 +2132,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             if (!d.sent() && d.author().equals(ctx.viewer().getUUID())) {
                 rows.add(addCommitChoice(session, categoryId, "draft_action",
                         Map.of("draftId", d.id().toString(), "action", "send"),
-                        "Send draft: " + officeTitle(d.definitionId()) + " -> " + d.recipient(), "Nonbinding review copy", false));
+                        "Send draft: " + officeTitle(d.definitionId()) + " -> " + kingdomDisplayName(d.recipient()), "Nonbinding review copy", false));
                 added++;
             } else if (d.sent() && ctx.viewerCanProposeCharter()) {
                 rows.add(addCommitChoice(session, categoryId, "draft_action",
@@ -2126,7 +2172,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 if (added >= 4) break;
                 String kid = kv.id().toString();
                 if (kid.equals(ctx.actingKingdomId()) || gs.government(kid).isEmpty()) continue;
-                String kName = Component.translatable(kv.translationKey()).getString();
+                String kName = PlayerWords.resolveComponent(Component.translatableWithFallback(kv.translationKey(), ActionRegistry.words(kv.id().getPath())));
                 rows.add(addNavChoice(session, categoryId, "nav",
                         Map.of("category", categoryId, "subject", "diplomacy_draft_new", "recipient", kid, "recipientName", kName),
                         "Draft terms for " + kName, "Private nonbinding draft", false, false, false));
@@ -2632,7 +2678,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                         "prefix", "civic.,organization.,townstead.qualify", "heading", "Guilds, chapters & institutions"),
                 "Join, leave, or manage guilds & chapters", "All enabled guild and institution actions", false, false, false));
         return ctx.civicContact().isPresent()
-                ? "I'm a registered contact for " + ctx.civicContact().get().organization() + ". What guild business brings you by?"
+                ? "I'm a registered contact for " + organizationDisplayName(ctx.civicContact().get()) + ". What guild business brings you by?"
                 : "Check your guild standing or speak with a recognized chapter contact for introductions and commissions.";
     }
 
@@ -2668,7 +2714,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             var a = list.get(i);
             rows.add(addCommitChoice(session, categoryId, "assignment_resolve",
                     Map.of("assignmentId", a.id().toString(), "deliver", "true", "recipientRef", ctx.speakerId().toString()),
-                    "Deliver assignment to " + ctx.speakerName(), a.taskKind(), true));
+                    "Deliver assignment to " + ctx.speakerName(), ActionRegistry.words(a.taskKind()), true));
             rows.add(addCommitChoice(session, categoryId, "assignment_resolve",
                     Map.of("assignmentId", a.id().toString(), "deliver", "false", "recipientRef", ""),
                     "Return assignment", "Releases errand without penalty", false));
@@ -2685,7 +2731,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         if (!session.markCommitted(opId)) {
             store.recordStale();
             return renderResultPage(ctx, session, bound.categoryId(), "REFUSED",
-                    AudienceVoice.refusalLine(ctx.voiceRegister(), "That decision was already submitted."),
+                    AudienceVoice.refusalLineComponent(ctx.voiceRegister(), "That decision was already submitted."),
                     opId, categories, Map.of());
         }
         String kind = bound.params().getOrDefault("_commitKind", "");
@@ -2709,7 +2755,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     var res = gs.appointOrOffer(ctx.viewer(), opId, expectedRev, p.get("kingdom"), p.get("definition"), scope, cand, gen, inPerson, "");
                     boolean pending = res.success() && ((cand.kind() == Politics.Kind.PLAYER && !cand.id().equals(ctx.viewer().getUUID())) || (cand.kind() == Politics.Kind.NPC && !inPerson));
                     outcome = !res.success() ? "REFUSED" : pending ? "PENDING" : "APPLIED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     taskIdForProbe = "politics.appoint";
                     recordRef = res.recordId();
                 }
@@ -2724,7 +2770,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     var res = gs.replaceOffice(ctx.viewer(), opId, expectedRev, p.get("kingdom"), p.get("definition"), scope, inc, cand, gen, inPerson, "");
                     boolean pending = res.success() && ((cand.kind() == Politics.Kind.PLAYER && !cand.id().equals(ctx.viewer().getUUID())) || (cand.kind() == Politics.Kind.NPC && !inPerson));
                     outcome = !res.success() ? "REFUSED" : pending ? "PENDING" : "APPLIED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     taskIdForProbe = "politics.replace_office";
                     recordRef = res.recordId();
                 }
@@ -2737,7 +2783,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                             parseLong(p.get("fromGen"), 0L), parseLong(p.get("toGen"), 0L),
                             Boolean.parseBoolean(p.get("keepBoth")), true, "");
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     taskIdForProbe = "politics.replace_office";
                     recordRef = res.recordId();
                 }
@@ -2746,7 +2792,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     var res = gs.execute(ctx.viewer(), new Politics.Request(opId, expectedRev, Politics.Action.REMOVE_OFFICE,
                             p.get("kingdom"), p.get("definition"), p.getOrDefault("scope", ""), null, "", "", "", 0, 0, 0));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     taskIdForProbe = "politics.remove_office";
                     recordRef = res.recordId();
                 }
@@ -2754,7 +2800,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     Objects.requireNonNull(gs);
                     var res = gs.resignOffice(ctx.viewer(), opId, expectedRev, p.get("kingdom"), p.get("officeKey"));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     taskIdForProbe = "politics.resign_office";
                     recordRef = res.recordId();
                 }
@@ -2762,7 +2808,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     Objects.requireNonNull(gs);
                     var res = gs.confirmNominationInPerson(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("offerId")));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     taskIdForProbe = "politics.answer_offer";
                     recordRef = res.recordId();
                 }
@@ -2771,7 +2817,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     boolean accept = Boolean.parseBoolean(p.get("accept"));
                     var res = gs.answerOfficeOffer(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("offerId")), accept, "");
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     taskIdForProbe = "politics.answer_offer";
                     recordRef = res.recordId();
                 }
@@ -2779,7 +2825,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     Objects.requireNonNull(gs);
                     var res = gs.withdrawOfficeOffer(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("offerId")));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     taskIdForProbe = "politics.withdraw_offer";
                     recordRef = res.recordId();
                 }
@@ -2788,7 +2834,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     Set<String> offices = new LinkedHashSet<>(Arrays.asList(p.get("offices").split(",")));
                     var res = gs.amendLocalOffices(ctx.viewer(), opId, expectedRev, p.get("kingdom"), offices, Boolean.parseBoolean(p.get("npcResponses")));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     taskIdForProbe = "politics.amend_offices";
                     recordRef = res.recordId();
                 }
@@ -2798,7 +2844,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                             p.get("kingdom"), p.get("charter"), p.get("capital"),
                             new Politics.Person(ctx.viewer().getUUID(), Politics.Kind.PLAYER), "", "", "", 0, 0, 0));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     taskIdForProbe = "politics.bootstrap";
                     recordRef = res.recordId();
                 }
@@ -2826,7 +2872,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                 case "steward_defer" -> {
                     UUID sid = parseUuid(p.get("settlementId"));
                     StewardService.assembleBriefing(server, ctx.viewer(), sid, true);
-                    StewardService.defer(server, ctx.viewer(), p.get("bodyKey"), StewardService.DEFAULT_REMINDER_TICKS);
+                    StewardService.defer(server, ctx.viewer(), p.get("bodyKey"), StewardService.reminderTicks());
                     outcome = "APPLIED";
                     text = "I'll bring this up again later.";
                 }
@@ -2834,14 +2880,14 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     Objects.requireNonNull(gs);
                     var res = gs.raiseConcern(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("settlement")), p.get("sourceKind"), p.get("sourceRef"));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     recordRef = res.recordId();
                 }
                 case "concern_sponsor" -> {
                     Objects.requireNonNull(gs);
                     var res = gs.updateConcern(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("concernId")), Politics.ConcernState.SPONSORED, "", "");
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     recordRef = res.recordId();
                 }
                 case "concern_update" -> {
@@ -2850,7 +2896,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     var res = gs.updateConcern(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("concernId")),
                             nextState, p.getOrDefault("reason", ""), p.getOrDefault("seat", ""));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     recordRef = res.recordId();
                 }
                 case "concern_dismiss" -> {
@@ -2862,7 +2908,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                         var res = gs.updateConcern(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("concernId")),
                                 Politics.ConcernState.DISMISSED, input, "");
                         outcome = res.success() ? "APPLIED" : "REFUSED";
-                        text = PlayerWords.component(res.message()).getString();
+                        text = PlayerWords.resolveText(res.message());
                         recordRef = res.recordId();
                     }
                 }
@@ -2871,7 +2917,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     var res = gs.execute(ctx.viewer(), new Politics.Request(opId, expectedRev, Politics.Action.PROPOSE,
                             p.get("kingdom"), p.get("definition"), "", null, p.get("counterpart"), p.get("text"), "", 0, 0, 0));
                     outcome = res.success() ? "PENDING" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     taskIdForProbe = "politics.propose";
                     recordRef = res.recordId();
                 }
@@ -2880,7 +2926,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     var res = gs.execute(ctx.viewer(), new Politics.Request(opId, expectedRev, Politics.Action.PETITION,
                             p.get("kingdom"), "mcakingdoms:introduction_petition", p.get("settlement"), null, p.get("counterpart"), p.get("text"), "", 0, 0, 0));
                     outcome = res.success() ? "PENDING" : "REFUSED";
-                    text = res.success() ? "I've put your introduction request before the council. Ask me later for an answer." : PlayerWords.component(res.message()).getString();
+                    text = res.success() ? "I've put your introduction request before the council. Ask me later for an answer." : PlayerWords.resolveText(res.message());
                     taskIdForProbe = "politics.petition_introduction";
                     recordRef = res.recordId();
                 }
@@ -2891,7 +2937,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     var res = gs.execute(ctx.viewer(), new Politics.Request(opId, expectedRev, Politics.Action.SIGN,
                             p.get("kingdom"), "", aid, null, "", "", termsHash, 0, 0, 0));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     taskIdForProbe = "politics.sign";
                     recordRef = aid;
                 }
@@ -2901,7 +2947,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     var res = gs.execute(ctx.viewer(), new Politics.Request(opId, expectedRev, Politics.Action.DECLINE,
                             p.get("kingdom"), "", aid, null, "", "", p.getOrDefault("termsHash", ""), 0, 0, 0));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     taskIdForProbe = "politics.decline";
                     recordRef = aid;
                 }
@@ -2911,7 +2957,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     var res = gs.execute(ctx.viewer(), new Politics.Request(opId, expectedRev, Politics.Action.TERMINATE,
                             p.get("kingdom"), "", aid, null, "", "", p.getOrDefault("termsHash", ""), 0, 0, 0));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     taskIdForProbe = "politics.terminate";
                     recordRef = aid;
                 }
@@ -2922,14 +2968,14 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                             p.get("proposer"), p.get("recipient"), p.get("definition"), null,
                             note, 720_000L, false);
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     recordRef = res.recordId();
                 }
                 case "draft_action" -> {
                     Objects.requireNonNull(gs);
                     var res = gs.respondToDraft(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("draftId")), p.get("action"), input);
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     recordRef = res.recordId();
                 }
                 case "limited_intro" -> {
@@ -2938,7 +2984,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                             "local", new Politics.Person(ctx.viewer().getUUID(), Politics.Kind.PLAYER), "introduction",
                             "intro:" + p.get("settlement"), p.get("targetRef"), p.get("summaryKey"));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     recordRef = res.recordId();
                 }
                 case "assignment_resolve" -> {
@@ -2946,7 +2992,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     var res = gs.resolveLimitedAssignment(ctx.viewer(), opId, expectedRev, UUID.fromString(p.get("assignmentId")),
                             Boolean.parseBoolean(p.get("deliver")), p.getOrDefault("recipientRef", ""));
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.message()).getString();
+                    text = PlayerWords.resolveText(res.message());
                     recordRef = res.recordId();
                 }
                 case "civic_replace_contact" -> {
@@ -2962,7 +3008,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                             : cs.replaceContact(ctx.viewer(), UUID.fromString(p.get("chapterId")),
                             UUID.fromString(p.get("outgoingNpc")), incoming);
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.reason()).getString();
+                    text = PlayerWords.resolveText(res.reason());
                     taskIdForProbe = "civic.replace_contact";
                 }
                 case "civic_introduction", "civic_commissions", "civic_hospitality" -> {
@@ -2973,7 +3019,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                         default -> cs.hospitality(ctx.viewer(), ctx.speaker());
                     };
                     outcome = res.success() ? "APPLIED" : "REFUSED";
-                    text = PlayerWords.component(res.reason()).getString();
+                    text = PlayerWords.resolveText(res.reason());
                 }
                 case "warfare_enlist" -> {
                     var res = CareerService.enlist(ctx.viewer(), opId, UUID.fromString(p.get("settlement")), Set.of("service_pack"));
@@ -3004,7 +3050,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                         Map<String, Object> res = OptionalRealmsHook.get().executeRealmsAudienceAction(
                                 server, ctx.viewer(), ctx.speaker(), opId, "tax_pay", rp);
                         outcome = String.valueOf(res.getOrDefault("outcome", "REFUSED"));
-                        text = String.valueOf(res.getOrDefault("message", "Done."));
+                        text = PlayerWords.resolveText(String.valueOf(res.getOrDefault("message", "Done.")));
                         recordRef = String.valueOf(res.getOrDefault("reference", ""));
                         taskIdForProbe = "taxes.pay";
                     }
@@ -3020,7 +3066,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                         Map<String, Object> res = OptionalRealmsHook.get().executeRealmsAudienceAction(
                                 server, ctx.viewer(), ctx.speaker(), opId, "tax_installments", rp);
                         outcome = String.valueOf(res.getOrDefault("outcome", "REFUSED"));
-                        text = String.valueOf(res.getOrDefault("message", "Done."));
+                        text = PlayerWords.resolveText(String.valueOf(res.getOrDefault("message", "Done.")));
                         recordRef = String.valueOf(res.getOrDefault("reference", ""));
                         taskIdForProbe = "taxes.installments";
                     }
@@ -3035,7 +3081,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                         Map<String, Object> res = OptionalRealmsHook.get().executeRealmsAudienceAction(
                                 server, ctx.viewer(), ctx.speaker(), opId, "tax_appeal", rp);
                         outcome = String.valueOf(res.getOrDefault("outcome", "REFUSED"));
-                        text = String.valueOf(res.getOrDefault("message", "Done."));
+                        text = PlayerWords.resolveText(String.valueOf(res.getOrDefault("message", "Done.")));
                         recordRef = String.valueOf(res.getOrDefault("reference", ""));
                         taskIdForProbe = "taxes.appeal";
                     }
@@ -3046,7 +3092,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     Map<String, Object> res = OptionalRealmsHook.get().executeRealmsAudienceAction(
                             server, ctx.viewer(), ctx.speaker(), opId, "petition_decide", rp);
                     outcome = String.valueOf(res.getOrDefault("outcome", "REFUSED"));
-                    text = String.valueOf(res.getOrDefault("message", "Done."));
+                    text = PlayerWords.resolveText(String.valueOf(res.getOrDefault("message", "Done.")));
                     recordRef = String.valueOf(res.getOrDefault("reference", ""));
                     taskIdForProbe = "realm.decide_petition";
                 }
@@ -3059,7 +3105,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                     Map<String, Object> res = OptionalRealmsHook.get().executeRealmsAudienceAction(
                             server, ctx.viewer(), ctx.speaker(), opId, realmsAction, p);
                     outcome = String.valueOf(res.getOrDefault("outcome", "REFUSED"));
-                    text = String.valueOf(res.getOrDefault("message", "Done."));
+                    text = PlayerWords.resolveText(String.valueOf(res.getOrDefault("message", "Done.")));
                     recordRef = String.valueOf(res.getOrDefault("reference", ""));
                     taskIdForProbe = realmsProbeTask(realmsAction);
                 }
@@ -3070,7 +3116,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
             }
         } catch (RuntimeException ex) {
             outcome = "REFUSED";
-            text = ex.getMessage() == null ? "That action could not be completed." : PlayerWords.component(ex.getMessage()).getString();
+            text = ex.getMessage() == null ? "That action could not be completed." : PlayerWords.resolveText(ex.getMessage());
         }
 
         if (outcome.equals("APPLIED") || outcome.equals("PENDING")) {
@@ -3079,10 +3125,10 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         } else {
             store.recordRefusal();
         }
-        String voiced = switch (outcome) {
-            case "APPLIED" -> AudienceVoice.committedSuccess(ctx.voiceRegister(), text);
-            case "PENDING" -> AudienceVoice.committedPending(ctx.voiceRegister(), text);
-            default -> AudienceVoice.refusalLine(ctx.voiceRegister(), text);
+        Component voicedComp = switch (outcome) {
+            case "APPLIED" -> AudienceVoice.committedSuccessComponent(ctx.voiceRegister(), text);
+            case "PENDING" -> AudienceVoice.committedPendingComponent(ctx.voiceRegister(), text);
+            default -> AudienceVoice.refusalLineComponent(ctx.voiceRegister(), text);
         };
         // Re-resolve context after commit so category tabs and follow-ups reflect the live committed world immediately!
         AudienceContext fresh = AudienceContext.resolve(ctx.viewer(), ctx.speaker(), session.focusedSettlementId);
@@ -3090,12 +3136,25 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         if (recordRef != null && !recordRef.isBlank() && (outcome.equals("APPLIED") || outcome.equals("PENDING"))) {
             resultParams.put("_commitRef", recordRef);
         }
-        return renderResultPage(fresh, session, bound.categoryId(), outcome, voiced, opId, qualifyCategories(fresh), resultParams);
+        return renderResultPage(fresh, session, bound.categoryId(), outcome, voicedComp, opId, qualifyCategories(fresh), resultParams);
+    }
+
+    Map<String, Object> renderResultPage(AudienceContext ctx, AudienceSessionStore.Session session,
+                                         String categoryId, String outcome, Component speakerComponent, UUID operationId,
+                                         List<Map<String, Object>> categories, Map<String, String> params) {
+        String resolved = speakerComponent == null ? "" : PlayerWords.resolveComponent(speakerComponent);
+        return renderResultPage(ctx, session, categoryId, outcome, resolved, speakerComponent, operationId, categories, params);
     }
 
     Map<String, Object> renderResultPage(AudienceContext ctx, AudienceSessionStore.Session session,
                                          String categoryId, String outcome, String speakerLine, UUID operationId,
                                          List<Map<String, Object>> categories, Map<String, String> params) {
+        return renderResultPage(ctx, session, categoryId, outcome, speakerLine, null, operationId, categories, params);
+    }
+
+    private Map<String, Object> renderResultPage(AudienceContext ctx, AudienceSessionStore.Session session,
+                                                 String categoryId, String outcome, String speakerLine, Component speakerComponent,
+                                                 UUID operationId, List<Map<String, Object>> categories, Map<String, String> params) {
         session.pageRevision++;
         session.activeCategoryId = categoryId;
         session.activeSubjectKey = "result";
@@ -3135,7 +3194,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         String backHandle = String.valueOf(rows.get(rows.size() - 2).get("handle"));
         populateCategoryOptions(ctx, session, categoryId, rows, categories);
         String commitRef = params == null ? "" : params.getOrDefault("_commitRef", "");
-        return buildPage(ctx, session, categoryId, "result", speakerLine, scopeSummary(ctx), "", categories, rows,
+        return buildPage(ctx, session, categoryId, "result", speakerLine, speakerComponent, scopeSummary(ctx), "", categories, rows,
                 true, backHandle, false, "", "", "", outcome, operationId == null ? "" : operationId.toString(), commitRef);
     }
 
@@ -3175,7 +3234,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
     // --------------------------------------------------------------------------------------------- Page & Row Builders
 
     private boolean isReadOnly() {
-        return McaKingdomsConfig.CONVERSATION_ACCESS.get() == McaKingdomsConfig.ConversationAccess.READ_ONLY;
+        return McaKingdomsConfig.conversationAccess() == McaKingdomsConfig.ConversationAccess.READ_ONLY;
     }
 
     boolean isTaskUsable(String taskId) {
@@ -3281,10 +3340,18 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         return rowMap(handle, categoryId, label, detail, "", true, false, "", inputKind, maxLen, placeholder, true, false, false, "", "", Map.of());
     }
 
+    Map<String, Object> rowMapPublic(UUID handle, String categoryId, Component labelComponent, String detail, String disabledReason,
+                                     boolean enabled, boolean highlighted, String badge, String inputKind, int inputMaxLen,
+                                     String inputPlaceholder, boolean isConfirm, boolean isBack, boolean isClose) {
+        String label = labelComponent == null ? "" : PlayerWords.resolveComponent(labelComponent);
+        return rowMap(handle, categoryId, label, labelComponent, detail, disabledReason, enabled, highlighted, badge, inputKind,
+                inputMaxLen, inputPlaceholder, isConfirm, isBack, isClose, "", "", Map.of());
+    }
+
     Map<String, Object> rowMapPublic(UUID handle, String categoryId, String label, String detail, String disabledReason,
                                      boolean enabled, boolean highlighted, String badge, String inputKind, int inputMaxLen,
                                      String inputPlaceholder, boolean isConfirm, boolean isBack, boolean isClose) {
-        return rowMap(handle, categoryId, label, detail, disabledReason, enabled, highlighted, badge, inputKind,
+        return rowMap(handle, categoryId, label, null, detail, disabledReason, enabled, highlighted, badge, inputKind,
                 inputMaxLen, inputPlaceholder, isConfirm, isBack, isClose, "", "", Map.of());
     }
 
@@ -3293,7 +3360,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                                         List<Map<String, Object>> categories, List<Map<String, Object>> choices,
                                         boolean canBack, String backChoiceHandle, boolean hasMore,
                                         String outcome, String operationId) {
-        return buildPage(ctx, session, activeCategory, subjectKey, speakerLine, scopeLine, reviewSummary,
+        return buildPage(ctx, session, activeCategory, subjectKey, speakerLine, null, scopeLine, reviewSummary,
                 categories, choices, canBack, backChoiceHandle, hasMore, "", "", "", outcome, operationId, "");
     }
 
@@ -3302,11 +3369,23 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
                                         List<Map<String, Object>> categories, List<Map<String, Object>> choices,
                                         boolean canBack, String backChoiceHandle, boolean hasMore,
                                         String outcome, String operationId) {
-        return buildPage(null, session, activeCategory, subjectKey, speakerLine, scopeLine, reviewSummary,
+        return buildPage(null, session, activeCategory, subjectKey, speakerLine, null, scopeLine, reviewSummary,
                 categories, choices, canBack, backChoiceHandle, hasMore, "", "", "", outcome, operationId, "");
     }
 
     private static Map<String, Object> rowMap(UUID handle, String categoryId, String label, String detail, String disabledReason,
+                                              boolean enabled, boolean highlighted, String badge, String inputKind, int inputMaxLen,
+                                              String inputPlaceholder, boolean isConfirm, boolean isBack, boolean isClose,
+                                              String handoffTarget, String handoffTaskId, Map<String, String> handoffPrefill) {
+        Component navComp = isBack ? Component.translatableWithFallback("gui.back", label == null ? "Go back" : label)
+                : isClose ? Component.translatableWithFallback("gui.done", label == null ? "That's all" : label)
+                : null;
+        return rowMap(handle, categoryId, label, navComp, detail, disabledReason, enabled, highlighted, badge, inputKind,
+                inputMaxLen, inputPlaceholder, isConfirm, isBack, isClose, handoffTarget, handoffTaskId, handoffPrefill);
+    }
+
+    private static Map<String, Object> rowMap(UUID handle, String categoryId, String label, Component labelComponent,
+                                              String detail, String disabledReason,
                                               boolean enabled, boolean highlighted, String badge, String inputKind, int inputMaxLen,
                                               String inputPlaceholder, boolean isConfirm, boolean isBack, boolean isClose,
                                               String handoffTarget, String handoffTaskId, Map<String, String> handoffPrefill) {
@@ -3319,9 +3398,13 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         m.put("choiceHandle", h);
         m.put("categoryId", categoryId);
         m.put("label", label);
+        m.put("labelJson", labelComponent != null ? InteractionNetwork.encode(labelComponent) : encodeComponentText(label));
         m.put("detail", sub);
+        m.put("detailJson", encodeComponentText(sub));
         m.put("subtitle", sub);
-        m.put("disabledReason", disabledReason == null ? "" : disabledReason);
+        String disabledText = disabledReason == null ? "" : disabledReason;
+        m.put("disabledReason", disabledText);
+        m.put("disabledReasonJson", encodeComponentText(disabledText));
         m.put("enabled", enabled);
         m.put("highlighted", highlighted);
         m.put("badge", bdg);
@@ -3341,7 +3424,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
     }
 
     private Map<String, Object> buildPage(AudienceContext ctx, AudienceSessionStore.Session session, String activeCategory, String subjectKey,
-                                          String speakerLine, String scopeLine, String reviewSummary,
+                                          String speakerLine, Component speakerComponent, String scopeLine, String reviewSummary,
                                           List<Map<String, Object>> categories, List<Map<String, Object>> choices,
                                           boolean canBack, String backChoiceHandle, boolean hasMore, String handoffSurface,
                                           String handoffTask, String handoffPrefill, String outcome, String operationId,
@@ -3376,6 +3459,7 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ok", true);
         out.put("contractVersion", KingdomAudienceApi.CONTRACT_VERSION);
+        out.put("supportedContractVersions", KingdomAudienceApi.supportedContractVersions());
         out.put("session", session.sessionId.toString());
         out.put("pageRevision", session.pageRevision);
         out.put("activeCategory", activeCategory);
@@ -3383,6 +3467,9 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         out.put("subjectKey", subjectKey);
         out.put("activeSubjectKey", subjectKey);
         out.put("speakerLine", speakerLine);
+        out.put("speakerLineJson", speakerComponent != null ? InteractionNetwork.encode(speakerComponent) : encodeComponentText(speakerLine));
+        out.put("tone", ctx == null ? "practical" : ctx.voiceRegister().name().toLowerCase(Locale.ROOT));
+        out.put("urgency", "REFUSED".equals(outcome) ? "urgent" : "normal");
         out.put("scopeLine", scopeLine);
         out.put("reviewSummary", reviewSummary);
         out.put("statusLine", statusLine);
@@ -3405,11 +3492,17 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         return out;
     }
 
+    private static String encodeComponentText(String text) {
+        if (text == null || text.isEmpty()) return "";
+        return InteractionNetwork.encode(PlayerWords.component(text));
+    }
+
     private static Map<String, Object> emptyPage(UUID sessionId, long rev, String cat, String subj, String line,
                                                  List<Map<String, Object>> cats, List<Map<String, Object>> choices) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ok", true);
         out.put("contractVersion", KingdomAudienceApi.CONTRACT_VERSION);
+        out.put("supportedContractVersions", KingdomAudienceApi.supportedContractVersions());
         out.put("session", sessionId.toString());
         out.put("pageRevision", rev);
         out.put("activeCategory", cat);
@@ -3417,6 +3510,9 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         out.put("subjectKey", subj);
         out.put("activeSubjectKey", subj);
         out.put("speakerLine", line);
+        out.put("speakerLineJson", encodeComponentText(line));
+        out.put("tone", "practical");
+        out.put("urgency", "normal");
         out.put("scopeLine", "");
         out.put("reviewSummary", "");
         out.put("statusLine", "");
@@ -3449,11 +3545,15 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ok", false);
         out.put("contractVersion", KingdomAudienceApi.CONTRACT_VERSION);
+        out.put("supportedContractVersions", KingdomAudienceApi.supportedContractVersions());
         out.put("outcome", "REFUSED");
         out.put("outcomeKind", "REFUSED");
         out.put("reasonKey", reasonKey);
         out.put("errorCode", reasonKey);
         out.put("speakerLine", message);
+        out.put("speakerLineJson", encodeComponentText(message));
+        out.put("tone", "official");
+        out.put("urgency", "urgent");
         out.put("categories", List.of());
         out.put("choices", List.of());
         return out;
@@ -3575,6 +3675,44 @@ public final class AudienceEngine implements KingdomAudienceApi.Provider {
         String path = kingdomId.contains(":") ? kingdomId.substring(kingdomId.indexOf(':') + 1) : kingdomId;
         String candidate = "mcakingdoms:" + path + "_charter";
         return dev.otectus.mcakingdoms.McaKingdoms.POLITICS.available(candidate) ? candidate : "mcakingdoms:serenum_charter";
+    }
+
+    private String kingdomDisplayName(String kingdomId) {
+        if (kingdomId == null || kingdomId.isBlank()) return "";
+        ResourceLocation rl = ResourceLocation.tryParse(kingdomId);
+        if (rl == null) return ActionRegistry.words(kingdomId);
+        return McaKingdomsApi.get(server).getKingdom(rl)
+                .map(k -> PlayerWords.resolveComponent(Component.translatableWithFallback(k.translationKey(), ActionRegistry.words(k.id().getPath()))))
+                .orElseGet(() -> ActionRegistry.words(rl.getPath()));
+    }
+
+    private static String organizationDisplayName(dev.otectus.mcakingdoms.api.civic.CivicContactContext contact) {
+        if (contact == null) return "this guild";
+        if (contact.nameKey() != null && !contact.nameKey().isBlank()) {
+            String resolved = PlayerWords.resolveText(contact.nameKey());
+            if (!resolved.isBlank() && !PlayerWords.looksLikeTranslationKey(resolved)) {
+                return resolved;
+            }
+        }
+        return officeTitle(contact.organization());
+    }
+
+    private static String ingredientLabel(String ingredient) {
+        if (ingredient == null || ingredient.isBlank()) return "supplies";
+        if (ingredient.startsWith("#")) {
+            int colon = ingredient.indexOf(':');
+            String path = colon >= 0 ? ingredient.substring(colon + 1) : ingredient.substring(1);
+            return "any " + ActionRegistry.words(path.replace('/', ' ')).toLowerCase(Locale.ROOT);
+        }
+        ResourceLocation id = ResourceLocation.tryParse(ingredient);
+        if (id != null) {
+            var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id);
+            if (item.isPresent()) {
+                return PlayerWords.resolveComponent(item.get().getDescription());
+            }
+            return ActionRegistry.words(id.getPath());
+        }
+        return ActionRegistry.words(ingredient);
     }
 
     private static String officeTitle(String defId) {

@@ -76,12 +76,7 @@ public final class CustodyService {
                             }
                             if (present) {
                                 if ("DEPOSIT".equals(done.direction) && done.expectedStoreGeneration >= 0 && store.generation != done.expectedStoreGeneration) {
-                                    outcome.state = "UNKNOWN";
-                                    outcome.detail = "store generation changed (" + done.expectedStoreGeneration + " -> " + store.generation + ")";
-                                    outcome.updatedAt = st.clock;
-                                    st.recordOutcome(outcome);
-                                    st.corrections.add(st.clock + " custody-generation-mismatch op=" + done.operation + " store=" + store.id + " purpose=" + done.purpose);
-                                    while (st.corrections.size() > RealmState.CORRECTIONS) st.corrections.remove(0);
+                                    refundGenerationMismatch(st, store, done, outcome);
                                 } else {
                                     boolean appliedOk = true;
                                     if (st.markApplied("custody|" + done.operation)) {
@@ -115,6 +110,57 @@ public final class CustodyService {
         JusticeService.flushExits(server, RealmService.state(server));
     }
 
+    /** Returns a confirmed deposit's goods to player-owned purse custody when the target store changed generation mid-flight. */
+    static void refundGenerationMismatch(RealmState st, Store store, Economy.Unconfirmed done, Economy.CustodyOutcome outcome) {
+        Currency currency = st.currencyOf(store.realm);
+        long val = currency.value(done.goods);
+        if (!done.goods.isEmpty() && Stack.contains(store.contents, done.goods)) {
+            Stack.remove(store.contents, done.goods);
+            if (done.player != null) {
+                Store target = null;
+                for (Store candidate : st.stores.values()) {
+                    if (candidate.ownerKind == OwnerKind.PLAYER && done.player.equals(candidate.owner)
+                            && candidate.kind == StoreKind.PURSE && !candidate.closed && Stores.fits(candidate, done.goods)) {
+                        target = candidate;
+                        break;
+                    }
+                }
+                if (target == null) {
+                    UUID refundStoreId = RealmState.stableId("custody_refund", done.player.toString(), String.valueOf(done.operation));
+                    target = st.stores.computeIfAbsent(refundStoreId, id -> {
+                        Store rs = new Store();
+                        rs.id = id;
+                        rs.kind = StoreKind.PURSE;
+                        rs.ownerKind = OwnerKind.PLAYER;
+                        rs.owner = done.player;
+                        rs.realm = store.realm;
+                        rs.settlement = store.settlement;
+                        rs.name = "Custody Refund";
+                        rs.slots = Math.max(54, (int) Stack.totalSlots(done.goods));
+                        rs.anchorPresent = false;
+                        rs.createdAt = st.clock;
+                        return rs;
+                    });
+                    if (!Stores.fits(target, done.goods)) {
+                        target.slots = (int) Math.max(target.slots, Stack.totalSlots(target.contents) + Stack.totalSlots(done.goods));
+                    }
+                }
+                Stack.merge(target.contents, done.goods);
+                st.record(store.realm, LedgerKind.REFUND, store.kind.name().toLowerCase(Locale.ROOT),
+                        "player:" + done.player, done.goods, val, currency.id, done.operation,
+                        "refunded: store generation changed");
+            }
+        }
+        if (outcome != null) {
+            outcome.state = "UNKNOWN";
+            outcome.detail = "store generation changed (" + done.expectedStoreGeneration + " -> " + store.generation + "); refunded to player purse";
+            outcome.updatedAt = st.clock;
+            st.recordOutcome(outcome);
+        }
+        st.corrections.add(st.clock + " custody-generation-mismatch op=" + done.operation + " store=" + store.id + " purpose=" + done.purpose);
+        while (st.corrections.size() > RealmState.CORRECTIONS) st.corrections.remove(0);
+    }
+
     /** Undoes model side-effects of an unconfirmed withdrawal whose inventory delivery never reached disk. */
     private static void rollbackPurpose(RealmState s, Store store, Economy.Unconfirmed u) {
         if ("DEPOSIT".equals(u.direction) || u.purpose == null) return;
@@ -141,14 +187,27 @@ public final class CustodyService {
                     recordMismatch(s, outcome, u, "missing taxpayer or zero value at settlement");
                     return false;
                 }
+                boolean onTime = FiscalService.isOnTime(s, t);
                 var payment = Fiscal.pay(s, t, value, FiscalModel.PaymentSource.INVENTORY, u.operation, u.ref);
                 s.record(t.realm, LedgerKind.TAX, "player:" + u.player, "treasury", u.goods, value, currency.id, payment.id, "tax payment");
                 FiscalService.afterPayment(s, t);
+                if (onTime && server != null && t.player != null) {
+                    dev.otectus.mcakingdoms.factions.Consequences.dispatch(
+                            server, "mcakingdoms:tax_paid_on_time", t.player, RealmService.kingdomIdOf(s, t.realm), payment.id);
+                }
                 return true;
             } catch (RuntimeException failure) {
                 recordMismatch(s, outcome, u, failure.getMessage());
                 return false;
             }
+        }
+        if (purpose.startsWith("RANSOM:") || purpose.startsWith("BAIL:")) {
+            boolean settled = JusticeService.releasePaymentConfirmed(server, s, store, u);
+            if (!settled && outcome != null) {
+                outcome.state = "REVERSED";
+                outcome.detail = "payment refunded to player purse";
+            }
+            return settled;
         }
         applyPurpose(server, s, store, u);
         return true;
@@ -173,9 +232,14 @@ public final class CustodyService {
             UUID taxpayer = UUID.fromString(purpose.substring(4));
             var t = s.taxpayers.get(taxpayer);
             if (t != null && value > 0) {
+                boolean onTime = FiscalService.isOnTime(s, t);
                 var payment = Fiscal.pay(s, t, value, FiscalModel.PaymentSource.INVENTORY, u.operation, u.ref);
                 s.record(t.realm, LedgerKind.TAX, "player:" + u.player, "treasury", u.goods, value, currency.id, payment.id, "tax payment");
                 FiscalService.afterPayment(s, t);
+                if (onTime && server != null && t.player != null) {
+                    dev.otectus.mcakingdoms.factions.Consequences.dispatch(
+                            server, "mcakingdoms:tax_paid_on_time", t.player, RealmService.kingdomIdOf(s, t.realm), payment.id);
+                }
             }
         } else if (purpose.startsWith("SALE:")) {
             MarketService.saleConfirmed(server, s, store, u);

@@ -1,6 +1,6 @@
 # Kingdom Hub, Books, and Blocks
 
-MCA: Kingdoms provides interactive manuscript and tactical interfaces—**Kingdom Hub**, the **Book of Kingdoms**, the **Village Ledger**, **War Room V2**, and the **Field Command Wheel**—along with **18 items and 13 blocks** on both Forge `1.20.1` and NeoForge `1.21.1` (`0.6.0`) for heraldry, charters, custody, law enforcement, and field camps. When paired with **MCA: Conversations `2.1.0+`**, all `254` non-operator player tasks (`191 Speak` + `63 Explain`, `0 Handoff`) and a conversational **Homelands & Known Settlements Atlas** (`AudienceAtlas`) are also directly usable in villager dialogue via `AudienceTaskRunner`; see [Conversational Governance & Staffing](CONVERSATIONAL_GOVERNANCE.md).
+MCA: Kingdoms provides interactive manuscript and tactical interfaces—**Kingdom Hub**, the **Book of Kingdoms**, the **Village Ledger**, **War Room V2**, and the **Field Command Wheel**—along with **18 items and 13 blocks** on both Forge `1.20.1` and NeoForge `1.21.1` (`0.7.0`) for heraldry, charters, custody, law enforcement, and field camps. When paired with **MCA: Conversations `2.1.0+`**, all `268` non-operator player tasks (`203 Speak` + `65 Explain`, `0 Handoff`) and a conversational **Homelands & Known Settlements Atlas** (`AudienceAtlas`) are also directly usable in villager dialogue via `AudienceTaskRunner`; see [Conversational Governance & Staffing](CONVERSATIONAL_GOVERNANCE.md).
 
 ## Kingdom Hub (`K`)
 
@@ -10,8 +10,8 @@ Press **`K`** (**Open Kingdom Hub**, rebindable under Controls → **MCA: Kingdo
 
 - **Kingdom Hub Start View (`0.5.4+`):** Quiet opening spread built directly on server `START` (**Protocol `6`**), showing your settlement heading, governing officeholder line, permitted recent story, and at most **3** opening controls (**Primary** contextual action, **Journal** for pending responsibilities, pending `0.6.0` office offers, and local info, and **Index** for browsing the catalogue, Book of Kingdoms, and Settings). Returning players can press `/` or `Ctrl + F` right from Start/Journal to search, open **Index**, or switch **Kingdom Tasks opens to: All tasks** in Settings.
 - **Steward Briefings (`0.5.4`):** Newly committed rulers/regents see a non-binding **Hear your steward** / **Read council letter** prompt with at most one recommended next step (`steward.briefing`), non-binding deferral (`steward.defer`), and preference controls (`steward.preferences`).
-- **Homelands Map View (`K` › `Homelands`):** Player-centered north-up regional map across `4,096` / `8,192` / `16,384` block windows with smooth diagonal border rendering, an accessible geometric pattern overlay, clipped labels and readable direction/distance list, and strictly knowledge-filtered town markers highlighting saved cultural exceptions (in `BIOME` mode, explains per-settlement assignment and links straight to Known Settlements).
-- **Search (`Ctrl + F`):** Search by words in any order or by goal phrases (such as *"join guild"*, *"rename village"*, *"paid work"*, *"make peace"*, or *"where am I"*) in English, Spanish, or Simplified Chinese.
+- **Homelands Map View (`K` › `Homelands`):** Player-centered north-up regional map across `4,096` / `8,192` / `16,384` block windows (with mouse-drag pan, cursor-centered scroll-wheel zoom across 10 zoom steps, keyboard pan/zoom, `Home`-key recentering, and marker clustering), smooth diagonal border rendering, an accessible geometric pattern overlay, clipped labels and readable direction/distance list, and strictly knowledge-filtered town markers highlighting saved cultural exceptions (in `BIOME` mode, explains per-settlement assignment and links straight to Known Settlements).
+- **Search (`Ctrl + F`):** Search by words in any order or by goal phrases (such as *"join guild"*, *"rename village"*, *"paid work"*, *"make peace"*, or *"where am I"*) across all four bundled locales (**English**, **Brazilian Portuguese**, **Spanish**, and **Simplified Chinese**).
 - **Categories:** Browse **All tasks** or filter by the 8 built-in groups:
   1. **Places** — Settlements, homelands (`territory.here`), kingdoms, residence, development, Living Realms overview/news/budget, storehouses/markets/taxes/justice, Townstead village pages, Waystones, and external settlements.
   2. **Guilds and jobs** — Guild membership, standing explanations, chapter services, paid workshop jobs, realm jobs, dynamic guild lifecycle, and personal qualifications.
@@ -33,7 +33,7 @@ Press **`K`** (**Open Kingdom Hub**, rebindable under Controls → **MCA: Kingdo
 ## Book of Kingdoms
 
 Craft and right-click the **Book of Kingdoms** (or click **Book of Kingdoms** in Kingdom Hub) to open the in-game encyclopedia:
-- Organized into 8 chapters (`basics`, `settlements`, `civic`, `politics`, `warfare`, `evolution`, `operators`, `reference`; 99 topics in the Full edition, 91 in Standalone).
+- Organized into 8 chapters (`basics`, `settlements`, `civic`, `politics`, `warfare`, `evolution`, `operators`, `reference`; `101` topics across `13` guide files in the Full edition, `93` topics across `12` guide files in Standalone, localized across `en_us`, `pt_br`, `es_es`, and `zh_cn`).
 - Includes numbered guides, diagrams, kingdom heraldry gallery, **live recipe grids** synced to your server's current RecipeManager (so modpack recipe edits show accurately), **Bookmarks** (up to 32), **Recent topics** (up to 8), **`Ctrl + F`** search, **`Alt + Left`** Back navigation, and automatic single-leaf layout with a **Contents** / **Article** pane switcher on narrow windows.
 - Topic buttons link straight into the matching Kingdom Hub task form.
 
@@ -50,25 +50,27 @@ In Full, open **Buy from a market stall** beside a stocked stall. The left colum
 See the [visual guide and screenshots](VISUAL_GUIDE.md).
 
 Right-click the **Village Ledger** to browse settlements you have discovered (plus any made public by the server):
-- Search by settlement name or historical alias, sort by name or distance in your current dimension, and filter by kingdom (including *Other peoples' settlements* when Millénaire or MineColonies is installed).
+- Search by settlement name or historical alias, sort by name or distance in your current dimension, and filter by kingdom (including *Other peoples' settlements* when Millénaire, MineColonies, or Valarian Conquest is installed).
 - Selecting a settlement shows its cultural kingdom, dimension, coordinates, distance, activated waystones (up to 8), and recognition details, plus buttons for:
   - **Kingdom / Government** (**Kingdom of `<Kingdom>`** or **Government of `<Kingdom>`**) — Overview, Council, Agreements, Petitions, Institutions, Honors, Succession, History.
   - **Guild services** — Membership, standing, rank progress, nearby contact, services, and recent deeds.
-  - **War Room** — Opens the 7-surface **War Room V2** folio (**`1. Brief`**, **`2. Map`** with fog-of-war `IntelSnapshot` sightings, **`3. Forces`**, **`4. Supply`**, **`5. Pact`**, **`6. Field`**, **`7. Log`**, plus conditional **`8. Recruits`** when legacy Recruits `1.15.2` is installed) covering native companies, territorial control, campaigns, accords, mobilization, civilian contracts, and Living Villages realms (every mutation flows into server-reviewed Kingdom Hub tasks). Press **`V`** *(rebindable `key.mcakingdoms.field_command`)* anytime outside a GUI for the accessible **Field Command Wheel / List**—see [Standalone Native Warfare](NATIVE_WARFARE.md).
+  - **War Room** — Opens the 5-tab **War Room V2** folio (**`1. Situation`**, **`2. Map`** with fog-of-war `IntelSnapshot` sightings, **`3. Forces`**, **`4. Diplomacy`**, **`5. History`**) covering native companies, territorial control, campaigns, accords, mobilization, civilian contracts, and Living Villages realms (every mutation flows into server-reviewed Kingdom Hub tasks). Press **`V`** *(rebindable `key.mcakingdoms.field_command`)* anytime outside a GUI for the accessible **Field Command Wheel / List**—see [Standalone Native Warfare](NATIVE_WARFARE.md).
   - **Tasks for this settlement** — Opens Kingdom Hub filtered to tasks for the selected settlement.
   - **Townstead Pages** *(when Townstead 0.8.x is installed)* — Village life, Village work, Village news, and Government & services.
   - **Add Waypoint** *(when JourneyMap or Xaero's Minimap is installed)* — Creates or pre-fills a waypoint for that settlement.
 
 ## Client Settings (`MCA: Kingdoms Settings`)
 
-Open **Kingdom Hub → Settings** (or **Mods → MCA: Kingdoms → Config**):
-- **Entry banner:** Toggle settlement entry titles, choose *First visit only* vs. *Every entry*, filter to *Only when the kingdom changes*, adjust duration (`How long it stays`: `1.0`–`20.0` seconds, stored as `20`–`400` ticks) and vertical `Y` position (`0`–`1000`), and click **Preview the banner** to test the layout immediately.
-- **Tasks and Book:** Toggle the start-view intro, set `K` to open to **Start** or **All tasks**, choose **Recipe alternatives** (*Show the first item only* / *Cycle every 2 seconds*), toggle **Living Realms ambient notices** (`realms.ambientNotices`), toggle **Field HUD quiet mode** (`fieldHud.quietMode`), open **Controls…** or **Features on this server…**, and click **Clear bookmarks and history…** (wipes local bookmarks, favourites, recents, and pinned task in `config/mcakingdoms-client-state.json`).
-- **Politics:** Set **Political notices** (`OFF`, `CHAT`, or silent `BANNER` + chat for foundings, accessions, vacancies, and memorials), toggle **Office badges** above nearby holders (`♛` leader, `⚑` office, `+N` extra offices), set badge render range (`4`–`48` blocks), and configure **Steward guidance** (`Approach in person`, `Letters only`, `Quiet`) plus **Steward guidance on this server…** when connected to a server.
+Open **Kingdom Hub → Settings** (or **Mods → MCA: Kingdoms → Config**). In `0.7.0`, client settings are organized into **4 tabs** with **Reset this group**, **Cancel**, and **Save** in the footer:
+
+- **1. `Arrival`:** Toggle **Entry banner** (`entryOverlay.enabled`), choose *First visit only* vs. *Every entry* (`entryOverlay.firstVisitOnly`), filter to *Only when the kingdom changes* (`entryOverlay.kingdomBordersOnly`), adjust **How long it stays** (`1.0`–`20.0` seconds, stored as `20`–`400` ticks in `entryOverlay.durationTicks`) and **Distance from the top** (`0`–`1000` pixels in `entryOverlay.y`), and click **Preview the banner** to test the layout live.
+- **2. `News`:** Set **Political notices** (`Off`, `Chat line`, or `Chat line and banner`, `politics.notices`), toggle **Village news** (`Shown` / `Hidden` for throttled Living Realms ambient chat notices, `realms.ambientNotices`), choose **Minimum importance** (`All (Routine & above)` / `Notable & urgent` / `Urgent only`, `notices.minimumImportance`—legal bills, warrants, elections, and pending offers are never filtered), and toggle **Show field status** (`Shown` / `Hidden`, `fieldHud.quietMode`).
+- **3. `Help`:** Set **Kingdom Tasks opens to** (`Start view` or `All tasks`, `tasks.openTo`), toggle **Start view introduction** (`onboarding.showIntro`), choose **Recipe alternatives** (*Show the first item only* / *Cycle every 2 seconds*, `guide.reducedMotion`), set local **Steward style** (`Approach in person`, `Letters only`, `Quiet`, `politics.stewardGuidance`), and open **Steward guidance (saved with this world)…** (`steward.preferences`), **Server rules…** (synced `ServerRulesScreen`), **Clear bookmarks and history…** (`config/mcakingdoms-client-state.json`), **Features on this server…** (`help.available`), or **Controls…**.
+- **4. `Badges`:** Toggle **Office badges** above nearby public office holders (`♛` leader, `⚑` office, `+N` extra offices, `politics.officeBadges`—villager names are never altered) and adjust **Badge distance** (`4`–`48` blocks, `politics.officeBadgeDistance`).
 
 ## Items, Blocks, and Crafting Recipes
 
-MCA: Kingdoms registers **18 items and 13 blocks** across `0.5.x`–`0.6.0` on both Forge `1.20.1` and NeoForge `1.21.1`—the 11 core/custody items (`8` blocks) plus **5 military site blocks and 2 field items**.
+MCA: Kingdoms registers **18 items and 13 blocks** across `0.5.x`–`0.7.0` on both Forge `1.20.1` and NeoForge `1.21.1`—the 11 core/custody items (`8` blocks) plus **5 military site blocks and 2 field items**.
 
 ### Reference Books & Heraldic Blocks
 
@@ -132,7 +134,7 @@ Any Planks  Any Planks  Any Planks
 
 ### Living Realms Custody & Justice Blocks
 
-These four blocks act as **mediated custody anchors** for Living Realms—their contents are stored in `mcakingdoms_realms.dat`, not inside block entity inventories, so breaking a block **never drops or duplicates** stock. In `mcakingdoms-0.6.0-standalone.jar`, the blocks remain registered to preserve existing worlds, while their crafting recipes and Creative tab entries are omitted.
+These four blocks act as **mediated custody anchors** for Living Realms—their contents are stored in `mcakingdoms_realms.dat`, not inside block entity inventories, so breaking a block **never drops or duplicates** stock. In `mcakingdoms-0.7.0-standalone.jar`, the blocks remain registered to preserve existing worlds, while their crafting recipes and Creative tab entries are omitted.
 
 | Block | Registry ID | Stack | Tab | Purpose |
 | --- | --- | ---: | --- | --- |

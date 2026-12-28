@@ -52,6 +52,18 @@ public final class PoliticalSavedData extends dev.otectus.mcakingdoms.persistenc
         Map<String, String> heraldNotices = new LinkedHashMap<>();
         /** Keeper of Records public record index / correction annotations keyed by recordId. */
         Map<String, String> keeperIndexes = new LinkedHashMap<>();
+        /** Registered player residences (player UUID -> canonical settlement UUID; SPEC-13 / PO-01). */
+        Map<UUID, UUID> playerResidences = new LinkedHashMap<>();
+        /** Last real-time login/logout activity in epoch millis per player (SPEC-13 / MIG-12). */
+        Map<UUID, Long> playerLastSeenMillis = new LinkedHashMap<>();
+        /** Overworld tick when a kingdom entered INTERREGNUM for survival recovery tracking (SPEC-13 / PO-02). */
+        Map<String, Long> vacancySince = new LinkedHashMap<>();
+        /** Current interregnum recovery stage per kingdom: NONE, COUNCIL_VOTE, RESIDENT_ELECTION, ACTING_REGENT_OPEN, ACTING_REGENT. */
+        Map<String, String> interregnumStage = new LinkedHashMap<>();
+        /** Acting regent installed via survival interregnum fallback (restricted powers; SPEC-13 / PO-02). */
+        Map<String, UUID> actingRegents = new LinkedHashMap<>();
+        /** Verified non-MCA (e.g. vanilla Villager) NPC officeholders so chunk unload never treats them as ghost leaders. */
+        Set<UUID> nonMcaNpcHolders = new LinkedHashSet<>();
         void validate() {
             if (revision < 0 || governments.size() > 128 || agreements.size() > 4096 || petitions.size() > 4096
                     || recognitions.size() > 4096 || honors.size() > 8192 || houses.size() > 128
@@ -60,7 +72,10 @@ public final class PoliticalSavedData extends dev.otectus.mcakingdoms.persistenc
                     || seatGenerations.size() > 4096 || officeOffers.size() > 2048 || agreementSignatories.size() > 4096
                     || npcAgreementResponse.size() > 128 || publicConcerns.size() > 2048 || agreementDrafts.size() > 1024
                     || limitedAssignments.size() > 1024 || localWorkPriorities.size() > 512
-                    || heraldNotices.size() > 128 || keeperIndexes.size() > 2048) throw new IllegalArgumentException("Political save limits exceeded");
+                    || heraldNotices.size() > 128 || keeperIndexes.size() > 2048
+                    || playerResidences.size() > 8192 || playerLastSeenMillis.size() > 8192
+                    || vacancySince.size() > 128 || interregnumStage.size() > 128 || actingRegents.size() > 128
+                    || (nonMcaNpcHolders != null && nonMcaNpcHolders.size() > 4096)) throw new IllegalArgumentException("Political save limits exceeded");
             governments.forEach((key, value) -> {
                 id(key); id(value.profileId());
                 if (!key.equals(value.kingdom()) || value.revision() < 0 || value.revision() > revision || value.offices().size() > 64 || value.mandates().size() > 128)
@@ -151,11 +166,12 @@ public final class PoliticalSavedData extends dev.otectus.mcakingdoms.persistenc
     static PoliticalSavedData load(CompoundTag tag) {
         PoliticalSavedData data = new PoliticalSavedData();
         try {
-            if (!tag.contains("Schema", Tag.TAG_INT) || !tag.contains("Records", Tag.TAG_STRING))
+            if (!tag.contains("Schema", Tag.TAG_INT) || !dev.otectus.mcakingdoms.persistence.NbtJsonPayload.has(tag, "Records"))
                 throw new IllegalArgumentException("Unsupported political schema/payload");
             int schema = tag.getInt("Schema");
             if (schema < 1 || schema > SCHEMA) throw new IllegalArgumentException("Unsupported political schema/payload");
-            var json = com.google.gson.JsonParser.parseString(tag.getString("Records")).getAsJsonObject();
+            var json = com.google.gson.JsonParser.parseString(
+                    dev.otectus.mcakingdoms.persistence.NbtJsonPayload.read(tag, "Records", 32_000_000)).getAsJsonObject();
             boolean legacyHistory = !json.has("facts");
             boolean hasTransitionRules=json.has("transitionRules"),hasElections=json.has("elections"),hasRegencies=json.has("regencies");
             boolean legacyTransitions=!hasTransitionRules&&!hasElections&&!hasRegencies;
@@ -183,6 +199,12 @@ public final class PoliticalSavedData extends dev.otectus.mcakingdoms.persistenc
             if (data.records.localWorkPriorities == null) data.records.localWorkPriorities = new LinkedHashMap<>();
             if (data.records.heraldNotices == null) data.records.heraldNotices = new LinkedHashMap<>();
             if (data.records.keeperIndexes == null) data.records.keeperIndexes = new LinkedHashMap<>();
+            if (data.records.playerResidences == null) data.records.playerResidences = new LinkedHashMap<>();
+            if (data.records.playerLastSeenMillis == null) data.records.playerLastSeenMillis = new LinkedHashMap<>();
+            if (data.records.vacancySince == null) data.records.vacancySince = new LinkedHashMap<>();
+            if (data.records.interregnumStage == null) data.records.interregnumStage = new LinkedHashMap<>();
+            if (data.records.actingRegents == null) data.records.actingRegents = new LinkedHashMap<>();
+            if (data.records.nonMcaNpcHolders == null) data.records.nonMcaNpcHolders = new LinkedHashSet<>();
             if (schema == 1) {
                 // Give existing occupied offices a stable initial generation without rewriting their revision or emitting events.
                 data.records.governments.forEach((kingdom, gov) -> gov.offices().keySet().forEach(officeKey ->
@@ -228,7 +250,7 @@ public final class PoliticalSavedData extends dev.otectus.mcakingdoms.persistenc
     boolean commitDurably(Records next, File destination) {
         if(!writable())return false;next.validate();
         try {
-            var tag=new CompoundTag();tag.putInt("Schema",SCHEMA);tag.putString("Records",JSON.toJson(next));
+            var tag=new CompoundTag();tag.putInt("Schema",SCHEMA);dev.otectus.mcakingdoms.persistence.NbtJsonPayload.put(tag,"Records",JSON.toJson(next));
             dev.otectus.mcakingdoms.persistence.AtomicSavedDataWriter.write(destination,tag);
             records=next;setDirty(false);return true;
         } catch(java.io.IOException failure) { com.mojang.logging.LogUtils.getLogger().error("Political durable commit failed",failure);return false; }
@@ -236,6 +258,6 @@ public final class PoliticalSavedData extends dev.otectus.mcakingdoms.persistenc
     @Override public boolean isDirty() { return writable() && super.isDirty(); }
     @Override public CompoundTag save(CompoundTag tag) {
         if (!writable()) return preserved.copy();
-        tag.putInt("Schema", SCHEMA); tag.putString("Records", JSON.toJson(records)); return tag;
+        tag.putInt("Schema", SCHEMA); dev.otectus.mcakingdoms.persistence.NbtJsonPayload.put(tag, "Records", JSON.toJson(records)); return tag;
     }
 }

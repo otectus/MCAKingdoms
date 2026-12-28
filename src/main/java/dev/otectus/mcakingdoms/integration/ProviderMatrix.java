@@ -61,20 +61,13 @@ public final class ProviderMatrix {
                 exact && dev.otectus.mcakingdoms.warfare.WarfareConfig.enabled() ? "military bridge" : "off", "Recruits owns units and combat",
                 recruits.equals("absent") || exact ? "" : "only Recruits 1.15.2 is validated; the military bridge stays off"));
         String villages = version(dev.otectus.mcakingdoms.compat.livingvillages.LvCompat.MOD_ID);
-        String villageCaps = "", villageNote = "";
-        boolean bridge = false;
-        if (!villages.equals("absent")) {
-            var snapshot = dev.otectus.mcakingdoms.compat.livingvillages.LvCompat.snapshot(server);
-            villageCaps = String.join(", ", snapshot.capabilities().stream().filter(dev.otectus.mcakingdoms.compat.livingvillages.LvCompat.Status::ready)
-                    .map(status -> status.capability().name().toLowerCase(Locale.ROOT)).toList());
-            bridge = dev.otectus.mcakingdoms.compat.livingvillages.LvRuntime.get(server).isPresent();
-            villageNote = snapshot.overall() == dev.otectus.mcakingdoms.compat.livingvillages.LvCompat.Readiness.READY ? ""
-                    : snapshot.overall().name().toLowerCase(Locale.ROOT) + ": " + snapshot.of(dev.otectus.mcakingdoms.compat.livingvillages.LvCompat.Capability.STABLE_BINDING).reason()
-                    + " (gate " + snapshot.gate() + ")";
-        }
-        rows.add(new Row(dev.otectus.mcakingdoms.compat.livingvillages.LvCompat.MOD_ID, villages, "exactly 1.1.0 (audited jar) with Recruits 1.15.2", villageCaps,
-                bridge ? "bindings, realms, war preflight, agreements, residents" : "off", "Living Villages owns its villages, economy, armies and combat", villageNote));
-        String convAccess = dev.otectus.mcakingdoms.config.McaKingdomsConfig.CONVERSATION_ACCESS.get().name().toLowerCase(Locale.ROOT);
+        String villageNote = villages.equals("absent")
+                ? ""
+                : "Living Villages integration is supported on Forge 1.20.1 only; hooks remain off on NeoForge 1.21.1";
+        rows.add(new Row(dev.otectus.mcakingdoms.compat.livingvillages.LvCompat.MOD_ID, villages,
+                "Forge 1.20.1 only (unsupported on NeoForge 1.21.1)", "", "off",
+                "Living Villages owns its villages, economy, armies and combat", villageNote));
+        String convAccess = dev.otectus.mcakingdoms.config.McaKingdomsConfig.conversationAccess().name().toLowerCase(Locale.ROOT);
         rows.add(new Row("mcaconversations", version("mcaconversations"), declared("mcaconversations"),
                 "audience api v" + dev.otectus.mcakingdoms.api.conversation.KingdomAudienceApi.CONTRACT_VERSION,
                 "kingdom gates + conversational governance (" + convAccess + ")",
@@ -89,6 +82,20 @@ public final class ProviderMatrix {
         rows.add(new Row("mcacapitals", capitals, String.join(" or ", dev.otectus.mcakingdoms.compat.capitals.CapitalsBridge.TESTED_VERSIONS.stream().sorted().toList()), capitalsCaps,
                 capitals.equals("absent") ? "" : "interop " + dev.otectus.mcakingdoms.config.McaKingdomsConfig.CAPITALS_INTEROP.get().name().toLowerCase(Locale.ROOT),
                 "MCA Capitals owns the crowns of its governing capitals (never written)", capitalsNote));
+        var wnInfo = dev.otectus.mcakingdoms.compat.warringnations.WarringNationsBridge.status(server);
+        rows.add(new Row("warringnations", wnInfo.version().isEmpty() ? "absent" : wnInfo.version(),
+                dev.otectus.mcakingdoms.compat.warringnations.WarringNationsBridge.TESTED_VERSION,
+                wnInfo.availability().name().toLowerCase(Locale.ROOT),
+                wnInfo.ready() ? "read-only nations, claims overlap, diplomacy" : "off",
+                "Warring Nations / FTB Teams & Chunks own nations, claims, diplomacy and wars (never written)",
+                wnInfo.diagnostic()));
+        var vcStatus = dev.otectus.mcakingdoms.compat.valarian.ValarianProvider.status();
+        rows.add(new Row("valarian_conquest", vcStatus.version().isEmpty() ? "absent" : vcStatus.version(),
+                dev.otectus.mcakingdoms.compat.valarian.ValarianProvider.TESTED_VERSION,
+                vcStatus.readiness().name().toLowerCase(Locale.ROOT),
+                vcStatus.ready() ? "read-only loaded stronghold/faction presentation" : "off",
+                "Valarian Conquest owns its mobs, AI, factions and structures (never written)",
+                vcStatus.reason()));
         rows.add(new Row("mcakingdoms", version("mcakingdoms"), "", "",
                 "dynasty " + dev.otectus.mcakingdoms.politics.dynasty.DynastyConfig.enabled() + ", heraldry " + dev.otectus.mcakingdoms.heraldry.HeraldryConfig.enabled()
                         + ", development " + dev.otectus.mcakingdoms.development.DevelopmentMode.current().name().toLowerCase(Locale.ROOT)

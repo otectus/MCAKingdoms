@@ -84,6 +84,8 @@ public final class Justice {
         public String provider = "";
         public UUID providerRef;
         public UUID warrant;
+        /** Simulation tick when this custody ended (release, escape, ransom, exchange), for retention pruning (MIG-09). */
+        public long endedAt = -1;
     }
 
     public static final class Cell {

@@ -53,7 +53,7 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
         if (!RealmConfig.enabled()) {
             return RealmsAuthoritySnapshot.disabled();
         }
-        if (server == null || player == null) {
+        if (server == null) {
             return RealmsAuthoritySnapshot.unavailable();
         }
         try {
@@ -62,7 +62,7 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                 return RealmsAuthoritySnapshot.unavailable();
             }
             RealmState state = store.read();
-            UUID pid = player.getUUID();
+            UUID pid = player == null ? null : player.getUUID();
             UUID canonicalSettlement = settlementId == null ? null : dev.otectus.mcakingdoms.api.McaKingdomsApi.get(server).resolveSettlementId(settlementId);
             Polity.Realm realm = canonicalSettlement == null ? null : RealmService.realmOf(server, canonicalSettlement).orElse(null);
 
@@ -75,9 +75,9 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
             String rulerName = rulerOpt.map(r -> r.name).orElse("");
             boolean rulerIsPlayer = rulerOpt.map(r -> r.player).orElse(false);
 
-            Set<Polity.Role> realmRoleSet = realm == null ? Set.of() : RealmService.playerRoles(server, realm, pid, null);
-            Set<Polity.Role> localRoleSet = realm == null ? Set.of() : RealmService.playerRoles(server, realm, pid, canonicalSettlement);
-            Set<Polity.Power> localPowerSet = realm == null ? Set.of() : RealmService.powers(server, realm, pid, canonicalSettlement, true);
+            Set<Polity.Role> realmRoleSet = (realm == null || pid == null) ? Set.of() : RealmService.playerRoles(server, realm, pid, null);
+            Set<Polity.Role> localRoleSet = (realm == null || pid == null) ? Set.of() : RealmService.playerRoles(server, realm, pid, canonicalSettlement);
+            Set<Polity.Power> localPowerSet = (realm == null || pid == null) ? Set.of() : RealmService.powers(server, realm, pid, canonicalSettlement, true);
 
             boolean viewerIsRuler = localRoleSet.contains(Polity.Role.RULER) || realmRoleSet.contains(Polity.Role.RULER);
             boolean viewerIsRegent = localRoleSet.contains(Polity.Role.REGENT) || realmRoleSet.contains(Polity.Role.REGENT);
@@ -105,16 +105,18 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
             boolean fiscalHoldActive = false;
             String localCurrencyId = realm == null ? "" : state.currencyOf(realm.id).id;
             long localUnpaidTax = 0L;
-            for (var payer : state.taxpayers.values()) {
-                if (!pid.equals(payer.player)) continue;
-                if (FiscalHoldService.isHeld(state, payer.id)) fiscalHoldActive = true;
-                long owed = Fiscal.outstanding(state, payer);
-                if (owed <= 0L) continue;
-                Currency cur = state.currencyOf(payer.realm);
-                byCurrency.merge(cur.id, new CurrencyBalance(cur.id, cur.unit, owed),
-                        (a, b) -> new CurrencyBalance(a.currencyId(), a.unitName(), Math.addExact(a.amount(), b.amount())));
-                if (realm != null && realm.id.equals(payer.realm)) {
-                    localUnpaidTax = Math.addExact(localUnpaidTax, owed);
+            if (pid != null) {
+                for (var payer : state.taxpayers.values()) {
+                    if (!pid.equals(payer.player)) continue;
+                    if (FiscalHoldService.isHeld(state, payer.id)) fiscalHoldActive = true;
+                    long owed = Fiscal.outstanding(state, payer);
+                    if (owed <= 0L) continue;
+                    Currency cur = state.currencyOf(payer.realm);
+                    byCurrency.merge(cur.id, new CurrencyBalance(cur.id, cur.unit, owed),
+                            (a, b) -> new CurrencyBalance(a.currencyId(), a.unitName(), Math.addExact(a.amount(), b.amount())));
+                    if (realm != null && realm.id.equals(payer.realm)) {
+                        localUnpaidTax = Math.addExact(localUnpaidTax, owed);
+                    }
                 }
             }
             List<CurrencyBalance> balances = List.copyOf(byCurrency.values());
@@ -148,12 +150,135 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
     }
 
     @Override
+    public Optional<UUID> routeWarfarePetitionToRealm(MinecraftServer server, ServerPlayer petitioner, UUID settlementId, String kind) {
+        if (server == null || petitioner == null || settlementId == null || !RealmConfig.enabled()) return Optional.empty();
+        RealmStore store = RealmService.store(server);
+        if (!store.writable()) return Optional.empty();
+        UUID realmId = store.read().sovereignty.get(settlementId);
+        if (realmId == null || !store.read().realms.containsKey(realmId)) return Optional.empty();
+        Conflict.PetitionKind mapped = switch (kind == null ? "" : kind.toLowerCase(Locale.ROOT)) {
+            case "peace", "against_war", "ceasefire" -> Conflict.PetitionKind.AGAINST_WAR;
+            case "defense", "protection", "garrison" -> Conflict.PetitionKind.PROTECTION;
+            case "relief", "supplies" -> Conflict.PetitionKind.RELIEF;
+            default -> Conflict.PetitionKind.AUDIENCE;
+        };
+        try {
+            return Optional.ofNullable(store.commit(server, "route-warfare-petition", s -> {
+                var p = RealmPetitions.file(server, s, realmId, petitioner, mapped, kind == null ? "warfare" : kind);
+                return p == null ? null : p.id;
+            }));
+        } catch (RuntimeException ignored) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
     public void initMod(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.COMMON, RealmConfig.SPEC, "mcakingdoms-realms-common.toml");
         NeoForge.EVENT_BUS.register(RealmRuntime.class);
         NeoForge.EVENT_BUS.register(RealmCommands.class);
         NeoForge.EVENT_BUS.register(CompanionCommands.class);
         CustodyService.register();
+        dev.otectus.mcakingdoms.core.conflict.RealmForceAdapter.Holder.register(new RealmForces());
+        registerConflictAndPetitionBridges();
+    }
+
+    private static void registerConflictAndPetitionBridges() {
+        dev.otectus.mcakingdoms.core.conflict.ConflictLedger.register(new dev.otectus.mcakingdoms.core.conflict.ConflictProvider() {
+            @Override public String providerId() { return "living_realms"; }
+
+            @Override
+            public Optional<ActiveConflict> active(MinecraftServer server, String powerA, String powerB) {
+                if (server == null || !RealmConfig.enabled()) return Optional.empty();
+                RealmState s = RealmService.store(server).read();
+                Set<String> qA = dev.otectus.mcakingdoms.core.conflict.ConflictLedger.expandPowerTokens(server, powerA);
+                Set<String> qB = dev.otectus.mcakingdoms.core.conflict.ConflictLedger.expandPowerTokens(server, powerB);
+                if (dev.otectus.mcakingdoms.core.conflict.ConflictLedger.tokensIntersect(qA, qB)) return Optional.empty();
+                for (Conflict.Army a : s.armies.values()) {
+                    if (a.status == Conflict.ArmyStatus.DISBANDED || a.mode == Conflict.ArmyMode.DEFEND || a.target == null) continue;
+                    UUID defId = s.sovereignty.get(a.target);
+                    if (matchesRealmPair(server, s, a.realm, defId, qA, powerA, qB, powerB)) {
+                        return Optional.of(new ActiveConflict(providerId(), a.id, powerA, powerB, a.goal, a.status.name()));
+                    }
+                }
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<TruceWindow> truce(MinecraftServer server, String powerA, String powerB) {
+                if (server == null || !RealmConfig.enabled()) return Optional.empty();
+                RealmState s = RealmService.store(server).read();
+                Set<String> qA = dev.otectus.mcakingdoms.core.conflict.ConflictLedger.expandPowerTokens(server, powerA);
+                Set<String> qB = dev.otectus.mcakingdoms.core.conflict.ConflictLedger.expandPowerTokens(server, powerB);
+                if (dev.otectus.mcakingdoms.core.conflict.ConflictLedger.tokensIntersect(qA, qB)) return Optional.empty();
+                long maxRem = 0L;
+                for (var rA : s.realms.values()) {
+                    if (!matchesRealm(server, rA, qA, powerA)) continue;
+                    for (var rB : s.realms.values()) {
+                        if (rA.id.equals(rB.id) || !matchesRealm(server, rB, qB, powerB)) continue;
+                        String pair = rA.id.compareTo(rB.id) <= 0 ? rA.id + "|" + rB.id : rB.id + "|" + rA.id;
+                        long until = s.cursors.getOrDefault("truce|" + pair, 0L);
+                        if (until > s.clock) maxRem = Math.max(maxRem, until - s.clock);
+                    }
+                }
+                return maxRem > 0L ? Optional.of(new TruceWindow(providerId(), powerA, powerB, maxRem)) : Optional.empty();
+            }
+
+            @Override
+            public Optional<String> cause(MinecraftServer server, String powerA, String powerB) {
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean owns(MinecraftServer server, UUID conflictId) {
+                if (server == null || !RealmConfig.enabled()) return false;
+                RealmState s = RealmService.store(server).read();
+                return s.armies.containsKey(conflictId) || s.events.containsKey(conflictId);
+            }
+
+            private boolean matchesRealm(MinecraftServer server, Polity.Realm r, Set<String> qTokens, String rawQ) {
+                if (r == null || rawQ == null || rawQ.isBlank()) return false;
+                if (rawQ.equalsIgnoreCase(r.id.toString()) || rawQ.equalsIgnoreCase(r.name)) return true;
+                if (qTokens.contains("polity:" + r.id) || qTokens.contains("raw:" + r.id.toString().toLowerCase(Locale.ROOT))) return true;
+                for (UUID sid : r.settlements) {
+                    if (qTokens.contains("settlement:" + sid)) return true;
+                }
+                return r.legacyKingdom != null
+                        && dev.otectus.mcakingdoms.core.conflict.ConflictLedger.hasActiveKingdomGovernment(server, r.legacyKingdom)
+                        && qTokens.contains("kingdom:" + r.legacyKingdom.toLowerCase(Locale.ROOT));
+            }
+
+            private boolean matchesRealmPair(
+                    MinecraftServer server, RealmState s, UUID idA, UUID idB,
+                    Set<String> qA, String rawA, Set<String> qB, String rawB) {
+                if (idA == null || idB == null) return false;
+                var rA = s.realms.get(idA);
+                var rB = s.realms.get(idB);
+                return (matchesRealm(server, rA, qA, rawA) && matchesRealm(server, rB, qB, rawB))
+                        || (matchesRealm(server, rA, qB, rawB) && matchesRealm(server, rB, qA, rawA));
+            }
+        });
+
+        dev.otectus.mcakingdoms.politics.PetitionDesk.registerSource((server, playerId, settlementId) -> {
+            if (server == null || !RealmConfig.enabled()) return List.of();
+            RealmState s = RealmService.store(server).read();
+            List<dev.otectus.mcakingdoms.politics.PetitionDesk.UnifiedPetition> out = new ArrayList<>();
+            for (Conflict.Petition p : s.petitions.values()) {
+                if (p.status != Conflict.PetitionStatus.OPEN) continue;
+                var realm = s.realms.get(p.realm);
+                if (playerId != null && !playerId.equals(p.player)) {
+                    boolean canGovern = realm != null && RealmService.powers(server, realm, playerId).contains(Polity.Power.GOVERN);
+                    if (!canGovern) continue;
+                }
+                UUID cap = realm == null ? null : realm.capital;
+                if (settlementId != null && !settlementId.equals(cap)
+                        && (realm == null || !realm.settlements.contains(settlementId))) continue;
+                out.add(new dev.otectus.mcakingdoms.politics.PetitionDesk.UnifiedPetition(
+                        "living_realms", p.id, cap, p.player, p.kind.name(), p.status.name(),
+                        "realm.decide_petition", p.filedAt));
+            }
+            return out;
+        });
     }
 
     @Override
@@ -174,6 +299,70 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
     @Override
     public void clearDefinitions() {
         RealmDefinitions.INSTANCE.clear();
+    }
+
+    @Override
+    public void onWarfareSettlementCeded(MinecraftServer server, UUID settlementId, UUID winnerPolityId) {
+        if (server == null || settlementId == null || winnerPolityId == null || !RealmConfig.enabled()) return;
+        RealmStore store = RealmService.store(server);
+        if (!store.writable()) return;
+        store.commit(server, "warfare-cession:" + settlementId, s -> {
+            Polity.Realm winner = s.realms.get(winnerPolityId);
+            UUID oldOwnerId = s.sovereignty.get(settlementId);
+            Polity.Realm oldOwner = oldOwnerId == null ? null : s.realms.get(oldOwnerId);
+            if (winner == null || oldOwner == null || winner.id.equals(oldOwner.id) || oldOwner.settlements.size() <= 1) {
+                return null;
+            }
+            oldOwner.settlements.remove(settlementId);
+            if (settlementId.equals(oldOwner.capital)) {
+                oldOwner.capital = oldOwner.settlements.stream().findFirst().orElse(null);
+            }
+            winner.settlements.add(settlementId);
+            s.sovereignty.put(settlementId, winner.id);
+            for (Economy.Store st : s.stores.values()) {
+                if (settlementId.equals(st.settlement) && st.ownerKind == Economy.OwnerKind.REALM
+                        && st.kind != Economy.StoreKind.TREASURY) {
+                    st.realm = winner.id;
+                    st.owner = winner.id;
+                }
+            }
+            for (FiscalModel.Taxpayer t : s.taxpayers.values()) {
+                if (settlementId.equals(t.settlement) && oldOwner.id.equals(t.realm)) {
+                    Fiscal.close(s, t);
+                }
+            }
+            return null;
+        });
+    }
+
+    @Override
+    public long transferWarfareReparations(MinecraftServer server, UUID payerPolityId, UUID payeePolityId, long amount) {
+        if (server == null || payerPolityId == null || payeePolityId == null || amount <= 0L || !RealmConfig.enabled()) {
+            return 0L;
+        }
+        RealmStore store = RealmService.store(server);
+        if (!store.writable()) return 0L;
+        return store.commit(server, "warfare-reparations:" + payerPolityId + "->" + payeePolityId, s -> {
+            Polity.Realm payer = s.realms.get(payerPolityId);
+            Polity.Realm payee = s.realms.get(payeePolityId);
+            if (payer == null || payee == null || payer.id.equals(payee.id)) return 0L;
+            Economy.Store from = RealmService.treasury(s, payer.id).orElse(null);
+            Economy.Store to = RealmService.treasury(s, payee.id).orElse(null);
+            if (from == null || to == null) return 0L;
+            dev.otectus.mcakingdoms.realm.model.Currency cur = s.currencyOf(payer.id);
+            if (!cur.fingerprint().equals(s.currencyOf(payee.id).fingerprint())) return 0L;
+            long avail = Stores.availableMoney(from, cur);
+            long payAmt = Math.min(amount, avail);
+            if (payAmt <= 0L) return 0L;
+            try {
+                Stores.pay(from, to, payAmt, cur, null);
+                s.record(payer.id, Economy.LedgerKind.APPROPRIATION, "treasury", "realm:" + payee.id,
+                        List.of(), payAmt, cur.id, null, "warfare treaty reparations");
+                return payAmt;
+            } catch (Stores.Refusal noExactChange) {
+                return 0L;
+            }
+        });
     }
 
     @Override
@@ -223,7 +412,8 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
             case REALMS -> RealmConfig.enabled();
             case REALM_TAXES -> RealmConfig.enabled() && RealmConfig.get(RealmConfig.FISCAL, true);
             case REALM_ARMIES -> RealmConfig.enabled() && RealmConfig.get(RealmConfig.ARMIES, true)
-                    && !dev.otectus.mcakingdoms.realm.world.WarService.peacefulVeto(null);
+                    && !dev.otectus.mcakingdoms.realm.world.WarService.peacefulVeto(server)
+                    && !dev.otectus.mcakingdoms.warfare.WarfareConfig.usesNativeRealmArmies(server);
             case REALM_MISSIONS -> RealmConfig.enabled() && RealmConfig.get(RealmConfig.MISSIONS, true);
             default -> true;
         };
@@ -551,7 +741,7 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                         if (activeJob == null || (claimable && !activeJob.readyToClaim())) {
                             Currency currency = s.currencyOf(j.realm);
                             String destName = describeDestination(server, s, j);
-                            String remaining = claimable ? "" : RealmItems.describe(JobService.remaining(j)).getString();
+                            String remaining = claimable ? "" : dev.otectus.mcakingdoms.interaction.PlayerWords.resolveComponent(RealmItems.describe(JobService.remaining(j)));
                             String fallback = dev.otectus.mcakingdoms.interaction.ActionRegistry.words(j.kind.name());
                             activeJob = new ActiveJobSummary(j.id, j.title, fallback, remaining, destName,
                                     j.reward, currency.unit, (j.expires / RealmState.DAY) + 1, claimable);
@@ -632,7 +822,7 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                 if (JobService.destination(s, j).isEmpty()) continue;
                 jobs.add(new StewardJobSummary(
                         j.id, j.title, dev.otectus.mcakingdoms.interaction.ActionRegistry.words(j.kind.name()),
-                        RealmItems.describe(JobService.remaining(j)).getString(),
+                        dev.otectus.mcakingdoms.interaction.PlayerWords.resolveComponent(RealmItems.describe(JobService.remaining(j))),
                         describeDestination(server, s, j), j.reward, currency.unit, (j.expires / RealmState.DAY) + 1));
             }
 
@@ -739,8 +929,9 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                 if (sponsorRealm != null) {
                     UUID spkId = speaker.getUUID();
                     Polity.PersonRef spymaster = sponsorRealm.court.officials.get(Polity.Role.SPYMASTER);
+                    var sponsorRuler = RealmService.ruler(server, sponsorRealm).orElse(null);
                     speakerIsCovertContact = (spymaster != null && spkId.equals(spymaster.id))
-                            || (sponsorRealm.court.ruler != null && spkId.equals(sponsorRealm.court.ruler.id))
+                            || (sponsorRuler != null && spkId.equals(sponsorRuler.id))
                             || (sponsorRealm.court.regent != null && spkId.equals(sponsorRealm.court.regent.id));
                 }
             }
@@ -755,7 +946,7 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                 mr.put("targetName", m.target == null || m.target.name == null ? "target" : m.target.name);
                 mr.put("stage", RealmText.words(m.stage.name()));
                 mr.put("handler", m.handler == null ? "" : m.handler);
-                mr.put("equipment", m.equipment == null || m.equipment.isEmpty() ? "none" : RealmItems.describe(m.equipment).getString());
+                mr.put("equipment", m.equipment == null || m.equipment.isEmpty() ? "none" : dev.otectus.mcakingdoms.interaction.PlayerWords.resolveComponent(RealmItems.describe(m.equipment)));
                 activeMissions.add(Map.copyOf(mr));
                 if (activeMissions.size() >= 6) break;
             }
@@ -778,7 +969,7 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                 Map<String, Object> ir = new LinkedHashMap<>();
                 ir.put("id", k.id.toString());
                 ir.put("kind", k.kind == null ? "" : k.kind);
-                ir.put("summary", RealmText.stored(k.claim, k.args).getString());
+                ir.put("summary", dev.otectus.mcakingdoms.interaction.PlayerWords.resolveComponent(RealmText.stored(k.claim, k.args)));
                 ir.put("confidence", k.confidence == null ? "reported" : k.confidence.name().toLowerCase(Locale.ROOT));
                 ir.put("contested", k.contested);
                 ir.put("secret", k.secret);
@@ -805,7 +996,7 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                         continue;
                     }
                     Map<String, Object> cr = new LinkedHashMap<>();
-                    cr.put("summary", RealmText.stored(n.key, n.args).getString());
+                    cr.put("summary", dev.otectus.mcakingdoms.interaction.PlayerWords.resolveComponent(RealmText.stored(n.key, n.args)));
                     cr.put("day", (n.tick / RealmState.DAY) + 1);
                     counterIntel.add(Map.copyOf(cr));
                 }
@@ -827,7 +1018,7 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
             Set<Polity.Power> powers = RealmService.powers(server, realm, pid, canonicalScope, true);
             var rulerOpt = RealmService.ruler(server, realm);
             boolean npcRuled = RealmService.npcRuled(server, realm);
-            boolean rulerCap = RealmService.isRulerIncapacitated(s, realm);
+            boolean rulerCap = RealmService.isRulerIncapacitated(server, s, realm);
             boolean outlaw = JusticeService.outlaw(s, pid, realm.id);
             String speakerRole = speaker == null ? "resident" : RealmConversations.role(server, realm, speaker.getUUID());
             String speakerName = speaker == null ? "" : speaker.getName().getString();
@@ -911,7 +1102,7 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                 row.put("id", j.id.toString());
                 row.put("status", j.status.name());
                 row.put("titleKey", j.title);
-                row.put("remaining", RealmItems.describe(JobService.remaining(j)).getString());
+                row.put("remaining", dev.otectus.mcakingdoms.interaction.PlayerWords.resolveComponent(RealmItems.describe(JobService.remaining(j))));
                 row.put("destination", describeDestination(server, s, j));
                 row.put("reward", j.reward);
                 row.put("currencyUnit", currency.unit);
@@ -1105,8 +1296,12 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                             s -> RealmPetitions.file(server, s, realmId, viewer, kind, text, role, favorId));
                     String outcome = p.status == Conflict.PetitionStatus.GRANTED ? "APPLIED"
                             : p.status == Conflict.PetitionStatus.OPEN ? "PENDING" : "REFUSED";
-                    yield Map.of("outcome", outcome, "reasonKey", p.reason.isEmpty() ? "realm.mcakingdoms.done.petition" : p.reason,
-                            "reference", "petition:" + p.id, "message", p.reason.isEmpty() ? "Your petition is before the court." : p.reason);
+                    String reasonKey = p.reason.isEmpty() ? "interaction.mcakingdoms.realm.done.petition" : p.reason;
+                    String resolvedMessage = p.reason.isEmpty()
+                            ? "Your petition is before the court."
+                            : dev.otectus.mcakingdoms.interaction.PlayerWords.resolveText(p.reason);
+                    yield Map.of("outcome", outcome, "reasonKey", reasonKey,
+                            "reference", "petition:" + p.id, "message", resolvedMessage);
                 }
                 case "petition_decide" -> {
                     UUID petitionId = UUID.fromString(params.get("petitionId"));
@@ -1131,12 +1326,13 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                 case "job_deliver" -> {
                     UUID jobId = UUID.fromString(params.get("jobId"));
                     UUID op = JobService.deliver(viewer, jobId);
-                    yield Map.of("outcome", "PENDING", "reasonKey", "realm.mcakingdoms.done.delivered",
+                    yield Map.of("outcome", "PENDING", "reasonKey", "interaction.mcakingdoms.realm.done.delivered",
                             "reference", op.toString(), "message", "Delivery taken; awaiting save confirmation.");
                 }
                 case "job_claim" -> {
                     List<UUID> ops = JobService.claim(viewer);
-                    yield Map.of("outcome", !ops.isEmpty() ? "PENDING" : "REFUSED", "reasonKey", "realm.mcakingdoms.done.claimed",
+                    yield Map.of("outcome", !ops.isEmpty() ? "PENDING" : "REFUSED",
+                            "reasonKey", !ops.isEmpty() ? "interaction.mcakingdoms.realm.done.claimed_pending" : "interaction.mcakingdoms.realm.done.nothing_to_claim",
                             "reference", ops.isEmpty() ? "" : ops.get(0).toString(),
                             "message", !ops.isEmpty() ? "Handed over " + ops.size() + " reward payout(s); awaiting save confirmation." : "No completed job rewards waiting.");
                 }
@@ -1148,7 +1344,7 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                     FiscalModel.Taxpayer tp = RealmService.state(server).taxpayers.get(taxpayerId);
                     if (tp == null) throw new Stores.Refusal("realm.mcakingdoms.tax.no_account", "Tax account unavailable.");
                     UUID op = FiscalService.payFromInventory(viewer, tp, amount, billId, allowPrepay);
-                    yield Map.of("outcome", "PENDING", "reasonKey", "realm.mcakingdoms.done.paid_pending",
+                    yield Map.of("outcome", "PENDING", "reasonKey", "interaction.mcakingdoms.realm.done.paid",
                             "reference", op.toString(), "message", "Payment taken; checking the ledger until the save clears.");
                 }
                 case "tax_installments" -> {
@@ -1161,7 +1357,7 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                         }
                         return Fiscal.installments(s, Fiscal.openCase(s, t), periods, RealmState.DAY);
                     });
-                    yield Map.of("outcome", "APPLIED", "reasonKey", "realm.mcakingdoms.done.installments",
+                    yield Map.of("outcome", "APPLIED", "reasonKey", "interaction.mcakingdoms.realm.done.installments",
                             "reference", taxpayerId.toString(),
                             "message", "Agreed: " + plan.periods + " payments of " + plan.perPeriod + ", the first within a day.");
                 }
@@ -1181,13 +1377,13 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                             throw new Stores.Refusal("realm.mcakingdoms.fiscal.appeal_refused", invalid.getMessage());
                         }
                     });
-                    yield Map.of("outcome", "PENDING", "reasonKey", "realm.mcakingdoms.done.appealed",
+                    yield Map.of("outcome", "PENDING", "reasonKey", "interaction.mcakingdoms.realm.done.appealed",
                             "reference", billId.toString(),
                             "message", "Appeal filed; the bill pauses until the magistrate decides within a day.");
                 }
                 case "justice_surrender" -> {
                     Justice.Custody k = JusticeService.surrender(viewer);
-                    yield Map.of("outcome", "APPLIED", "reasonKey", "realm.mcakingdoms.done.surrendered",
+                    yield Map.of("outcome", "APPLIED", "reasonKey", "interaction.mcakingdoms.realm.done.surrendered",
                             "reference", k.id.toString(), "message", "Surrender recorded.");
                 }
                 case "justice_bail" -> {
@@ -1204,13 +1400,13 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                             if (kc != null && RealmService.active(kc)) JusticeService.release(state, kc, "realm.mcakingdoms.custody.release.paid");
                             return null;
                         });
-                        yield Map.of("outcome", "APPLIED", "reasonKey", "realm.mcakingdoms.done.bail_cleared",
+                        yield Map.of("outcome", "APPLIED", "reasonKey", "interaction.mcakingdoms.realm.done.bail_cleared",
                                 "reference", k.id.toString(), "message", "Nothing remains owed; your release was recorded.");
                     }
                     var treasury = TreasuryResolver.resolveOrRepair(server, k.holderRealm);
                     if (!treasury.usableForPayment()) throw new Stores.Refusal("realm.mcakingdoms.treasury.none", "That realm has no registered treasury to receive payment.");
                     UUID op = CustodyService.depositExactOrPurse(viewer, treasury.store().id, st.currencyOf(k.holderRealm), owed, "BAIL:" + k.id, k.id);
-                    yield Map.of("outcome", "PENDING", "reasonKey", "realm.mcakingdoms.done.bail",
+                    yield Map.of("outcome", "PENDING", "reasonKey", "interaction.mcakingdoms.realm.done.bail",
                             "reference", op.toString(), "message", "Bail payment handed over; waiting for save confirmation.");
                 }
                 case "army_home" -> {
@@ -1221,7 +1417,7 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
                         for (var a : s.armies.values()) if (realmId.equals(a.realm) && a.status != Conflict.ArmyStatus.DISBANDED) { WarService.orderHome(s, a); n++; }
                         return n;
                     });
-                    yield Map.of("outcome", "APPLIED", "reasonKey", "realm.mcakingdoms.done.home",
+                    yield Map.of("outcome", "APPLIED", "reasonKey", "interaction.mcakingdoms.realm.done.home",
                             "reference", realmId.toString(), "message", count + " armies ordered home.");
                 }
                 default -> Map.of("outcome", "REFUSED", "reasonKey", "realm.mcakingdoms.conversation.invalid",
@@ -1237,10 +1433,13 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
             }
             return result;
         } catch (Stores.Refusal refused) {
-            return Map.of("outcome", "REFUSED", "reasonKey", refused.key, "message", refused.getMessage());
+            String msg = dev.otectus.mcakingdoms.interaction.PlayerWords.resolveComponent(
+                    RealmText.t(refused.key, refused.getMessage() == null ? refused.key : refused.getMessage(), refused.args));
+            return Map.of("outcome", "REFUSED", "reasonKey", refused.key, "message", msg);
         } catch (IllegalArgumentException | IllegalStateException bad) {
+            String raw = bad.getMessage() == null ? "Request refused." : dev.otectus.mcakingdoms.interaction.PlayerWords.resolveText(bad.getMessage());
             return Map.of("outcome", "REFUSED", "reasonKey", "realm.mcakingdoms.conversation.invalid",
-                    "message", bad.getMessage() == null ? "Request refused." : bad.getMessage());
+                    "message", raw);
         }
     }
 
@@ -1310,8 +1509,9 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
             Optional<UUID> sponsorOpt = CovertService.sponsor(server, viewer);
             if (sponsorOpt.isPresent() && sponsorOpt.get().equals(realm.id)) {
                 Polity.PersonRef spy = realm.court.officials.get(Polity.Role.SPYMASTER);
+                var liveRuler = RealmService.ruler(server, realm).orElse(null);
                 boolean isHandler = (spy != null && speaker.getUUID().equals(spy.id))
-                        || (realm.court.ruler != null && speaker.getUUID().equals(realm.court.ruler.id));
+                        || (liveRuler != null && speaker.getUUID().equals(liveRuler.id));
                 if (isHandler) {
                     for (Conflict.Mission m : s.missions.values()) {
                         if (m.operatives.contains(pid) && m.stage.ordinal() < Conflict.MissionStage.RESOLVED.ordinal()) {
@@ -1371,5 +1571,168 @@ public final class RealmsModuleBootstrap implements OptionalRealmsHook {
     public int onRealmsReattached(MinecraftServer server) {
         RealmService.reconcilePolitics(server, null);
         return RealmsWarfareBridge.reconcileOnReattach(server);
+    }
+
+    @Override
+    public String productionFieldMode() {
+        return RealmConfig.get(RealmConfig.FIELD_MODE, RealmConfig.FieldMode.VILLAGE).name();
+    }
+
+    @Override
+    public List<Component> productionHealth(MinecraftServer server) {
+        List<Component> out = new ArrayList<>();
+        if (!RealmConfig.enabled() || server == null) {
+            out.add(Component.translatableWithFallback("facts.mcakingdoms.health.production_disabled",
+                    "Living Realms production is not active on this server."));
+            return out;
+        }
+        var quarry = RealmConfig.get(RealmConfig.QUARRY_MODE, RealmConfig.QuarryMode.NATURAL);
+        var field = RealmConfig.get(RealmConfig.FIELD_MODE, RealmConfig.FieldMode.VILLAGE);
+        int clearance = RealmConfig.get(RealmConfig.BUILD_CLEARANCE, 6);
+        boolean trackPlaced = RealmConfig.get(RealmConfig.TRACK_PLACED_BLOCKS, true);
+        out.add(Component.translatableWithFallback("facts.mcakingdoms.health.production_modes",
+                "Production modes: quarry=%s, field=%s, buildClearance=%s blocks, trackPlacedBlocks=%s.",
+                quarry.name(), field.name(), clearance, trackPlaced ? "on" : "off"));
+
+        int trackedTotal = 0;
+        int saturatedTotal = 0;
+        for (ServerLevel lvl : server.getAllLevels()) {
+            PlacedBlocks pb = PlacedBlocks.getExisting(lvl);
+            if (pb != null) {
+                trackedTotal += pb.totalTrackedBlocks();
+                saturatedTotal += pb.saturatedChunkCount();
+            }
+        }
+        out.add(Component.translatableWithFallback("facts.mcakingdoms.health.production_placed",
+                "Tracked player-placed gatherable blocks: %s across loaded saves (%s saturated protected chunks).",
+                trackedTotal, saturatedTotal));
+
+        RealmState state = RealmService.store(server).read();
+        int markedSites = state.workAreas.size();
+        int townsWithoutSites = 0;
+        int unsafeSites = 0;
+        for (UUID settlementId : state.sovereignty.keySet()) {
+            boolean hasSite = false;
+            for (Society.WorkArea wa : state.workAreas.values()) {
+                if (settlementId.equals(wa.settlement)) {
+                    hasSite = true;
+                    if (wa.radius <= 0) unsafeSites++;
+                }
+            }
+            if (!hasSite) townsWithoutSites++;
+        }
+        out.add(Component.translatableWithFallback("facts.mcakingdoms.health.production_worksites",
+                "Marked worksites: %s (%s towns without marked sites, %s invalid/disabled sites).",
+                markedSites, townsWithoutSites, unsafeSites));
+        if (field == RealmConfig.FieldMode.ALL) {
+            out.add(Component.translatableWithFallback("facts.mcakingdoms.warning.field_all",
+                    "Villagers may harvest player fields.").copy().withStyle(ChatFormatting.GOLD));
+        }
+        return out;
+    }
+
+    @Override
+    public int reconcileCapitals(MinecraftServer server) {
+        return RealmService.reconcileCapitals(server);
+    }
+
+    @Override
+    public AdminRealmInspection adminInspectSettlement(MinecraftServer server, UUID settlementId) {
+        return RealmService.adminInspectSettlement(server, settlementId);
+    }
+
+    @Override
+    public AdminRealmOutcome adminClaimSettlement(MinecraftServer server, UUID settlementId, String kingdomId,
+                                                  UUID sovereignId, String sovereignName, boolean sovereignIsPlayer,
+                                                  boolean pinOverride, UUID operatorId, String operatorName, String reason) {
+        return RealmService.adminClaimSettlement(server, settlementId, kingdomId, sovereignId, sovereignName,
+                sovereignIsPlayer, pinOverride, operatorId, operatorName, reason);
+    }
+
+    @Override
+    public AdminRealmOutcome adminReleaseSettlement(MinecraftServer server, UUID settlementId,
+                                                    UUID operatorId, String operatorName, String reason) {
+        return RealmService.adminReleaseSettlement(server, settlementId, operatorId, operatorName, reason);
+    }
+
+    @Override
+    public AdminRealmOutcome adminTransferSettlement(MinecraftServer server, UUID settlementId, String targetKingdomId,
+                                                     UUID operatorId, String operatorName, String reason) {
+        return RealmService.adminTransferSettlement(server, settlementId, targetKingdomId, operatorId, operatorName, reason);
+    }
+
+    @Override
+    public AdminRealmOutcome adminSetRuler(MinecraftServer server, UUID settlementId, String kingdomId,
+                                           UUID rulerId, String rulerName, boolean isPlayer, boolean pinOverride,
+                                           UUID operatorId, String operatorName, String reason) {
+        return RealmService.adminSetRuler(server, settlementId, kingdomId, rulerId, rulerName, isPlayer, pinOverride,
+                operatorId, operatorName, reason);
+    }
+
+    @Override
+    public AdminRealmOutcome adminRemoveRuler(MinecraftServer server, UUID settlementId, String kingdomId,
+                                              boolean pinOverride, UUID operatorId, String operatorName, String reason) {
+        return RealmService.adminRemoveRuler(server, settlementId, kingdomId, pinOverride, operatorId, operatorName, reason);
+    }
+
+    @Override
+    public AdminRealmOutcome adminAssignRealmRole(MinecraftServer server, UUID settlementId, String roleName,
+                                                  UUID personId, String personName, boolean isPlayer,
+                                                  UUID operatorId, String operatorName) {
+        return RealmService.adminAssignRealmRole(server, settlementId, roleName, personId, personName, isPlayer, operatorId, operatorName);
+    }
+
+    @Override
+    public AdminRealmOutcome adminRemoveRealmRole(MinecraftServer server, UUID settlementId, String roleName,
+                                                  UUID operatorId, String operatorName) {
+        return RealmService.adminRemoveRealmRole(server, settlementId, roleName, operatorId, operatorName);
+    }
+
+    @Override
+    public AdminRealmOutcome adminSetOverride(MinecraftServer server, UUID settlementId, String kingdomId,
+                                              boolean ignoreCapitals, boolean pinRuler,
+                                              UUID operatorId, String operatorName, String reason) {
+        return RealmService.adminSetOverride(server, settlementId, kingdomId, ignoreCapitals, pinRuler, operatorId, operatorName, reason);
+    }
+
+    @Override
+    public AdminRealmOutcome adminClearOverride(MinecraftServer server, UUID settlementId, String kingdomId) {
+        return RealmService.adminClearOverride(server, settlementId, kingdomId);
+    }
+
+    @Override
+    public AdminRealmOutcome adminDissolveLegacyRealm(MinecraftServer server, String kingdomId,
+                                                      UUID operatorId, String operatorName, String reason) {
+        return RealmService.adminDissolveLegacyRealm(server, kingdomId, operatorId, operatorName, reason);
+    }
+
+    @Override
+    public AdminRealmOutcome adminSyncLegacyRealm(MinecraftServer server, String kingdomId) {
+        return RealmService.adminSyncLegacyRealm(server, kingdomId);
+    }
+
+    @Override
+    public List<String> adminCollectConflicts(MinecraftServer server) {
+        return RealmService.adminCollectConflicts(server);
+    }
+
+    @Override
+    public List<String> adminListOverrides(MinecraftServer server) {
+        return RealmService.adminListOverrides(server);
+    }
+
+    @Override
+    public int adminRepairAll(MinecraftServer server) {
+        return RealmService.adminRepairAll(server);
+    }
+
+    @Override
+    public long authorityRevision(MinecraftServer server) {
+        if (server == null || (!RealmConfig.enabled() && !RealmStore.existsOnDisk(server))) return 0L;
+        try {
+            return RealmStore.get(server).read().revision;
+        } catch (RuntimeException ignored) {
+            return 0L;
+        }
     }
 }

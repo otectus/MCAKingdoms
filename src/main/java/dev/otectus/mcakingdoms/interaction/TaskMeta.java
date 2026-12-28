@@ -194,7 +194,9 @@ public final class TaskMeta {
             Map.entry("politics.resign_office", Intent.CANCEL), Map.entry("politics.limited_assignment", Intent.RESTORE),
             Map.entry("realm.answer_offer", Intent.RESTORE), Map.entry("realm.withdraw_offer", Intent.CANCEL),
             Map.entry("realm.resign_official", Intent.CANCEL), Map.entry("realm.withdraw_petition", Intent.CANCEL),
-            Map.entry("realm.release_staffing_hold", Intent.RESTORE));
+            Map.entry("realm.release_staffing_hold", Intent.RESTORE),
+            Map.entry("realm.clear_worksite", Intent.CANCEL), Map.entry("realm.answer_trade", Intent.RESTORE),
+            Map.entry("realm.pay_ransom", Intent.RESTORE));
 
     /** The task's intent; anything not listed starts or expands an operation. */
     public static Intent intent(ActionRegistry.Task task) {
@@ -232,7 +234,10 @@ public final class TaskMeta {
             }
         }
         if (id.startsWith("warfare.")) out.add(Feature.WARFARE);
-        if (id.equals("warfare.enlist") || id.equals("warfare.service_contract") || id.equals("warfare.drill")) out.add(Feature.NATIVE_WARFARE);
+        if (id.equals("warfare.enlist") || id.equals("warfare.service_contract") || id.equals("warfare.drill")
+                || id.equals("warfare.raise_company") || id.equals("warfare.issue_demand")
+                || id.equals("warfare.declare_native_war") || id.equals("warfare.launch_operation")
+                || id.equals("warfare.propose_peace") || id.equals("warfare.answer_treaty")) out.add(Feature.NATIVE_WARFARE);
         if (MILITARY_TASKS.contains(id)) out.add(Feature.MILITARY);
         if (id.equals("warfare.contract")) out.add(Feature.CONTRACTS);
         if (id.equals("protection.propose")) out.add(Feature.GOVERNMENT);
@@ -540,7 +545,8 @@ public final class TaskMeta {
                 || id.equals("development.read") || id.equals("development.status")) {
             return Context.NOTICES;
         }
-        if (id.startsWith("citizen.") || id.startsWith("taxes.") || id.startsWith("justice.") || id.equals("development.protect_home")) {
+        if (id.startsWith("citizen.") || id.startsWith("taxes.") || id.startsWith("justice.")
+                || id.equals("development.protect_home") || id.equals("realm.pay_ransom")) {
             return Context.HOME;
         }
         if (id.startsWith("civic.") || id.startsWith("organization.") || id.startsWith("jobs.")
@@ -549,7 +555,9 @@ public final class TaskMeta {
             return Context.GUILDS_WORK;
         }
         if (id.equals("realm.budget") || id.equals("realm.preset") || id.equals("realm.build")
-                || id.equals("realm.order") || id.equals("realm.job") || id.startsWith("realm.charter_")
+                || id.equals("realm.order") || id.equals("realm.job") || id.equals("realm.mark_worksite")
+                || id.equals("realm.clear_worksite") || id.equals("realm.answer_trade")
+                || id.startsWith("realm.charter_")
                 || id.startsWith("steward.")) {
             return Context.STEWARD_RECORDS;
         }
@@ -593,6 +601,7 @@ public final class TaskMeta {
             return Audience.LEADER;
         }
         if (id.equals("realm.budget") || id.equals("economy.withdraw") || id.equals("economy.designate")
+                || id.equals("realm.mark_worksite") || id.equals("realm.clear_worksite") || id.equals("realm.answer_trade")
                 || id.equals("documents.seal") || id.equals("documents.revoke")
                 || id.equals("development.approve") || id.equals("development.pause") || id.equals("development.resume")
                 || id.equals("development.cancel") || id.equals("development.rollback") || id.equals("development.opt_in")
@@ -710,7 +719,11 @@ public final class TaskMeta {
         if (id.startsWith("world.")) return "discover_world_sites";
         if (id.startsWith("warfare.accord")) return "sovereignty_accords";
         if (id.equals("warfare.enlist") || id.equals("warfare.career") || id.equals("warfare.return_equipment")
-                || id.equals("warfare.discharge") || id.equals("warfare.service_contract") || id.equals("warfare.drill")) {
+                || id.equals("warfare.discharge") || id.equals("warfare.service_contract") || id.equals("warfare.drill")
+                || id.equals("warfare.raise_company") || id.equals("warfare.disband_company")
+                || id.equals("warfare.issue_demand") || id.equals("warfare.declare_native_war")
+                || id.equals("warfare.launch_operation") || id.equals("warfare.recall_operation")
+                || id.equals("warfare.propose_peace") || id.equals("warfare.answer_treaty")) {
             return "native_warfare_standalone";
         }
         if (id.startsWith("warfare.muster") || id.startsWith("warfare.deployment")) return "temporary_mobilization";
@@ -721,13 +734,14 @@ public final class TaskMeta {
         if (id.startsWith("drama.")) return "authored_drama_workflow";
         if (id.equals("evolution.family")) return "family_introductions";
         if (id.startsWith("evolution.")) return "scenario_browser_and_digest";
-        if (id.startsWith("taxes.") || id.startsWith("justice.") || id.equals("realm.preset")) return "taxes_and_law";
+        if (id.startsWith("taxes.") || id.startsWith("justice.") || id.equals("realm.preset") || id.equals("realm.pay_ransom")) return "taxes_and_law";
         if (id.startsWith("realm.charter_")) return "vassal_charters";
         if (id.equals("realm.muster") || id.equals("realm.army_home")) return "living_realms_war";
         if (id.equals("realm.diagnostics") || id.equals("realm.resolve_treasury")) return "realm_operators";
         if (id.startsWith("covert.")) return "covert_operations";
         if (id.startsWith("economy.") || id.startsWith("market.") || id.startsWith("jobs.")
-                || id.equals("realm.budget") || id.equals("realm.build") || id.equals("realm.order") || id.equals("realm.job")) {
+                || id.equals("realm.budget") || id.equals("realm.build") || id.equals("realm.order") || id.equals("realm.job")
+                || id.equals("realm.mark_worksite") || id.equals("realm.clear_worksite") || id.equals("realm.answer_trade")) {
             return "realm_economy";
         }
         if (id.startsWith("realm.")) return "living_realms";

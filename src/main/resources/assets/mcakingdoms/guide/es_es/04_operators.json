@@ -49,14 +49,48 @@
       "title": "MCA Capitals instalado a la vez",
       "summary": "Capitals gobierna las coronas de sus capitales; MCA: Kingdoms conserva la capa cívica.",
       "body": [
-        "Con MCA Capitals instalado, un reino cuya aldea es una capital gobernante de Capitals tiene la corona gobernada por Capitals: la fundación, la sede, el liderazgo, la sucesión, la casa real, las elecciones y la regencia se gestionan allí, y MCA: Kingdoms los rechaza. Sus cargos cívicos, acuerdos, gremios y distinciones continúan aquí. Los demás reinos conservan sus gobiernos de MCA: Kingdoms.",
-        "Capitals solo se lee, nunca se escribe. Los operadores revisan las asignaciones con Revisar las asignaciones de MCA Capitals o /kingdoms capitals report, aceptan una capital como la corona de un reino o liberan una asignación cuando su capital dejó de gobernar o se quitó Capitals. El ajuste capitals.interop = ALL_READ_ONLY mantiene en solo lectura toda acción de la corona."
+        "Con MCA Capitals instalado, un reino o asentamiento cuya aldea es una capital gobernante de Capitals lee su autoridad de corona directamente desde Capitals y la sincroniza con el Gobierno de MCA: Kingdoms, Reinos Vivos, rangos del Plano de MCA y Guerra Nativa. Reclamar una aldea con una Carta Real otorga al jugador soberano plena autoridad local y de encargos (incluidos cuarteles, armerías y otros proyectos de construcción en {key:tasks}) sin esperar a reiniciar ni dejar atrás un soberano PNJ obsoleto.",
+        "Capitals solo se lee, nunca se escribe. Los cambios de corona en Capitals (reclamaciones de jugadores, sucesión, transferencias, muertes o interregno) se reconcilian automáticamente al iniciar el servidor, al entrar un jugador y cada 40 ticks, y pueden ejecutarse al instante con /kingdoms capitals sync. Los mundos existentes con gobernantes PNJ obsoletos o huérfanos se reparan automáticamente preservando la autoridad prevista de Capitals.",
+        "Los operadores revisan las asignaciones con Revisar las asignaciones de MCA Capitals o /kingdoms capitals report, aceptan una capital cuando compiten varias o liberan una asignación tras dejar de gobernar o quitar Capitals. Si un operador necesita anular Capitals en un asentamiento o reino concreto, /kingdoms admin override force-native persiste tras reiniciar sin ser revertido en silencio por la reconciliación automática. El ajuste capitals.interop = ALL_READ_ONLY mantiene en solo lectura toda acción de la corona."
       ],
       "commands": [
-        "/kingdoms capitals report"
+        "/kingdoms capitals report",
+        "/kingdoms capitals sync",
+        "/kingdoms capitals accept <capital>",
+        "/kingdoms capitals release <capital>"
       ],
       "task": "capitals.report",
       "operator": true
+    },
+    {
+      "id": "admin_governance",
+      "category": "operators",
+      "title": "Gobierno administrativo y anulaciones",
+      "summary": "Control directo de operadores sobre asentamientos, gobiernos, soberanos, cargos, anulaciones y reparación de conflictos.",
+      "body": [
+        "Los operadores (nivel de permiso 2) y la consola del servidor dedicado pueden gestionar el gobierno directamente con /kingdoms admin. Estos comandos omiten los requisitos normales de progresión, residencia, ofertas y bloqueos para creación de mundos, configuración de servidores y administración multijugador, y escriben una entrada estructurada [MCA: Kingdoms][ADMIN AUDIT] en el registro del servidor por cada cambio.",
+        "Usa /kingdoms admin inspect settlement [\"settlement\"] y /kingdoms admin inspect kingdom <kingdom> para ver el estado unificado de autoridad entre Asentamientos, MCA Capitals, Política, Reinos Vivos y Guerra Nativa. Usa /kingdoms admin conflicts y /kingdoms admin overrides para auditar discrepancias y anulaciones persistentes.",
+        "Las operaciones destructivas —liberar o transferir un asentamiento, reemplazar o disolver un gobierno, destituir o transferir un soberano, forzar gobierno nativo sobre Capitals y aplicar reparaciones globales— emiten un token de confirmación de un solo uso válido durante 60 segundos vinculado a tu operador y objetivo. Las anulaciones administrativas y los soberanos fijados persisten tras reiniciar y nunca son revertidos en silencio por la reconciliación automática; elimínalos limpiamente con /kingdoms admin override clear.",
+        "Usa /kingdoms admin authority inspect [\"asentamiento\"] [acción] para revisar permisos por acción (como BUILD), /kingdoms admin batch transfer <reinoDestino> \"<slug1>,<slug2>\" para transferencias revisadas de varios asentamientos y /kingdoms admin rollback para deshacer con seguridad el último cambio nativo reversible de la sesión. Los selectores de jugador aceptan nombres en línea, @s, nombres desconectados en caché o UUIDs, y los tokens se vinculan a la revisión de autoridad actual. Documentación web buscable: https://otectus.com/docs?project=mca-kingdoms"
+      ],
+      "commands": [
+        "/kingdoms admin inspect settlement [\"<settlement>\"]",
+        "/kingdoms admin inspect kingdom <kingdom>",
+        "/kingdoms admin conflicts",
+        "/kingdoms admin overrides",
+        "/kingdoms admin settlement claim|release|transfer …",
+        "/kingdoms admin government establish|replace|dissolve …",
+        "/kingdoms admin sovereign set-player|set-npc|remove|transfer …",
+        "/kingdoms admin office list|assign|remove|realm-assign|realm-remove …",
+        "/kingdoms admin override force-native|force-capitals|clear …",
+        "/kingdoms admin repair preview|apply|settlement …",
+        "/kingdoms admin authority inspect [\"<settlement>\"] [action]",
+        "/kingdoms admin batch transfer <targetKingdom> \"<settlementsCsv>\"",
+        "/kingdoms admin rollback"
+      ],
+      "task": "administration.health",
+      "operator": true,
+      "player_task": "help.available"
     },
     {
       "id": "standing_sync",

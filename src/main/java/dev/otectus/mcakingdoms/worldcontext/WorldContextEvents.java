@@ -77,7 +77,29 @@ public final class WorldContextEvents {
     }
 
     @SubscribeEvent(priority=EventPriority.LOWEST) public static void death(LivingDeathEvent event){
-        if(!WarfareConfig.enabled()||!WarfareConfig.WORLD_CONTEXT.get()||event.isCanceled()||event.getEntity().level().isClientSide()||!(event.getEntity() instanceof Mob mob))return;
+        if(event.isCanceled()||event.getEntity().level().isClientSide())return;
+        if(WarfareConfig.enabled()&&event.getEntity() instanceof net.minecraft.world.entity.npc.AbstractVillager villager
+                && villager.level() instanceof net.minecraft.server.level.ServerLevel srvLevel
+                && !dev.otectus.mcakingdoms.compat.EntityFilters.isExcluded(villager)
+                && event.getSource().getEntity() instanceof ServerPlayer killer){
+            var srv = srvLevel.getServer();
+            var settlementOpt = dev.otectus.mcakingdoms.api.McaKingdomsApi.get(srv)
+                    .getSettlementAt(srvLevel, villager.blockPosition());
+            if(settlementOpt.isPresent()){
+                var sv = settlementOpt.get();
+                var wf = dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(srv).current();
+                String dim = villager.level().dimension().location().toString();
+                boolean battleHere = wf.sieges.values().stream().anyMatch(s -> sv.id().equals(s.settlementId()))
+                        || wf.engagements.values().stream().anyMatch(e -> !e.concluded() && dim.equals(e.dimensionId())
+                                && Math.abs(e.centerX() - villager.blockPosition().getX()) <= 160
+                                && Math.abs(e.centerZ() - villager.blockPosition().getZ()) <= 160);
+                if(battleHere){
+                    dev.otectus.mcakingdoms.factions.Consequences.dispatch(
+                            srv, "mcakingdoms:civilian_harmed", killer.getUUID(), sv.kingdomId().toString(), villager.getUUID());
+                }
+            }
+        }
+        if(!WarfareConfig.enabled()||!WarfareConfig.WORLD_CONTEXT.get()||!(event.getEntity() instanceof Mob mob))return;
         ResourceLocation type=BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());var rule=WorldContextDefinitions.get().encounters().get(type);if(rule==null)return;
         if(excluded(mob))return;DamageWindow window=DAMAGE.remove(mob.getUUID());if(window==null)return;long now=mob.level().getGameTime();
         Map<ServerPlayer,Integer> contributors=new HashMap<>();for(var hit:window.players.entrySet())if(now-hit.getValue().at()<=rule.contributionWindow()){

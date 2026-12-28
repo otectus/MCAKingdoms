@@ -162,14 +162,19 @@ public final class MarketService {
                 throw CustodyService.purseDebitRefusal(debit);
             }
         }
+        boolean addedToBuyer = false;
         try {
             RealmItems.add(buyer.getInventory(), toBuyer);
+            addedToBuyer = true;
             CompoundTag detail = new CompoundTag();
             detail.putString("Kind", "realm_sale");
             PlayerEvidence.mark(buyer, sale, detail);
             PlayerEvidence.mark(buyer, out, detail);
             return sale;
         } catch (RuntimeException failure) {
+            if (addedToBuyer) {
+                RealmItems.remove(buyer.getInventory(), toBuyer);
+            }
             var restore = (purseBronzeDelta > 0 && debit != null)
                     ? dev.otectus.mcakingdoms.compat.currency.NumismaticPurseBridge.restoreBalance(buyer, debit.beforeBronze(), purseBronzeDelta)
                     : (purseCreditBronze > 0 && debit != null)

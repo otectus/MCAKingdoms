@@ -110,4 +110,37 @@ class KingdomAudienceContractTest {
         assertEquals(Map.of(), KingdomAudienceApi.warfareStatus(null, ""));
         assertEquals(Map.of(), KingdomAudienceApi.attentionSignal(null, null));
     }
+
+    @Test
+    void spokenAudienceLinesResolveReportedPetitionRefusalAndNeverLeakKeys() {
+        String reported = AudienceVoice.refusalLine(
+                AudienceVoice.Register.NEIGHBORLY,
+                "realm.mcakingdoms.petition.refused.no_hardship");
+        assertEquals(
+                "I'm afraid that won't work just yet\u2014the records show no hardship that would justify lower taxes.",
+                reported);
+        assertFalse(reported.contains("realm.mcakingdoms."), "Raw translation key leaked into spoken refusal: " + reported);
+
+        for (AudienceVoice.Register reg : AudienceVoice.Register.values()) {
+            String refusal = AudienceVoice.refusalLine(reg, "realm.mcakingdoms.petition.refused.no_hardship");
+            assertFalse(refusal.contains("realm.mcakingdoms."), "Raw key leaked for " + reg + ": " + refusal);
+            assertFalse(refusal.contains("Refused:"), "Ledger prefix leaked into spoken refusal for " + reg + ": " + refusal);
+
+            String granted = AudienceVoice.committedSuccess(reg, "realm.mcakingdoms.petition.granted.lower_tax");
+            assertFalse(granted.contains("realm.mcakingdoms."), "Raw key leaked in success for " + reg + ": " + granted);
+            assertFalse(granted.contains("Granted:"), "Ledger prefix leaked into spoken success for " + reg + ": " + granted);
+
+            String unknown = AudienceVoice.refusalLine(reg, "realm.mcakingdoms.petition.refused.nonexistent_future_reason");
+            assertFalse(unknown.contains("realm.mcakingdoms."), "Unknown key leaked raw identifier: " + unknown);
+        }
+
+        String formatted = dev.otectus.mcakingdoms.interaction.PlayerWords.resolveComponent(
+                net.minecraft.network.chat.Component.translatableWithFallback(
+                        "realm.mcakingdoms.refusal.power",
+                        "You do not hold an office of this realm that may do this (%s).",
+                        net.minecraft.network.chat.Component.translatableWithFallback(
+                                "realm.mcakingdoms.enum.power.appoint", "Appoint")));
+        assertFalse(formatted.contains("%s"), "Unresolved format placeholder leaked: " + formatted);
+        assertFalse(formatted.contains("realm.mcakingdoms."), "Raw key leaked in formatted refusal: " + formatted);
+    }
 }

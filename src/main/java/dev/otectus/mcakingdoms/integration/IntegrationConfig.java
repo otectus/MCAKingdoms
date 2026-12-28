@@ -33,7 +33,7 @@ public final class IntegrationConfig {
         public enum DuplicateStyle { NUMBER, CARDINAL }
         public enum TravelRule { OFF, WARN, SURCHARGE, BLOCK }
         public enum Banner { ALWAYS, FIRST_VISIT, NEVER }
-        public static ModConfigSpec.BooleanValue WAYSTONES, MILLENAIRE, MINECOLONIES, MAP_MARKERS, QUEST_TRIGGERS, MODDED_VILLAGES;
+        public static ModConfigSpec.BooleanValue WAYSTONES, MILLENAIRE, MINECOLONIES, VALARIAN, WARRING_NATIONS, MAP_MARKERS, QUEST_TRIGGERS, MODDED_VILLAGES;
         public static ModConfigSpec.ConfigValue<String> NAME_TEMPLATE;
         public static ModConfigSpec.EnumValue<DuplicateStyle> DUPLICATE_STYLE;
         public static ModConfigSpec.IntValue BUFFER_BLOCKS, SURCHARGE_LEVELS;
@@ -44,6 +44,7 @@ public final class IntegrationConfig {
         public static ModConfigSpec.DoubleValue MILLENAIRE_REPUTATION_SCALE, MILLENAIRE_MIRROR_SCALE;
         public static ModConfigSpec.IntValue MILLENAIRE_REPUTATION_CAP, MILLENAIRE_MIRROR_CAP;
         public static ModConfigSpec.BooleanValue MINECOLONIES_SUPPRESS, MINECOLONIES_OWNER_AFFILIATION, MINECOLONIES_DECLARED;
+        public static ModConfigSpec.BooleanValue VALARIAN_SUPPRESS;
         private Compat() { }
 
         /** A switch's value, or {@code fallback} before the config is loaded (unit tests, early setup). */
@@ -142,6 +143,10 @@ public final class IntegrationConfig {
                 "waystones.settlementNames in mcakingdoms-common.toml still turns naming alone off.").define("enableWaystonesCompat", true);
         Compat.MILLENAIRE = builder.comment("Millénaire: its villages count as settlements for names, the Ledger, banners and maps.").define("enableMillenaireCompat", true);
         Compat.MINECOLONIES = builder.comment("MineColonies: its colonies count as settlements for names, the Ledger, banners and maps.").define("enableMinecoloniesCompat", true);
+        Compat.VALARIAN = builder.comment("Valarian Conquest: read-only stronghold/outpost presentation from loaded structures and datapack faction mappings.",
+                "Never alters Valarian entities, AI, faction allegiance, claims, or assigns cultural kingdoms by proximity.").define("enableValarianCompat", true);
+        Compat.WARRING_NATIONS = builder.comment("Warring Nations (NeoForge 1.21.1 only; unavailable on Forge 1.20.1): strictly read-only nation, claim-overlap,",
+                "and public diplomacy context via Warring Nations' public API. Never writes nations, claims, FTB teams, wars, or treasuries.").define("enableWarringNationsCompat", true);
         Compat.MAP_MARKERS = builder.comment("Markers for the settlements each player discovered: Moonlight map markers (maps and Map Atlases), JourneyMap",
                 "markers (sent to the player's client) and Surveyor landmarks (Antique Atlas 4). Off clears the client-side markers.").define("enableMapMarkers", true);
         Compat.QUEST_TRIGGERS = builder.comment("The mcakingdoms:kingdoms_event advancement trigger, which quest mods such as FTB Quests read through advancements.").define("enableQuestTriggers", true);
@@ -193,6 +198,10 @@ public final class IntegrationConfig {
         Compat.MINECOLONIES_OWNER_AFFILIATION = builder.comment("A colony with no declared kingdom is affiliated with the kingdom of its owner's civic residence.")
                 .define("affiliateByOwnerResidence", true);
         Compat.MINECOLONIES_DECLARED = builder.comment("Let a colony's owner (or an operator) pledge it to a kingdom with the Kingdom Task.").define("allowDeclaredAffiliation", true);
+        builder.pop();
+        builder.push("valarian");
+        Compat.VALARIAN_SUPPRESS = builder.comment("Never recognize an MCA: Kingdoms settlement automatically inside a Valarian Conquest stronghold, castle, outpost or village.")
+                .define("suppressNativeRecognition", true);
         builder.pop();
         builder.pop();
         builder.push("mcaBlueprint");

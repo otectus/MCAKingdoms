@@ -24,7 +24,7 @@ import java.util.*;
  */
 public final class MinecoloniesProvider extends CachedProvider {
     public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("mcakingdoms", "minecolonies");
-    static final String TESTED = "1.20.1-1.1.1318";
+    static final String TESTED = "1.21.1-1.1.838-beta";
     /** Blocks around the centre shown as a colony's extent; MineColonies' claim decides membership. */
     static final int EXTENT = 64;
     private static volatile MinecoloniesProvider instance;

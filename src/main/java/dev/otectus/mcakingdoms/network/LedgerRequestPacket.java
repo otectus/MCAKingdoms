@@ -32,7 +32,12 @@ public record LedgerRequestPacket(long requestId, long expectedRegistryRevision,
     public static LedgerRequestPacket decode(FriendlyByteBuf buffer) {
         long requestId = buffer.readVarLong();
         long expectedRevision = buffer.readVarLong();
-        Optional<ResourceLocation> kingdom = buffer.readBoolean() ? Optional.of(buffer.readResourceLocation()) : Optional.empty();
+        Optional<ResourceLocation> kingdom = Optional.empty();
+        if (buffer.readBoolean()) {
+            ResourceLocation parsed = ResourceLocation.tryParse(buffer.readUtf(128));
+            if (parsed == null) throw new IllegalArgumentException("Invalid ledger kingdom ResourceLocation");
+            kingdom = Optional.of(parsed);
+        }
         int offset = buffer.readVarInt();
         return new LedgerRequestPacket(requestId, expectedRevision, kingdom, offset, buffer.readUtf(QUERY_LIMIT),
                 buffer.readEnum(SettlementKnowledge.Sort.class));

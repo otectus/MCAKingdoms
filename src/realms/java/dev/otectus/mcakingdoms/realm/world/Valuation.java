@@ -55,11 +55,18 @@ public final class Valuation {
     }
 
     static int damage(String nbt) {
-        int i = nbt.indexOf("Damage:");
-        if (i < 0) return 0;
-        int j = i + 7, k = j;
-        while (k < nbt.length() && Character.isDigit(nbt.charAt(k))) k++;
-        try { return Integer.parseInt(nbt.substring(j, k)); } catch (NumberFormatException none) { return 0; }
+        for (String marker : java.util.List.of("\"minecraft:damage\":", "minecraft:damage:", "\"Damage\":", "Damage:")) {
+            int i = nbt.indexOf(marker);
+            if (i < 0) continue;
+            int j = i + marker.length();
+            while (j < nbt.length() && Character.isWhitespace(nbt.charAt(j))) j++;
+            int k = j;
+            while (k < nbt.length() && Character.isDigit(nbt.charAt(k))) k++;
+            if (k > j) {
+                try { return Integer.parseInt(nbt.substring(j, k)); } catch (NumberFormatException ignored) { }
+            }
+        }
+        return 0;
     }
 
     /** Value of one item in emerald-equivalent minor units (rounded down; 0 when below one unit). */

@@ -164,6 +164,11 @@ public class RealmGameTests {
             site.id = UUID.randomUUID(); site.settlement = v.id(); site.kind = Society.SiteKind.FARM; site.dimension = helper.getLevel().dimension().location().toString();
             site.capacity = 4; site.remaining = 4; site.positions = new ArrayList<>(plots); site.block = "minecraft:wheat"; site.lastSurvey = s.clock;
             s.sites.put(site.id, site);
+            // Authorize the synthetic empty-template farm plot as an official worksite under HarvestGuard (SPEC-01).
+            var area = new Society.WorkArea();
+            area.id = UUID.randomUUID(); area.realm = realm.id; area.settlement = v.id(); area.kind = Society.SiteKind.FARM;
+            area.dimension = site.dimension; area.center = plots.get(0); area.radius = 8; area.since = s.clock;
+            s.workAreas.put(area.id, area);
             return null;
         });
         Effects fx = RealmStore.get(server).commit(server, "test-cycle", s -> {
@@ -181,7 +186,9 @@ public class RealmGameTests {
                 "the harvest must be eight wheat in total (granary plus any levy)");
         check(Stack.countItem(after.contents, "minecraft:wheat_seeds") == 8 - 4 + 5, "seed was not consumed and returned as declared");
         var hoe = after.contents.stream().filter(st -> st.item.equals("minecraft:iron_hoe")).findFirst().orElseThrow(() -> new GameTestAssertException("the hoe vanished"));
-        check(hoe.nbt.contains("Damage:4"), "the hoe did not wear: " + hoe.nbt);
+        var realHoe = RealmItems.stacks(hoe);
+        check(Valuation.damage(hoe.nbt) == 4 && !realHoe.isEmpty() && realHoe.get(0).getDamageValue() == 4,
+                "the hoe did not wear onto the materialized ItemStack: " + hoe.nbt);
         check(RealmService.state(server).people.get(farmer).skills.getOrDefault("food", 0) == 1, "verified work did not train the worker");
         check(helper.getLevel().getBlockState(BlockPos.of(plots.get(0))).getBlock() instanceof CropBlock crop
                 && !crop.isMaxAge(helper.getLevel().getBlockState(BlockPos.of(plots.get(0)))), "the loaded field was not harvested and replanted");

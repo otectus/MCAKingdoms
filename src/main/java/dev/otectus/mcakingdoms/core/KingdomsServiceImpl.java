@@ -926,6 +926,7 @@ public final class KingdomsServiceImpl implements KingdomsService {
         civicStore.write(entity, updated);
         if (entity instanceof net.minecraft.server.level.ServerPlayer sp) {
             OptionalRealmsHook.get().onResidenceChanged(server, sp, settlement.id(), updated.lastResidenceChange());
+            dev.otectus.mcakingdoms.politics.ElectorateService.onResidenceChanged(server, sp.getUUID(), settlement.id());
             dev.otectus.mcakingdoms.compat.mca.McaBlueprintRankService.invalidatePlayer(sp);
         }
         old.residenceSettlement().flatMap(this::snapshot).ifPresent(previous ->

@@ -37,6 +37,11 @@ public final class McaCompat {
         return McaAccess.liveReferences(level);
     }
 
+    /** True when MCA Reborn reported unreadable village saved data in {@code level} (guard against destructive sync). */
+    public static boolean hasUnreadableSavedData(ServerLevel level) {
+        return level != null && McaAccess.hasUnreadableSavedData(level);
+    }
+
     /** Cached reflection check for MCA villager FOLLOW move state (zero per-tick reflection allocations). */
     public static boolean isVillagerFollowing(Entity entity) {
         return McaAccess.isVillagerFollowing(entity);
@@ -55,10 +60,27 @@ public final class McaCompat {
         });return List.copyOf(result);
     }
 
+    public static Optional<SettlementView> findVillageSettlementReadOnly(ServerLevel level, KingdomsService service, int villageId) {
+        if (level == null || service == null) return Optional.empty();
+        Optional<SettlementView> existing = service.getSettlementForMcaVillage(level.dimension().location(), villageId);
+        if (existing.isPresent()) return existing;
+        if (McaAccess.hasUnreadableSavedData(level)) return Optional.empty();
+        Optional<Object> villageOpt = McaAccess.findVillage(level, villageId);
+        if (villageOpt.isEmpty()) return Optional.empty();
+        String expectedRef = level.dimension().location() + "#" + villageId;
+        return McaAccess.villageCenter(villageOpt.get())
+                .flatMap(pos -> service.getSettlementAt(level, pos))
+                .filter(sv -> {
+                    java.util.Set<String> currentRefs = service.getSettlementExternalRefs(sv.id()).get(EXTERNAL_REF);
+                    return currentRefs == null || currentRefs.isEmpty() || currentRefs.contains(expectedRef);
+                });
+    }
+
     public static Optional<SettlementView> findOrLinkVillageSettlement(ServerLevel level, KingdomsService service, int villageId) {
         if (level == null || service == null) return Optional.empty();
         Optional<SettlementView> existing = service.getSettlementForMcaVillage(level.dimension().location(), villageId);
         if (existing.isPresent()) return existing;
+        if (McaAccess.hasUnreadableSavedData(level)) return Optional.empty();
         Optional<Object> villageOpt = McaAccess.findVillage(level, villageId);
         if (villageOpt.isEmpty()) return Optional.empty();
         Object village = villageOpt.get();
@@ -75,6 +97,10 @@ public final class McaCompat {
             Optional<SettlementView> spatial = service.getSettlementAt(level, center.get());
             if (spatial.isPresent()) {
                 String ref = level.dimension().location() + "#" + villageId;
+                java.util.Set<String> currentRefs = service.getSettlementExternalRefs(spatial.get().id()).get(EXTERNAL_REF);
+                if (currentRefs != null && !currentRefs.isEmpty() && !currentRefs.contains(ref)) {
+                    return Optional.empty();
+                }
                 try {
                     impl.linkMcaVillageRef(spatial.get().id(), ref);
                 } catch (IllegalArgumentException ignored) {
@@ -178,6 +204,7 @@ public final class McaCompat {
         java.util.function.Consumer<net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent> loginListener = event -> {
             if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer sp && sp.getServer() == server) {
                 McaBlueprintRankService.invalidatePlayer(sp);
+                dev.otectus.mcakingdoms.compat.capitals.CapitalsBridge.markKnownPlayer(server, sp.getUUID());
             }
         };
         java.util.function.Consumer<net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent> logoutListener = event -> {

@@ -9,7 +9,7 @@
         {
           "id": "p1",
           "type": "paragraph",
-          "text": "MCA: Kingdoms 0.5.1 在 Forge 1.20.1 与 NeoForge 1.21.1 上均开箱即自带独立原生战事系统，无需依赖生息王国、Recruits、Living Villages 或 MCA Reborn。每个已发现的聚居地默认以独立议会身份登记，除非归属同一王冠或宪章。若同时安装 Recruits 1.15.2 或生息王国，系统会以单一权威安全协同。"
+          "text": "MCA: Kingdoms 在 Forge 1.20.1 与 NeoForge 1.21.1 上均开箱即自带独立原生战事系统，无需依赖生息王国、Recruits、Living Villages 或 MCA Reborn。每个已发现的聚居地默认以独立议会身份登记，除非归属同一王冠或宪章。若同时安装 Recruits 1.15.2 或生息王国，系统会以单一权威安全协同。"
         },
         {
           "id": "diagram",

@@ -14,9 +14,19 @@ public final class DramaState {
 
     public record Template(String title, Kind kind, Set<Outcome> outcomes, CampaignState.Goal goal,
                            String objective, long durationTicks, int maxParticipants, int operationBudget,
-                           boolean requiresOccupation, String organizationTemplate, String organizationName) {
+                           boolean requiresOccupation, String organizationTemplate, String organizationName,
+                           String provider) {
+        public Template(String title, Kind kind, Set<Outcome> outcomes, CampaignState.Goal goal,
+                        String objective, long durationTicks, int maxParticipants, int operationBudget,
+                        boolean requiresOccupation, String organizationTemplate, String organizationName) {
+            this(title, kind, outcomes, goal, objective, durationTicks, maxParticipants, operationBudget,
+                    requiresOccupation, organizationTemplate, organizationName, "any");
+        }
         public Template {
             text(title, 128); Objects.requireNonNull(kind); outcomes = Set.copyOf(outcomes); text(objective, 512);
+            provider = (provider == null || provider.isBlank()) ? "any" : provider.toLowerCase(Locale.ROOT);
+            if (!Set.of("any", "native", "recruits").contains(provider))
+                throw new IllegalArgumentException("Drama provider must be any, native, or recruits (found " + provider + ")");
             if (durationTicks < 1200 || durationTicks > 2_419_200 || maxParticipants < 2 || maxParticipants > PARTICIPANT_LIMIT
                     || operationBudget < 1 || operationBudget > 16 || outcomes.isEmpty()
                     || outcomes.stream().noneMatch(Set.of(Outcome.EXIT, Outcome.NEGOTIATE)::contains))

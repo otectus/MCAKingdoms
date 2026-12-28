@@ -51,8 +51,21 @@ public class JournalGameTests {
         BlockPos farNether = new BlockPos(here.getX(), 64, here.getZ());
         check(!nether.hasChunk(farNether.getX() >> 4, farNether.getZ() >> 4), "the Nether chunk must not be loaded for this test");
         RealmState s = new RealmState();
+        var view = dev.otectus.mcakingdoms.api.McaKingdomsApi.get(server).registerCandidate(helper.getLevel(),
+                dev.otectus.mcakingdoms.api.SettlementCandidate.structure(helper.getLevel().dimension(), here, 16,
+                        net.minecraft.resources.ResourceLocation.tryParse("mcakingdoms:journal_test"), "journal_" + here.asLong(), null));
+        var overworldSite = new Society.Site();
+        overworldSite.id = UUID.randomUUID(); overworldSite.settlement = view.id(); overworldSite.kind = Society.SiteKind.QUARRY;
+        overworldSite.dimension = "minecraft:overworld";
+        s.sites.put(overworldSite.id, overworldSite);
+        var area = new Society.WorkArea();
+        area.id = UUID.randomUUID(); area.settlement = view.id(); area.kind = Society.SiteKind.QUARRY;
+        area.dimension = "minecraft:overworld"; area.center = here.asLong(); area.radius = 8;
+        s.workAreas.put(area.id, area);
         var overworldEdit = edit("minecraft:overworld", here, "minecraft:stone", "minecraft:air");
+        overworldEdit.site = overworldSite.id;
         var playerChanged = edit("minecraft:overworld", changed, "minecraft:stone", "minecraft:air");
+        playerChanged.site = overworldSite.id;
         var netherEdit = edit("minecraft:the_nether", farNether, "minecraft:netherrack", "minecraft:air");
         s.worldEdits.put(overworldEdit.id, overworldEdit);
         s.worldEdits.put(playerChanged.id, playerChanged);

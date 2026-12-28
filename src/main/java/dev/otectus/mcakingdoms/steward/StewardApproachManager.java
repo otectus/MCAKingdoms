@@ -205,10 +205,13 @@ public final class StewardApproachManager {
         }
         if (v.getTarget() != null || v.getLastHurtByMob() != null || v.hurtTime > 0) return false;
         if (EntityFilters.isExcluded(v)
-                || VillagerDuty.isDetained(v)
-                || v.getPersistentData().getBoolean("mcakingdoms:companion")
-                || v.getPersistentData().getBoolean("mcakingdoms:military_lease")
-                || v.getPersistentData().contains("mcakingdoms:lv_kept")) {
+                || VillagerDuty.isDetained(v)) {
+            return false;
+        }
+        net.minecraft.nbt.CompoundTag persistent = EntityFilters.peekPersistentData(v);
+        if (persistent != null && (persistent.getBoolean("mcakingdoms:companion")
+                || persistent.getBoolean("mcakingdoms:military_lease")
+                || persistent.contains("mcakingdoms:lv_kept"))) {
             return false;
         }
         var activityBrain = v.getBrain();

@@ -43,6 +43,7 @@ public final class WorldAccess {
         life.lastAccounting = s.clock;
         PopulationService.census(server, s, v, life);
         PopulationService.accountNeeds(server, s, v, life);
+        OccupationService.pass(server, s, v.id(), fx);
         fx.changed();
         var emigration = PopulationService.planEmigration(server, s, v, life);
         if (emigration.isPresent()) {

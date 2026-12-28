@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "personalities": [
+    "mca:crabby"
+  ],
+  "ambition": 5,
+  "martial": 5,
+  "generosity": -10,
+  "caution": 0,
+  "promise_keeping": 0
+}

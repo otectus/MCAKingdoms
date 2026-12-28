@@ -227,7 +227,9 @@ public final class McaBlueprintRankService {
     public static boolean handleNeoForgeSaveVillage(Object msg, ServerPlayer player) {
         if (player == null || msg == null || !IntegrationConfig.McaBlueprint.enabled()) return false;
         if (!McaAccess.ruleAuthAvailable()) return false;
-        if (!McaAccess.canUseBlueprint(player)) return true;
+        if (!allowBlueprintSave(McaAccess.canUseBlueprint(player), () -> handleNeoForgeGetVillage(player))) {
+            return true;
+        }
 
         Optional<McaAccess.NeoSaveTarget> target = McaAccess.readNeoForgeSave(msg);
         if (target.isEmpty()) return false;
@@ -247,6 +249,15 @@ public final class McaBlueprintRankService {
             return true;
         }
         return McaAccess.applyNeoForgeSave(msg, village, eval.decision().effectiveRank());
+    }
+
+    /** Package-private gate for Blueprint save authorization (SPEC-22 / PA-03). */
+    static boolean allowBlueprintSave(boolean canUseBlueprint, Runnable resync) {
+        if (!canUseBlueprint) {
+            if (resync != null) resync.run();
+            return false;
+        }
+        return true;
     }
 
     private static void touchViewerActivity(ServerPlayer player, Evaluation eval) {

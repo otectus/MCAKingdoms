@@ -59,7 +59,34 @@ public final class RealmCommands {
                 return 0;
             }
         }));
-        event.getDispatcher().register(Commands.literal("kingdoms").then(root));
+        event.getDispatcher().register(Commands.literal("kingdoms").then(root)
+                .then(Commands.literal("work")
+                        .then(Commands.literal("mark")
+                                .then(Commands.literal("quarry").executes(c -> openMarkWorksite(c.getSource(), "QUARRY")))
+                                .then(Commands.literal("field").executes(c -> openMarkWorksite(c.getSource(), "FARM"))))));
+    }
+
+    private static int openMarkWorksite(CommandSourceStack source, String kind)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        var player = source.getPlayerOrException();
+        var server = source.getServer();
+        var settlement = RealmService.settlementAt(player.serverLevel(), player.blockPosition());
+        var realm = RealmService.realmAt(player.serverLevel(), player.blockPosition());
+        if (settlement.isEmpty() || realm.isEmpty()) {
+            source.sendFailure(Component.translatableWithFallback("realm.mcakingdoms.worksite.outside",
+                    "Stand inside a recognized settlement to mark a worksite."));
+            return 0;
+        }
+        if (!ProductionService.canManageWorksites(server, realm.get(), settlement.get().id(), player.getUUID())) {
+            source.sendFailure(Component.translatableWithFallback("realm.mcakingdoms.refusal.power",
+                    "You do not hold an office of this realm that may do this (%s).", "worksite"));
+            return 0;
+        }
+        dev.otectus.mcakingdoms.interaction.InteractionNetwork.openTask(
+                player, "realm.mark_worksite", "", "{\"kind\":\"" + kind + "\"}");
+        source.sendSuccess(() -> Component.translatableWithFallback("command.mcakingdoms.work.mark_opened",
+                "Opened Mark a worksite (%s).", kind), false);
+        return 1;
     }
 
     static int lines(CommandSourceStack source, List<Component> lines) {

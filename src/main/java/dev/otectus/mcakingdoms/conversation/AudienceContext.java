@@ -155,7 +155,7 @@ public record AudienceContext(
         // Determine which body the viewer can act for (prefer represented kingdom if viewer has authority there, else viewer's residence/office kingdom).
         String actKingdom = repKingdom;
         Politics.Government actGov = repGov;
-        if (politics != null && (actGov == null || !hasAnyAuthority(politics, viewer, actKingdom))) {
+        if (politics != null && !hasAnyAuthority(politics, viewer, actKingdom)) {
             for (KingdomView kv : api.getKingdoms()) {
                 String kid = kv.id().toString();
                 if (hasAnyAuthority(politics, viewer, kid)) {
@@ -252,7 +252,9 @@ public record AudienceContext(
         boolean witness = adultNpc && contextSeat != null;
         boolean speakerHoldsPublicRole = !speakerOffices.isEmpty()
                 || (realms.present() && realms.speakerIsOfficial() && !realms.speakerRole().contains("spymaster"));
-        AudienceVoice.Register reg = AudienceVoice.registerFor(speaker.getUUID(), speakerHoldsPublicRole);
+        String speakerTemperament = dev.otectus.mcakingdoms.compat.mca.McaTemperament.personality(speaker)
+                .map(net.minecraft.resources.ResourceLocation::getPath).orElse("");
+        AudienceVoice.Register reg = AudienceVoice.registerFor(speaker.getUUID(), speakerHoldsPublicRole, speakerTemperament);
 
         return new AudienceContext(server, viewer, speaker, speaker.getUUID(), speaker.getName().getString(),
                 adultNpc, willingness, playerLoc, speakerRes, contextSeat, repKingdom, repName, actKingdom, actName,
@@ -296,12 +298,14 @@ public record AudienceContext(
     }
 
     private static boolean hasAnyAuthority(GovernmentService politics, ServerPlayer viewer, String kingdom) {
-        if (politics.government(kingdom).isEmpty()) return false;
+        if (kingdom == null || kingdom.isBlank()) return false;
         for (Politics.Permission perm : Politics.Permission.values()) {
             if (politics.authorized(viewer, kingdom, perm)) return true;
         }
-        return politics.government(kingdom).get().offices().values().stream()
-                .anyMatch(o -> o.holder().kind() == Politics.Kind.PLAYER && o.holder().id().equals(viewer.getUUID()));
+        return politics.government(kingdom)
+                .map(g -> g.offices().values().stream()
+                        .anyMatch(o -> o.holder().kind() == Politics.Kind.PLAYER && o.holder().id().equals(viewer.getUUID())))
+                .orElse(false);
     }
 
     private static String kingdomDisplayName(KingdomsService api, String kingdomId) {

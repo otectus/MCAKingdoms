@@ -223,6 +223,8 @@ public final class FiscalModel {
         public boolean delivered;
         public long deliveredAt = -1;
         public String channel = "inbox";
+        /** Notice class: LEGAL (never suppressed by ambient filters), POLITICAL, or AMBIENT (SPEC-04). */
+        public String noticeClass = "LEGAL";
         public int contentVersion = 1;
         public UUID ref;
     }

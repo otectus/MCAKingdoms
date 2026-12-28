@@ -19,7 +19,7 @@
       "nav_title": "Getting Started",
       "section": "players",
       "order": 1,
-      "summary": "Install MCA: Kingdoms 0.6.2 on Forge 1.20.1 or NeoForge 1.21.1, press K for Kingdom Hub or V for Field Command, govern through conversation, craft books, and register your residence."
+      "summary": "Install MCA: Kingdoms 0.7.0 on Forge 1.20.1 or NeoForge 1.21.1, press K for Kingdom Hub or V for Field Command, govern through conversation, craft books, and register your residence."
     },
     {
       "file": "SETTLEMENTS_AND_KINGDOMS.md",
@@ -37,7 +37,7 @@
       "nav_title": "Tasks, Books & Blocks",
       "section": "players",
       "order": 3,
-      "summary": "Using Kingdom Hub and the Homelands map (K), the Book of Kingdoms, the Village Ledger, War Room V2, client settings, and recipes for all 18 items and 13 blocks."
+      "summary": "Using Kingdom Hub and the Homelands map (K), the Book of Kingdoms (101 topics), the Village Ledger, 5-tab War Room, 4-tab client Settings & Server Rules, and recipes for all 18 items and 13 blocks."
     },
     {
       "file": "GOVERNANCE_AND_HERALDRY.md",
@@ -46,7 +46,7 @@
       "nav_title": "Governance & Heraldry",
       "section": "players",
       "order": 4,
-      "summary": "Founding governments, 9 built-in offices, universal consent offers, atomic handovers, public concerns, diplomatic drafts, petitions, dynasty succession laws, court ranks, banners, seal presses, charters, and settlement development."
+      "summary": "Founding governments, 9 built-in offices, consent offers, atomic handovers, public concerns, diplomatic drafts, Petition Desk, dynasty succession & survival interregnum recovery, villager feelings, heraldry, charters, and settlement development."
     },
     {
       "file": "CONVERSATIONAL_GOVERNANCE.md",
@@ -55,7 +55,7 @@
       "nav_title": "Conversational Governance",
       "section": "players",
       "order": 5,
-      "summary": "Full zero-handoff villager dialogue governance (0.6.0) with MCA: Conversations 2.1.0+, AudienceAtlas, AudienceTaskRunner, discretion-gated Espionage, 3 local offices, all 11 court roles, and 0.5.4 to 0.6.0 upgrade notes."
+      "summary": "Full zero-handoff villager dialogue governance (0.7.0) with MCA: Conversations 2.1.0+, KingdomAudienceApi v1/v2, AudienceAtlas, AudienceTaskRunner (268 player tasks), discretion-gated Espionage, 3 local offices, and all 11 court roles."
     },
     {
       "file": "GUILDS_AND_EVOLVING_WORLD.md",
@@ -64,7 +64,7 @@
       "nav_title": "Guilds, Warfare & Events",
       "section": "players",
       "order": 6,
-      "summary": "The Lamplighters guild, paid workshop jobs, standalone native & Recruits warfare, world routes, protection pacts, opportunities, and authored drama."
+      "summary": "The Lamplighters guild, paid workshop jobs, 12 data-driven kingdom standing rules, standalone native & Recruits warfare, world routes, protection pacts, opportunities, and authored drama."
     },
     {
       "file": "NATIVE_WARFARE.md",
@@ -73,7 +73,7 @@
       "nav_title": "Native Warfare",
       "section": "players",
       "order": 7,
-      "summary": "Forge 1.20.1 & NeoForge 1.21.1 (0.6.2) standalone native warfare: leased MCA soldiers, 9 layered uniforms, SoldierEntity roles, 5 military site blocks, War Room V2, Field Command (V), 6-stage sieges, and presets."
+      "summary": "Forge 1.20.1 & NeoForge 1.21.1 (0.7.0) standalone native warfare: complete WarDirector campaign loop, leased MCA soldiers, 9 layered uniforms, 5 military site blocks, 5-tab War Room, Field Command (V), 6-stage sieges, and presets."
     },
     {
       "file": "LIVING_REALMS.md",
@@ -82,7 +82,7 @@
       "nav_title": "Living Realms",
       "section": "players",
       "order": 8,
-      "summary": "Autonomous NPC rulers, all 11 ordinary court roles, settlement-scoped treasuries, mediated storehouses and stalls, production chains, taxes and law enforcement, vassal charters, armies, and covert operations."
+      "summary": "Autonomous NPC rulers, all 11 court roles, settlement-scoped treasuries, player-build/harvest protection, mediated storehouses and stalls, production chains, taxes and justice, occupation, vassal charters, armies, and covert operations."
     },
     {
       "file": "COMMANDS.md",
@@ -100,7 +100,7 @@
       "nav_title": "Configuration",
       "section": "pack-makers",
       "order": 10,
-      "summary": "All 9 full (8 standalone) TOML files, [territory] (Connected Homelands), [conversation], [warfare_presets], [native_warfare], [warfare_policy], [warfare_limits], reload timing, and client settings."
+      "summary": "All 9 full (8 standalone) TOML files (287 keys total), [territory], [politics] recovery, [conversation], [immersion], [warfare_presets]/[native_warfare]/[warfare_companies]/[warfare_timing]/[warfare_outcomes]/[warfare_policy]/[warfare_limits], and 4-tab client Settings."
     },
     {
       "file": "COMPATIBILITY.md",
@@ -109,7 +109,7 @@
       "nav_title": "Compatibility",
       "section": "pack-makers",
       "order": 11,
-      "summary": "Forge 1.20.1 & NeoForge 1.21.1 (0.6.2) companion versions, MCA Conversations 2.1.0+, Townstead 0.8.2, MCA Blueprint rank sync, all 7 network protocols, capability checks, and safe native fallbacks."
+      "summary": "Forge 1.20.1 & NeoForge 1.21.1 (0.7.0) companion versions, unified MCA Capitals authority, Warring Nations 4.0.0 (NeoForge read-only), Valarian Conquest 4.2.2, MCA Conversations 2.1.0+, Townstead 0.8.2, MCA Blueprint rank sync, all 7 network protocols, capability checks, and safe native fallbacks."
     },
     {
       "file": "PACK_AUTHORS.md",
@@ -118,7 +118,7 @@
       "nav_title": "Pack Authors",
       "section": "pack-makers",
       "order": 12,
-      "summary": "1.20.1 & 1.21.1 datapack/resource schemas, mcakingdoms_warfare/ definitions, 0.6.2 presets, NativeWarfareApi v1, KingdomsAuthorityApi, KingdomAudienceApi v1, save durability, and upgrades."
+      "summary": "1.20.1 & 1.21.1 datapack/resource schemas, standing_rules/, temperaments/, #mcakingdoms:constructed, mcakingdoms_warfare/, valarian_factions/, presets, NativeWarfareApi v1, KingdomsAuthorityApi, ExternalPoliticalApi, KingdomAudienceApi v1/v2, save durability, and upgrades."
     },
     {
       "file": "FAQ.md",
@@ -127,7 +127,7 @@
       "nav_title": "FAQ & Troubleshooting",
       "section": "players",
       "order": 13,
-      "summary": "Troubleshooting 0.6.0 conversational governance, native warfare, 1.21.1 support, settlements, civic residence, guilds, Living Realms custody/taxes, and crash recovery."
+      "summary": "Troubleshooting 0.7.0 MCA Capitals authority, Warring Nations & Valarian Conquest, player-build protection, conversational governance, native warfare, settlements, civic residence, guilds, Living Realms custody/taxes, and crash recovery."
     }
   ]
 }

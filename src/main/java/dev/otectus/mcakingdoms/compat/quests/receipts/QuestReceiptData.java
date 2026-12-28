@@ -40,8 +40,8 @@ final class QuestReceiptData extends dev.otectus.mcakingdoms.persistence.Durable
     static QuestReceiptData get(MinecraftServer server){return server.overworld().getDataStorage().computeIfAbsent(new net.minecraft.world.level.saveddata.SavedData.Factory<>(QuestReceiptData::new, (tag, registries) -> QuestReceiptData.load(tag)), NAME);}
     static QuestReceiptData load(CompoundTag tag){
         var data=new QuestReceiptData();try {
-            if(!tag.contains("Schema",Tag.TAG_INT)||tag.getInt("Schema")!=1||!tag.contains("Payload",Tag.TAG_STRING))throw new IllegalArgumentException("Receipt schema unavailable");
-            Intent[] entries=JSON.fromJson(tag.getString("Payload"),Intent[].class);
+            if(!tag.contains("Schema",Tag.TAG_INT)||tag.getInt("Schema")!=1||!dev.otectus.mcakingdoms.persistence.NbtJsonPayload.has(tag,"Payload"))throw new IllegalArgumentException("Receipt schema unavailable");
+            Intent[] entries=JSON.fromJson(dev.otectus.mcakingdoms.persistence.NbtJsonPayload.read(tag,"Payload",16_000_000),Intent[].class);
             if(entries==null||entries.length>16384)throw new IllegalArgumentException("Receipt capacity exceeded");
             for(var intent:entries){intent.validate();if(data.intents.putIfAbsent(intent.key(),intent)!=null)throw new IllegalArgumentException("Duplicate receipt intent");}
         }catch(RuntimeException failure){data.intents.clear();data.preserved=tag.copy();data.diagnostic=NAME+".dat is read-only: "+failure.getMessage();com.mojang.logging.LogUtils.getLogger().error("Quest effect ledger is read-only; preserving payload",failure);}return data;
@@ -54,7 +54,7 @@ final class QuestReceiptData extends dev.otectus.mcakingdoms.persistence.Durable
     boolean put(MinecraftServer server,Intent intent){intent.validate();if(!writable()||!intents.containsKey(intent.key())&&intents.size()>=16384)return false;var next=new LinkedHashMap<>(intents);next.put(intent.key(),intent);return commit(server,next);}
     boolean remove(MinecraftServer server,String key){var next=new LinkedHashMap<>(intents);next.remove(key);return commit(server,next);}
     private boolean commit(MinecraftServer server,Map<String,Intent> next){if(!writable())return false;try{AtomicSavedDataWriter.write(server.getWorldPath(LevelResource.ROOT).resolve("data").resolve(NAME+".dat").toFile(),encode(next));intents=next;setDirty(false);return true;}catch(java.io.IOException failure){com.mojang.logging.LogUtils.getLogger().error("Quest effect intent could not be saved",failure);return false;}}
-    private static CompoundTag encode(Map<String,Intent> intents){var tag=new CompoundTag();tag.putInt("Schema",1);tag.putString("Payload",JSON.toJson(intents.values()));return tag;}
+    private static CompoundTag encode(Map<String,Intent> intents){var tag=new CompoundTag();tag.putInt("Schema",1);dev.otectus.mcakingdoms.persistence.NbtJsonPayload.put(tag,"Payload",JSON.toJson(intents.values()));return tag;}
     @Override public boolean isDirty(){return writable()&&super.isDirty();}
     @Override public CompoundTag save(CompoundTag tag){return writable()?encode(intents):preserved.copy();}
 }

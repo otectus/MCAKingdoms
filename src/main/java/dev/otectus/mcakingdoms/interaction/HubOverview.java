@@ -271,9 +271,26 @@ public final class HubOverview {
         if (here != null) {
             Component kLabel = kingdomName == null || kingdomName.getString().isBlank()
                     ? Component.literal(here.kingdomId().toString()) : kingdomName;
+            boolean capitalsDegraded = false;
+            boolean capitalsQuarantined = false;
+            if (server != null) {
+                try {
+                    var capInterop = dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.get(server);
+                    capitalsDegraded = capInterop.isReadDegraded();
+                    capitalsQuarantined = !capitalsDegraded && capInterop.isSettlementQuarantined(here.id());
+                } catch (RuntimeException ignored) { }
+            }
             if (authority != null && authority.externalLocalOwner()) {
                 governanceLine = s("gov.external", "%s · Local council governs under %s.", kLabel,
                         authority.externalOwnerName().isBlank() ? "Townstead" : authority.externalOwnerName());
+            } else if (capitalsDegraded) {
+                governanceLine = s("gov.capitals_degraded", "%s · MCA Capitals could not be verified; crown authority is held fail-closed.", kLabel);
+            } else if (capitalsQuarantined) {
+                governanceLine = s("gov.capitals_quarantined", "%s · MCA Capitals mapping is quarantined pending operator review.", kLabel);
+            } else if (authority != null && authority.leaderOffice() != null
+                    && "capitals:sovereign".equals(authority.leaderOffice().officeKey())
+                    && !authority.leaderOffice().holderName().isBlank()) {
+                governanceLine = s("gov.capitals_leader", "%s · %s governs via MCA Capitals.", kLabel, authority.leaderOffice().holderName());
             } else if (authority != null && !authority.regentName().isEmpty()) {
                 governanceLine = s("gov.regent", "%s · Regent %s oversees the council.", kLabel, authority.regentName());
             } else if (authority != null && authority.leaderOffice() != null && !authority.leaderOffice().holderName().isBlank()) {

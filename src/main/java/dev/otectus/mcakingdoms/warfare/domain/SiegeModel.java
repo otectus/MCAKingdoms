@@ -90,12 +90,37 @@ public final class SiegeModel {
                 int seatZ,
                 long startedTick,
                 long durationTicks) {
+            return surveyAndAnnounceWithSeatTicks(
+                    siegeId, warId, settlementId, attackerPolityId, defenderPolityId,
+                    layout, DEFAULT_SEAT_TICKS, eligibleDefendersCount, defenderDataVerified,
+                    campX, campY, campZ, seatX, seatY, seatZ, startedTick, durationTicks);
+        }
+
+        public static SiegeRecord surveyAndAnnounceWithSeatTicks(
+                UUID siegeId,
+                UUID warId,
+                UUID settlementId,
+                UUID attackerPolityId,
+                UUID defenderPolityId,
+                SiegeLayout layout,
+                int requiredSeatTicks,
+                int eligibleDefendersCount,
+                boolean defenderDataVerified,
+                int campX,
+                int campY,
+                int campZ,
+                int seatX,
+                int seatY,
+                int seatZ,
+                long startedTick,
+                long durationTicks) {
+            int clampedSeat = Math.max(20, requiredSeatTicks);
             return new SiegeRecord(
                     siegeId, warId, settlementId, attackerPolityId, defenderPolityId,
-                    layout, SiegeStage.SURVEY_ANNOUNCE, 0, DEFAULT_SEAT_TICKS,
+                    layout, SiegeStage.SURVEY_ANNOUNCE, 0, clampedSeat,
                     eligibleDefendersCount, defenderDataVerified, true, false, true,
                     campX, campY, campZ, seatX, seatY, seatZ,
-                    startedTick, Math.addExact(startedTick, Math.max(2400L, durationTicks)),
+                    startedTick, Math.addExact(startedTick, Math.max(Math.max(2400L, clampedSeat + 400L), durationTicks)),
                     false, false, "", 1L);
         }
 

@@ -24,6 +24,7 @@ public final class ClientBootstrap {
         dev.otectus.mcakingdoms.client.maps.ClientMapPoints.installHostRefresh();
         TownsteadBlueprintHeader.init();
         dev.otectus.mcakingdoms.client.mca.McaBlueprintRankClient.init();
+        ClientRules.init();
         dev.otectus.mcakingdoms.civic.CivicNetwork.receiver(GuildScreen::receive);
         dev.otectus.mcakingdoms.politics.PoliticalNetwork.receiver(dev.otectus.mcakingdoms.client.politics.KingdomScreen::receive);
         dev.otectus.mcakingdoms.warfare.WarfareNetwork.receiver(snapshot -> {

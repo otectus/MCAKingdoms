@@ -46,6 +46,20 @@ public final class RemoteEngagementResolver {
      */
     public static List<EngagementModel.Engagement> stepDueEngagements(
             WarfareState state, boolean lethalProfessionals) {
+        return stepDueEngagements(
+                state,
+                lethalProfessionals ? PeaceTerms.CasualtyRule.LETHAL : PeaceTerms.CasualtyRule.REVERSIBLE_WOUNDS_FIRST,
+                PeaceTerms.DEFAULT_CEASEFIRE_TICKS);
+    }
+
+    /**
+     * Executes one bounded deterministic step for every strategic engagement whose clock interval is due,
+     * applying the configured {@link PeaceTerms.CasualtyRule} and ceasefire window (SPEC-17.5, SPEC-17.6, SPEC-17.9).
+     */
+    public static List<EngagementModel.Engagement> stepDueEngagements(
+            WarfareState state, PeaceTerms.CasualtyRule casualtyRule, long ceasefireTicks) {
+        PeaceTerms.CasualtyRule rule = casualtyRule == null ? PeaceTerms.CasualtyRule.REVERSIBLE_WOUNDS_FIRST : casualtyRule;
+        long ceasefireWindow = Math.max(1200L, ceasefireTicks);
         long now = state.clock.simTick();
         List<EngagementModel.Engagement> updatedList = new ArrayList<>();
 
@@ -73,14 +87,14 @@ public final class RemoteEngagementResolver {
             int woundsA = 0, woundsB = 0, withdrawsA = 0, withdrawsB = 0;
             if (att.fitCount() > 0 && def.fitCount() > 0) {
                 if (ratio < 0.25 && (rng.nextDouble() < 0.30 || ratio < -0.10)) {
-                    if (applySingleStepCasualtyOrWithdrawal(state, eng.attackers(), lethalProfessionals, rng)) {
+                    if (applySingleStepCasualtyOrWithdrawal(state, war, eng.attackers(), rule, rng)) {
                         woundsA++;
                     } else {
                         withdrawsA++;
                     }
                 }
                 if (ratio > -0.25 && (rng.nextDouble() < 0.30 || ratio > 0.10)) {
-                    if (applySingleStepCasualtyOrWithdrawal(state, eng.defenders(), lethalProfessionals, rng)) {
+                    if (applySingleStepCasualtyOrWithdrawal(state, war, eng.defenders(), rule, rng)) {
                         woundsB++;
                     } else {
                         withdrawsB++;
@@ -125,23 +139,54 @@ public final class RemoteEngagementResolver {
             updatedList.add(nextEng);
 
             if (concluded && winner != null) {
-                boolean attackerWon = winner.equals(war.primaryAttackerId());
-                DiplomacyModel.ScoreLedger nextScore = war.score()
-                        .recordReceipt(attackerWon, "engagement", "eng:" + eid, 15)
-                        .recordReceipt(attackerWon, "primary", "obj:" + eid, 25);
-                if (war.frozenGoal() == DiplomacyModel.WarGoal.CROSSING_ACCESS
-                        && state.routes.containsKey(eng.nodeId())) {
-                    var node = state.routes.get(eng.nodeId());
-                    if (attackerWon) {
-                        state.routes.put(eng.nodeId(), node.withController(winner, now).withAccessOpen(true, 0));
-                    }
-                }
-                state.wars.put(war.id(), war.withPhaseAndClock(
-                        DiplomacyModel.WarPhase.CEASEFIRE, now, war.recoveryUntilTick(),
-                        nextScore, war.exhaustion(), "warfare.mcakingdoms.outcome.engagement_decided"));
+                applyEngagementVictory(state, nextEng, winner, ceasefireWindow);
             }
         }
         return updatedList;
+    }
+
+    /** Applies war score, exhaustion, crossing access, and ceasefire updates when an engagement concludes (strategic or live). */
+    public static void applyEngagementVictory(
+            WarfareState state,
+            EngagementModel.Engagement concludedEng,
+            UUID winner,
+            long ceasefireTicks) {
+        if (state == null || concludedEng == null || winner == null) return;
+        DiplomacyModel.War war = state.wars.get(concludedEng.warId());
+        if (war == null || war.phase() != DiplomacyModel.WarPhase.ACTIVE) return;
+        long now = state.clock.simTick();
+        long ceasefireWindow = Math.max(1200L, ceasefireTicks);
+        UUID eid = concludedEng.id();
+        boolean attackerWon = winner.equals(war.primaryAttackerId());
+        DiplomacyModel.ScoreLedger nextScore = war.score()
+                .recordReceipt(attackerWon, "engagement", "eng:" + eid, 15)
+                .recordReceipt(attackerWon, "primary", "obj:" + eid, 25);
+        // Battle exhaustion: +10 to loser, +5 to winner (SPEC-17.6).
+        DiplomacyModel.ExhaustionState ex = war.exhaustion();
+        DiplomacyModel.ExhaustionState nextEx = new DiplomacyModel.ExhaustionState(
+                ex.attackerExhaustion() + (attackerWon ? 5 : 10),
+                ex.defenderExhaustion() + (attackerWon ? 10 : 5),
+                ex.lastSampleDay());
+        if (war.frozenGoal() == DiplomacyModel.WarGoal.CROSSING_ACCESS
+                && state.routes.containsKey(concludedEng.nodeId())) {
+            var node = state.routes.get(concludedEng.nodeId());
+            if (attackerWon) {
+                state.routes.put(concludedEng.nodeId(), node.withController(winner, now).withAccessOpen(true, 0));
+            }
+        }
+        if (PeaceTerms.endsImmediatelyAfterEngagement(war.frozenGoal())) {
+            state.wars.put(war.id(), war.withPhaseAndClock(
+                    DiplomacyModel.WarPhase.CEASEFIRE,
+                    Math.addExact(now, ceasefireWindow),
+                    war.recoveryUntilTick(),
+                    nextScore, nextEx, "warfare.mcakingdoms.outcome.engagement_decided"));
+        } else {
+            state.wars.put(war.id(), war.withPhaseAndClock(
+                    DiplomacyModel.WarPhase.ACTIVE,
+                    war.ceasefireUntilTick(),
+                    war.recoveryUntilTick(),
+                    nextScore, nextEx, null));
+        }
     }
 
     private static boolean unresolved(WarfareState state, EngagementModel.EngagementSide side) {
@@ -156,8 +201,9 @@ public final class RemoteEngagementResolver {
     /** Returns true if soldier was wounded/killed, false if soldier withdrew orderly. */
     private static boolean applySingleStepCasualtyOrWithdrawal(
             WarfareState state,
+            DiplomacyModel.War war,
             EngagementModel.EngagementSide side,
-            boolean lethalProfessionals,
+            PeaceTerms.CasualtyRule casualtyRule,
             SplittableRandom rng) {
         List<ForceModel.SoldierRecord> fit = new ArrayList<>();
         for (UUID sid : side.rosterSoldierIds()) {
@@ -168,8 +214,9 @@ public final class RemoteEngagementResolver {
         fit.sort(Comparator.comparing(ForceModel.SoldierRecord::soldierId));
         ForceModel.SoldierRecord target = fit.get(rng.nextInt(fit.size()));
 
-        boolean canDie = lethalProfessionals && target.source() == ForceModel.PersonnelSource.PROFESSIONAL_POOL
+        boolean battleFatal = target.source() == ForceModel.PersonnelSource.PROFESSIONAL_POOL
                 && target.morale() < 35 && rng.nextDouble() < 0.25;
+        boolean canDie = PeaceTerms.isLethalOutcome(state, war, target.soldierId(), casualtyRule, battleFatal);
         ForceModel.SoldierStatus nextStatus;
         if (canDie) {
             nextStatus = ForceModel.SoldierStatus.DEAD;
@@ -186,6 +233,16 @@ public final class RemoteEngagementResolver {
                 target.morale() - 12,
                 nextStatus == ForceModel.SoldierStatus.DEAD ? 0.0 : 0.45,
                 nextStatus.name().toLowerCase(Locale.ROOT)));
+        if (nextStatus == ForceModel.SoldierStatus.RECOVERING && target.homeSettlementId() != null) {
+            long now = state.clock.simTick();
+            AftermathModel.WoundRecord existing = state.wounds.get(target.soldierId());
+            long rev = existing == null ? 1L : existing.revision() + 1L;
+            state.wounds.put(target.soldierId(), new AftermathModel.WoundRecord(
+                    target.soldierId(), target.homeSettlementId(),
+                    AftermathModel.WoundStatus.CONVALESCING,
+                    now, Math.addExact(now, WarfareClock.TICKS_PER_DAY),
+                    false, "wound:" + target.soldierId() + ":" + now, rev));
+        }
         return nextStatus != ForceModel.SoldierStatus.WITHDRAWN;
     }
 
@@ -198,13 +255,25 @@ public final class RemoteEngagementResolver {
             UUID warId,
             boolean ceasefireSubmittedAtBoundary,
             boolean captureThresholdReachedAtBoundary) {
+        resolveSimultaneousStep(state, warId, ceasefireSubmittedAtBoundary,
+                captureThresholdReachedAtBoundary, PeaceTerms.DEFAULT_CEASEFIRE_TICKS);
+    }
+
+    public static void resolveSimultaneousStep(
+            WarfareState state,
+            UUID warId,
+            boolean ceasefireSubmittedAtBoundary,
+            boolean captureThresholdReachedAtBoundary,
+            long ceasefireTicks) {
         DiplomacyModel.War war = state.wars.get(warId);
         if (war == null || war.phase() != DiplomacyModel.WarPhase.ACTIVE) return;
         long now = state.clock.simTick();
         // Step 2 (revocations/ceasefires/lawful peace) runs BEFORE Step 5 (uncommitted objective captures)!
         if (ceasefireSubmittedAtBoundary) {
             state.wars.put(warId, war.withPhaseAndClock(
-                    DiplomacyModel.WarPhase.CEASEFIRE, now, war.recoveryUntilTick(),
+                    DiplomacyModel.WarPhase.CEASEFIRE,
+                    Math.addExact(now, Math.max(1200L, ceasefireTicks)),
+                    war.recoveryUntilTick(),
                     war.score(), war.exhaustion(), "warfare.mcakingdoms.outcome.ceasefire_preempts_capture"));
             return;
         }

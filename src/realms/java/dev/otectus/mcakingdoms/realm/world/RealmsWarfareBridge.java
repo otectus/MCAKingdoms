@@ -37,7 +37,9 @@ public final class RealmsWarfareBridge {
                     ? next.settlements.get(settlementId).sovereignPolityId()
                     : WarfareIds.polityForSettlement(settlementId);
             if (uprisingEscalated && next.polities.containsKey(polityId)) {
-                AftermathService.recordDissentOrUprising(next, settlementId, polityId, Math.max(1L, next.clock.dayNumber()),
+                // NW-14 / SPEC-08: use stable rebellion epoch (never dayNumber) so civic & warfare share ONE uprising ID across days.
+                long stableEpoch = resolveStableUprisingEpoch(server, settlementId);
+                AftermathService.recordDissentOrUprising(next, settlementId, polityId, stableEpoch,
                         35, false, "civic_realms");
             }
             if (eventKey != null && !eventKey.isBlank()) {
@@ -50,6 +52,22 @@ public final class RealmsWarfareBridge {
         } catch (RuntimeException ignored) {
             // Never allow optional civic sync failure to interrupt core server simulation.
         }
+    }
+
+    /** Derives a stable epoch from the active civic uprising ID (never current day) so civic & warfare never duplicate uprisings (NW-14). */
+    public static long resolveStableUprisingEpoch(MinecraftServer server, UUID settlementId) {
+        if (server == null || settlementId == null) return 0L;
+        try {
+            var store = RealmService.store(server);
+            if (!store.writable()) return 0L;
+            var s = store.read();
+            for (var u : s.uprisings.values()) {
+                if (settlementId.equals(u.settlement) && !"ENDED".equals(u.status) && u.id != null) {
+                    return Math.abs(u.id.getMostSignificantBits() ^ u.id.getLeastSignificantBits());
+                }
+            }
+        } catch (RuntimeException ignored) { }
+        return 0L;
     }
 
     /**
@@ -82,11 +100,12 @@ public final class RealmsWarfareBridge {
             if (realmOpt.isEmpty()) continue;
             var realm = realmOpt.get();
             PolityModel.Polity polity = state.polities.get(e.getValue().sovereignPolityId());
-            if (polity != null && realm.court.ruler != null && !realm.court.ruler.id.equals(polity.leaderId())) {
-                String leaderName = realm.court.ruler.name == null || realm.court.ruler.name.isBlank()
-                        ? polity.leaderName() : realm.court.ruler.name;
+            var resolvedRuler = RealmService.ruler(server, realm).orElse(null);
+            if (polity != null && resolvedRuler != null && (!resolvedRuler.id.equals(polity.leaderId()) || polity.npcRuled() == resolvedRuler.player)) {
+                String leaderName = resolvedRuler.name == null || resolvedRuler.name.isBlank()
+                        ? polity.leaderName() : resolvedRuler.name;
                 state.polities.put(polity.id(), polity.withLeader(
-                        realm.court.ruler.id, leaderName, !realm.court.ruler.player, polity.revision() + 1L));
+                        resolvedRuler.id, leaderName, !resolvedRuler.player, polity.revision() + 1L));
                 reconciled++;
             }
         }

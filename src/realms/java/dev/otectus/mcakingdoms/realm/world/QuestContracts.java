@@ -167,7 +167,12 @@ public final class QuestContracts {
                         .or(() -> RealmService.settlementStores(s, j.settlement).stream().filter(x -> Stores.fits(x, List.of(goods))).findFirst()).orElse(null);
                 if (to == null) return false; // stores full: the receipt waits in MCA: Quests until there is room
                 Stores.put(to, List.of(goods));
+                Society.JobStatus before = j.status;
                 JobService.credited(s, j, to, List.of(goods), player.getUUID(), "job delivery (MCA: Quests receipt " + d.receiptId() + ")");
+                if (before != Society.JobStatus.COMPLETED && j.status == Society.JobStatus.COMPLETED && j.player != null && j.realm != null) {
+                    dev.otectus.mcakingdoms.factions.Consequences.dispatch(
+                            player.getServer(), "mcakingdoms:realm_job_completed", j.player, RealmService.kingdomIdOf(s, j.realm), j.id);
+                }
                 s.markApplied(key);
                 return true;
             });

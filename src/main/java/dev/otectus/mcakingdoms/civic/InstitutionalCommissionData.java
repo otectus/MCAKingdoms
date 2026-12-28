@@ -39,8 +39,8 @@ final class InstitutionalCommissionData extends dev.otectus.mcakingdoms.persiste
     static InstitutionalCommissionData load(CompoundTag tag) {
         var data=new InstitutionalCommissionData();
         try {
-            if(!tag.contains("Schema",Tag.TAG_INT)||tag.getInt("Schema")!=1||!tag.contains("Contracts",Tag.TAG_STRING))throw new IllegalArgumentException("Unsupported commission schema");
-            var values=JSON.fromJson(tag.getString("Contracts"),Contract[].class);
+            if(!tag.contains("Schema",Tag.TAG_INT)||tag.getInt("Schema")!=1||!dev.otectus.mcakingdoms.persistence.NbtJsonPayload.has(tag,"Contracts"))throw new IllegalArgumentException("Unsupported commission schema");
+            var values=JSON.fromJson(dev.otectus.mcakingdoms.persistence.NbtJsonPayload.read(tag,"Contracts",32_000_000),Contract[].class);
             if(values==null||values.length>16384)throw new IllegalArgumentException("Commission capacity");
             for(var value:values)if(value==null||data.contracts.putIfAbsent(value.id(),value)!=null)throw new IllegalArgumentException("Duplicate contract");
         } catch(RuntimeException failure) {
@@ -96,7 +96,7 @@ final class InstitutionalCommissionData extends dev.otectus.mcakingdoms.persiste
             contracts=next;setDirty(false);return true;
         } catch(java.io.IOException failure) { com.mojang.logging.LogUtils.getLogger().error("Institutional contract save failed",failure);return false; }
     }
-    private static CompoundTag encode(Map<UUID,Contract> values) { var tag=new CompoundTag();tag.putInt("Schema",1);tag.putString("Contracts",JSON.toJson(values.values()));return tag; }
+    private static CompoundTag encode(Map<UUID,Contract> values) { var tag=new CompoundTag();tag.putInt("Schema",1);dev.otectus.mcakingdoms.persistence.NbtJsonPayload.put(tag,"Contracts",JSON.toJson(values.values()));return tag; }
     @Override public boolean isDirty() { return writable()&&super.isDirty(); }
     @Override public CompoundTag save(CompoundTag tag) { return writable()?encode(contracts):preserved.copy(); }
 }

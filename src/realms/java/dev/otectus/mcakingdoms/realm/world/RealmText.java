@@ -55,7 +55,47 @@ public final class RealmText {
 
     /** A notice or news entry stored as key + string args, rendered in the reader's language. */
     public static Component stored(String key, List<String> args) {
-        return Component.translatableWithFallback(key, key, args.toArray());
+        String fallback = dev.otectus.mcakingdoms.interaction.PlayerWords.text(key);
+        Object[] resolved = resolveStoredArgs(key, args);
+        return Component.translatableWithFallback(key, fallback, resolved);
+    }
+
+    private static Object[] resolveStoredArgs(String key, List<String> args) {
+        if (args == null || args.isEmpty()) return new Object[0];
+        Object[] out = new Object[args.size()];
+        for (int i = 0; i < args.size(); i++) {
+            out[i] = resolveStoredArg(key, i, args.get(i));
+        }
+        return out;
+    }
+
+    private static Object resolveStoredArg(String key, int index, String arg) {
+        if (arg == null) return "";
+        if (dev.otectus.mcakingdoms.interaction.PlayerWords.looksLikeTranslationKey(arg)) {
+            return Component.translatableWithFallback(arg, dev.otectus.mcakingdoms.interaction.PlayerWords.text(arg));
+        }
+        String norm = arg.trim().toLowerCase(Locale.ROOT);
+        if (("realm.mcakingdoms.news.official_appointed".equals(key) && index == 1)
+                || ("realm.mcakingdoms.news.official_replaced".equals(key) && index == 2)) {
+            String roleKey = "realm.mcakingdoms.enum.role." + norm;
+            return Component.translatableWithFallback(roleKey, words(norm));
+        }
+        if ("realm.mcakingdoms.news.mission_done".equals(key) && index == 0) {
+            String missionKey = "realm.mcakingdoms.enum.mission_type." + norm;
+            return Component.translatableWithFallback(missionKey, words(norm).toLowerCase(Locale.ROOT));
+        }
+        if ("realm.mcakingdoms.news.store_designated".equals(key) && index == 0) {
+            String storeKey = "realm.mcakingdoms.enum.store_kind." + norm;
+            return Component.translatableWithFallback(storeKey, words(norm).toLowerCase(Locale.ROOT));
+        }
+        if (("realm.mcakingdoms.news.worker_assigned".equals(key) && index == 1)
+                || ("realm.mcakingdoms.news.worker_job_done".equals(key) && index == 0)) {
+            String path = norm;
+            int colon = path.indexOf(':');
+            if (colon >= 0) path = path.substring(colon + 1);
+            return path.replace('_', ' ');
+        }
+        return arg;
     }
 
     public static Component currencyUnit(dev.otectus.mcakingdoms.realm.model.Currency currency) {

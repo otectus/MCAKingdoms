@@ -37,7 +37,7 @@ public final class DramaDefinitions extends SimplePreparableReloadListener<Map<S
                 // Reconstruct to invoke the record's validation even if a Gson version bypasses constructors.
                 parsed = new DramaState.Template(parsed.title(), parsed.kind(), parsed.outcomes(), parsed.goal(), parsed.objective(),
                         parsed.durationTicks(), parsed.maxParticipants(), parsed.operationBudget(), parsed.requiresOccupation(),
-                        parsed.organizationTemplate(), parsed.organizationName());
+                        parsed.organizationTemplate(), parsed.organizationName(), parsed.provider());
                 if (parsed.kind() == DramaState.Kind.REGENCY || parsed.outcomes().contains(DramaState.Outcome.APPOINT_REGENT))
                     throw new IllegalArgumentException("authored regency drama (kind regency / outcome appoint_regent) is not supported");
                 if (next.put(id, parsed) != null) throw new IllegalArgumentException("duplicate template id " + id);

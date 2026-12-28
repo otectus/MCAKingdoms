@@ -68,8 +68,10 @@ public final class PopulationService {
                 p = new Person();
                 p.id = sight.id();
                 p.bornAt = s.clock;
+                p.firstSeenDay = s.day();
                 s.people.put(p.id, p);
             }
+            if (p.firstSeenDay < 0) p.firstSeenDay = s.day();
             p.known = true;
             p.name = sight.name();
             p.adult = sight.adult();
@@ -108,6 +110,7 @@ public final class PopulationService {
                     p.name = family.map(McaFamilyEvidence.FamilyRecord::name).orElse("");
                     boolean child = family.map(f -> !f.parents().isEmpty()).orElse(false) && life.lastPopulationSurvey >= 0;
                     p.bornAt = child ? s.clock : -1;
+                    p.firstSeenDay = s.day();
                     if (child) {
                         p.adult = false;
                         s.news(s.sovereignty.get(v.id()), "realm.mcakingdoms.news.birth", Conflict.Visibility.PUBLIC, "birth|" + resident, p.name.isEmpty() ? "?" : p.name, v.displayName());
@@ -129,6 +132,12 @@ public final class PopulationService {
                 p.status = PersonStatus.DECEASED;
                 p.lease = null;
                 continue;
+            }
+            if (p.firstSeenDay < 0) p.firstSeenDay = s.day();
+            // SPEC-21 / LR-20: unloaded children become adults in realm records after 96 game days (MCA age always wins when loaded).
+            if (!p.adult && p.status == PersonStatus.RESIDENT && s.day() - p.firstSeenDay >= 96L
+                    && (p.lastSeen <= 0L || s.clock - p.lastSeen >= RealmState.DAY)) {
+                p.adult = true;
             }
             if (p.adult) adults++; else children++;
         }
@@ -181,27 +190,125 @@ public final class PopulationService {
         int housingGap = Math.max(0, life.residents - life.beds);
         if (housingGap > 0) grievance(s, life, GrievanceKind.HOUSING, Math.min(30, housingGap * 5), "beds:" + housingGap);
         else ease(life, GrievanceKind.HOUSING, 5);
+        applyDailyGrievanceRules(s, v.id(), realm, life);
         life.productivityPercent = Math.max(25, 100 - life.hunger / 2 - life.thirst / 3 - Math.max(0, life.grievance - 50) / 2);
-        life.grievance = 0;
-        for (Grievance g : life.grievances.values()) life.grievance = Math.min(100, life.grievance + g.weight);
+        recomputeGrievance(life);
         if (realm != null) {
             var r = s.realms.get(realm);
             if (r != null) r.legitimacy = Math.max(0, Math.min(100, r.legitimacy + (life.grievance > 60 ? -1 : life.grievance < 20 ? 1 : 0)));
         }
     }
 
+    /**
+     * Daily grievance rules (SPEC-08 / LR-09 / MIG-11):
+     * TAX_BURDEN scales above 10% (1000 bp) and eases by 3/day at or below 10%;
+     * past event grievances decay by {@code population.grievanceDecayPerDay} after two quiet days.
+     */
+    public static void applyDailyGrievanceRules(RealmState s, UUID settlementId, UUID realmId, Life life) {
+        if (s == null || life == null) return;
+        if (realmId != null) {
+            var ordOpt = Fiscal.inForce(s, realmId, s.clock);
+            if (ordOpt.isPresent()) {
+                var ord = ordOpt.get();
+                long highestBp = Math.max(ord.productionLevyBp, Math.max(ord.tradeTaxBp, ord.businessTaxBp));
+                if (highestBp > 1000L) {
+                    int delta = (int) ((highestBp - 1000L) / 500L);
+                    if (delta > 0) {
+                        raise(s, life, GrievanceKind.TAX_BURDEN, delta, highestBp + "bp");
+                    }
+                } else {
+                    ease(life, GrievanceKind.TAX_BURDEN, 3);
+                }
+            }
+        }
+        int decay = RealmConfig.get(RealmConfig.GRIEVANCE_DECAY_PER_DAY, 2);
+        if (decay > 0) {
+            boolean occupied = settlementId != null && s.occupations.containsKey(settlementId);
+            for (GrievanceKind kind : List.of(
+                    GrievanceKind.OCCUPATION,
+                    GrievanceKind.WAR_LOSSES,
+                    GrievanceKind.FAILED_PROTECTION,
+                    GrievanceKind.IGNORED_PETITION,
+                    GrievanceKind.UNJUST_DETENTION,
+                    GrievanceKind.CORRUPTION,
+                    GrievanceKind.BROKEN_PROMISE)) {
+                if (kind == GrievanceKind.OCCUPATION && occupied) continue;
+                Grievance g = life.grievances.get(kind);
+                if (g == null) continue;
+                long quietFor = s.clock - Math.max(g.since, g.updated);
+                if (quietFor >= 2L * RealmState.DAY) {
+                    ease(life, kind, decay);
+                }
+            }
+        }
+        recomputeGrievance(life);
+    }
+
+    /** Legacy halved grievance adder kept for existing callers. */
     public static void grievance(RealmState s, Life life, GrievanceKind kind, int weight, String detail) {
         Grievance g = life.grievances.computeIfAbsent(kind, k -> { Grievance n = new Grievance(); n.kind = k; n.since = s.clock; return n; });
         g.weight = Math.min(60, Math.max(g.weight, 0) + Math.max(1, weight / 2));
         g.updated = s.clock;
         g.detail = detail == null ? "" : detail;
+        recomputeGrievance(life);
+    }
+
+    /** Adds exact net grievance points on the 0..60 per-kind scale (SPEC-08 / LR-09). */
+    public static void raise(RealmState s, Life life, GrievanceKind kind, int points, String detail) {
+        if (s == null || life == null || kind == null || points <= 0) return;
+        Grievance g = life.grievances.computeIfAbsent(kind, k -> { Grievance n = new Grievance(); n.kind = k; n.since = s.clock; return n; });
+        g.weight = Math.min(60, Math.max(g.weight, 0) + points);
+        g.updated = s.clock;
+        g.detail = detail == null ? "" : detail;
+        recomputeGrievance(life);
     }
 
     public static void ease(Life life, GrievanceKind kind, int amount) {
+        if (life == null || kind == null || amount <= 0) return;
         Grievance g = life.grievances.get(kind);
         if (g == null) return;
         g.weight -= amount;
         if (g.weight <= 0) life.grievances.remove(kind);
+        recomputeGrievance(life);
+    }
+
+    /** Eases every active grievance kind by {@code amount} (e.g. festivals ease all by 2). */
+    public static void easeAll(Life life, int amount) {
+        if (life == null || amount <= 0) return;
+        for (GrievanceKind kind : new ArrayList<>(life.grievances.keySet())) {
+            Grievance g = life.grievances.get(kind);
+            if (g == null) continue;
+            g.weight -= amount;
+            if (g.weight <= 0) life.grievances.remove(kind);
+        }
+        recomputeGrievance(life);
+    }
+
+    public static void recomputeGrievance(Life life) {
+        if (life == null) return;
+        int sum = 0;
+        for (Grievance g : life.grievances.values()) {
+            sum = Math.min(100, sum + Math.max(0, g.weight));
+        }
+        life.grievance = sum;
+    }
+
+    /** Applies a one-time legitimacy adjustment keyed by {@code receiptKey} (SPEC-08). */
+    public static void adjustLegitimacyOnce(RealmState s, UUID realmId, String receiptKey, int delta) {
+        if (s == null || realmId == null || receiptKey == null || receiptKey.isBlank() || delta == 0) return;
+        String cursor = "legit|" + realmId + "|" + receiptKey;
+        if (s.cursors.containsKey(cursor)) return;
+        var realm = s.realms.get(realmId);
+        if (realm == null) return;
+        realm.legitimacy = Math.max(0, Math.min(100, realm.legitimacy + delta));
+        s.cursors.put(cursor, s.clock);
+    }
+
+    /** Records an official corruption event (+8 CORRUPTION grievance; SPEC-08). */
+    public static void recordCorruption(RealmState s, UUID settlementId, String detail) {
+        if (s == null || settlementId == null) return;
+        Life life = s.life.get(settlementId);
+        if (life != null) raise(s, life, GrievanceKind.CORRUPTION, 8, detail);
     }
 
     static boolean hasWater(RealmState s, UUID settlement) {

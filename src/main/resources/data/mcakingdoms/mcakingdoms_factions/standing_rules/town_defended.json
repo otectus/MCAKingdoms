@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "event": "mcakingdoms:town_defended",
+  "delta": 20,
+  "recipient": "actor",
+  "kingdom": "settlement",
+  "daily_limit": 40,
+  "description": "standing.mcakingdoms.town_defended"
+}

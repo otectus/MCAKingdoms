@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "personalities": [
+    "mca:odd",
+    "mca:flirty"
+  ],
+  "ambition": 0,
+  "martial": 0,
+  "generosity": 0,
+  "caution": 0,
+  "promise_keeping": 0
+}

@@ -167,7 +167,205 @@ public final class WarfareCommandService {
         }
     }
 
-    /** Enrolls or updates a settlement profile durably; uses recognized civic governance if active, otherwise an independent council. */
+    /** Refreshes effective preset, config source and ruleset hash in one place (start, config reload, datapack reload; SPEC-03). */
+    public boolean refreshPolicy() {
+        requireServerThread();
+        WarfareStateData data = store();
+        if (!data.writable()) return false;
+        WarfareState current = data.current();
+        var policy = effectivePolicy();
+        String preset = policy.preset().name();
+        String source = policy.source();
+        String ruleset = WarfareDefinitions.active().rulesetHash();
+        if (Objects.equals(current.effectivePreset, preset)
+                && Objects.equals(current.effectiveConfigSource, source)
+                && Objects.equals(current.rulesetHash, ruleset)) {
+            return false;
+        }
+        WarfareState next = data.snapshot();
+        next.effectivePreset = preset;
+        next.effectiveConfigSource = source;
+        next.rulesetHash = ruleset;
+        next.revision = Math.addExact(next.revision, 1L);
+        data.commitCoalesced(server, next);
+        dev.otectus.mcakingdoms.config.EffectiveRulesService.broadcastAll(server);
+        return true;
+    }
+
+    /** Builds pure-domain {@link PeaceTerms.PolicyParams} from the current server configuration. */
+    public PeaceTerms.PolicyParams peacePolicyParams() {
+        var eff = effectivePolicy();
+        WarfareConfig.Policy.CasualtyMode mode = WarfareConfig.get(
+                WarfareConfig.Policy.CASUALTY_MODE, WarfareConfig.Policy.CasualtyMode.REVERSIBLE_WOUNDS_FIRST);
+        PeaceTerms.CasualtyRule rule = switch (mode) {
+            case LETHAL -> PeaceTerms.CasualtyRule.LETHAL;
+            case BALANCED -> PeaceTerms.CasualtyRule.BALANCED;
+            case REVERSIBLE_WOUNDS_FIRST -> PeaceTerms.CasualtyRule.REVERSIBLE_WOUNDS_FIRST;
+        };
+        WarfareConfig.Outcomes.AnnexationRule annex = WarfareConfig.get(
+                WarfareConfig.Outcomes.ANNEXATION, WarfareConfig.Outcomes.AnnexationRule.TREATY);
+        PeaceTerms.AnnexationMode annexMode = switch (annex) {
+            case NEVER -> PeaceTerms.AnnexationMode.NEVER;
+            case OCCUPATION -> PeaceTerms.AnnexationMode.OCCUPATION;
+            case TREATY -> PeaceTerms.AnnexationMode.TREATY;
+        };
+        long ceasefireTicks = Math.max(1_200L, WarfareConfig.get(WarfareConfig.Timing.CEASEFIRE_TICKS, 12_000));
+        long truceTicks = Math.max(1L, WarfareConfig.get(WarfareConfig.Timing.TRUCE_DAYS, 3)) * WarfareClock.TICKS_PER_DAY;
+        int occDays = Math.max(1, WarfareConfig.get(WarfareConfig.Outcomes.OCCUPATION_DAYS, 5));
+        return new PeaceTerms.PolicyParams(
+                PeaceTerms.Preset.parse(eff.preset().name()),
+                ceasefireTicks,
+                truceTicks,
+                occDays,
+                annexMode,
+                WarfareConfig.get(WarfareConfig.PROTECT_CAPITALS, Boolean.TRUE),
+                WarfareConfig.get(WarfareConfig.Policy.ALLOW_CAPITAL_TRANSFER, Boolean.FALSE),
+                eff.offlineTerritorialLossAllowed(),
+                rule);
+    }
+
+    /** Runs one-time warfare startup migrations (MIG-04 stale ceasefires) & cross-store provider saga reconciliation. */
+    public void runStartupMigrations() {
+        requireServerThread();
+        dev.otectus.mcakingdoms.core.conflict.RealmForceAdapter.Holder.get().reconcile(server, 8);
+        WarfareStateData data = store();
+        if (!data.writable()) return;
+        var worldRules = dev.otectus.mcakingdoms.core.WorldRulesData.get(server);
+        if (!worldRules.hasMigration("MIG-04")) {
+            WarfareState current = data.current();
+            boolean hasStale = current.wars.values().stream()
+                    .anyMatch(w -> w.phase() == DiplomacyModel.WarPhase.CEASEFIRE
+                            && w.ceasefireUntilTick() <= current.clock.simTick());
+            if (hasStale) {
+                WarfareState next = data.snapshot();
+                int updated = PeaceTerms.migrateStaleCeasefires(next, peacePolicyParams().ceasefireTicks());
+                if (updated > 0) {
+                    next.revision = Math.addExact(next.revision, 1L);
+                    if (data.commit(server, next)) {
+                        worldRules.markMigration("MIG-04");
+                    }
+                } else {
+                    worldRules.markMigration("MIG-04");
+                }
+            } else {
+                worldRules.markMigration("MIG-04");
+            }
+        }
+    }
+
+    /**
+     * Pure polity reconciliation helper (SPEC-03 / NW-05 / MIG-03): updates name, leader, NPC/player control,
+     * origin, kingdom and members without changing polity ID, wars, or history. Revokes old leader's system grant
+     * and ensures the new leader holds an active RULER or COUNCIL_MEMBER grant.
+     *
+     * @return {@code true} if the polity or its system authority grants changed.
+     */
+    public static boolean reconcilePolity(
+            WarfareState state,
+            UUID polityId,
+            String polityName,
+            PolityModel.PolityOrigin origin,
+            String kingdomStr,
+            UUID settlementId,
+            UUID leaderId,
+            String leaderName,
+            boolean npcRuled,
+            int protDays) {
+        long simTick = state.clock.simTick();
+        String defaultDoctrine = "mcakingdoms:balanced";
+        String profileDefId = "mcakingdoms:default";
+        PolityModel.Polity existing = state.polities.get(polityId);
+        AuthorityRules.Role desiredRole = (origin == PolityModel.PolityOrigin.RECOGNIZED_GOVERNMENT || !npcRuled)
+                ? AuthorityRules.Role.RULER
+                : AuthorityRules.Role.COUNCIL_MEMBER;
+        Set<AuthorityRules.Permission> desiredPerms = AuthorityRules.defaultPermissionsFor(desiredRole);
+
+        if (existing == null) {
+            PolityModel.ProtectionFlags protection = PolityModel.ProtectionFlags.founding(simTick, protDays);
+            PolityModel.Polity created = new PolityModel.Polity(
+                    polityId, polityName, origin, kingdomStr, "", settlementId,
+                    Set.of(settlementId), leaderId, leaderName, npcRuled,
+                    PolityModel.SuccessionRule.COUNCIL_ELECTION, null,
+                    defaultDoctrine, profileDefId, Set.of(), null, List.of(),
+                    PolityModel.ControlMode.SOVEREIGN, protection, simTick, 1L);
+            state.polities.put(polityId, created);
+            ensureSystemLeaderGrant(state, polityId, leaderId, desiredRole, desiredPerms, simTick);
+            state.appendHistory(polityId, settlementId, "ENROLL_POLITY",
+                    "warfare.mcakingdoms.history.polity_enrolled",
+                    List.of(polityName, origin.name()), true);
+            return true;
+        }
+
+        Set<UUID> members = new LinkedHashSet<>(existing.memberSettlementIds());
+        boolean memberAdded = members.add(settlementId);
+        boolean leaderChanged = !existing.leaderId().equals(leaderId);
+        boolean factsChanged = memberAdded
+                || leaderChanged
+                || !existing.displayName().equals(polityName)
+                || existing.origin() != origin
+                || !existing.kingdomId().equals(kingdomStr)
+                || !existing.leaderName().equals(leaderName)
+                || existing.npcRuled() != npcRuled;
+
+        boolean grantsChanged = false;
+        if (leaderChanged || existing.origin() != origin || existing.npcRuled() != npcRuled) {
+            grantsChanged |= revokeStaleSystemLeaderGrants(state, polityId, leaderId, desiredRole);
+            grantsChanged |= ensureSystemLeaderGrant(state, polityId, leaderId, desiredRole, desiredPerms, simTick);
+        }
+
+        if (!factsChanged && !grantsChanged) {
+            return false;
+        }
+        if (factsChanged) {
+            state.polities.put(polityId, existing.withReconciledFacts(
+                    polityName, origin, kingdomStr, members, existing.seatSettlementId(),
+                    leaderId, leaderName, npcRuled, existing.revision() + 1L));
+            if (leaderChanged) {
+                state.appendHistory(polityId, settlementId, "POLITY_LEADER_UPDATED",
+                        "warfare.mcakingdoms.history.leader_updated",
+                        List.of(polityName, leaderName), true);
+            }
+        }
+        return true;
+    }
+
+    private static boolean revokeStaleSystemLeaderGrants(
+            WarfareState state, UUID polityId, UUID activeLeaderId, AuthorityRules.Role desiredRole) {
+        boolean changed = false;
+        for (Map.Entry<UUID, AuthorityRules.AuthorityGrant> entry : new ArrayList<>(state.grants.entrySet())) {
+            AuthorityRules.AuthorityGrant g = entry.getValue();
+            if (!g.revoked() && g.polityId().equals(polityId) && SYSTEM_ACTOR.equals(g.issuerId())) {
+                if (!g.actorId().equals(activeLeaderId) || g.role() != desiredRole) {
+                    state.grants.put(entry.getKey(), g.revoke(state.revision + 1L, "warfare.mcakingdoms.authority.leader_changed"));
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    private static boolean ensureSystemLeaderGrant(
+            WarfareState state,
+            UUID polityId,
+            UUID leaderId,
+            AuthorityRules.Role role,
+            Set<AuthorityRules.Permission> perms,
+            long simTick) {
+        boolean hasActive = state.grants.values().stream().anyMatch(g ->
+                g.polityId().equals(polityId)
+                        && g.actorId().equals(leaderId)
+                        && SYSTEM_ACTOR.equals(g.issuerId())
+                        && g.role() == role
+                        && g.isActiveAt(simTick));
+        if (hasActive) return false;
+        UUID grantId = WarfareIds.deterministic("warfare:grant:leader:" + polityId + ":" + leaderId + ":" + role.name());
+        state.grants.put(grantId, new AuthorityRules.AuthorityGrant(
+                grantId, leaderId, SYSTEM_ACTOR, polityId, role, perms,
+                Set.of(), Set.of(), -1L, simTick, -1L, state.revision + 1L, false, 0L, ""));
+        return true;
+    }
+
+    /** Enrolls or updates a settlement profile durably; uses recognized civic governance if active, otherwise player government or an independent council. */
     public CommandResult<PolityModel.SettlementMilitaryProfile> enrollOrUpdateSettlement(
             UUID requestId,
             SettlementView settlement,
@@ -194,13 +392,7 @@ public final class WarfareCommandService {
             }
         }
 
-        WarfareState next = data.snapshot();
-        long simTick = next.clock.simTick();
-        var policy = effectivePolicy();
-        next.effectivePreset = policy.preset().name();
-        next.effectiveConfigSource = policy.source();
-        next.rulesetHash = WarfareDefinitions.active().rulesetHash();
-
+        long simTick = current.clock.simTick();
         Optional<OptionalRealmsHook.CivicSettlementView> civic =
                 WarfareConfig.get(WarfareConfig.NativeWarfare.USE_CIVIC_BRIDGE_IF_AVAILABLE, true)
                         && OptionalRealmsHook.get().isCivicEnabled()
@@ -214,6 +406,8 @@ public final class WarfareCommandService {
         UUID leaderId;
         boolean npcRuled;
         PolityModel.CensusSnapshot effectiveCensus = census;
+        String kingdomStr = settlement.kingdomId().toString();
+        PolityModel.SettlementMilitaryProfile currentProfile = current.settlements.get(settlement.id());
 
         if (civic.isPresent()) {
             var cv = civic.get();
@@ -224,81 +418,150 @@ public final class WarfareCommandService {
             leaderName = cv.rulerName().isBlank() ? settlement.displayName() + " Council" : cv.rulerName();
             npcRuled = cv.npcRuled();
             if (cv.adults() > 0 && !census.verified()) {
+                int floor = Math.max(0, WarfareConfig.get(WarfareConfig.Limits.CIVILIAN_FLOOR_RESERVE, 4));
+                int poolCap = Math.max(0, WarfareConfig.get(WarfareConfig.Limits.PROFESSIONAL_POOL_PER_TOWN, 24));
+                int reserve = Math.min(poolCap, Math.max(0, cv.adults() - floor));
                 effectiveCensus = new PolityModel.CensusSnapshot(
-                        true, cv.residents(), cv.adults(), Math.max(1, cv.adults() / 3),
+                        true, cv.residents(), cv.adults(), reserve,
                         cv.nutritionAvailable(), cv.treasuryValue(), "civic_bridge", simTick);
             }
         } else {
-            polityId = WarfareIds.polityForSettlement(settlement.id());
+            // Keep existing polity ID if already enrolled so wars and history remain attached (MIG-03).
+            polityId = currentProfile != null ? currentProfile.sovereignPolityId() : WarfareIds.polityForSettlement(settlement.id());
             origin = PolityModel.PolityOrigin.INDEPENDENT_COUNCIL;
             polityName = settlement.displayName();
             leaderId = WarfareIds.councilLeaderId(settlement.id());
             leaderName = settlement.displayName() + " Council";
             npcRuled = true;
+
+            // Leader source without Living Realms: resolve live MCA Capitals crown first, then active political government / regency (SPEC-03).
+            boolean resolvedFromCapitals = false;
+            try {
+                if (dev.otectus.mcakingdoms.compat.capitals.CapitalsBridge.capabilities().readable()
+                        && !dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.legacyAllReadOnly()) {
+                    var interop = dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.get(server);
+                    boolean hasSharedGov = false;
+                    try {
+                        hasSharedGov = KingdomsPoliticsApi.get(server).government(kingdomStr).isPresent();
+                    } catch (RuntimeException ignored) { }
+                    boolean finalHasSharedGov = hasSharedGov;
+                    var capOpt = interop.activeCapitalForSettlement(settlement.id())
+                            .or(() -> finalHasSharedGov ? interop.activeCrownOf(kingdomStr) : Optional.empty());
+                    if (capOpt.isPresent()) {
+                        var cap = capOpt.get();
+                        UUID sovId = cap.effectiveSovereignId();
+                        if (sovId != null) {
+                            origin = PolityModel.PolityOrigin.RECOGNIZED_GOVERNMENT;
+                            leaderId = sovId;
+                            npcRuled = !cap.effectivePlayerSovereign(server);
+                            leaderName = cap.sovereignName(server);
+                            resolvedFromCapitals = true;
+                        }
+                    }
+                }
+            } catch (RuntimeException ignored) { }
+
+            if (!resolvedFromCapitals) {
+                try {
+                    PoliticalService politics = KingdomsPoliticsApi.get(server);
+                    Optional<Politics.Government> govOpt = politics.government(kingdomStr);
+                    if (govOpt.isPresent()) {
+                        Politics.Government gov = govOpt.get();
+                        if (gov.state() == Politics.State.ACTIVE || politics.isRegencyActive(kingdomStr)) {
+                            origin = PolityModel.PolityOrigin.RECOGNIZED_GOVERNMENT;
+                            var regency = politics.regency(kingdomStr).filter(r -> r.active()).orElse(null);
+                            if (regency != null && regency.regent() != null) {
+                                leaderId = regency.regent().id();
+                                npcRuled = regency.regent().kind() != Politics.Kind.PLAYER;
+                                leaderName = resolveActorName(leaderId, settlement.displayName() + " Regent");
+                            } else {
+                                Politics.Office leaderOffice = gov.offices().get(dev.otectus.mcakingdoms.politics.GovernmentActionPolicy.LEADER);
+                                if (leaderOffice != null && leaderOffice.holder() != null) {
+                                    leaderId = leaderOffice.holder().id();
+                                    npcRuled = leaderOffice.holder().kind() != Politics.Kind.PLAYER;
+                                    leaderName = resolveActorName(leaderId, settlement.displayName() + " Ruler");
+                                }
+                            }
+                        }
+                    }
+                } catch (RuntimeException ignored) { }
+            }
         }
 
         String normalizedExternal = WarfareIds.boundedOrEmpty(externalClaimId, 128, "externalClaimId");
-        if (!normalizedExternal.isEmpty() && civic.isEmpty()) {
+        if (!normalizedExternal.isEmpty() && origin == PolityModel.PolityOrigin.INDEPENDENT_COUNCIL) {
             origin = PolityModel.PolityOrigin.EXTERNAL_CLAIM;
         }
 
-        String defaultDoctrine = "mcakingdoms:balanced";
-        String profileDefId = "mcakingdoms:default";
-        String kingdomStr = settlement.kingdomId().toString();
-        int protDays = WarfareConfig.get(WarfareConfig.NativeWarfare.FOUNDING_PROTECTION_DAYS, 3);
-
-        PolityModel.Polity existingPolity = next.polities.get(polityId);
-        PolityModel.ProtectionFlags protection = existingPolity != null
-                ? existingPolity.protection()
-                : PolityModel.ProtectionFlags.founding(simTick, protDays);
-
-        if (existingPolity == null) {
-            PolityModel.Polity created = new PolityModel.Polity(
-                    polityId, polityName, origin, kingdomStr, "", settlement.id(),
-                    Set.of(settlement.id()), leaderId, leaderName, npcRuled,
-                    PolityModel.SuccessionRule.COUNCIL_ELECTION, null,
-                    defaultDoctrine, profileDefId, Set.of(), null, List.of(),
-                    PolityModel.ControlMode.SOVEREIGN, protection, simTick, 1L);
-            next.polities.put(polityId, created);
-            if (!next.grants.values().stream().anyMatch(g -> g.polityId().equals(polityId) && g.actorId().equals(leaderId))) {
-                UUID grantId = WarfareIds.deterministic("warfare:grant:founder:" + polityId + ":" + leaderId);
-                next.grants.put(grantId, new AuthorityRules.AuthorityGrant(
-                        grantId, leaderId, SYSTEM_ACTOR, polityId,
-                        origin == PolityModel.PolityOrigin.RECOGNIZED_GOVERNMENT
-                                ? AuthorityRules.Role.RULER
-                                : AuthorityRules.Role.COUNCIL_MEMBER,
-                        AuthorityRules.defaultPermissionsFor(AuthorityRules.Role.COUNCIL_MEMBER),
-                        Set.of(), Set.of(), -1L, simTick, -1L, next.revision, false, 0L, ""));
-            }
-            next.appendHistory(polityId, settlement.id(), "ENROLL_POLITY",
-                    "warfare.mcakingdoms.history.polity_enrolled",
-                    List.of(polityName, origin.name()), true);
-        } else {
-            Set<UUID> members = new LinkedHashSet<>(existingPolity.memberSettlementIds());
-            if (members.add(settlement.id())) {
-                next.polities.put(polityId, existingPolity.withMembersAndSeat(
-                        members, existingPolity.seatSettlementId(), existingPolity.revision() + 1L));
-            }
-        }
-
-        PolityModel.SettlementMilitaryProfile oldProfile = next.settlements.get(settlement.id());
-        PolityModel.ProtectionFlags sProt = oldProfile != null ? oldProfile.protection() : protection;
         Set<UUID> safeNeighbors = neighborPolities == null ? Set.of() : neighborPolities;
         if (safeNeighbors.size() > 64) {
             safeNeighbors = safeNeighbors.stream().limit(64).collect(java.util.stream.Collectors.toUnmodifiableSet());
         }
-        boolean unchanged = oldProfile != null
+
+        // Fast-path unchanged check BEFORE snapshotting the entire WarfareState (SPEC-03 / NW-03 / NW-05).
+        PolityModel.Polity currentPolity = current.polities.get(polityId);
+        AuthorityRules.Role desiredRole = (origin == PolityModel.PolityOrigin.RECOGNIZED_GOVERNMENT || !npcRuled)
+                ? AuthorityRules.Role.RULER
+                : AuthorityRules.Role.COUNCIL_MEMBER;
+        UUID finalLeaderId = leaderId;
+        boolean leaderGrantPresent = currentPolity != null && current.grantsOfActor(finalLeaderId).stream()
+                .anyMatch(g -> g.polityId().equals(polityId)
+                        && SYSTEM_ACTOR.equals(g.issuerId())
+                        && g.role() == desiredRole
+                        && g.isActiveAt(simTick));
+        boolean polityMatches = currentPolity != null
+                && currentPolity.memberSettlementIds().contains(settlement.id())
+                && currentPolity.displayName().equals(polityName)
+                && currentPolity.origin() == origin
+                && currentPolity.kingdomId().equals(kingdomStr)
+                && currentPolity.leaderId().equals(leaderId)
+                && currentPolity.leaderName().equals(leaderName)
+                && currentPolity.npcRuled() == npcRuled
+                && leaderGrantPresent;
+        boolean profileUnchanged = currentProfile != null
+                && currentProfile.sovereignPolityId().equals(polityId)
+                && currentProfile.census().sameFacts(effectiveCensus)
+                && currentProfile.excluded() == excluded
+                && currentProfile.pendingMerge() == pendingMerge
+                && currentProfile.ruinOrPlaceholder() == ruinOrPlaceholder
+                && currentProfile.knownNeighborPolities().equals(safeNeighbors)
+                && currentProfile.externalClaimId().equals(normalizedExternal);
+        if (polityMatches && profileUnchanged && requestId == null) {
+            return CommandResult.success(currentProfile, current.revision);
+        }
+
+        WarfareState next = data.snapshot();
+        if (next.effectivePreset == null || next.effectivePreset.isEmpty()) {
+            var policy = effectivePolicy();
+            next.effectivePreset = policy.preset().name();
+            next.effectiveConfigSource = policy.source();
+        }
+        if (next.rulesetHash == null || next.rulesetHash.isEmpty()) {
+            next.rulesetHash = WarfareDefinitions.active().rulesetHash();
+        }
+
+        int protDays = WarfareConfig.get(WarfareConfig.NativeWarfare.FOUNDING_PROTECTION_DAYS, 3);
+        boolean polityChanged = reconcilePolity(
+                next, polityId, polityName, origin, kingdomStr, settlement.id(),
+                leaderId, leaderName, npcRuled, protDays);
+
+        PolityModel.Polity reconciledPolity = next.polities.get(polityId);
+        PolityModel.SettlementMilitaryProfile oldProfile = next.settlements.get(settlement.id());
+        PolityModel.ProtectionFlags sProt = oldProfile != null ? oldProfile.protection() : reconciledPolity.protection();
+        boolean unchanged = !polityChanged
+                && oldProfile != null
                 && oldProfile.sovereignPolityId().equals(polityId)
-                && oldProfile.census().equals(effectiveCensus)
+                && oldProfile.census().sameFacts(effectiveCensus)
                 && oldProfile.excluded() == excluded
                 && oldProfile.pendingMerge() == pendingMerge
                 && oldProfile.ruinOrPlaceholder() == ruinOrPlaceholder
                 && oldProfile.knownNeighborPolities().equals(safeNeighbors)
                 && oldProfile.externalClaimId().equals(normalizedExternal);
-        if (unchanged) {
+        if (unchanged && requestId == null) {
             return CommandResult.success(oldProfile, current.revision);
         }
 
+        UUID previousPolityId = oldProfile != null ? oldProfile.sovereignPolityId() : null;
         PolityModel.SettlementMilitaryProfile updated = new PolityModel.SettlementMilitaryProfile(
                 settlement.id(),
                 settlement.dimension().location().toString(),
@@ -321,20 +584,123 @@ public final class WarfareCommandService {
                 oldProfile != null ? oldProfile.enrolledTick() : simTick,
                 (oldProfile != null ? oldProfile.revision() : 0L) + 1L);
         next.settlements.put(settlement.id(), updated);
+        if (previousPolityId != null && !previousPolityId.equals(polityId)) {
+            migrateOrphanedPolityMembership(next, settlement.id(), previousPolityId, polityId);
+        }
+        // SPEC-17.3: seed route node + 3 nearest neighbors, and grant starter credits/food if not Living Realms-paid.
+        RouteSeeder.seedSettlementNode(next, settlement.id());
+        if (!excluded && !pendingMerge && !ruinOrPlaceholder
+                && !dev.otectus.mcakingdoms.core.conflict.RealmForceAdapter.Holder.get().managesSettlement(server, settlement.id())) {
+            int adults = effectiveCensus.verified() ? Math.max(0, effectiveCensus.adults()) : 0;
+            if (adults > 0 && !next.ledgers.containsKey(settlement.id())) {
+                SupplyEngine.ensureSingleStarterGrant(
+                        next, settlement.id(), polityId, "starter:" + settlement.id(),
+                        24L, (long) adults * 2L * 10L, 10L);
+            }
+        }
         next.revision = Math.addExact(next.revision, 1L);
         if (requestId != null) {
             next.recordReceipt(new WarfareState.MutationReceipt(
                     requestId, SYSTEM_ACTOR, "ENROLL_SETTLEMENT", true,
                     settlement.id().toString(), "", simTick, next.revision));
-        }
-        if (!data.commit(server, next)) {
-            return CommandResult.refuse("warfare.mcakingdoms.store.write_failed",
-                    "Could not save settlement warfare enrollment.",
-                    "warfare.mcakingdoms.next.check_disk",
-                    "Verify world folder permissions and disk space.",
-                    current.revision);
+            if (!data.commit(server, next)) {
+                return CommandResult.refuse("warfare.mcakingdoms.store.write_failed",
+                        "Could not save settlement warfare enrollment.",
+                        "warfare.mcakingdoms.next.check_disk",
+                        "Verify world folder permissions and disk space.",
+                        current.revision);
+            }
+        } else {
+            data.commitCoalesced(server, next);
         }
         return CommandResult.success(updated, next.revision);
+    }
+
+    private static void migrateOrphanedPolityMembership(
+            WarfareState next, UUID settlementId, UUID oldPolityId, UUID newPolityId) {
+        PolityModel.Polity oldPol = next.polities.get(oldPolityId);
+        if (oldPol == null) return;
+
+        for (Map.Entry<UUID, ForceModel.Company> e : new ArrayList<>(next.companies.entrySet())) {
+            ForceModel.Company c = e.getValue();
+            if (settlementId.equals(c.homeSettlementId()) && oldPolityId.equals(c.polityId())) {
+                next.companies.put(e.getKey(), new ForceModel.Company(
+                        c.id(), newPolityId, c.homeSettlementId(), c.name(), c.commanderId(), c.deputySoldierId(),
+                        c.squadIds(), c.soldierIds(), c.assignedOperationId(), c.currentNodeId(),
+                        c.order(), c.formation(), c.carriesNutritionUnits(), c.revision() + 1L));
+            }
+        }
+        for (Map.Entry<UUID, FieldOrderModel.ResidentLease> e : new ArrayList<>(next.residentLeases.entrySet())) {
+            FieldOrderModel.ResidentLease rl = e.getValue();
+            if (settlementId.equals(rl.settlementId()) && oldPolityId.equals(rl.polityId())) {
+                next.residentLeases.put(e.getKey(), new FieldOrderModel.ResidentLease(
+                        rl.residentEntityId(), rl.settlementId(), newPolityId, rl.soldierId(),
+                        rl.displayName(), rl.professionKey(), rl.leasedTick(), rl.active()));
+            }
+        }
+        LogisticsModel.QuartermasterLedger ledger = next.ledgers.get(settlementId);
+        if (ledger != null && oldPolityId.equals(ledger.polityId())) {
+            next.ledgers.put(settlementId, new LogisticsModel.QuartermasterLedger(
+                    ledger.settlementId(), newPolityId, ledger.serviceCredits(), ledger.maxServiceCredits(),
+                    ledger.foodReserveUnits(), ledger.medicalStock(), ledger.buildingMaterials(),
+                    ledger.treasuryEscrow(), ledger.starterGrantReceipts(), ledger.lastIncomeDay(), ledger.revision() + 1L));
+        }
+
+        if (oldPol.memberSettlementIds().size() > 1 && oldPol.memberSettlementIds().contains(settlementId)) {
+            Set<UUID> remaining = new LinkedHashSet<>(oldPol.memberSettlementIds());
+            remaining.remove(settlementId);
+            UUID nextSeat = settlementId.equals(oldPol.seatSettlementId()) ? remaining.iterator().next() : oldPol.seatSettlementId();
+            next.polities.put(oldPolityId, oldPol.withMembersAndSeat(remaining, nextSeat, oldPol.revision() + 1L));
+            return;
+        }
+
+        for (Map.Entry<UUID, AuthorityRules.AuthorityGrant> e : new ArrayList<>(next.grants.entrySet())) {
+            AuthorityRules.AuthorityGrant g = e.getValue();
+            if (!oldPolityId.equals(g.polityId())) continue;
+            if (SYSTEM_ACTOR.equals(g.issuerId())) {
+                next.grants.remove(e.getKey());
+            } else {
+                next.grants.put(e.getKey(), new AuthorityRules.AuthorityGrant(
+                        g.grantId(), g.actorId(), g.issuerId(), newPolityId, g.role(), g.permissions(),
+                        g.scopedSettlements(), g.scopedCompanies(), g.spendingCap(), g.effectiveTick(),
+                        g.expiresTick(), g.issuedAtRevision() + 1L, g.revoked(), g.revokedAtRevision(), g.revokeReasonKey()));
+            }
+        }
+        for (Map.Entry<UUID, PolityModel.GovernancePetition> e : new ArrayList<>(next.petitions.entrySet())) {
+            PolityModel.GovernancePetition p = e.getValue();
+            if (oldPolityId.equals(p.polityId())) {
+                next.petitions.put(e.getKey(), new PolityModel.GovernancePetition(
+                        p.id(), p.settlementId(), newPolityId, p.petitionerId(), p.petitionerName(),
+                        p.kind(), p.requiredStanding(), p.petitionerStanding(), p.submittedTick(),
+                        p.reviewAfterTick(), p.expiresTick(), p.state(), p.councilApproved(),
+                        p.decidedById(), p.decisionReasonKey(), p.revision() + 1L));
+            }
+        }
+        for (Map.Entry<UUID, OperationModel.Operation> e : new ArrayList<>(next.operations.entrySet())) {
+            OperationModel.Operation op = e.getValue();
+            if (oldPolityId.equals(op.polityId())) {
+                next.operations.put(e.getKey(), new OperationModel.Operation(
+                        op.id(), op.warId(), newPolityId, op.companyIds(), op.fromNode(), op.toNode(),
+                        op.path(), op.departTick(), op.arriveTick(), op.stage(),
+                        op.engagementId(), op.siegeId(), op.revision() + 1L));
+            }
+        }
+
+        boolean stillReferenced = next.settlements.values().stream()
+                .anyMatch(s -> oldPolityId.equals(s.sovereignPolityId()) || oldPolityId.equals(s.occupierPolityId()))
+                || next.wars.values().stream().anyMatch(w -> w.isAttackerSide(oldPolityId) || w.isDefenderSide(oldPolityId))
+                || next.demands.values().stream().anyMatch(d -> oldPolityId.equals(d.claimantPolityId()) || oldPolityId.equals(d.targetPolityId()))
+                || next.treaties.values().stream().anyMatch(t -> oldPolityId.equals(t.proposerPolityId()) || oldPolityId.equals(t.recipientPolityId()))
+                || next.pacts.values().stream().anyMatch(p -> p.involves(oldPolityId))
+                || next.incidents.values().stream().anyMatch(i -> oldPolityId.equals(i.claimantPolityId()) || oldPolityId.equals(i.targetPolityId()))
+                || next.sieges.values().stream().anyMatch(s -> oldPolityId.equals(s.attackerPolityId()) || oldPolityId.equals(s.defenderPolityId()))
+                || next.occupations.values().stream().anyMatch(o -> oldPolityId.equals(o.occupierPolityId()) || oldPolityId.equals(o.originalSovereignPolityId()))
+                || next.engagements.values().stream().anyMatch(en -> oldPolityId.equals(en.attackers().polityId()) || oldPolityId.equals(en.defenders().polityId()));
+        if (!stillReferenced) {
+            next.polities.remove(oldPolityId);
+            next.plannerTraces.remove(oldPolityId);
+            next.personalities.remove(oldPolityId);
+        }
     }
 
     /** Visibility-filtered overview snapshot for the requested settlement. */
@@ -572,16 +938,22 @@ public final class WarfareCommandService {
                     current.revision);
         }
         long simTick = current.clock.simTick();
-        UUID petitionId = WarfareIds.deterministic("warfare:petition:" + requestId);
+        // NW-11 / SPEC-16: route new warfare petitions to Living Realms petition service when present.
+        Optional<UUID> routedRealmPetition = OptionalRealmsHook.get()
+                .routeWarfarePetitionToRealm(server, petitioner, resolvedSettlement, kind);
+        UUID petitionId = routedRealmPetition.orElseGet(() -> WarfareIds.deterministic("warfare:petition:" + requestId));
         PolityModel.GovernancePetition petition = new PolityModel.GovernancePetition(
                 petitionId, resolvedSettlement, profile.sovereignPolityId(),
                 petitioner.getUUID(), petitioner.getGameProfile().getName(),
                 kind, PETITION_REQUIRED_STANDING, verifiedStanding,
                 simTick, Math.addExact(simTick, PETITION_REVIEW_TICKS),
                 Math.addExact(simTick, PETITION_EXPIRY_TICKS),
-                PolityModel.GovernancePetitionState.OPEN, false, null, "", current.revision + 1L);
+                PolityModel.GovernancePetitionState.OPEN, false, null,
+                routedRealmPetition.isPresent() ? "realm_routed" : "", current.revision + 1L);
         WarfareState next = data.snapshot();
-        next.petitions.put(petitionId, petition);
+        if (routedRealmPetition.isEmpty()) {
+            next.petitions.put(petitionId, petition);
+        }
         next.revision = Math.addExact(next.revision, 1L);
         next.recordReceipt(new WarfareState.MutationReceipt(
                 requestId, petitioner.getUUID(), "SUBMIT_PETITION", true,
@@ -833,6 +1205,29 @@ public final class WarfareCommandService {
         } catch (RuntimeException unavailable) {
             return false;
         }
+    }
+
+    private String resolveActorName(UUID actorId, String fallback) {
+        if (actorId != null && server != null) {
+            ServerPlayer online = server.getPlayerList().getPlayer(actorId);
+            if (online != null) {
+                return boundName(online.getGameProfile().getName(), fallback);
+            }
+            var cache = server.getProfileCache();
+            if (cache != null) {
+                var cached = cache.get(actorId).map(com.mojang.authlib.GameProfile::getName).orElse(null);
+                if (cached != null && !cached.isBlank()) {
+                    return boundName(cached, fallback);
+                }
+            }
+        }
+        return boundName(fallback, "Council");
+    }
+
+    private static String boundName(String candidate, String fallback) {
+        String raw = (candidate == null || candidate.isBlank()) ? fallback : candidate.strip();
+        if (raw == null || raw.isBlank()) raw = "Council";
+        return raw.length() > 80 ? raw.substring(0, 80).strip() : raw;
     }
 
     private void requireServerThread() {

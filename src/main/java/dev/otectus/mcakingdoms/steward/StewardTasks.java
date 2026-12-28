@@ -55,7 +55,7 @@ public final class StewardTasks {
                     UUID sid = resolveTargetSettlement(c);
                     String bodyKey = sid == null ? ""
                             : StewardService.bodyKey(dev.otectus.mcakingdoms.politics.AuthorityResolver.resolve(c.server(), c.player, sid));
-                    boolean changed = StewardService.defer(c.server(), c.player, bodyKey, StewardService.DEFAULT_REMINDER_TICKS);
+                    boolean changed = StewardService.defer(c.server(), c.player, bodyKey, StewardService.reminderTicks());
                     return changed
                             ? Component.translatableWithFallback("steward.mcakingdoms.defer.done",
                                     "Your steward steps back for now. Nothing changed; reopen the briefing anytime from Journal.")

@@ -47,6 +47,10 @@ public final class FieldHudOverlay {
 
     public static Component formatOrder(String raw) {
         if (raw == null || raw.isEmpty()) return Component.empty();
+        if (raw.startsWith("warfare.mcakingdoms.")) {
+            String suffix = raw.substring(raw.lastIndexOf('.') + 1);
+            return Component.translatableWithFallback(raw, words(suffix));
+        }
         String lower = raw.toLowerCase(Locale.ROOT);
         String key = switch (lower) {
             case "defend_area", "escort_convoy", "hold_crossing", "assault_objective", "withdraw" ->
@@ -58,6 +62,10 @@ public final class FieldHudOverlay {
 
     public static Component formatFormation(String raw) {
         if (raw == null || raw.isEmpty()) return Component.empty();
+        if (raw.startsWith("warfare.mcakingdoms.")) {
+            String suffix = raw.substring(raw.lastIndexOf('.') + 1);
+            return Component.translatableWithFallback(raw, words(suffix));
+        }
         String lower = raw.toLowerCase(Locale.ROOT);
         return Component.translatableWithFallback("warfare.mcakingdoms.formation." + lower, words(lower));
     }

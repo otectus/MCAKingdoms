@@ -45,14 +45,15 @@ Stand within `contactRange` (`8` blocks, clear line of sight) of an appointed ad
 
 - **Personal Qualifications:** Guilds and authored content can check private progression predicates via **Check a personal qualification** (or `/kingdoms guild qualify`) for `skill_level` (Runic Skills), `deity` (Runic Gods), `race` (Runic Races), `lore_collected` (RPG Lore), or Townstead careers—read-only, never modifying your stats.
 - **Guild Lifecycle:** Authorized kingdoms (`RECOGNIZE`) can found dynamic organizations from templates, propose and finalize guild merges (members can opt out, blocking commissions can be novated), or dissolve an organization into an archived record.
+- **Data-Driven Kingdom Standing Rules (`0.7.0`):** Separate from voluntary guild rank, kingdom standing responds automatically to `12` datapack-configurable civic and military events (`data/<ns>/mcakingdoms_factions/standing_rules/*.json`), including `realm_job_completed` (`+6`), `tax_paid_on_time` (`+2`), `tax_default` (`-15`), `public_work_completed` (`+10`), `public_concern_resolved` (`+8`), `town_defended` (`+20`), `war_declared`, `peace_signed`, `protection_met`, `protection_refused`, `civilian_harmed` (`-30`), and `covert_exposed` (`-25`), with per-event daily caps preventing farming.
 
 ## Warfare, Mobilization, Contracts, and World Context
 
 Warfare settings live in `mcakingdoms-warfare-common.toml` (native warfare runs standalone out of the box under `[warfare_presets]` `LIVING_WORLD`, while optional **Recruits 1.15.2** and **Living Realms** add legacy claim/realm synchronization when installed).
 
-### Standalone Native Warfare & Campaigns (`0.6.0`)
+### Standalone Native Warfare & Campaigns (`0.7.0`)
 
-*(See [Standalone Native Warfare](NATIVE_WARFARE.md) for full `mcakingdoms:soldier` mechanics, leased MCA adult deployments with 9 layered uniforms and shoulder crests, War Room V2, `V` Field Command wheel, 6-stage sieges, and presets across Forge `1.20.1` and NeoForge `1.21.1`, and [Compatibility](COMPATIBILITY.md) for optional **Recruits `1.15.2`** legacy claim/accord bridges.)*
+*(See [Standalone Native Warfare](NATIVE_WARFARE.md) for the complete `WarDirector` campaign loop, `mcakingdoms:soldier` mechanics, leased MCA adult deployments with 9 layered uniforms and shoulder crests, the 5-tab War Room, `V` Field Command wheel, 6-stage sieges, and presets across Forge `1.20.1` and NeoForge `1.21.1`, and [Compatibility](COMPATIBILITY.md) for optional **Recruits `1.15.2`** legacy claim/accord bridges.)*
 
 ### Temporary Mobilization & Civilian Recovery Contracts
 
@@ -89,7 +90,7 @@ Two kingdoms (up to hierarchy depth 4) can sign a **Protection Pact** specifying
 
 ### Authored World Drama
 
-When the second world opt-in (**drama**) is enabled, players can propose structured multi-party scenarios using the 4 built-in templates:
+When the second world opt-in (**drama**) is enabled, players can propose structured multi-party scenarios using the 4 built-in templates (supporting `provider: "any" | "native" | "recruits"` in `0.7.0`, so military dramas run cleanly through Standalone Native Warfare as well as optional Recruits campaigns):
 - `mcakingdoms:border_campaign` (`CAMPAIGN`)
 - `mcakingdoms:occupied_rebellion` (`REBELLION`, requires active occupation grievance)
 - `mcakingdoms:frontier_invasion` (`INVASION`)

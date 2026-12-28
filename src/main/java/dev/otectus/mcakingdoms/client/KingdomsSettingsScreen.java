@@ -43,6 +43,7 @@ public final class KingdomsSettingsScreen extends Screen {
     private boolean badges;
     private int badgeDistance;
     private PresentationConfig.StewardGuidance stewardGuidance;
+    private dev.otectus.mcakingdoms.presentation.NoticeThrottler.Importance minImportance;
     private boolean fieldHudQuiet, realmsAmbientNotices;
     private int scrollRow, totalRows, visibleRows;
 
@@ -61,6 +62,7 @@ public final class KingdomsSettingsScreen extends Screen {
         badges = PresentationConfig.OFFICE_BADGES.get();
         badgeDistance = PresentationConfig.OFFICE_BADGE_DISTANCE.get();
         stewardGuidance = PresentationConfig.STEWARD_GUIDANCE.get();
+        minImportance = PresentationConfig.MINIMUM_IMPORTANCE.get();
         fieldHudQuiet = PresentationConfig.FIELD_HUD_QUIET.get();
         realmsAmbientNotices = PresentationConfig.REALMS_AMBIENT_NOTICES.get();
     }
@@ -77,13 +79,15 @@ public final class KingdomsSettingsScreen extends Screen {
         int x = left() + 22, w = panelWidth() - 44, half = (w - 4) / 2;
         int top = folio.y();
         rowStep = 22;
-        int tab = (w - 8) / 3;
-        var bannerTab = addRenderableWidget(BookButton.builder(s("tab.banner", "Entry banner"), b -> { page = 0; scrollRow = 0; rebuildWidgets(); }).bounds(x, top + 30, tab, 20).build().selected(page == 0));
-        bannerTab.active = page != 0;
-        var tasksTab = addRenderableWidget(BookButton.builder(s("tab.tasks", "Tasks and Book"), b -> { page = 1; scrollRow = 0; rebuildWidgets(); }).bounds(x + tab + 4, top + 30, tab, 20).build().selected(page == 1));
-        tasksTab.active = page != 1;
-        var politicsTab = addRenderableWidget(BookButton.builder(s("tab.politics", "Politics"), b -> { page = 2; scrollRow = 0; rebuildWidgets(); }).bounds(x + 2 * (tab + 4), top + 30, w - 2 * (tab + 4), 20).build().selected(page == 2));
-        politicsTab.active = page != 2;
+        int tab = (w - 12) / 4;
+        var arrivalTab = addRenderableWidget(BookButton.builder(s("tab.arrival", "Arrival"), b -> { page = 0; scrollRow = 0; rebuildWidgets(); }).bounds(x, top + 30, tab, 20).build().selected(page == 0));
+        arrivalTab.active = page != 0;
+        var newsTab = addRenderableWidget(BookButton.builder(s("tab.news", "News"), b -> { page = 1; scrollRow = 0; rebuildWidgets(); }).bounds(x + tab + 4, top + 30, tab, 20).build().selected(page == 1));
+        newsTab.active = page != 1;
+        var helpTab = addRenderableWidget(BookButton.builder(s("tab.help", "Help"), b -> { page = 2; scrollRow = 0; rebuildWidgets(); }).bounds(x + 2 * (tab + 4), top + 30, tab, 20).build().selected(page == 2));
+        helpTab.active = page != 2;
+        var badgesTab = addRenderableWidget(BookButton.builder(s("tab.badges", "Badges"), b -> { page = 3; scrollRow = 0; rebuildWidgets(); }).bounds(x + 3 * (tab + 4), top + 30, w - 3 * (tab + 4), 20).build().selected(page == 3));
+        badgesTab.active = page != 3;
 
         List<RowFactory> factories = new ArrayList<>();
         if (page == 0) {
@@ -127,7 +131,7 @@ public final class KingdomsSettingsScreen extends Screen {
                 preview.active = showBanner;
                 return preview;
             });
-        } else if (page == 2) {
+        } else if (page == 1) {
             factories.add((rx, ry, rw) -> addCycle(CycleButton.<PresentationConfig.Notices>builder(value -> switch (value) {
                         case OFF -> s("notices.off", "Off");
                         case CHAT -> s("notices.chat", "Chat line");
@@ -135,6 +139,20 @@ public final class KingdomsSettingsScreen extends Screen {
                     }).withValues(PresentationConfig.Notices.values()).withInitialValue(notices)
                     .withTooltip(v -> Tooltip.create(s("notices.help", "Foundings, accessions, vacancies and memorials from the server's committed record, once each. Off by default; no sound plays.")))
                     .create(rx, ry, rw, 20, s("notices", "Political notices"), (button, value) -> notices = value)));
+            factories.add((rx, ry, rw) -> addCycle(CycleButton.booleanBuilder(s("realms_notices.on", "Shown"), s("realms_notices.off", "Hidden")).withInitialValue(realmsAmbientNotices)
+                    .withTooltip(v -> Tooltip.create(s("realms_notices.help", "Short ambient Living Realms notices in chat (such as nearby due taxes). Legal notices always arrive.")))
+                    .create(rx, ry, rw, 20, s("realms_notices", "Village news"), (button, value) -> realmsAmbientNotices = value)));
+            factories.add((rx, ry, rw) -> addCycle(CycleButton.<dev.otectus.mcakingdoms.presentation.NoticeThrottler.Importance>builder(value -> switch (value) {
+                        case ROUTINE -> s("importance.routine", "All (Routine & above)");
+                        case NOTABLE -> s("importance.notable", "Notable & urgent");
+                        case URGENT -> s("importance.urgent", "Urgent only");
+                    }).withValues(dev.otectus.mcakingdoms.presentation.NoticeThrottler.Importance.values()).withInitialValue(minImportance)
+                    .withTooltip(v -> Tooltip.create(s("importance.help", "Minimum importance for optional notices. Legal deadlines, bills and warrants are never filtered.")))
+                    .create(rx, ry, rw, 20, s("importance", "Minimum importance"), (button, value) -> minImportance = value)));
+            factories.add((rx, ry, rw) -> addCycle(CycleButton.booleanBuilder(s("field_status.on", "Shown"), s("field_status.off", "Hidden")).withInitialValue(!fieldHudQuiet)
+                    .withTooltip(v -> Tooltip.create(s("field_status.help", "Show the compact Field Command status plate when soldiers are selected.")))
+                    .create(rx, ry, rw, 20, s("field_status", "Show field status"), (button, value) -> fieldHudQuiet = !value)));
+        } else if (page == 3) {
             factories.add((rx, ry, rw) -> addCycle(CycleButton.booleanBuilder(s("badges.shown", "Shown"), s("badges.hidden", "Hidden")).withInitialValue(badges)
                     .withTooltip(v -> Tooltip.create(s("badges.help", "A small line above public office holders near you naming their office, such as Leader of Serenum. Their names are never changed.")))
                     .create(rx, ry, rw, 20, s("badges", "Office badges"), (button, value) -> { badges = value; rebuildWidgets(); })));
@@ -145,21 +163,6 @@ public final class KingdomsSettingsScreen extends Screen {
                 });
                 distance.active = badges;
                 return distance;
-            });
-            factories.add((rx, ry, rw) -> addCycle(CycleButton.<PresentationConfig.StewardGuidance>builder(value -> switch (value) {
-                        case IN_PERSON -> s("steward.in_person", "Approach in person");
-                        case LETTERS_ONLY -> s("steward.letters_only", "Letters only");
-                        case QUIET -> s("steward.quiet", "Quiet");
-                    }).withValues(PresentationConfig.StewardGuidance.values()).withInitialValue(stewardGuidance)
-                    .withTooltip(v -> Tooltip.create(s("steward.help", "Local preference note for how Stewards brief new rulers or regents. Use Steward guidance on this server below to update an active world.")))
-                    .create(rx, ry, rw, 20, s("steward", "Steward guidance"), (button, value) -> stewardGuidance = value)));
-            factories.add((rx, ry, rw) -> {
-                var stewardServer = addRenderableWidget(BookButton.builder(s("steward_server", "Steward guidance on this server…"),
-                                b -> InteractionClient.open(this, "steward.preferences", ""))
-                        .bounds(rx, ry, rw, 20)
-                        .tooltip(Tooltip.create(s("steward_server.help", "Sets your live Steward delivery mode on the connected server without changing local client files."))).build());
-                stewardServer.active = minecraft.player != null;
-                return stewardServer;
             });
         } else {
             factories.add((rx, ry, rw) -> addCycle(CycleButton.<TasksStart>builder(value -> value == TasksStart.START ? s("open.start", "Start view") : s("open.all", "All tasks"))
@@ -172,12 +175,25 @@ public final class KingdomsSettingsScreen extends Screen {
             factories.add((rx, ry, rw) -> addCycle(CycleButton.booleanBuilder(s("motion.reduced", "Show the first item only"), s("motion.cycle", "Cycle every 2 seconds")).withInitialValue(reducedMotion)
                     .withTooltip(v -> Tooltip.create(s("motion.help", "Recipe ingredients that accept several items. Their tooltip and text list every option either way.")))
                     .create(rx, ry, rw, 20, s("motion", "Recipe alternatives"), (button, value) -> reducedMotion = value)));
-            factories.add((rx, ry, rw) -> addCycle(CycleButton.booleanBuilder(s("field_hud.quiet", "Quiet"), s("field_hud.normal", "Full")).withInitialValue(fieldHudQuiet)
-                    .withTooltip(v -> Tooltip.create(s("field_hud.help", "Quiet hides the Field Command HUD except when holding orders or inside a war room context.")))
-                    .create(rx, ry, rw, 20, s("field_hud", "Field HUD"), (button, value) -> fieldHudQuiet = value)));
-            factories.add((rx, ry, rw) -> addCycle(CycleButton.booleanBuilder(s("realms_notices.on", "Shown"), s("realms_notices.off", "Hidden")).withInitialValue(realmsAmbientNotices)
-                    .withTooltip(v -> Tooltip.create(s("realms_notices.help", "Short ambient Living Realms notices in chat (such as nearby due taxes).")))
-                    .create(rx, ry, rw, 20, s("realms_notices", "Realms chat notices"), (button, value) -> realmsAmbientNotices = value)));
+            factories.add((rx, ry, rw) -> addCycle(CycleButton.<PresentationConfig.StewardGuidance>builder(value -> switch (value) {
+                        case IN_PERSON -> s("steward.in_person", "Approach in person");
+                        case LETTERS_ONLY -> s("steward.letters_only", "Letters only");
+                        case QUIET -> s("steward.quiet", "Quiet");
+                    }).withValues(PresentationConfig.StewardGuidance.values()).withInitialValue(stewardGuidance)
+                    .withTooltip(v -> Tooltip.create(s("steward.help", "Local preference note for how Stewards brief new rulers or regents. World delivery is saved with this world below.")))
+                    .create(rx, ry, rw, 20, s("steward", "Steward style"), (button, value) -> stewardGuidance = value)));
+            factories.add((rx, ry, rw) -> {
+                var stewardServer = addRenderableWidget(BookButton.builder(s("steward_server_world", "Steward guidance (saved with this world)…"),
+                                b -> InteractionClient.open(this, "steward.preferences", ""))
+                        .bounds(rx, ry, rw, 20)
+                        .tooltip(Tooltip.create(s("steward_server.help", "Saved with this world on the connected server without changing local client files."))).build());
+                stewardServer.active = minecraft.player != null;
+                return stewardServer;
+            });
+            factories.add((rx, ry, rw) -> addRenderableWidget(BookButton.builder(s("server_rules", "Server rules…"),
+                            b -> minecraft.setScreen(new ServerRulesScreen(this)))
+                    .bounds(rx, ry, rw, 20)
+                    .tooltip(Tooltip.create(s("server_rules.help", "Inspect the effective gameplay rules synced from the connected server."))).build()));
             factories.add((rx, ry, rw) -> addRenderableWidget(BookButton.builder(s("history", "Clear bookmarks and history…"), b -> minecraft.setScreen(new BookConfirmScreen(confirmed -> {
                 if (confirmed) ClientState.get().clearHistory();
                 minecraft.setScreen(this);
@@ -213,29 +229,41 @@ public final class KingdomsSettingsScreen extends Screen {
             down.active = scrollRow < maxScroll;
         }
         int third = (w - 8) / 3, footer = folio.footer();
-        addRenderableWidget(BookButton.builder(s("reset", "Reset to defaults"), b -> { reset(); rebuildWidgets(); }).bounds(x, footer, third, 20)
-                .tooltip(Tooltip.create(s("reset.help", "Sets every value on every page to its default. Nothing is saved until you choose Apply."))).build());
+        addRenderableWidget(BookButton.builder(s("reset_group", "Reset this group"), b -> { resetGroup(); rebuildWidgets(); }).bounds(x, footer, third, 20)
+                .tooltip(Tooltip.create(s("reset_group.help", "Sets every value in this group to its default. Nothing is saved until you choose Save."))).build());
         addRenderableWidget(BookButton.builder(s("cancel", "Cancel"), b -> onClose()).bounds(x + third + 4, footer, third, 20)
                 .tooltip(Tooltip.create(s("cancel.help", "Leave without saving."))).build());
-        addRenderableWidget(BookButton.builder(s("apply", "Apply"), b -> { apply(); onClose(); }).bounds(x + 2 * (third + 4), footer, w - 2 * (third + 4), 20)
+        addRenderableWidget(BookButton.builder(s("save", "Save"), b -> { apply(); onClose(); }).bounds(x + 2 * (third + 4), footer, w - 2 * (third + 4), 20)
                 .tooltip(Tooltip.create(s("apply.help", "Save these settings on this computer."))).build());
     }
 
-    private void reset() {
-        showBanner = PresentationConfig.SHOW_SETTLEMENT_OVERLAY.getDefault();
-        firstVisitOnly = PresentationConfig.FIRST_VISIT_ONLY.getDefault();
-        bordersOnly = PresentationConfig.KINGDOM_BORDERS_ONLY.getDefault();
-        duration = PresentationConfig.OVERLAY_DURATION_TICKS.getDefault();
-        bannerY = PresentationConfig.OVERLAY_Y.getDefault();
-        openTo = PresentationConfig.TASKS_START.getDefault();
-        intro = PresentationConfig.SHOW_INTRO.getDefault();
-        reducedMotion = PresentationConfig.REDUCED_MOTION.getDefault();
-        notices = PresentationConfig.POLITICAL_NOTICES.getDefault();
-        badges = PresentationConfig.OFFICE_BADGES.getDefault();
-        badgeDistance = PresentationConfig.OFFICE_BADGE_DISTANCE.getDefault();
-        stewardGuidance = PresentationConfig.STEWARD_GUIDANCE.getDefault();
-        fieldHudQuiet = PresentationConfig.FIELD_HUD_QUIET.getDefault();
-        realmsAmbientNotices = PresentationConfig.REALMS_AMBIENT_NOTICES.getDefault();
+    private void resetGroup() {
+        switch (page) {
+            case 0 -> {
+                showBanner = PresentationConfig.SHOW_SETTLEMENT_OVERLAY.getDefault();
+                firstVisitOnly = PresentationConfig.FIRST_VISIT_ONLY.getDefault();
+                bordersOnly = PresentationConfig.KINGDOM_BORDERS_ONLY.getDefault();
+                duration = PresentationConfig.OVERLAY_DURATION_TICKS.getDefault();
+                bannerY = PresentationConfig.OVERLAY_Y.getDefault();
+            }
+            case 1 -> {
+                notices = PresentationConfig.POLITICAL_NOTICES.getDefault();
+                realmsAmbientNotices = PresentationConfig.REALMS_AMBIENT_NOTICES.getDefault();
+                minImportance = PresentationConfig.MINIMUM_IMPORTANCE.getDefault();
+                fieldHudQuiet = PresentationConfig.FIELD_HUD_QUIET.getDefault();
+            }
+            case 2 -> {
+                openTo = PresentationConfig.TASKS_START.getDefault();
+                intro = PresentationConfig.SHOW_INTRO.getDefault();
+                reducedMotion = PresentationConfig.REDUCED_MOTION.getDefault();
+                stewardGuidance = PresentationConfig.STEWARD_GUIDANCE.getDefault();
+            }
+            case 3 -> {
+                badges = PresentationConfig.OFFICE_BADGES.getDefault();
+                badgeDistance = PresentationConfig.OFFICE_BADGE_DISTANCE.getDefault();
+            }
+            default -> { }
+        }
     }
 
     private void apply() {
@@ -248,6 +276,7 @@ public final class KingdomsSettingsScreen extends Screen {
         PresentationConfig.SHOW_INTRO.set(intro);
         PresentationConfig.REDUCED_MOTION.set(reducedMotion);
         PresentationConfig.POLITICAL_NOTICES.set(notices);
+        PresentationConfig.MINIMUM_IMPORTANCE.set(minImportance);
         PresentationConfig.OFFICE_BADGES.set(badges);
         PresentationConfig.OFFICE_BADGE_DISTANCE.set(Mth.clamp(badgeDistance, 4, 48));
         PresentationConfig.STEWARD_GUIDANCE.set(stewardGuidance);

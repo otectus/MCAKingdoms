@@ -61,6 +61,7 @@ public final class PoliticalNetwork {
             if (before != null && now >= before && now - before < 4) return;
             LAST_REQUEST.put(player.getUUID(), now);
             try {
+                try { dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.get(player.getServer()).ensureFreshIfStale(); } catch (RuntimeException ignored) { }
                 PoliticalService service = KingdomsPoliticsApi.get(player.getServer());
                 Page page = service.page(player, q.id(), q.kingdom(), q.tab(), q.offset());
                 List<String> titles = new ArrayList<>(), details = new ArrayList<>(), header = new ArrayList<>();
