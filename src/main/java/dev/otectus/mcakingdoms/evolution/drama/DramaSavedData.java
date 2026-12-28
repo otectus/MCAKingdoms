@@ -21,9 +21,10 @@ public final class DramaSavedData extends dev.otectus.mcakingdoms.persistence.Du
     public static DramaSavedData load(CompoundTag tag) {
         var data = new DramaSavedData();
         try {
-            if (!tag.contains("Schema", Tag.TAG_INT) || tag.getInt("Schema") != 1 || !tag.contains("Payload", Tag.TAG_STRING)
-                    || tag.getString("Payload").length() > 8_000_000) throw new IllegalArgumentException("Unsupported drama payload");
-            var json = JsonParser.parseString(tag.getString("Payload")).getAsJsonObject();
+            if (!tag.contains("Schema", Tag.TAG_INT) || tag.getInt("Schema") != 1
+                    || !dev.otectus.mcakingdoms.persistence.NbtJsonPayload.has(tag, "Payload"))
+                throw new IllegalArgumentException("Unsupported drama payload");
+            var json = JsonParser.parseString(dev.otectus.mcakingdoms.persistence.NbtJsonPayload.read(tag, "Payload", 8_000_000)).getAsJsonObject();
             for (String field : new String[]{"revision", "cursor", "dramas", "receipts"}) if (!json.has(field)) throw new IllegalArgumentException("Missing drama field");
             data.state = JSON.fromJson(json, DramaState.class); data.state.validate();
         } catch (RuntimeException failure) {
@@ -59,7 +60,7 @@ public final class DramaSavedData extends dev.otectus.mcakingdoms.persistence.Du
             state = next; setDirty(false); return true;
         } catch (java.io.IOException failure) { com.mojang.logging.LogUtils.getLogger().error("Drama transaction refused: save failed", failure); return false; }
     }
-    static CompoundTag encode(DramaState state) { var tag = new CompoundTag(); tag.putInt("Schema", 1); tag.putString("Payload", JSON.toJson(state)); return tag; }
+    static CompoundTag encode(DramaState state) { var tag = new CompoundTag(); tag.putInt("Schema", 1); dev.otectus.mcakingdoms.persistence.NbtJsonPayload.put(tag, "Payload", JSON.toJson(state)); return tag; }
     @Override public boolean isDirty() { return writable() && super.isDirty(); }
     @Override public CompoundTag save(CompoundTag tag) { return writable() ? encode(state) : preserved.copy(); }
 }

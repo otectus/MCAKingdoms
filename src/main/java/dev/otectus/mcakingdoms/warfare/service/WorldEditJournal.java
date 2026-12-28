@@ -7,6 +7,9 @@ import dev.otectus.mcakingdoms.warfare.domain.WarfareIds;
 import dev.otectus.mcakingdoms.warfare.domain.WarfareState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.TagParser;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -49,6 +52,7 @@ public final class WorldEditJournal {
             return Optional.empty();
         }
         ResourceLocation priorKey = BuiltInRegistries.BLOCK.getKey(existing.getBlock());
+        String priorSnbt = NbtUtils.writeBlockState(existing).toString();
         ResourceLocation placedKey = BuiltInRegistries.BLOCK.getKey(temporaryBlock);
         level.setBlock(pos, temporaryBlock.defaultBlockState(), 3);
 
@@ -60,7 +64,7 @@ public final class WorldEditJournal {
                 editId, siegeId, level.dimension().location().toString(),
                 pos.getX(), pos.getY(), pos.getZ(),
                 priorKey.toString(), placedKey.toString(),
-                false, false, next.clock.simTick());
+                false, false, next.clock.simTick(), priorSnbt);
         next.worldEdits.put(editId, rec);
         next.revision = Math.addExact(next.revision, 1L);
         data.commit(level.getServer(), next);
@@ -90,9 +94,22 @@ public final class WorldEditJournal {
             String currentId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString();
             boolean preservedManualEdit = !currentId.equals(rec.placedBlockId());
             if (!preservedManualEdit) {
-                ResourceLocation priorRl = ResourceLocation.tryParse(rec.priorBlockId());
-                Block restoreBlock = priorRl == null ? Blocks.AIR : BuiltInRegistries.BLOCK.get(priorRl);
-                level.setBlock(pos, restoreBlock.defaultBlockState(), 3);
+                BlockState restoreState = null;
+                if (rec.priorStateSnbt() != null && !rec.priorStateSnbt().isBlank()) {
+                    try {
+                        restoreState = NbtUtils.readBlockState(
+                                level.holderLookup(Registries.BLOCK),
+                                TagParser.parseTag(rec.priorStateSnbt()));
+                    } catch (Exception ignored) {
+                        restoreState = null;
+                    }
+                }
+                if (restoreState == null) {
+                    ResourceLocation priorRl = ResourceLocation.tryParse(rec.priorBlockId());
+                    Block restoreBlock = priorRl == null ? Blocks.AIR : BuiltInRegistries.BLOCK.get(priorRl);
+                    restoreState = restoreBlock.defaultBlockState();
+                }
+                level.setBlock(pos, restoreState, 3);
             }
             entry.setValue(rec.markCleaned(preservedManualEdit));
             cleaned++;

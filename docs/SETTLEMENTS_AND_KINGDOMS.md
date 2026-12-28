@@ -65,10 +65,10 @@ Keep these **four layers** distinct in code and play:
 | **Who governs it?** | Government / Polity / Realm APIs | Independent local council |
 | **Who holds it now?** | Control & occupation state visible to the viewer | Madera *(if known)* |
 
-Regional lines grant no office, civic residence, land claim, tax, block protection, settlement discovery, hostility, or military authority. Optional [Living Realms enrollment](LIVING_REALMS.md) and [Native Warfare](NATIVE_WARFARE.md) keep independent councils separate; in the Full edition, new campaigns wanting all towns of a culture grouped under one realm automatically can still set `startup.politicalStart = "LEGACY_KINGDOMS"` in `config/mcakingdoms-realms-common.toml` before world start (existing governments and seeded realms always take precedence).
+Regional lines grant no office, civic residence, land claim, tax, block protection, settlement discovery, hostility, or military authority (and optional read-only **Warring Nations** chunk-claim overlaps on NeoForge `1.21.1` or **Valarian Conquest** strongholds remain external context rather than rewriting cultural homelands). Optional [Living Realms enrollment](LIVING_REALMS.md) and [Native Warfare](NATIVE_WARFARE.md) keep independent councils separate; in the Full edition, new campaigns wanting all towns of a culture grouped under one realm automatically can still set `startup.politicalStart = "LEGACY_KINGDOMS"` in `config/mcakingdoms-realms-common.toml` before world start (existing governments and seeded realms always take precedence).
 
 > [!IMPORTANT]
-> **Upgrading an existing world & opting into `BIOME` mode:** Upgrading to `0.5.2` **never rewrites existing settlements**. Older worlds retain every saved `kingdomId` while writing the initial `Homelands` profile (`Schema 2` in `mcakingdoms_settlements.dat`) on first `HOMELANDS` start. Operators can review proposed updates read-only via `/kingdoms territory review [page]` and selectively apply them, or keep classic biome assignment by setting `territory.mode = "BIOME"` in `config/mcakingdoms-common.toml` before startup (worlds that have never created a homeland profile keep `Schema 1`). Always back up the stopped world and `config/` together before layout or reclassification changes; mode switches and layout replacements never undo prior reassignments.
+> **Upgrading an existing world & opting into `BIOME` mode:** Upgrading to `0.5.2+` / `0.7.0` **never rewrites existing settlements**. Older worlds retain every saved `kingdomId` while writing the initial `Homelands` profile (`Schema 2` in `mcakingdoms_settlements.dat`) on first `HOMELANDS` start. Operators can review proposed updates read-only via `/kingdoms territory review [page]` and selectively apply them, or keep classic biome assignment by setting `territory.mode = "BIOME"` in `config/mcakingdoms-common.toml` before startup (worlds that have never created a homeland profile keep `Schema 1`). Always back up the stopped world and `config/` together before layout or reclassification changes; mode switches and layout replacements never undo prior reassignments.
 
 ## Personal Discovery and Entry Titles
 
@@ -76,7 +76,7 @@ Discovery is stored **per player** (`world/data/mcakingdoms_knowledge.dat`). You
 - **Walking into a settlement** (or opening your Village Ledger while inside one) records it as discovered and shows an entry title banner with its name, kingdom, and heraldic sigil.
 - **Using a Waystone** inside a settlement can also record discovery (`compat.waystones.discoverSettlementOnUse`, on by default).
 - **Guild introductions** privately reveal the coordinates of one neighboring chapter without revealing the whole map.
-- By default, entry titles appear once per settlement (`firstVisitOnly = true`). You can switch this in **Kingdom Hub → Settings** to show on every entry, only when the kingdom changes, or never.
+- By default, entry titles appear once per settlement (`firstVisitOnly = true`). You can switch this in **Kingdom Hub → Settings → Arrival** to show on every entry, only when the kingdom changes, or never.
 
 ## Civic Residence and Origins
 

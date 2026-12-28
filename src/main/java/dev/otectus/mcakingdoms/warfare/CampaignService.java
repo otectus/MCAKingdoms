@@ -91,7 +91,7 @@ public final class CampaignService implements WarfareApi.Provider {
         next.receipts.put(request, new Receipt(actor.getUUID(), fingerprint, result));
     }
     public String declare(ServerPlayer actor, UUID request, long expectedRevision, UUID settlement, Goal goal, String reason) {
-        actor(actor); CampaignState.text(reason, 512); require(!reason.isBlank(), "A public campaign objective is required.");
+        actor(actor); CampaignState.text(reason, 512); require(!reason.isBlank(), Keyed.text("warfare.mcakingdoms.campaign.objective_required", "A public campaign objective is required."));
         settlement = resolve(settlement);
         String fingerprint = dev.otectus.mcakingdoms.politics.GovernmentService.hash("declare|" + expectedRevision + "|" + settlement + "|" + goal + "|" + reason);
         var prior = replay(actor, request, fingerprint); if (prior.isPresent()) return prior.get();
@@ -103,18 +103,37 @@ public final class CampaignService implements WarfareApi.Provider {
         require(next.campaigns.size() < CampaignState.CAPACITY, Keyed.text("warfare.mcakingdoms.campaign.capacity","No more campaigns can be recorded."));
         UUID declared = settlement;
         require(next.campaigns.values().stream().noneMatch(c -> resolve(c.settlement()).equals(declared) && c.expires() > now()
-                && c.phase() != Phase.EXPIRED && c.phase() != Phase.RESOLVED), "A campaign is already open for this settlement.");
+                && c.phase() != Phase.EXPIRED && c.phase() != Phase.RESOLVED), Keyed.text("warfare.mcakingdoms.campaign.already_open", "A campaign is already open for this settlement."));
+        // SPEC-16 / CO-01: enforce single conflict & longest truce across Native Warfare, Living Realms, and Recruits.
+        String attackerKingdom = controls().mapping(attacker).map(m -> m.kingdom()).orElse(attacker);
+        String defenderKingdomCheck = controls().mapping(defender).map(m -> m.kingdom()).orElse(defender);
+        var activeConflict = dev.otectus.mcakingdoms.core.conflict.ConflictLedger.active(server, attacker, defender)
+                .or(() -> dev.otectus.mcakingdoms.core.conflict.ConflictLedger.active(server, attackerKingdom, defenderKingdomCheck));
+        require(activeConflict.isEmpty(), Keyed.text("warfare.mcakingdoms.campaign.conflict_already_active",
+                "Another active conflict already exists between these powers (%s).",
+                activeConflict.map(c -> c.providerId()).orElse("warfare")));
+        var activeTruce = dev.otectus.mcakingdoms.core.conflict.ConflictLedger.truce(server, attacker, defender)
+                .or(() -> dev.otectus.mcakingdoms.core.conflict.ConflictLedger.truce(server, attackerKingdom, defenderKingdomCheck));
+        require(activeTruce.isEmpty(), Keyed.text("warfare.mcakingdoms.campaign.truce_active",
+                "An active truce lasts another %s before hostilities may begin.",
+                activeTruce.map(t -> dev.otectus.mcakingdoms.interaction.Names.durationText(t.remainingTicks()).getString()).orElse("")));
         var before = RecruitsMilitary.relation(server, attacker, defender);
         var campaign = new Campaign(request, settlement, binding.claim(), attacker, defender, controls().mapping(attacker).orElseThrow().kingdom(),
                 actor.getUUID(), goal, now() + WarfareConfig.NOTICE.get(), now() + WarfareConfig.NOTICE.get() + WarfareConfig.CAMPAIGN_DURATION.get(),
                 Phase.NOTICE, binding.sequence(), before, reason);
         next.campaigns.put(request, campaign); notice(next, settlement, "declaration_intent", actor.getUUID(), reason);
         String defenderKingdom = kingdoms().getSettlement(settlement).map(s -> s.kingdomId().toString()).orElse("");
-        dev.otectus.mcakingdoms.factions.Consequences.standing(server, actor.getUUID(), defenderKingdom, dev.otectus.mcakingdoms.factions.Consequences.DECLARED_WAR, request, "Declared a campaign against " + dev.otectus.mcakingdoms.interaction.Names.settlement(server, settlement));
+        dev.otectus.mcakingdoms.factions.Consequences.dispatch(server, "mcakingdoms:war_declared", actor.getUUID(), defenderKingdom, request);
         dev.otectus.mcakingdoms.interaction.Notify.government(server, defenderKingdom, actor.getUUID(), net.minecraft.network.chat.Component.translatableWithFallback("notice.mcakingdoms.campaign_declared", "A campaign (%s) was declared against %s.", dev.otectus.mcakingdoms.interaction.ActionRegistry.enumLabel(goal), dev.otectus.mcakingdoms.interaction.Names.settlement(server, settlement)), "warfare.campaigns");
         receipt(next, actor, request, fingerprint, Keyed.text("warfare.mcakingdoms.campaign.declared_receipt", "Campaign to %s at %s recorded; check whether Recruits has applied it.", goal, dev.otectus.mcakingdoms.interaction.Names.settlement(server, settlement))); save(next);
         try { applyDeclaration(actor, request); }
-        catch (IllegalArgumentException | IllegalStateException pending) { return "Campaign to " + dev.otectus.mcakingdoms.interaction.Names.lower(dev.otectus.mcakingdoms.interaction.Names.words(goal)) + " at " + dev.otectus.mcakingdoms.interaction.Names.settlement(server, settlement) + " is recorded, but its native declaration is still pending: " + pending.getMessage() + " Retry it from the campaign's apply task."; }
+        catch (IllegalArgumentException | IllegalStateException pending) {
+            return Keyed.text("warfare.mcakingdoms.campaign.declaration_pending_retry",
+                    "Campaign to %s at %s is recorded, but its native declaration is still pending: %s Retry it from the campaign's apply task.",
+                    dev.otectus.mcakingdoms.interaction.Names.lower(dev.otectus.mcakingdoms.interaction.Names.words(goal)),
+                    dev.otectus.mcakingdoms.interaction.Names.settlement(server, settlement),
+                    pending.getMessage());
+        }
         return Keyed.text("warfare.mcakingdoms.campaign.declared", "Campaign to %s at %s: %s. Recruits' own siege detection still decides the battle.", goal, dev.otectus.mcakingdoms.interaction.Names.settlement(server, settlement), data.snapshot().campaigns.get(request).phase());
     }
     public String applyDeclaration(ServerPlayer actor, UUID campaignId) {
@@ -169,11 +188,15 @@ public final class CampaignService implements WarfareApi.Provider {
         accord = accord.sign(side, actor.getUUID()); next.accords.put(accordId, accord); save(next);
         if (accord.phase() == TreatyPhase.SIGNED) for (var signature : accord.signatures().entrySet()) {
             String counterpartKingdom = signature.getKey().equals(accord.first()) ? accord.secondKingdom() : accord.firstKingdom();
-            dev.otectus.mcakingdoms.factions.Consequences.standing(server, signature.getValue(), counterpartKingdom, dev.otectus.mcakingdoms.factions.Consequences.SIGNED_ACCORD, UUID.nameUUIDFromBytes((accordId + ":" + signature.getKey()).getBytes(java.nio.charset.StandardCharsets.UTF_8)), "Signed an accord at " + dev.otectus.mcakingdoms.interaction.Names.settlement(server, accord.settlement()));
+            dev.otectus.mcakingdoms.factions.Consequences.dispatch(server, "mcakingdoms:peace_signed", signature.getValue(), counterpartKingdom, UUID.nameUUIDFromBytes((accordId + ":" + signature.getKey()).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         }
         if (accord.phase() != TreatyPhase.SIGNED) return Keyed.text("warfare.mcakingdoms.campaign.signed", "Signature recorded.");
         try { return applyAccord(actor, accordId); }
-        catch (IllegalArgumentException | IllegalStateException pending) { return "Signature recorded; the accord's native application is still pending: " + pending.getMessage() + " Apply it again once the condition clears."; }
+        catch (IllegalArgumentException | IllegalStateException pending) {
+            return Keyed.text("warfare.mcakingdoms.campaign.accord_pending_retry",
+                    "Signature recorded; the accord's native application is still pending: %s Apply it again once the condition clears.",
+                    pending.getMessage());
+        }
     }
     public String applyAccord(ServerPlayer requester, UUID accordId) {
         actor(requester); var next = data.snapshot(); var accord = next.accords.get(accordId);
@@ -352,6 +375,10 @@ public final class CampaignService implements WarfareApi.Provider {
                     }
                 } catch (IllegalArgumentException unavailable) { /* Native absence suspends operational queries without discarding terms. */ }
             }
+        }
+        long retentionTicks = Math.max(1L, WarfareConfig.get(WarfareConfig.RECORD_RETENTION_DAYS, 30)) * 24_000L;
+        if (next.pruneOldRecords(now(), retentionTicks, 32) > 0) {
+            changed = true;
         }
         if (changed) save(next);
     }

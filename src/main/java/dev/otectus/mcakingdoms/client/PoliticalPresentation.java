@@ -36,14 +36,21 @@ public final class PoliticalPresentation {
 
     public static void notice(PoliticalNoticePacket packet) {
         var mode = PresentationConfig.POLITICAL_NOTICES.get();
-        if (mode == PresentationConfig.Notices.OFF || !SEEN.add(packet.eventId())) return;
+        if (mode == PresentationConfig.Notices.OFF) return;
+        var imp = packet.memorial()
+                ? dev.otectus.mcakingdoms.presentation.NoticeThrottler.Importance.URGENT
+                : dev.otectus.mcakingdoms.presentation.NoticeThrottler.Importance.NOTABLE;
+        if (imp.rank < PresentationConfig.MINIMUM_IMPORTANCE.get().rank) return;
+        if (!SEEN.add(packet.eventId())) return;
         var minecraft = Minecraft.getInstance();
         Component text = InteractionNetwork.component(packet.text());
         minecraft.gui.getChat().addMessage(Component.translatableWithFallback("notice.mcakingdoms.political.line", "[Kingdoms] %s", text));
         if (mode == PresentationConfig.Notices.BANNER) {
             Component title = packet.memorial() ? Component.translatableWithFallback("notice.mcakingdoms.political.memorial_title", "In memory")
                     : Component.translatableWithFallback("notice.mcakingdoms.political.title", "Kingdoms");
-            SystemToast.addOrUpdate(minecraft.getToasts(), SystemToast.SystemToastIds.PERIODIC_NOTIFICATION, title, text);
+            if (!KingdomsPresentationHooks.tryForwardNotice(title.getString(), text.getString())) {
+                SystemToast.addOrUpdate(minecraft.getToasts(), SystemToast.SystemToastIds.PERIODIC_NOTIFICATION, title, text);
+            }
         }
     }
 

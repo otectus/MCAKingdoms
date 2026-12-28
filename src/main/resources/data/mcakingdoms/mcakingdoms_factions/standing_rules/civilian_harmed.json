@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "event": "mcakingdoms:civilian_harmed",
+  "delta": -30,
+  "recipient": "actor",
+  "kingdom": "settlement",
+  "daily_limit": 90,
+  "description": "standing.mcakingdoms.civilian_harmed"
+}

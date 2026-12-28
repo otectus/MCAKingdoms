@@ -310,7 +310,7 @@ public final class TreasuryResolver {
         }
         RealmStore store = RealmStore.get(server);
         if (!store.writable()) {
-            throw new Stores.Refusal("realm.mcakingdoms.store.readonly", "The realm store is read-only: %s", store.diagnostic());
+            throw new Stores.Refusal("realm.mcakingdoms.store.read_only", "The realm store is read-only: %s", store.diagnostic());
         }
         return store.commit(server, "resolve-treasury-quarantine", s -> {
             Polity.Realm realm = s.realms.get(realmId);

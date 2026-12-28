@@ -49,13 +49,28 @@ public final class McaKingdomsConfig {
     public static final ForgeConfigSpec.IntValue DYNASTY_ACCEPTANCE, DYNASTY_MOURNING, DYNASTY_CLAIM_COOLDOWN;
     /** How MCA Capitals and MCA: Kingdoms share kingdoms (C2). */
     public enum CapitalsInterop { PER_KINGDOM, ALL_READ_ONLY }
+    /** Who may vote in resident elections (SPEC-13 / PO-01). */
+    public enum ElectorateScope { REGISTERED, ONLINE }
+    /** How a kingdom without a lawful successor recovers a leader (SPEC-13 / PO-02). */
+    public enum InterregnumRecovery { COUNCIL_THEN_ELECTION, OPERATOR_ONLY }
     /** How deeply conversational governance integrates with MCA: Conversations (0.6.0). */
     public enum ConversationAccess { OFF, READ_ONLY, FULL }
+    public static final ForgeConfigSpec.EnumValue<ElectorateScope> ELECTORATE_SCOPE;
+    public static final ForgeConfigSpec.IntValue ELECTORATE_ACTIVITY_DAYS;
+    public static final ForgeConfigSpec.IntValue OFFER_EXPIRY_TICKS;
+    public static final ForgeConfigSpec.IntValue AGREEMENT_PROPOSAL_TICKS;
+    public static final ForgeConfigSpec.EnumValue<InterregnumRecovery> INTERREGNUM_RECOVERY;
+    public static final ForgeConfigSpec.IntValue INTERREGNUM_GRACE_TICKS;
+    public static final ForgeConfigSpec.ConfigValue<String> DYNASTY_DEFAULT_LAW;
     public static final ForgeConfigSpec.EnumValue<ConversationAccess> CONVERSATION_ACCESS;
     public static final ForgeConfigSpec.BooleanValue APPOINTMENT_OFFERS;
     public static final ForgeConfigSpec.BooleanValue NPC_CLERICAL_DUTIES;
     public static final ForgeConfigSpec.IntValue PUBLIC_CONCERN_INTERVAL;
     public static final ForgeConfigSpec.BooleanValue CIVILIAN_NPC_RESPONSES;
+    public static final ForgeConfigSpec.IntValue STEWARD_REMINDER_TICKS;
+    public static final ForgeConfigSpec.BooleanValue IMMERSION_VILLAGER_FEELINGS;
+    public static final ForgeConfigSpec.DoubleValue IMMERSION_FEELINGS_STRENGTH;
+    public static final ForgeConfigSpec.BooleanValue IMMERSION_MCA_HEARTS_FROM_GOVERNANCE;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -141,6 +156,24 @@ public final class McaKingdomsConfig {
         OFFICE_BADGES = builder
                 .comment("Show public office holders' roles above them to nearby players (each player can hide badges in their settings).")
                 .define("officeBadges", true);
+        ELECTORATE_SCOPE = builder
+                .comment("Who may vote in resident elections: REGISTERED (every active registered resident, default) or ONLINE (only connected residents when voting opens).")
+                .defineEnum("electorateScope", ElectorateScope.REGISTERED);
+        ELECTORATE_ACTIVITY_DAYS = builder
+                .comment("How recently a registered resident must have played (in real days) to be counted as an eligible voter when electorateScope is REGISTERED.")
+                .defineInRange("electorateActivityDays", 14, 1, 365);
+        OFFER_EXPIRY_TICKS = builder
+                .comment("How long office offers, drafts and assignments wait for an answer (72000 = 3 game days).")
+                .defineInRange("offerExpiryTicks", 72_000, 1_200, 2_400_000);
+        AGREEMENT_PROPOSAL_TICKS = builder
+                .comment("How long a proposed agreement between kingdoms stays open (720000 = 30 game days).")
+                .defineInRange("agreementProposalTicks", 720_000, 24_000, 7_200_000);
+        INTERREGNUM_RECOVERY = builder
+                .comment("How a kingdom without a lawful successor finds a new leader: COUNCIL_THEN_ELECTION (survival recovery) or OPERATOR_ONLY.")
+                .defineEnum("interregnumRecovery", InterregnumRecovery.COUNCIL_THEN_ELECTION);
+        INTERREGNUM_GRACE_TICKS = builder
+                .comment("How long the throne stays empty after mourning before automatic interregnum recovery begins (72000 = 3 game days).")
+                .defineInRange("interregnumGraceTicks", 72_000, 0, 2_400_000);
         builder.pop();
         builder.push("civicIdentity");
         CIVIC_EVIDENCE_INTERVAL = builder
@@ -180,10 +213,11 @@ public final class McaKingdomsConfig {
         builder.pop();
         builder.push("dynasty");
         DYNASTY = builder
-                .comment("Dynastic succession and the court. Every government starts with the law Manual only, which changes nothing: until",
-                        "its leader or an operator adopts another law, a vacant leadership waits for officials manually. Off: no",
-                        "law is adopted, no succession case opens or advances and no title is granted or accepted; existing records stay",
-                        "readable, and withdrawing a claim, resigning a title and revoking a title still work.")
+                .comment("Dynastic succession and the court. Newly founded governments start with the law configured in defaultLaw",
+                        "(mcakingdoms:designated_then_lineage by default), while existing governments keep their saved law until",
+                        "their leader or an operator adopts another. Off: no law is adopted, no succession case opens or advances",
+                        "and no title is granted or accepted; existing records stay readable, and withdrawing a claim, resigning",
+                        "a title and revoking a title still work.")
                 .define("enabled", true);
         DYNASTY_ACCEPTANCE = builder
                 .comment("Game ticks a player heir has to accept or decline the crown before the succession waits for review (72000 = three",
@@ -202,6 +236,9 @@ public final class McaKingdomsConfig {
                         "someone renounces or declines, and a succession waits for review. The death or abdication itself is already a",
                         "political notice; the request to an heir or a council is sent either way.")
                 .define("announcements", true);
+        DYNASTY_DEFAULT_LAW = builder
+                .comment("Succession law given to newly founded governments (existing governments keep their saved law). Unknown IDs fall back to mcakingdoms:manual_only.")
+                .define("defaultLaw", "mcakingdoms:designated_then_lineage");
         builder.pop();
         builder.push("development");
         DEVELOPMENT_MODE = builder
@@ -254,8 +291,39 @@ public final class McaKingdomsConfig {
         CIVILIAN_NPC_RESPONSES = builder
                 .comment("Allow governments whose charter opted into the civilian NPC response policy to evaluate incoming recognition and eligible nonmilitary accords.")
                 .define("civilianNpcResponses", true);
+        STEWARD_REMINDER_TICKS = builder
+                .comment("Shortest time in ticks between steward reminders about the same subject (12000 = half a game day).")
+                .defineInRange("stewardReminderTicks", 12_000, 1_200, 168_000);
+        builder.pop();
+        builder.push("immersion");
+        IMMERSION_VILLAGER_FEELINGS = builder
+                .comment("Let villagers' MCA hearts and personalities have a small effect on petitions, NPC elections, court offers and dialogue (read-only; never affects permissions, taxes, punishment or inheritance).")
+                .define("villagerFeelings", true);
+        IMMERSION_FEELINGS_STRENGTH = builder
+                .comment("Multiplier on villager feeling strength (0.0 disables the effect; final modifier is always bounded to ±20).")
+                .defineInRange("feelingsStrength", 1.0, 0.0, 2.0);
+        IMMERSION_MCA_HEARTS_FROM_GOVERNANCE = builder
+                .comment("Opt-in: allow good governance (resolved petitions or rescued residents) to raise a villager's MCA hearts by at most +3 per day. Kingdoms never removes hearts.")
+                .define("mcaHeartsFromGovernance", false);
         builder.pop();
         SPEC = builder.build();
+    }
+
+    private static volatile ConversationAccess conversationAccessOverride;
+
+    /** Effective conversational governance level, honoring transient test overrides without rewriting NightConfig TOML. */
+    public static ConversationAccess conversationAccess() {
+        ConversationAccess override = conversationAccessOverride;
+        if (override != null) return override;
+        try {
+            return SPEC.isLoaded() ? CONVERSATION_ACCESS.get() : ConversationAccess.FULL;
+        } catch (IllegalStateException unloaded) {
+            return ConversationAccess.FULL;
+        }
+    }
+
+    public static void overrideConversationAccessForTests(ConversationAccess value) {
+        conversationAccessOverride = value;
     }
 
     private static boolean validStructureSelector(Object value) {

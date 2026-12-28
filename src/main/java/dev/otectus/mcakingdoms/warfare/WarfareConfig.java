@@ -11,7 +11,7 @@ public final class WarfareConfig {
     public static final ForgeConfigSpec.BooleanValue ENABLED;
     public static final ForgeConfigSpec.BooleanValue MILITARY, CONTRACTS, TARGET_POLICY, WORLD_CONTEXT, PROTECT_CAPITALS, REQUIRE_DEFENDER_ONLINE;
     public static final ForgeConfigSpec.IntValue INTERVAL, BUDGET;
-    public static final ForgeConfigSpec.IntValue NOTICE, CAMPAIGN_DURATION, MOBILIZATION_TICKS, UNIT_BUDGET;
+    public static final ForgeConfigSpec.IntValue NOTICE, CAMPAIGN_DURATION, MOBILIZATION_TICKS, UNIT_BUDGET, RECORD_RETENTION_DAYS;
 
     static {
         var builder = new ForgeConfigSpec.Builder().push("political_warfare");
@@ -40,10 +40,15 @@ public final class WarfareConfig {
         UNIT_BUDGET = builder.comment("Most temporary provider recruits one player may have deployed at the same time.").defineInRange("unitsPerCommander", 16, 1, 64);
         INTERVAL = builder.comment("Ticks between bounded native snapshot reconciliation batches.").defineInRange("reconcileInterval", 100, 20, 1200);
         BUDGET = builder.comment("Settlement control records and campaigns examined per reconciliation batch.").defineInRange("claimsPerBatch", 8, 1, 32);
+        RECORD_RETENTION_DAYS = builder.comment("How long finished Recruits campaigns, accords and unreferenced receipts stay in detail before archiving (in game days).")
+                .defineInRange("recordRetentionDays", 30, 1, 365);
         builder.pop();
 
         Presets.define(builder);
         NativeWarfare.define(builder);
+        Companies.define(builder);
+        Timing.define(builder);
+        Outcomes.define(builder);
         Policy.define(builder);
         Limits.define(builder);
         SPEC = builder.build();
@@ -180,11 +185,18 @@ public final class WarfareConfig {
     }
 
     public static final class NativeWarfare {
+        public enum RealmArmyExecutor {
+            AUTO,
+            NATIVE,
+            REALMS
+        }
+
         public static ForgeConfigSpec.BooleanValue ENABLED;
         public static ForgeConfigSpec.BooleanValue AUTONOMOUS_NPC_WARS;
         public static ForgeConfigSpec.BooleanValue USE_CIVIC_BRIDGE_IF_AVAILABLE;
         public static ForgeConfigSpec.BooleanValue ALLOW_TEMPORARY_FIELDWORKS;
         public static ForgeConfigSpec.IntValue FOUNDING_PROTECTION_DAYS;
+        public static ForgeConfigSpec.EnumValue<RealmArmyExecutor> REALM_ARMIES;
 
         private NativeWarfare() { }
 
@@ -200,6 +212,91 @@ public final class WarfareConfig {
                     .defineInRange("foundingProtectionDays", 3, 0, 30);
             ALLOW_TEMPORARY_FIELDWORKS = b.comment("Allow temporary reversible fieldworks during tactical sieges (strictly journaled and restored on termination).")
                     .define("allowTemporaryFieldworks", true);
+            REALM_ARMIES = b.comment("Which system fights wars started by Living Realms: AUTO uses Native Warfare in fresh worlds and Realms in older worlds, NATIVE forces Native Warfare, REALMS keeps realm armies.")
+                    .defineEnum("realmArmies", RealmArmyExecutor.AUTO);
+            b.pop();
+        }
+    }
+
+    /**
+     * Resolves whether Living Realms settlements delegate field armies to Native Warfare companies
+     * ({@code true}) or keep legacy Living Realms armies ({@code false}) under {@code native_warfare.realmArmies}.
+     */
+    public static boolean usesNativeRealmArmies(net.minecraft.server.MinecraftServer server) {
+        if (!enabled() || !get(NativeWarfare.ENABLED, Boolean.TRUE)) {
+            return false;
+        }
+        NativeWarfare.RealmArmyExecutor mode = get(NativeWarfare.REALM_ARMIES, NativeWarfare.RealmArmyExecutor.AUTO);
+        if (mode == NativeWarfare.RealmArmyExecutor.NATIVE) return true;
+        if (mode == NativeWarfare.RealmArmyExecutor.REALMS) return false;
+        if (server != null && server.isSameThread()) {
+            try {
+                return dev.otectus.mcakingdoms.core.WorldRulesData.get(server).isNativeBaseline();
+            } catch (RuntimeException ignored) {
+                return true;
+            }
+        }
+        return true;
+    }
+
+    public static final class Companies {
+        public static ForgeConfigSpec.IntValue COMPANIES_PER_TOWN;
+        public static ForgeConfigSpec.IntValue MAX_COMPANY_SIZE;
+        public static ForgeConfigSpec.IntValue RAISE_COST_PER_SOLDIER;
+        public static ForgeConfigSpec.IntValue NUTRITION_PER_SOLDIER_DAY;
+        public static ForgeConfigSpec.IntValue RAISE_COOLDOWN_DAYS;
+
+        private Companies() { }
+
+        static void define(ForgeConfigSpec.Builder b) {
+            b.push("warfare_companies");
+            COMPANIES_PER_TOWN = b.comment("Most companies one settlement can keep.").defineInRange("companiesPerTown", 2, 0, 8);
+            MAX_COMPANY_SIZE = b.comment("Largest company that can be raised (existing larger companies remain).").defineInRange("maxCompanySize", 16, 4, 64);
+            RAISE_COST_PER_SOLDIER = b.comment("Cost in service credits (or realm money when Living Realms pays) to equip each new soldier.").defineInRange("raiseCostPerSoldier", 2, 0, 100);
+            NUTRITION_PER_SOLDIER_DAY = b.comment("Food each soldier uses per day on campaign (home duty uses half; 0 turns off hunger for soldiers).").defineInRange("nutritionPerSoldierDay", 6, 0, 20);
+            RAISE_COOLDOWN_DAYS = b.comment("Game days to wait before the same settlement can raise another company (not applied after disbanding without fighting).").defineInRange("raiseCooldownDays", 3, 0, 30);
+            b.pop();
+        }
+    }
+
+    public static final class Timing {
+        public static ForgeConfigSpec.IntValue DEMAND_WINDOW_TICKS;
+        public static ForgeConfigSpec.IntValue NOTICE_TICKS;
+        public static ForgeConfigSpec.IntValue WAR_DURATION_DAYS;
+        public static ForgeConfigSpec.IntValue CEASEFIRE_TICKS;
+        public static ForgeConfigSpec.IntValue TRUCE_DAYS;
+        public static ForgeConfigSpec.IntValue WAR_COOLDOWN_DAYS;
+
+        private Timing() { }
+
+        static void define(ForgeConfigSpec.Builder b) {
+            b.push("warfare_timing");
+            DEMAND_WINDOW_TICKS = b.comment("Ticks to answer a diplomatic demand before it can become a war (Frontier uses half).").defineInRange("demandWindowTicks", 24000, 1200, 168000);
+            NOTICE_TICKS = b.comment("Warning ticks between declaring a Native Warfare war and the first attack.").defineInRange("noticeTicks", 12000, 1200, 168000);
+            WAR_DURATION_DAYS = b.comment("Longest active period of a Native Warfare war in game days.").defineInRange("warDurationDays", 7, 1, 60);
+            CEASEFIRE_TICKS = b.comment("Ticks for both sides to agree terms after fighting stops before default terms apply.").defineInRange("ceasefireTicks", 12000, 1200, 168000);
+            TRUCE_DAYS = b.comment("Peace period in game days after a war concludes.").defineInRange("truceDays", 3, 1, 60);
+            WAR_COOLDOWN_DAYS = b.comment("Minimum game days before the same NPC power can start another war (adjusted by preset).").defineInRange("warCooldownDays", 10, 0, 200);
+            b.pop();
+        }
+    }
+
+    public static final class Outcomes {
+        public enum AnnexationRule {
+            NEVER,
+            TREATY,
+            OCCUPATION
+        }
+
+        public static ForgeConfigSpec.IntValue OCCUPATION_DAYS;
+        public static ForgeConfigSpec.EnumValue<AnnexationRule> ANNEXATION;
+
+        private Outcomes() { }
+
+        static void define(ForgeConfigSpec.Builder b) {
+            b.push("warfare_outcomes");
+            OCCUPATION_DAYS = b.comment("Longest time in game days a captured settlement can be occupied (shared by Native Warfare and Living Realms).").defineInRange("occupationDays", 5, 1, 60);
+            ANNEXATION = b.comment("How land can change hands: NEVER, by signed TREATY, or after completed OCCUPATION (capital and offline protections always win).").defineEnum("annexation", AnnexationRule.TREATY);
             b.pop();
         }
     }
@@ -245,6 +342,7 @@ public final class WarfareConfig {
         public static ForgeConfigSpec.IntValue PROFESSIONAL_POOL_PER_TOWN;
         public static ForgeConfigSpec.IntValue CIVILIAN_FLOOR_RESERVE;
         public static ForgeConfigSpec.IntValue MAX_PACKET_RATE_PER_SEC;
+        public static ForgeConfigSpec.IntValue MAX_CONCURRENT_NPC_WARS;
 
         private Limits() { }
 
@@ -256,6 +354,7 @@ public final class WarfareConfig {
             PROFESSIONAL_POOL_PER_TOWN = b.comment("Cap on native standing-garrison professionals per settled town.").defineInRange("professionalPoolPerTown", 24, 0, 128);
             CIVILIAN_FLOOR_RESERVE = b.comment("Minimum adult residents retained for civilian life when levying or recruiting.").defineInRange("civilianFloorReserve", 4, 0, 64);
             MAX_PACKET_RATE_PER_SEC = b.comment("Maximum War Room / Field Command packets processed per player per second.").defineInRange("maxPacketRatePerSec", 10, 1, 60);
+            MAX_CONCURRENT_NPC_WARS = b.comment("Most NPC-started Native Warfare wars running at once (0 stops new NPC-started wars).").defineInRange("maxConcurrentNpcWars", 3, 0, 32);
             b.pop();
         }
 

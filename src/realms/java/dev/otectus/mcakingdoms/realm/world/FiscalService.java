@@ -52,7 +52,7 @@ public final class FiscalService {
                     for (Assessment a : cut) Fiscal.notice(s, t.player, t.realm, "realm.mcakingdoms.notice.bill", a.id, Long.toString(a.principal), Long.toString(a.dueAt / RealmState.DAY + 1));
                     if (!cut.isEmpty()) fx.changed();
                 }
-                autopay(s, t, fx);
+                autopay(server, s, t, fx);
             }
             s.cursors.put("fiscal.taxpayer", (cursor + budget) % Math.max(1, payers.size()));
         }
@@ -69,8 +69,24 @@ public final class FiscalService {
         deliverNotices(server, s, fx);
     }
 
+    /** Whether this taxpayer currently has no open tax case at or beyond DELINQUENT (SPEC-14). */
+    public static boolean isOnTime(RealmState s, Taxpayer t) {
+        if (s == null || t == null) return false;
+        for (Case c : s.cases.values()) {
+            if (t.id.equals(c.taxpayer) && c.stage != Stage.RESOLVED && c.stage.ordinal() >= Stage.DELINQUENT.ordinal()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Autopay: draws only from the taxpayer's registered purse, only up to its per-period cap, oldest debt first. */
-    static void autopay(RealmState s, Taxpayer t, Effects fx) {
+    public static void autopay(RealmState s, Taxpayer t, Effects fx) {
+        autopay(null, s, t, fx);
+    }
+
+    /** Autopay with optional server for data-driven standing dispatches (SPEC-14). */
+    public static void autopay(MinecraftServer server, RealmState s, Taxpayer t, Effects fx) {
         if (t.purse == null || t.autopayCap <= 0 || FiscalHoldService.isHeld(s, t.id)) return;
         Economy.Store purse = s.stores.get(t.purse);
         Economy.Store treasury = RealmService.treasury(s, t.realm).orElse(null);
@@ -80,6 +96,7 @@ public final class FiscalService {
         Ordinance o = Fiscal.inForce(s, t.realm, s.clock).orElse(null);
         if (o == null) return;
         long period = Fiscal.periodIndex(t, o, s.clock);
+        pruneAutopayCursors(s, t.id, period);
         String key = "autopay|" + t.id + "|" + period;
         long used = s.cursors.getOrDefault(key, 0L);
         Currency currency = s.currencyOf(t.realm);
@@ -88,15 +105,49 @@ public final class FiscalService {
         try {
             Stores.pay(purse, treasury, amount, currency, null);
         } catch (Stores.Refusal blocked) {
+            // SPEC-21 / LR-18: send one legal notice per period when autopay cannot find exact change.
+            String failKey = "autopay_no_change|" + t.id + "|" + period;
+            if (!s.cursors.containsKey(failKey)) {
+                s.cursors.put(failKey, 1L);
+                Polity.Realm realmRec = s.realms.get(t.realm);
+                String realmName = (realmRec != null && realmRec.name != null && !realmRec.name.isBlank()) ? realmRec.name : "this realm";
+                Fiscal.notice(s, t.player, t.realm, "realm.mcakingdoms.notice.autopay_no_change",
+                        RealmState.stableId(failKey, "notice"), realmName);
+                fx.changed();
+            }
             return; // no exact change: the bill waits; nothing is rounded
         }
+        boolean onTime = isOnTime(s, t);
         UUID op = RealmState.stableId(key, Long.toString(used));
         var payment = Fiscal.pay(s, t, amount, PaymentSource.AUTOPAY, op, null);
         s.record(t.realm, Economy.LedgerKind.TAX, "purse:" + t.player, "treasury", List.of(), amount, currency.id, payment.id, "tax autopay");
         s.cursors.put(key, used + amount);
         Fiscal.notice(s, t.player, t.realm, "realm.mcakingdoms.notice.autopaid", payment.id, Long.toString(amount));
         afterPayment(s, t);
+        if (onTime && server != null && t.player != null) {
+            dev.otectus.mcakingdoms.factions.Consequences.dispatch(
+                    server, "mcakingdoms:tax_paid_on_time", t.player, RealmService.kingdomIdOf(s, t.realm), payment.id);
+        }
         fx.changed();
+    }
+
+    /** Removes {@code autopay|} and {@code autopay_no_change|} cursors two periods after their period ends (SPEC-21 / LR-18). */
+    public static void pruneAutopayCursors(RealmState s, UUID taxpayerId, long currentPeriod) {
+        if (s == null || taxpayerId == null) return;
+        long keepMin = currentPeriod - 2L;
+        String payPrefix = "autopay|" + taxpayerId + "|";
+        String failPrefix = "autopay_no_change|" + taxpayerId + "|";
+        s.cursors.keySet().removeIf(k -> {
+            String suffix;
+            if (k.startsWith(payPrefix)) suffix = k.substring(payPrefix.length());
+            else if (k.startsWith(failPrefix)) suffix = k.substring(failPrefix.length());
+            else return false;
+            try {
+                return Long.parseLong(suffix) < keepMin;
+            } catch (NumberFormatException ignored) {
+                return false;
+            }
+        });
     }
 
     /** After any payment: a case with nothing owed resolves, revoking warrants and restoring status. */
@@ -139,6 +190,15 @@ public final class FiscalService {
                 var realm = s.realms.get(c.realm);
                 int generosity = realm == null ? 50 : realm.traits.generosity;
                 long adjusted = Fiscal.decide(s, c, ap, generosity, "magistrate");
+                if (ap.status == AppealStatus.UPHELD || ap.status == AppealStatus.ADJUSTED) {
+                    boolean wasDetained = s.custody.values().stream()
+                            .anyMatch(k -> c.id.equals(k.caseId) && (k.status == Justice.CustodyStatus.DETAINED || k.endedAt >= 0));
+                    if (wasDetained && realm != null && realm.capital != null) {
+                        var life = s.life.get(realm.capital);
+                        if (life != null) PopulationService.raise(s, life, Society.GrievanceKind.UNJUST_DETENTION, 10, "appeal:" + ap.id);
+                        PopulationService.adjustLegitimacyOnce(s, realm.id, "unjust_detention:" + ap.id, -3);
+                    }
+                }
                 Fiscal.notice(s, c.player, c.realm, "realm.mcakingdoms.notice.appeal_" + ap.status.name().toLowerCase(Locale.ROOT), ap.id, Long.toString(adjusted));
                 if (fx != null) fx.changed();
             }
@@ -166,7 +226,9 @@ public final class FiscalService {
             }
         }
         Fiscal.checkInstallment(s, c);
-        Stage reached = Fiscal.stage(s, c, s.clock);
+        Ordinance liveOrd = Fiscal.inForce(s, c.realm, s.clock).orElse(null);
+        LawPolicy.Effective law = LawPolicy.effective(liveOrd);
+        Stage reached = Fiscal.stage(s, c, s.clock, law.seizure(), law.arrest(), law.outlawry());
         if (reached == Stage.RESOLVED) {
             resolve(s, c, "settled");
             if (fx != null) fx.changed();
@@ -187,7 +249,7 @@ public final class FiscalService {
                 fx.changed();
                 return;
             }
-            if (c.stage.ordinal() >= Stage.ARREST_ELIGIBLE.ordinal()) {
+            if (c.stage.ordinal() >= Stage.ARREST_ELIGIBLE.ordinal() && law.arrest()) {
                 boolean renewArrest = false;
                 for (UUID wId : c.warrants) {
                     Warrant w = s.warrants.get(wId);
@@ -225,20 +287,31 @@ public final class FiscalService {
         switch (next) {
             case DUE -> { }
             case GRACE -> Fiscal.notice(s, c.player, c.realm, "realm.mcakingdoms.notice.grace", c.id, Long.toString(owed));
-            case DELINQUENT -> Fiscal.notice(s, c.player, c.realm, "realm.mcakingdoms.notice.delinquent", c.id, Long.toString(owed));
+            case DELINQUENT -> {
+                Fiscal.notice(s, c.player, c.realm, "realm.mcakingdoms.notice.delinquent", c.id, Long.toString(owed));
+                if (server != null && c.player != null) {
+                    dev.otectus.mcakingdoms.factions.Consequences.dispatch(
+                            server, "mcakingdoms:tax_default", c.player, RealmService.kingdomIdOf(s, c.realm),
+                            RealmState.stableId("tax_default", c.id.toString()));
+                }
+            }
             case COLLECTION_AUTHORIZED -> Fiscal.notice(s, c.player, c.realm, "realm.mcakingdoms.notice.collection", c.id, Long.toString(owed));
             case SEIZURE -> {
-                Warrant w = warrant(s, c, WarrantKind.SEIZURE, owed);
-                Fiscal.notice(s, c.player, c.realm, "realm.mcakingdoms.notice.seizure_warrant", w.id, Long.toString(owed));
-                seize(s, c, w);
+                if (law.seizure()) {
+                    Warrant w = warrant(s, c, WarrantKind.SEIZURE, owed);
+                    Fiscal.notice(s, c.player, c.realm, "realm.mcakingdoms.notice.seizure_warrant", w.id, Long.toString(owed));
+                    seize(s, c, w);
+                }
             }
             case ARREST_ELIGIBLE -> {
-                Warrant w = warrant(s, c, WarrantKind.ARREST, owed);
-                CrimeEnforcement.adopt(s, w);
-                Fiscal.notice(s, c.player, c.realm, "realm.mcakingdoms.notice.arrest_warrant", w.id, Long.toString(owed));
+                if (law.arrest()) {
+                    Warrant w = warrant(s, c, WarrantKind.ARREST, owed);
+                    CrimeEnforcement.adopt(s, w);
+                    Fiscal.notice(s, c.player, c.realm, "realm.mcakingdoms.notice.arrest_warrant", w.id, Long.toString(owed));
+                }
             }
             case OUTLAW -> {
-                if (!JusticeService.outlaw(s, c.player, c.realm)) {
+                if (law.outlawry() && !JusticeService.outlaw(s, c.player, c.realm)) {
                     Outlaw o = new Outlaw();
                     o.id = UUID.randomUUID();
                     o.player = c.player;
@@ -268,7 +341,8 @@ public final class FiscalService {
             var p = realm.court.officials.get(role);
             if (p != null && free(s, p.id)) return Optional.of(p.name);
         }
-        if (realm.court.ruler != null && free(s, realm.court.ruler.id)) return Optional.of(realm.court.ruler.name);
+        var liveRuler = RealmService.ruler(server, realm).orElse(null);
+        if (liveRuler != null && free(s, liveRuler.id)) return Optional.of(liveRuler.name);
         if (realm.court.regent != null && free(s, realm.court.regent.id)) return Optional.of(realm.court.regent.name);
         return Optional.empty();
     }
@@ -401,21 +475,45 @@ public final class FiscalService {
         SEEN_AMBIENT.clear();
     }
 
+    static boolean isLegalNotice(Notice n) {
+        return n == null || n.noticeClass == null || n.noticeClass.isEmpty() || "LEGAL".equalsIgnoreCase(n.noticeClass);
+    }
+
     static void deliverNotices(MinecraftServer server, RealmState s, Effects fx) {
         if (server == null) return;
         for (Notice n : s.notices.values()) {
             if (n.delivered) continue;
             ServerPlayer player = server.getPlayerList().getPlayer(n.player);
             if (player == null) continue;
+            boolean legal = isLegalNotice(n);
             n.delivered = true;
             n.deliveredAt = s.clock;
-            n.channel = "chat";
+            n.channel = legal ? "legal" : "chat";
             fx.changed();
+            String openTask = (n.key != null && n.key.contains("trade_offer")) ? "realm.answer_trade" : "taxes.status";
             Component text = notice(s, n).copy().append(" ")
                     .append(dev.otectus.mcakingdoms.interaction.InteractionNetwork.openLink(
                             Component.translatableWithFallback("interaction.mcakingdoms.chat.open", "[Open]"),
-                            "taxes.status"));
-            fx.later(srv -> { var p = srv.getPlayerList().getPlayer(n.player); if (p != null) dev.otectus.mcakingdoms.network.NetworkHandler.sendAmbientNotice(p, text); });
+                            openTask));
+            UUID playerId = n.player;
+            if (legal) {
+                // SPEC-04 / LR-02: legal notices bypass ambient filters and always arrive as a direct system message.
+                fx.later(srv -> { var p = srv.getPlayerList().getPlayer(playerId); if (p != null) p.sendSystemMessage(text); });
+            } else {
+                fx.later(srv -> { var p = srv.getPlayerList().getPlayer(playerId); if (p != null) dev.otectus.mcakingdoms.network.NetworkHandler.sendAmbientNotice(p, text); });
+            }
+        }
+        // Keep delivered Journal records for 30 simulated days (SPEC-04).
+        long cutoff = s.clock - 30L * RealmState.DAY;
+        if (cutoff > 0) {
+            int pruned = 0;
+            for (var it = s.notices.values().iterator(); it.hasNext() && pruned < 32; ) {
+                Notice n = it.next();
+                if (!n.delivered || n.deliveredAt < 0 || n.deliveredAt >= cutoff) continue;
+                it.remove();
+                pruned++;
+                fx.changed();
+            }
         }
         if (!RealmConfig.get(RealmConfig.AMBIENT_NOTICES, true) || s.news.isEmpty()) return;
         long cooldown = RealmConfig.get(RealmConfig.NOTICE_SECONDS, 30) * 20L;
@@ -464,20 +562,112 @@ public final class FiscalService {
                 .append(Component.translatableWithFallback(n.key, n.key, args.toArray()).copy().withStyle(ChatFormatting.WHITE));
     }
 
-    /** On login: a short digest of everything served while the player was away (the deadlines did not wait). */
+    /** On login: builds one readable summary of everything served while away (SPEC-04 / LR-02). */
     public static List<Component> digest(MinecraftServer server, ServerPlayer player) {
         RealmState s = RealmService.state(server);
-        List<Component> out = new ArrayList<>();
-        int unread = 0;
-        for (Notice n : s.notices.values()) if (player.getUUID().equals(n.player) && !n.delivered) unread++;
-        if (unread > 0) out.add(Component.translatableWithFallback("realm.mcakingdoms.notice.digest",
-                "While you were away, %s realm notices were served. Their deadlines ran on the simulation clock. Open Kingdom Hub › My taxes and obligations.", unread)
+        List<Notice> unread = unreadNoticesFor(s, player.getUUID());
+        if (unread.isEmpty()) return List.of();
+        return List.of(formatLoginDigest(s, player.getUUID(), unread));
+    }
+
+    /**
+     * Sends one consolidated login digest directly (bypassing ambient filters) and marks the included
+     * notices delivered only after sending, so the scheduler does not re-send each one individually (SPEC-04 / LR-02).
+     */
+    public static void deliverLoginDigest(MinecraftServer server, ServerPlayer player) {
+        if (server == null || player == null) return;
+        RealmStore store = RealmService.store(server);
+        if (!store.writable()) return;
+        RealmState s = store.read();
+        List<Notice> unread = unreadNoticesFor(s, player.getUUID());
+        if (unread.isEmpty()) return;
+        Component summary = formatLoginDigest(s, player.getUUID(), unread);
+        List<UUID> included = unread.stream().map(n -> n.id).toList();
+        player.sendSystemMessage(summary);
+        store.commit(server, "login-digest", st -> {
+            for (UUID id : included) {
+                Notice n = st.notices.get(id);
+                if (n != null && !n.delivered) {
+                    n.delivered = true;
+                    n.deliveredAt = st.clock;
+                    n.channel = "digest";
+                }
+            }
+            return null;
+        });
+    }
+
+    private static List<Notice> unreadNoticesFor(RealmState s, UUID playerId) {
+        List<Notice> out = new ArrayList<>();
+        for (Notice n : s.notices.values()) {
+            if (playerId.equals(n.player) && !n.delivered) out.add(n);
+        }
+        return out;
+    }
+
+    static Component formatLoginDigest(RealmState s, UUID playerId, List<Notice> unread) {
+        int bills = 0;
+        int warrants = 0;
+        long nearestDue = Long.MAX_VALUE;
+        long owedTotal = 0L;
+        String unit = "";
+        String realmName = "";
+        Set<String> currencies = new LinkedHashSet<>();
+        for (Notice n : unread) {
+            if (realmName.isEmpty() && n.realm != null) {
+                var r = s.realms.get(n.realm);
+                if (r != null) realmName = r.name;
+            }
+            if (n.key != null && (n.key.contains("bill") || n.key.contains("fine") || n.key.contains("grace") || n.key.contains("delinquent"))) {
+                bills++;
+            }
+            if (n.key != null && (n.key.contains("warrant") || n.key.contains("detained") || n.key.contains("outlaw"))) {
+                warrants++;
+            }
+        }
+        for (Taxpayer t : s.taxpayers.values()) {
+            if (!playerId.equals(t.player)) continue;
+            long owed = Fiscal.outstanding(s, t);
+            if (owed <= 0) continue;
+            Currency cur = s.currencyOf(t.realm);
+            currencies.add(cur.id);
+            if (unit.isEmpty()) unit = cur.unit;
+            if (currencies.size() == 1) owedTotal = Math.addExact(owedTotal, owed);
+            if (realmName.isEmpty()) {
+                var r = s.realms.get(t.realm);
+                if (r != null) realmName = r.name;
+            }
+        }
+        for (Assessment a : s.assessments.values()) {
+            Taxpayer t = s.taxpayers.get(a.taxpayer);
+            if (t == null || !playerId.equals(t.player) || a.outstanding() <= 0 || a.status == AssessmentStatus.WAIVED) continue;
+            if (a.dueAt >= s.clock && a.dueAt < nearestDue) nearestDue = a.dueAt;
+        }
+        Component link = dev.otectus.mcakingdoms.interaction.InteractionNetwork.openLink(
+                Component.translatableWithFallback("realm.mcakingdoms.notice.read_and_pay", "[Read and pay]"),
+                "taxes.status");
+        if (bills > 0 && owedTotal > 0 && currencies.size() == 1) {
+            Component duePart = nearestDue < Long.MAX_VALUE
+                    ? Component.translatableWithFallback("realm.mcakingdoms.notice.digest_due", " The next is due in %s.",
+                            dev.otectus.mcakingdoms.interaction.Names.durationText(Math.max(0L, nearestDue - s.clock)))
+                    : Component.empty();
+            Component warrantPart = warrants > 0
+                    ? Component.translatableWithFallback("realm.mcakingdoms.notice.digest_warrants", " %s warrant or detention notice(s).", warrants)
+                    : Component.empty();
+            return Component.translatableWithFallback("realm.mcakingdoms.notice.digest_bills",
+                    "While you were away: %s tax notice(s) from %s, %s %s owed.",
+                    bills, realmName.isEmpty() ? "?" : realmName, owedTotal, unit)
+                    .copy().withStyle(ChatFormatting.GOLD)
+                    .append(duePart.copy().withStyle(ChatFormatting.WHITE))
+                    .append(warrantPart.copy().withStyle(ChatFormatting.RED))
+                    .append(" ")
+                    .append(link);
+        }
+        return Component.translatableWithFallback("realm.mcakingdoms.notice.digest",
+                "While you were away, %s realm notices were served. Their deadlines ran on the simulation clock. Open Kingdom Hub › My taxes and obligations.", unread.size())
                 .copy().withStyle(ChatFormatting.GOLD)
                 .append(" ")
-                .append(dev.otectus.mcakingdoms.interaction.InteractionNetwork.openLink(
-                        Component.translatableWithFallback("interaction.mcakingdoms.chat.open", "[Open]"),
-                        "taxes.status")));
-        return out;
+                .append(link);
     }
 
     // ---- registration -------------------------------------------------------------------------------------------------
@@ -802,7 +992,8 @@ public final class FiscalService {
         long netOwed = Math.max(0L, Fiscal.outstanding(pre, t) - Fiscal.pendingTaxPayment(pre, t.id));
         if (t.closedAt >= 0 && amount > netOwed) {
             throw new Stores.Refusal("realm.mcakingdoms.fiscal.closed_overpay",
-                    "This account is closed; you may pay at most the remaining balance (%s).", netOwed);
+                    "This account is closed; you may pay at most the remaining balance (%s %s).",
+                    netOwed, RealmText.currencyUnit(pre.currencyOf(t.realm)));
         }
         if (!allowPrepayment && Fiscal.pendingTaxPayment(pre, t.id) > 0 && amount > netOwed) {
             throw new Stores.Refusal("realm.mcakingdoms.fiscal.payment_pending",

@@ -138,6 +138,15 @@ public final class WorkerJobs {
             throw refuse("realm.mcakingdoms.workers.storage_outside", "The storage area must be in the same settlement.");
         var realm = RealmService.realmOf(server, settlement.id()).orElseThrow(() -> refuse("realm.mcakingdoms.store.unenrolled", "This settlement is not enrolled in a realm yet."));
         RealmService.requireAt(server, realm.id, settlement.id(), player, Polity.Power.STORE_MANAGE);
+        // Section 9.3: gatherer work areas must pass HarvestGuard so Villager Workers cannot clear player builds or homes.
+        if (chain.site() != null && !chain.site().takesNoBlocks()) {
+            RealmState live = RealmService.state(server);
+            HarvestGuard.Verdict verdict = HarvestGuard.check(level, live, settlement, chain.site(), area.origin());
+            if (verdict != HarvestGuard.Verdict.ALLOWED) {
+                throw refuse("realm.mcakingdoms.workers.area_protected",
+                        "That work area cannot be assigned because its location is protected (%s).", verdict.name().toLowerCase(Locale.ROOT));
+            }
+        }
         UUID previous = worker.assignedArea();
         WorkerJob job = RealmService.store(server).commit(server, "worker-assign", s -> {
             for (WorkerJob j : s.workerJobs.values())

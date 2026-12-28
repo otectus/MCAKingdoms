@@ -166,7 +166,8 @@ public final class EventGate {
     private static boolean isOrphanedOrNativeSiege(RealmState s, MajorEvent e) {
         if ("recruits_campaign".equals(e.refKind)) return true;
         boolean armyRef = s.armies.values().stream().anyMatch(a -> e.id.equals(a.event) && a.status != ArmyStatus.DISBANDED);
-        boolean uprisingRef = s.uprisings.values().stream().anyMatch(u -> e.id.equals(u.event) && !"RESOLVED".equals(u.status) && !"CONCEDED".equals(u.status));
+        boolean uprisingRef = s.uprisings.values().stream().anyMatch(u -> e.id.equals(u.event)
+                && !"RESOLVED".equals(u.status) && !"CONCEDED".equals(u.status) && !"ENDED".equals(u.status));
         boolean missionRef = s.missions.values().stream().anyMatch(m -> e.id.equals(m.event) && m.stage.ordinal() < MissionStage.RESOLVED.ordinal());
         return !armyRef && !uprisingRef && !missionRef;
     }
@@ -197,7 +198,7 @@ public final class EventGate {
 
     /** Holds the event's area loaded (bounded) so it continues after the admitting player leaves. */
     public static void hold(MinecraftServer server, MajorEvent e) {
-        if (e == null || e.status != EventStatus.ADMITTED) return;
+        if (e == null || e.status != EventStatus.ADMITTED || !e.ticketHeld) return;
         ServerLevel level = TravelService.level(server, e.dimension);
         if (level == null) return;
         ChunkPos chunk = new ChunkPos(BlockPos.of(e.center));
@@ -210,11 +211,22 @@ public final class EventGate {
         if (level == null) return;
         ChunkPos chunk = new ChunkPos(BlockPos.of(e.center));
         level.getChunkSource().removeRegionTicket(TICKET, chunk, Math.max(1, e.radius / 16), chunk);
+        try {
+            RealmState s = RealmService.state(server);
+            for (MajorEvent other : s.events.values()) {
+                if (!Objects.equals(e.id, other.id) && other.status == EventStatus.ADMITTED
+                        && other.ticketHeld && Objects.equals(e.dimension, other.dimension)) {
+                    hold(server, other);
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // RealmStore unavailable during teardown.
+        }
     }
 
-    /** After a restart, admitted events resume where they stood (no stopped-server catch-up, no re-admission). */
+    /** After a restart, admitted events whose ticket had not yet expired resume holding their area. */
     public static void resume(MinecraftServer server, RealmState s) {
-        for (MajorEvent e : s.events.values()) if (e.status == EventStatus.ADMITTED) hold(server, e);
+        for (MajorEvent e : s.events.values()) if (e.status == EventStatus.ADMITTED && e.ticketHeld) hold(server, e);
     }
 
     /** Ends an admitted event with one committed outcome and lets its area unload. */

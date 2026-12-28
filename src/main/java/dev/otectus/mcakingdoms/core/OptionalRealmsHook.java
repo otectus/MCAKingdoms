@@ -90,6 +90,11 @@ public interface OptionalRealmsHook {
         return new PlayerRealmContext(false, false, false, 0, 0L);
     }
 
+    /** Routes a new warfare petition to the settlement's Living Realm petition desk when active (NW-11 / SPEC-16). */
+    default Optional<UUID> routeWarfarePetitionToRealm(MinecraftServer server, ServerPlayer petitioner, UUID settlementId, String kind) {
+        return Optional.empty();
+    }
+
     /** Urgent or active tax bill summary owned by the player for Hub/Journal prioritization. */
     record BillSummary(
             UUID assessmentId,
@@ -319,6 +324,140 @@ public interface OptionalRealmsHook {
 
     default int onRealmsReattached(MinecraftServer server) {
         return 0;
+    }
+
+    /** Syncs a Native Warfare territorial cession into Living Realms sovereignty when the module is active. */
+    default void onWarfareSettlementCeded(MinecraftServer server, UUID settlementId, UUID winnerPolityId) { }
+
+    /** Transfers treaty reparations between two Living Realms treasuries (best-effort up to available coins). */
+    default long transferWarfareReparations(MinecraftServer server, UUID payerPolityId, UUID payeePolityId, long amount) {
+        return 0L;
+    }
+
+    /** Current Living Realms field harvesting mode for Section 6.9 health warnings. */
+    default String productionFieldMode() {
+        return "VILLAGE";
+    }
+
+    /** Production safety and worksite health report for {@code /kingdoms health production} (Section 8.9). */
+    default List<net.minecraft.network.chat.Component> productionHealth(MinecraftServer server) {
+        return List.of(net.minecraft.network.chat.Component.translatableWithFallback(
+                "facts.mcakingdoms.health.production_disabled",
+                "Living Realms production is not installed or active on this server."));
+    }
+
+    /** Reconciles Living Realms courts and sovereign authority against live MCA Capitals records and cleans stale NPC rulers. */
+    default int reconcileCapitals(MinecraftServer server) {
+        return 0;
+    }
+
+    /** Result of an administrative Living Realms mutation (never exposes {@code realm.*} types to core). */
+    record AdminRealmOutcome(boolean ok, String detail) {
+        public static AdminRealmOutcome unavailable() {
+            return new AdminRealmOutcome(false, "Living Realms is not installed or active on this server.");
+        }
+    }
+
+    /** Read-only summary of one settlement's Living Realms governance state for {@code /kingdoms admin inspect}. */
+    record AdminRealmInspection(
+            boolean present,
+            UUID realmId,
+            String realmName,
+            String origin,
+            UUID capitalSettlement,
+            int settlementCount,
+            String legacyKingdom,
+            UUID rulerId,
+            String rulerName,
+            boolean rulerIsPlayer,
+            UUID capitalsCapitalId,
+            boolean capitalsSynced,
+            boolean rulerPinned,
+            boolean ignoreCapitals,
+            String overrideOperator,
+            String overrideReason,
+            Map<String, String> officials) {
+        public static AdminRealmInspection absent() {
+            return new AdminRealmInspection(false, null, "", "", null, 0, "", null, "", false, null, false,
+                    false, false, "", "", Map.of());
+        }
+    }
+
+    default AdminRealmInspection adminInspectSettlement(MinecraftServer server, UUID settlementId) {
+        return AdminRealmInspection.absent();
+    }
+
+    default AdminRealmOutcome adminClaimSettlement(MinecraftServer server, UUID settlementId, String kingdomId,
+                                                   UUID sovereignId, String sovereignName, boolean sovereignIsPlayer,
+                                                   boolean pinOverride, UUID operatorId, String operatorName, String reason) {
+        return AdminRealmOutcome.unavailable();
+    }
+
+    default AdminRealmOutcome adminReleaseSettlement(MinecraftServer server, UUID settlementId,
+                                                     UUID operatorId, String operatorName, String reason) {
+        return AdminRealmOutcome.unavailable();
+    }
+
+    default AdminRealmOutcome adminTransferSettlement(MinecraftServer server, UUID settlementId, String targetKingdomId,
+                                                      UUID operatorId, String operatorName, String reason) {
+        return AdminRealmOutcome.unavailable();
+    }
+
+    default AdminRealmOutcome adminSetRuler(MinecraftServer server, UUID settlementId, String kingdomId,
+                                            UUID rulerId, String rulerName, boolean isPlayer, boolean pinOverride,
+                                            UUID operatorId, String operatorName, String reason) {
+        return AdminRealmOutcome.unavailable();
+    }
+
+    default AdminRealmOutcome adminRemoveRuler(MinecraftServer server, UUID settlementId, String kingdomId,
+                                               boolean pinOverride, UUID operatorId, String operatorName, String reason) {
+        return AdminRealmOutcome.unavailable();
+    }
+
+    default AdminRealmOutcome adminAssignRealmRole(MinecraftServer server, UUID settlementId, String roleName,
+                                                   UUID personId, String personName, boolean isPlayer,
+                                                   UUID operatorId, String operatorName) {
+        return AdminRealmOutcome.unavailable();
+    }
+
+    default AdminRealmOutcome adminRemoveRealmRole(MinecraftServer server, UUID settlementId, String roleName,
+                                                   UUID operatorId, String operatorName) {
+        return AdminRealmOutcome.unavailable();
+    }
+
+    default AdminRealmOutcome adminSetOverride(MinecraftServer server, UUID settlementId, String kingdomId,
+                                               boolean ignoreCapitals, boolean pinRuler,
+                                               UUID operatorId, String operatorName, String reason) {
+        return AdminRealmOutcome.unavailable();
+    }
+
+    default AdminRealmOutcome adminClearOverride(MinecraftServer server, UUID settlementId, String kingdomId) {
+        return AdminRealmOutcome.unavailable();
+    }
+
+    default AdminRealmOutcome adminDissolveLegacyRealm(MinecraftServer server, String kingdomId,
+                                                       UUID operatorId, String operatorName, String reason) {
+        return AdminRealmOutcome.unavailable();
+    }
+
+    default AdminRealmOutcome adminSyncLegacyRealm(MinecraftServer server, String kingdomId) {
+        return AdminRealmOutcome.unavailable();
+    }
+
+    default List<String> adminCollectConflicts(MinecraftServer server) {
+        return List.of();
+    }
+
+    default List<String> adminListOverrides(MinecraftServer server) {
+        return List.of();
+    }
+
+    default int adminRepairAll(MinecraftServer server) {
+        return 0;
+    }
+
+    default long authorityRevision(MinecraftServer server) {
+        return 0L;
     }
 
     final class Loader {

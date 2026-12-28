@@ -33,8 +33,16 @@ public final class Names {
         for(var level:server.getAllLevels()){var entity=level.getEntity(id);if(entity!=null)return ActionRegistry.tr("interaction.mcakingdoms.unit.named","%s (#%s)",entity.getName(),tag);}
         return ActionRegistry.tr("interaction.mcakingdoms.unit.unloaded","an unloaded recruit (#%s)",tag);
     }
-    /** A player by name when known, otherwise a loaded entity's name. */
-    public static String person(MinecraftServer server,UUID id){var player=server.getPlayerList().getPlayer(id);if(player!=null)return player.getGameProfile().getName();for(var level:server.getAllLevels()){var entity=level.getEntity(id);if(entity!=null)return entity.getName().getString();}return player(server,id);}
+    /** A player by name when known, otherwise a loaded entity's name; avoids mislabeling unloaded NPCs as offline players. */
+    public static String person(MinecraftServer server,UUID id){
+        if(id==null)return "nobody";
+        var player=server.getPlayerList().getPlayer(id);
+        if(player!=null)return player.getGameProfile().getName();
+        for(var level:server.getAllLevels()){var entity=level.getEntity(id);if(entity!=null)return entity.getName().getString();}
+        var cache=server.getProfileCache();
+        if(cache!=null){var cached=cache.get(id).map(com.mojang.authlib.GameProfile::getName).orElse("");if(!cached.isBlank())return cached;}
+        return dev.otectus.mcakingdoms.compat.capitals.CapitalsBridge.isKnownPlayer(server,id)?"an offline player":"an absent resident";
+    }
     public static String words(Object value){return value instanceof Enum<?> e?ActionRegistry.words(e.name()):value==null?"":ActionRegistry.words(String.valueOf(value));}
     /** Approximate wall-clock reading of a tick count ("about 2 hours"). */
     public static String duration(long ticks){

@@ -243,6 +243,9 @@ public final class McaBlueprintRankService {
     public static boolean handleForgeSaveVillage(Object msg, ServerPlayer player) {
         if (player == null || msg == null || !IntegrationConfig.McaBlueprint.enabled()) return false;
         if (!McaAccess.ruleAuthAvailable()) return false;
+        if (!allowBlueprintSave(McaAccess.canUseBlueprint(player), () -> handleForgeGetVillage(player))) {
+            return true;
+        }
 
         // Per-field SaveVillageMessage path (if a future Forge MCA release adopts 7.8.x's per-field contract).
         Optional<McaAccess.PerFieldSave> perField = McaAccess.readPerFieldSave(msg);
@@ -323,6 +326,15 @@ public final class McaBlueprintRankService {
         boolean allowed = McaRankPolicy.mayEditField(save.field(), eval.decision(), strict, eval.authority());
         if (!allowed || !McaAccess.applyPerFieldSave(msg, village, player.serverLevel(), eval.decision().effectiveRank())) {
             handleForgeGetVillage(player);
+        }
+        return true;
+    }
+
+    /** Package-private gate for Blueprint save authorization (SPEC-22 / PA-03). */
+    static boolean allowBlueprintSave(boolean canUseBlueprint, Runnable resync) {
+        if (!canUseBlueprint) {
+            if (resync != null) resync.run();
+            return false;
         }
         return true;
     }

@@ -34,6 +34,8 @@ public final class ExternalRuntime {
         BUILT_IN.add("setup");
         register("millenaire", "dev.otectus.mcakingdoms.compat.millenaire.MillenaireProvider");
         register("minecolonies", "dev.otectus.mcakingdoms.compat.minecolonies.MinecoloniesProvider");
+        register("valarian_conquest", "dev.otectus.mcakingdoms.compat.valarian.ValarianProvider");
+        dev.otectus.mcakingdoms.compat.warringnations.WarringNationsBridge.setup();
     }
 
     private static void register(String mod, String type) {
@@ -104,6 +106,7 @@ public final class ExternalRuntime {
     public static void stopped(ServerStoppedEvent event) {
         SEEN.clear();
         invalidate();
+        dev.otectus.mcakingdoms.compat.warringnations.WarringNationsBridge.clear(event.getServer());
     }
 
     /** The provider ids registered at setup, for Server health. */

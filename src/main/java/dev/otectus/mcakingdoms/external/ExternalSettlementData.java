@@ -19,7 +19,7 @@ import java.util.*;
  */
 public final class ExternalSettlementData extends dev.otectus.mcakingdoms.persistence.DurableSavedData {
     public static final String NAME = "mcakingdoms_external_settlements";
-    static final int SCHEMA = 1, PLAYERS = 4_096, KNOWN_PER_PLAYER = 2_048, DECLARED = 4_096, BRIDGES = 16_384;
+    static final int SCHEMA = 1, PLAYERS = 4_096, KNOWN_PER_PLAYER = 2_048, DECLARED = 4_096, BRIDGES = 16_384, VALARIAN_SITES = 2_048;
     static final byte KNOWN = 1, VISITED = 2;
 
     /** A kingdom declared for an external settlement, by whom and when (game time). */
@@ -31,11 +31,20 @@ public final class ExternalSettlementData extends dev.otectus.mcakingdoms.persis
      */
     public record Bridge(int lastSeen, int contributed, int mirrored, long sequence) { }
 
+    /** Durable discovery record for a Valarian Conquest worldgen structure so unloaded sites survive restarts and reloads. */
+    public record ValarianSite(
+            String key,
+            String dimension,
+            ResourceLocation structureId,
+            int centerX, int centerY, int centerZ,
+            int minX, int minZ, int maxX, int maxZ) { }
+
     private final Map<UUID, Map<UUID, Byte>> knowledge = new LinkedHashMap<>();
     private final Map<UUID, Declaration> declared = new LinkedHashMap<>();
     private final Map<String, Bridge> bridges = new LinkedHashMap<>();
     /** The kingdom of an owner's civic residence, as last seen while the owner was online (MineColonies affiliation). */
     private final Map<UUID, ResourceLocation> observed = new LinkedHashMap<>();
+    private final Map<String, ValarianSite> valarianSites = new LinkedHashMap<>();
     private boolean readOnly;
     private CompoundTag preserved;
     private String diagnostic = "";
@@ -134,6 +143,26 @@ public final class ExternalSettlementData extends dev.otectus.mcakingdoms.persis
         return true;
     }
 
+    public List<ValarianSite> valarianSitesForDimension(String dimensionId) {
+        if (dimensionId == null || valarianSites.isEmpty()) return List.of();
+        List<ValarianSite> out = new ArrayList<>();
+        for (ValarianSite site : valarianSites.values()) {
+            if (dimensionId.equals(site.dimension())) out.add(site);
+        }
+        return out;
+    }
+
+    public boolean recordValarianSite(ValarianSite site) {
+        if (readOnly || site == null || site.key() == null || site.structureId() == null) return false;
+        if (site.equals(valarianSites.get(site.key()))) return false;
+        if (!valarianSites.containsKey(site.key()) && valarianSites.size() >= VALARIAN_SITES) {
+            valarianSites.remove(valarianSites.keySet().iterator().next());
+        }
+        valarianSites.put(site.key(), site);
+        changed();
+        return true;
+    }
+
     private void changed() { revision++; setDirty(); }
 
     public static ExternalSettlementData load(CompoundTag tag) {
@@ -169,10 +198,22 @@ public final class ExternalSettlementData extends dev.otectus.mcakingdoms.persis
                 if (kingdom == null) throw new IllegalArgumentException("bad kingdom " + t.getString("Kingdom"));
                 data.observed.put(t.getUUID("Settlement"), kingdom);
             }
+            for (Tag item : tag.getList("ValarianSites", Tag.TAG_COMPOUND)) {
+                CompoundTag t = (CompoundTag) item;
+                ResourceLocation structId = ResourceLocation.tryParse(t.getString("Struct"));
+                String key = t.getString("Key");
+                String dim = t.getString("Dim");
+                if (structId != null && !key.isBlank() && !dim.isBlank() && data.valarianSites.size() < VALARIAN_SITES) {
+                    data.valarianSites.put(key, new ValarianSite(
+                            key, dim, structId,
+                            t.getInt("Cx"), t.getInt("Cy"), t.getInt("Cz"),
+                            t.getInt("MinX"), t.getInt("MinZ"), t.getInt("MaxX"), t.getInt("MaxZ")));
+                }
+            }
             data.revision = tag.getLong("Revision");
         } catch (RuntimeException damaged) {
             data.readOnly = true; data.preserved = tag.copy();
-            data.knowledge.clear(); data.declared.clear(); data.bridges.clear(); data.observed.clear();
+            data.knowledge.clear(); data.declared.clear(); data.bridges.clear(); data.observed.clear(); data.valarianSites.clear();
             data.diagnostic = NAME + ".dat could not be read (" + damaged.getMessage() + "); it is kept read-only and unchanged";
             com.mojang.logging.LogUtils.getLogger().error("[MCA: Kingdoms] {}", data.diagnostic);
         }
@@ -216,6 +257,24 @@ public final class ExternalSettlementData extends dev.otectus.mcakingdoms.persis
             observedList.add(t);
         });
         tag.put("Observed", observedList);
+        if (!valarianSites.isEmpty()) {
+            ListTag siteList = new ListTag();
+            valarianSites.values().forEach(site -> {
+                CompoundTag t = new CompoundTag();
+                t.putString("Key", site.key());
+                t.putString("Dim", site.dimension());
+                t.putString("Struct", site.structureId().toString());
+                t.putInt("Cx", site.centerX());
+                t.putInt("Cy", site.centerY());
+                t.putInt("Cz", site.centerZ());
+                t.putInt("MinX", site.minX());
+                t.putInt("MinZ", site.minZ());
+                t.putInt("MaxX", site.maxX());
+                t.putInt("MaxZ", site.maxZ());
+                siteList.add(t);
+            });
+            tag.put("ValarianSites", siteList);
+        }
         return tag;
     }
 }

@@ -21,9 +21,11 @@ public final class ControlSavedData extends dev.otectus.mcakingdoms.persistence.
     public static ControlSavedData load(CompoundTag tag) {
         var data = new ControlSavedData();
         try {
-            if (!tag.contains("Schema", Tag.TAG_INT) || tag.getInt("Schema") != 1 || !tag.contains("Payload", Tag.TAG_STRING)
-                    || tag.getString("Payload").length() > 16_000_000) throw new IllegalArgumentException("Unsupported control data");
-            var payload = com.google.gson.JsonParser.parseString(tag.getString("Payload")).getAsJsonObject();
+            if (!tag.contains("Schema", Tag.TAG_INT) || tag.getInt("Schema") != 1
+                    || !dev.otectus.mcakingdoms.persistence.NbtJsonPayload.has(tag, "Payload"))
+                throw new IllegalArgumentException("Unsupported control data");
+            var payload = com.google.gson.JsonParser.parseString(
+                    dev.otectus.mcakingdoms.persistence.NbtJsonPayload.read(tag, "Payload", 16_000_000)).getAsJsonObject();
             if (!payload.has("revision") || !payload.has("mappings") || !payload.has("bindings") || !payload.has("retired"))
                 throw new IllegalArgumentException("Incomplete control payload");
             data.state = JSON.fromJson(payload, ControlState.class);
@@ -74,7 +76,7 @@ public final class ControlSavedData extends dev.otectus.mcakingdoms.persistence.
         }
     }
     private static CompoundTag encode(ControlState value) {
-        var tag = new CompoundTag(); tag.putInt("Schema", 1); tag.putString("Payload", JSON.toJson(value)); return tag;
+        var tag = new CompoundTag(); tag.putInt("Schema", 1); dev.otectus.mcakingdoms.persistence.NbtJsonPayload.put(tag, "Payload", JSON.toJson(value)); return tag;
     }
     @Override public boolean isDirty() { return writable() && super.isDirty(); }
     @Override public CompoundTag save(CompoundTag tag) { return writable() ? encode(state) : preserved.copy(); }

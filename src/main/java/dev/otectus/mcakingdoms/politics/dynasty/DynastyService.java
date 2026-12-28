@@ -294,6 +294,41 @@ public final class DynastyService {
         }
     }
 
+    /** Adopts {@code lawId} from an operator Brigadier command source (player OR dedicated server console/RCON). */
+    public String adoptLawFromCommand(net.minecraft.commands.CommandSourceStack source, UUID request, String kingdom, ResourceLocation lawId) {
+        if (source.getEntity() instanceof ServerPlayer player) {
+            return adoptLaw(player, request, kingdom, lawId);
+        }
+        Keyed.require(source.getServer() == server && server.isSameThread() && source.hasPermission(2),
+                P + "refusal.law_authority", "Only the kingdom's leader or an operator adopts its law of succession.");
+        Keyed.require(DynastyConfig.enabled(), P + "refusal.disabled", "Dynastic succession is turned off on this server.");
+        Keyed.require(data.writable(), P + "refusal.read_only", "The dynasty records are kept read-only on this server, so nothing can change them now.");
+        UUID opId = new UUID(0L, 0L);
+        String fingerprint = "law|" + kingdom + "|" + lawId;
+        var replay = data.receipt(request);
+        if (replay.isPresent()) {
+            Keyed.require(replay.get().actor().equals(opId) && replay.get().fingerprint().equals(fingerprint),
+                    P + "refusal.request_used", "That request was already used for a different decision.");
+            return replay.get().result();
+        }
+        var change = new Change(data.transaction(), new ArrayList<>());
+        nativeCrown(kingdom);
+        government(kingdom);
+        var law = SuccessionLaw.get(lawId).orElseThrow(() -> Keyed.refuse(P + "refusal.unknown_law", "That law of succession is not defined on this server."));
+        Keyed.require(change.next().current(kingdom).filter(k -> k.status().active()).isEmpty(),
+                P + "refusal.case_open", "A succession is under way; the law cannot change until it ends.");
+        Keyed.require(!change.next().law(kingdom).map(LawChoice::law).orElse(SuccessionLaw.MANUAL).equals(lawId),
+                P + "refusal.same_law", "The kingdom already follows that law.");
+        if (lawId.equals(SuccessionLaw.MANUAL)) change.next().laws.remove(kingdom);
+        else change.next().laws.put(kingdom, new LawChoice(lawId, opId, now()));
+        change.after().add(() -> announce(kingdom, null, ActionRegistry.tr(P + "notice.law", "%s now follows the law of succession %s.", kingdomName(kingdom), lawTitle(law)), "dynasty.court"));
+        String result = Keyed.text(P + "result.law", "%s now follows %s. It decides the next vacancy of the leadership.", kingdomName(kingdom), lawTitle(law));
+        change.next().receipts.put(request, new DynastySavedData.Receipt(opId, fingerprint, result));
+        Keyed.require(data.commit(server, change.next()), P + "refusal.save_failed", "The dynasty records could not be saved, so nothing changed.");
+        runAll(change.after());
+        return result;
+    }
+
     /** Adopts {@code lawId} for the kingdom's future vacancies; the leader or an operator, never during a succession. */
     public String adoptLaw(ServerPlayer actor, UUID request, String kingdom, ResourceLocation lawId) {
         return change(actor, request, "law|" + kingdom + "|" + lawId, c -> {
@@ -475,6 +510,42 @@ public final class DynastyService {
             return Keyed.text(P + "result.answer_recorded", "Your answer is recorded: %s of %s needed confirmations.", yes.size(), needed);
         });
         for (var k : seat) seatOrBlock(k, actor.getUUID());
+        return result;
+    }
+
+    /** Reviews or retries an open succession case from an operator Brigadier command source (player OR console/RCON). */
+    public String reviewFromCommand(net.minecraft.commands.CommandSourceStack source, UUID request, String kingdom, boolean retry) {
+        if (source.getEntity() instanceof ServerPlayer player) {
+            return review(player, request, kingdom, retry);
+        }
+        Keyed.require(source.getServer() == server && server.isSameThread() && source.hasPermission(2),
+                P + "refusal.review_authority", "A succession is reviewed by an official with the Appoint officials responsibility, or by an operator.");
+        Keyed.require(DynastyConfig.enabled(), P + "refusal.disabled", "Dynastic succession is turned off on this server.");
+        Keyed.require(data.writable(), P + "refusal.read_only", "The dynasty records are kept read-only on this server, so nothing can change them now.");
+        UUID opId = new UUID(0L, 0L);
+        String fingerprint = "review|" + kingdom + "|" + retry;
+        var replay = data.receipt(request);
+        if (replay.isPresent()) {
+            Keyed.require(replay.get().actor().equals(opId) && replay.get().fingerprint().equals(fingerprint),
+                    P + "refusal.request_used", "That request was already used for a different decision.");
+            return replay.get().result();
+        }
+        var change = new Change(data.transaction(), new ArrayList<>());
+        var k = change.next().current(kingdom).orElseThrow(() -> Keyed.refuse(P + "refusal.no_case", "No succession is under way in that kingdom."));
+        nativeCrown(kingdom);
+        long now = now();
+        String result;
+        if (retry) {
+            Keyed.require(!lawId(kingdom).equals(SuccessionLaw.MANUAL), P + "refusal.manual_law", "This kingdom's law leaves succession to its officials, so there is nothing to ask again.");
+            change.next().cases.put(k.id(), k.decided(Status.VACANCY_CONFIRMED, Pending.NONE, null, k.candidates(), P + "outcome.reconsidering", now, 0, change.next().revision));
+            result = Keyed.text(P + "result.retry", "The law will decide the succession of %s again from current evidence.", kingdomName(kingdom));
+        } else {
+            change.next().cases.put(k.id(), k.status(Status.LEFT_TO_OFFICIALS, P + "outcome.set_aside", now, change.next().revision));
+            result = Keyed.text(P + "result.set_aside", "The succession of %s is left to its officials: they name and seat a successor by hand.", kingdomName(kingdom));
+        }
+        change.next().receipts.put(request, new DynastySavedData.Receipt(opId, fingerprint, result));
+        Keyed.require(data.commit(server, change.next()), P + "refusal.save_failed", "The dynasty records could not be saved, so nothing changed.");
+        runAll(change.after());
         return result;
     }
 
@@ -701,6 +772,46 @@ public final class DynastyService {
         return data.commit(server, next);
     }
 
+    private static volatile String unknownDefaultLawDiagnostic = "";
+
+    public static String unknownDefaultLawDiagnostic() {
+        return unknownDefaultLawDiagnostic;
+    }
+
+    /**
+     * Adopts {@code dynasty.defaultLaw} on a newly founded government without changing any existing government's law
+     * (SPEC-13 / PO-02). Falls back to {@code mcakingdoms:manual_only} and records a health diagnostic if unknown.
+     */
+    public void initializeDefaultLawForNewGovernment(String kingdom) {
+        if (!DynastyConfig.enabled() || !data.writable() || kingdom == null || kingdom.isBlank()) return;
+        if (data.records().law(kingdom).isPresent()) return;
+        String configured = DynastyConfig.defaultLaw();
+        ResourceLocation parsed = ResourceLocation.tryParse(configured);
+        ResourceLocation chosen = SuccessionLaw.MANUAL;
+        if (parsed != null && SuccessionLaw.get(parsed).isPresent()) {
+            chosen = parsed;
+            unknownDefaultLawDiagnostic = "";
+        } else {
+            unknownDefaultLawDiagnostic = "New kingdoms are using manual succession because the chosen law (" + configured + ") was not found.";
+            LOG.warn("[MCA: Kingdoms] {}", unknownDefaultLawDiagnostic);
+        }
+        var next = data.transaction();
+        if (next.laws.containsKey(kingdom)) return;
+        next.laws.put(kingdom, new LawChoice(chosen, new UUID(0L, 0L), now()));
+        data.commit(server, next);
+    }
+
+    /** True when a blocked succession case failed only for a transient/changeable reason and should retry every 600 ticks (SPEC-13). */
+    public static boolean isRetryableBlockReason(String reasonKey) {
+        if (reasonKey == null || reasonKey.isBlank()) return false;
+        return reasonKey.equals(UNVERIFIED)
+                || reasonKey.contains("npc_unloaded")
+                || reasonKey.contains("not_adult")
+                || reasonKey.contains("no_residence")
+                || reasonKey.contains("townstead_unavailable")
+                || reasonKey.contains("unverified");
+    }
+
     private void advance(Case k, long now) {
         var g = politics.government(k.kingdom()).orElse(null);
         if (g == null || leader(g) != null) return; // follow() closes it
@@ -717,7 +828,7 @@ public final class DynastyService {
                 }
             }
             case REGENCY -> regency(k, now);
-            case BLOCKED_NEEDS_REVIEW -> { if (k.reasonKey().equals(UNVERIFIED) && now - k.updatedAt() >= RETRY_TICKS) decide(k, g, now); }
+            case BLOCKED_NEEDS_REVIEW -> { if (isRetryableBlockReason(k.reasonKey()) && now - k.updatedAt() >= RETRY_TICKS) decide(k, g, now); }
             default -> { }
         }
     }

@@ -64,6 +64,18 @@ public final class PoliticalTasks {
         for(String tab:List.of("overview","council","agreements","petitions","institutions","honors","history"))task("read_"+tab,"Read "+words(tab).toLowerCase(Locale.ROOT),false,false,List.of(kingdom(),number("page","Page",1,PAGE)),c->{int page=c.integer("page",PAGE);var result=service(c).page(c.player,UUID.randomUUID(),c.text("kingdom"),tab,(page-1)*20);var lines=new ArrayList<Object>();if(!result.diagnostic().isBlank())lines.add(result.diagnostic());
             for(var row:present(c,result))lines.add(row.title().copy().append("\n").append(row.detail()));
             if(result.rows().isEmpty())lines.add(tr("politics.mcakingdoms.page.empty","No records on this page."));else if(result.hasMore())lines.add(tr("politics.mcakingdoms.page.more","More records follow on page %s.",page+1));return lines;});
+        task("petition_desk","Read unified petition desk","Shows every open petition across government charters, native councils and courts that you filed or are authorized to review. Read-only.",false,false,List.of(),c->{
+            var items=dev.otectus.mcakingdoms.politics.PetitionDesk.openPetitions(c.server(),c.player.getUUID(),null);
+            if(items.isEmpty())return List.of(tr("politics.mcakingdoms.petition_desk.empty","No open petitions are waiting for you."));
+            var lines=new ArrayList<Object>();
+            var api=dev.otectus.mcakingdoms.api.McaKingdomsApi.get(c.server());
+            for(int i=0;i<Math.min(40,items.size());i++){
+                var p=items.get(i);
+                String place=p.settlementId()==null?"—":api.getSettlement(p.settlementId()).map(dev.otectus.mcakingdoms.api.SettlementView::displayName).orElse(p.settlementId().toString().substring(0,8));
+                lines.add(tr("politics.mcakingdoms.petition_desk.row","[%s] %s · %s (%s)",p.source(),p.title(),place,p.status()));
+            }
+            return lines;
+        });
         task("diagnose","Diagnose government availability","Shows whether a kingdom's government is available, dormant or missing, and why. Read-only.",true,false,List.of(kingdom()),c->service(c).page(c.player,UUID.randomUUID(),c.text("kingdom"),"overview",0).diagnostic());
         // Founding reaches GovernmentService's own rule: operators found any ungoverned kingdom; with politics.openFounding a
         // player whose recorded civic residence lies in a kingdom founds it, with that residence as capital and themselves as

@@ -24,10 +24,18 @@ class RealmConfigEnumCanonicalizationTest {
         RealmConfig.SPEC.correct(data);
         assertInstanceOf(RealmConfig.PoliticalStart.class, data.get("startup.politicalStart"));
         assertInstanceOf(RealmConfig.CurrencyProvider.class, data.get("economy.currencyProvider"));
+        assertInstanceOf(RealmConfig.NpcFoodPurchases.class, data.get("economy.npcFoodPurchases"));
+        assertInstanceOf(RealmConfig.QuarryMode.class, data.get("production.quarryMode"));
+        assertInstanceOf(RealmConfig.FieldMode.class, data.get("production.fieldMode"));
+        assertInstanceOf(RealmConfig.TargetPlayers.class, data.get("rulers.targetPlayers"));
 
-        assertEquals(2, ConfigEnumCanonicalizer.canonicalizeEnumValues(RealmConfig.SPEC.getSpec(), data));
+        assertEquals(6, ConfigEnumCanonicalizer.canonicalizeEnumValues(RealmConfig.SPEC.getSpec(), data));
         assertEquals("INDEPENDENT", data.get("startup.politicalStart"));
         assertEquals("AUTO", data.get("economy.currencyProvider"));
+        assertEquals("ASK", data.get("economy.npcFoodPurchases"));
+        assertEquals("NATURAL", data.get("production.quarryMode"));
+        assertEquals("VILLAGE", data.get("production.fieldMode"));
+        assertEquals("PROVOKED", data.get("rulers.targetPlayers"));
         assertTrue(findEnumInstances(data, "").isEmpty());
         assertTrue(RealmConfig.SPEC.isCorrect(data));
         assertEquals(0, ConfigEnumCanonicalizer.canonicalizeEnumValues(RealmConfig.SPEC.getSpec(), data));

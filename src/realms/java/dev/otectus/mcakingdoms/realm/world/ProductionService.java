@@ -50,9 +50,9 @@ public final class ProductionService {
      * bounded. Returns the site record to merge (or empty when the survey found nothing or could not run).
      */
     public static Optional<Site> survey(ServerLevel level, SettlementView v, SiteKind kind, RealmState s) {
-        SurveyScan scan = SurveyScan.start(level, v, kind);
+        SurveyScan scan = SurveyScan.start(level, v, kind, s);
         if (scan == null) return Optional.empty();
-        while (!scan.step(level, Integer.MAX_VALUE)) { }
+        while (!scan.step(level, Integer.MAX_VALUE, Integer.MAX_VALUE)) { }
         return scan.finish(level, v, s);
     }
 
@@ -74,14 +74,17 @@ public final class ProductionService {
         String key = v.id() + "|" + kind;
         SurveyScan scan = SCANS.get(key);
         if (scan == null || !scan.anchor.equals(v.anchor())) {
-            scan = SurveyScan.start(level, v, kind);
+            scan = SurveyScan.start(level, v, kind, s);
             if (scan == null) { SCANS.remove(key); return Optional.of(Optional.empty()); }
             SCANS.put(key, scan);
         } else if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, scan.anchor)) {
             SCANS.remove(key);
             return Optional.of(Optional.empty());
+        } else {
+            scan.state = s;
+            scan.settlement = v;
         }
-        if (!scan.step(level, columns)) return Optional.empty();
+        if (!scan.step(level, columns, HarvestGuard.DEFAULT_NEIGHBORHOOD_SCAN_BUDGET)) return Optional.empty();
         SCANS.remove(key);
         return Optional.of(scan.finish(level, v, s));
     }
@@ -91,27 +94,74 @@ public final class ProductionService {
         final SiteKind kind;
         final BlockPos anchor;
         final int radius;
+        SettlementView settlement;
+        RealmState state;
         int nextDx;
+        boolean scannedWorkAreas;
         final List<Long> found = new ArrayList<>();
+        final Set<Long> seen = new HashSet<>();
         String block = "";
         int count, mature;
 
-        private SurveyScan(SiteKind kind, BlockPos anchor, int radius) {
+        private SurveyScan(SiteKind kind, SettlementView settlement, RealmState state, int radius) {
             this.kind = kind;
-            this.anchor = anchor;
+            this.settlement = settlement;
+            this.state = state;
+            this.anchor = settlement.anchor();
             this.radius = radius;
             this.nextDx = -radius;
         }
 
-        static SurveyScan start(ServerLevel level, SettlementView v, SiteKind kind) {
+        static SurveyScan start(ServerLevel level, SettlementView v, SiteKind kind, RealmState s) {
             int radius = Math.min(RealmConfig.get(RealmConfig.SURVEY_RADIUS, 48), Math.max(16, v.radius() + 8));
             BlockPos anchor = v.anchor();
             if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, anchor)) return null;
-            return new SurveyScan(kind, anchor, radius);
+            return new SurveyScan(kind, v, s, radius);
+        }
+
+        private void scanDesignatedAreas(ServerLevel level, HarvestGuard.TurnContext guardCtx) {
+            if (scannedWorkAreas || state == null || settlement == null || state.workAreas.isEmpty()) {
+                scannedWorkAreas = true;
+                return;
+            }
+            scannedWorkAreas = true;
+            String dim = level.dimension().location().toString();
+            for (WorkArea area : state.workAreas.values()) {
+                if (!settlement.id().equals(area.settlement) || !dim.equals(area.dimension)) continue;
+                boolean matches = area.kind == kind || (area.kind == SiteKind.QUARRY && kind == SiteKind.MINE);
+                if (!matches) continue;
+                BlockPos c = BlockPos.of(area.center);
+                int r = Math.max(4, Math.min(16, area.radius));
+                for (int dx = -r; dx <= r && found.size() < MAX_POSITIONS; dx++) {
+                    for (int dz = -r; dz <= r && found.size() < MAX_POSITIONS; dz++) {
+                        if (dx * dx + dz * dz > r * r) continue;
+                        int x = c.getX() + dx, z = c.getZ() + dz;
+                        if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, x >> 4, z >> 4)) continue;
+                        scanColumn(level, x, z, true, guardCtx);
+                    }
+                }
+            }
         }
 
         /** Scans whole rows until about {@code columns} columns are done; true when the survey is complete. */
-        boolean step(ServerLevel level, int columns) {
+        boolean step(ServerLevel level, int columns, int guardScanBudget) {
+            HarvestGuard.TurnContext guardCtx = new HarvestGuard.TurnContext(guardScanBudget);
+            if (!scannedWorkAreas) {
+                scanDesignatedAreas(level, guardCtx);
+            }
+            if ((kind == SiteKind.QUARRY || kind == SiteKind.MINE)
+                    && RealmConfig.get(RealmConfig.QUARRY_MODE, RealmConfig.QuarryMode.NATURAL) != RealmConfig.QuarryMode.NATURAL) {
+                // DESIGNATED already scanned above; OFF takes nothing.
+                nextDx = radius + 1;
+                return true;
+            }
+            if (kind == SiteKind.FARM) {
+                RealmConfig.FieldMode fm = RealmConfig.get(RealmConfig.FIELD_MODE, RealmConfig.FieldMode.VILLAGE);
+                if (fm == RealmConfig.FieldMode.OFF || fm == RealmConfig.FieldMode.DESIGNATED) {
+                    nextDx = radius + 1;
+                    return true;
+                }
+            }
             int budget = columns;
             while (nextDx <= radius && found.size() < MAX_POSITIONS && budget > 0) {
                 int dx = nextDx++;
@@ -119,72 +169,84 @@ public final class ProductionService {
                     budget--;
                     int x = anchor.getX() + dx, z = anchor.getZ() + dz;
                     if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, x >> 4, z >> 4)) continue;
-                    int top = level.dimensionType().hasCeiling()
-                            ? Math.min(level.dimensionType().logicalHeight() - 4, anchor.getY() + 16)
-                            : level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
-                    SurveyScan scan = this;
-                    switch (kind) {
-                        case FARM -> {
-                            for (int y = top; y >= Math.max(level.getMinBuildHeight() + 1, top - 6); y--) {
-                                BlockPos p = new BlockPos(x, y, z);
-                                BlockState st = level.getBlockState(p);
-                                if (st.getBlock() instanceof CropBlock crop && level.getBlockState(p.below()).is(Blocks.FARMLAND)) {
-                                    scan.found.add(p.asLong()); scan.count++;
-                                    if (crop.isMaxAge(st)) scan.mature++;
-                                    scan.block = key(st.getBlock());
-                                    break;
-                                }
-                            }
-                        }
-                        case GROVE -> {
-                            for (int y = top; y >= Math.max(level.getMinBuildHeight(), top - 12); y--) {
-                                BlockPos p = new BlockPos(x, y, z);
-                                BlockState st = level.getBlockState(p);
-                                if ((st.is(BlockTags.LOGS) || st.is(BlockTags.WART_BLOCKS)
-                                        || st.is(Blocks.NETHER_WART_BLOCK) || st.is(Blocks.WARPED_WART_BLOCK)) && isNatural(level, p)) {
-                                    scan.found.add(p.asLong()); scan.count++; scan.block = key(st.getBlock());
-                                }
-                                if (scan.found.size() >= MAX_POSITIONS) break;
-                            }
-                        }
-                        case QUARRY -> {
-                            if (dx * dx + dz * dz <= 64) break;
-                            int depth = level.dimensionType().hasCeiling() ? 16 : 2;
-                            for (int y = top - 1; y >= Math.max(level.getMinBuildHeight(), top - depth); y--) {
-                                BlockPos p = new BlockPos(x, y, z);
-                                BlockState st = level.getBlockState(p);
-                                if (isQuarryRock(st)) {
-                                    scan.found.add(p.asLong()); scan.count++; scan.block = key(st.getBlock());
-                                    break;
-                                }
-                                if (st.blocksMotion()) break;
-                            }
-                        }
-                        case MINE -> {
-                            for (int y = top - 2; y >= Math.max(level.getMinBuildHeight(), top - 24); y--) {
-                                BlockPos p = new BlockPos(x, y, z);
-                                BlockState st = level.getBlockState(p);
-                                if (st.is(net.minecraftforge.common.Tags.Blocks.ORES)) { scan.found.add(p.asLong()); scan.count++; scan.block = key(st.getBlock()); if (scan.found.size() >= MAX_POSITIONS) break; }
-                            }
-                        }
-                        case FISHERY, WELL -> {
-                            BlockPos p = new BlockPos(x, top - 1, z);
-                            var fluid = level.getFluidState(p);
-                            if (fluid.is(Fluids.WATER) && fluid.isSource()) { scan.found.add(p.asLong()); scan.count++; scan.block = "minecraft:water"; }
-                        }
-                        case PASTURE -> { }
-                    }
+                    if (kind == SiteKind.QUARRY && dx * dx + dz * dz <= 64) continue;
+                    scanColumn(level, x, z, false, guardCtx);
                 }
             }
             return nextDx > radius || found.size() >= MAX_POSITIONS;
         }
 
-        private static boolean isQuarryRock(BlockState st) {
-            return st.is(Blocks.STONE) || st.is(Blocks.ANDESITE) || st.is(Blocks.DIORITE) || st.is(Blocks.GRANITE)
-                    || st.is(Blocks.DEEPSLATE) || st.is(Blocks.COBBLED_DEEPSLATE) || st.is(Blocks.TUFF)
-                    || st.is(Blocks.BLACKSTONE) || st.is(Blocks.BASALT) || st.is(Blocks.SMOOTH_BASALT)
-                    || st.is(Blocks.END_STONE) || st.is(Blocks.NETHERRACK)
-                    || st.is(BlockTags.BASE_STONE_OVERWORLD) || st.is(BlockTags.BASE_STONE_NETHER);
+        private void scanColumn(ServerLevel level, int x, int z, boolean insideDesignated, HarvestGuard.TurnContext guardCtx) {
+            int top = level.dimensionType().hasCeiling()
+                    ? Math.min(level.dimensionType().logicalHeight() - 4, anchor.getY() + 16)
+                    : level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
+            switch (kind) {
+                case FARM -> {
+                    for (int y = top; y >= Math.max(level.getMinBuildHeight() + 1, top - 6); y--) {
+                        BlockPos p = new BlockPos(x, y, z);
+                        BlockState st = level.getBlockState(p);
+                        if (st.getBlock() instanceof CropBlock crop && level.getBlockState(p.below()).is(Blocks.FARMLAND)) {
+                            if (seen.contains(p.asLong())) break;
+                            if (HarvestGuard.check(level, state, settlement, SiteKind.FARM, p, guardCtx) != HarvestGuard.Verdict.ALLOWED) break;
+                            seen.add(p.asLong());
+                            found.add(p.asLong()); count++;
+                            if (crop.isMaxAge(st)) mature++;
+                            block = key(st.getBlock());
+                            break;
+                        }
+                    }
+                }
+                case GROVE -> {
+                    for (int y = top; y >= Math.max(level.getMinBuildHeight(), top - 12); y--) {
+                        BlockPos p = new BlockPos(x, y, z);
+                        BlockState st = level.getBlockState(p);
+                        if ((st.is(BlockTags.LOGS) || st.is(BlockTags.WART_BLOCKS)
+                                || st.is(Blocks.NETHER_WART_BLOCK) || st.is(Blocks.WARPED_WART_BLOCK))) {
+                            if (seen.contains(p.asLong())) continue;
+                            if (HarvestGuard.check(level, state, settlement, SiteKind.GROVE, p, guardCtx) != HarvestGuard.Verdict.ALLOWED) continue;
+                            seen.add(p.asLong());
+                            found.add(p.asLong()); count++; block = key(st.getBlock());
+                        }
+                        if (found.size() >= MAX_POSITIONS) break;
+                    }
+                }
+                case QUARRY -> {
+                    int depth = level.dimensionType().hasCeiling() ? 16 : (insideDesignated ? 6 : 2);
+                    for (int y = top - 1; y >= Math.max(level.getMinBuildHeight(), top - depth); y--) {
+                        BlockPos p = new BlockPos(x, y, z);
+                        BlockState st = level.getBlockState(p);
+                        if (HarvestGuard.isQuarryRock(st)) {
+                            if (seen.contains(p.asLong())) break;
+                            if (HarvestGuard.check(level, state, settlement, SiteKind.QUARRY, p, guardCtx) != HarvestGuard.Verdict.ALLOWED) break;
+                            seen.add(p.asLong());
+                            found.add(p.asLong()); count++; block = key(st.getBlock());
+                            break;
+                        }
+                        if (st.blocksMotion()) break;
+                    }
+                }
+                case MINE -> {
+                    for (int y = top - 2; y >= Math.max(level.getMinBuildHeight(), top - 24); y--) {
+                        BlockPos p = new BlockPos(x, y, z);
+                        BlockState st = level.getBlockState(p);
+                        if (st.is(net.minecraftforge.common.Tags.Blocks.ORES)) {
+                            if (seen.contains(p.asLong())) continue;
+                            if (HarvestGuard.check(level, state, settlement, SiteKind.MINE, p, guardCtx) != HarvestGuard.Verdict.ALLOWED) continue;
+                            seen.add(p.asLong());
+                            found.add(p.asLong()); count++; block = key(st.getBlock());
+                            if (found.size() >= MAX_POSITIONS) break;
+                        }
+                    }
+                }
+                case FISHERY, WELL -> {
+                    BlockPos p = new BlockPos(x, top - 1, z);
+                    var fluid = level.getFluidState(p);
+                    if (fluid.is(Fluids.WATER) && fluid.isSource() && seen.add(p.asLong())) {
+                        found.add(p.asLong()); count++; block = "minecraft:water";
+                    }
+                }
+                case PASTURE -> { }
+            }
         }
 
         Optional<Site> finish(ServerLevel level, SettlementView v, RealmState s) {
@@ -215,6 +277,7 @@ public final class ProductionService {
             site.lastSurvey = s.clock;
             site.growthReadyAt = kind == SiteKind.FARM && mature < count ? s.clock + RealmState.DAY : s.clock;
             site.fingerprint = found.hashCode();
+            site.guardVersion = 1;
             return Optional.of(site);
         }
     }
@@ -244,6 +307,7 @@ public final class ProductionService {
         old.lastSurvey = fresh.lastSurvey;
         old.fingerprint = fresh.fingerprint;
         old.capacity = fresh.capacity;
+        old.guardVersion = Math.max(old.guardVersion, fresh.guardVersion);
         if (old.kind == SiteKind.FARM) old.remaining = Math.min(Math.max(old.remaining, fresh.remaining), fresh.capacity);
         else old.remaining = Math.min(old.remaining <= 0 && !old.depleted ? fresh.remaining : old.remaining, fresh.remaining);
         old.depleted = old.remaining <= 0 && old.kind == SiteKind.MINE;
@@ -276,14 +340,31 @@ public final class ProductionService {
             BlockPos pos = BlockPos.of(e.pos);
             if (level == null || !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, pos)) continue;
             BlockState now = level.getBlockState(pos);
+            Site site = s.sites.get(e.site);
+            SiteKind editKind = site != null ? site.kind : inferEditKind(e, now);
+            SettlementView view = site != null ? view(server, site.settlement).orElse(null)
+                    : RealmService.settlementAt(level, pos).orElse(null);
+            HarvestGuard.Verdict verdict = HarvestGuard.check(level, s, view, editKind, pos);
+            if (verdict != HarvestGuard.Verdict.ALLOWED) {
+                // MIG-02: deferred world edit refused by HarvestGuard; discard safely without touching the block.
+                if (site != null) site.positions.remove((Long) e.pos);
+                it.remove();
+                changed = true;
+                continue;
+            }
             if (key(now.getBlock()).equals(e.expected)) {
                 if (fx != null) {
                     String expected = e.expected;
                     String dim = e.dimension;
                     String replacement = e.replacement;
+                    UUID siteSettlement = site != null ? site.settlement : (view != null ? view.id() : null);
                     fx.later(srv -> {
                         ServerLevel targetLevel = TravelService.level(srv, dim);
                         if (targetLevel != null && dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(targetLevel, pos)) {
+                            RealmState liveState = RealmService.state(srv);
+                            SettlementView liveView = siteSettlement == null ? RealmService.settlementAt(targetLevel, pos).orElse(null)
+                                    : view(srv, siteSettlement).orElse(null);
+                            if (HarvestGuard.check(targetLevel, liveState, liveView, editKind, pos) != HarvestGuard.Verdict.ALLOWED) return;
                             BlockState current = targetLevel.getBlockState(pos);
                             if (key(current.getBlock()).equals(expected)) apply(targetLevel, pos, current, replacement);
                         }
@@ -292,7 +373,6 @@ public final class ProductionService {
                     apply(level, pos, now, e.replacement);
                 }
             } else {
-                Site site = s.sites.get(e.site);
                 if (site != null) site.positions.remove((Long) e.pos);
             }
             it.remove();
@@ -300,6 +380,14 @@ public final class ProductionService {
             changed = true;
         }
         return changed;
+    }
+
+    private static SiteKind inferEditKind(WorldEdit e, BlockState now) {
+        if ("replant".equals(e.replacement) || now.getBlock() instanceof CropBlock) return SiteKind.FARM;
+        if ("minecraft:stone".equals(e.replacement)) return SiteKind.MINE;
+        if (now.is(BlockTags.LOGS) || now.is(BlockTags.WART_BLOCKS)
+                || (e.replacement != null && (e.replacement.contains("sapling") || e.replacement.contains("fungus")))) return SiteKind.GROVE;
+        return SiteKind.QUARRY;
     }
 
     static void apply(ServerLevel level, BlockPos pos, BlockState now, String replacement) {
@@ -420,7 +508,31 @@ public final class ProductionService {
         Site site = null;
         if (chain.site() != null) {
             for (Site x : s.sites.values()) if (o.settlement.equals(x.settlement) && x.kind == chain.site()) site = x;
-            if (site == null) return "realm.mcakingdoms.production.wait.no_site";
+            if (site == null) {
+                return chain.site() == SiteKind.QUARRY
+                        ? "realm.mcakingdoms.production.wait.no_safe_quarry"
+                        : "realm.mcakingdoms.production.wait.no_site";
+            }
+            if (!site.kind.takesNoBlocks() && site.guardVersion < 1) {
+                // MIG-01: pre-0.6.3 site awaits a guarded re-survey; filter loaded positions before allowing harvest.
+                ServerLevel siteLevel = TravelService.level(server, site.dimension);
+                if (siteLevel != null) {
+                    SettlementView view = view(server, o.settlement).orElse(null);
+                    boolean anyLoaded = false;
+                    for (var pit = site.positions.iterator(); pit.hasNext(); ) {
+                        BlockPos bp = BlockPos.of(pit.next());
+                        if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(siteLevel, bp)) continue;
+                        anyLoaded = true;
+                        if (HarvestGuard.check(siteLevel, s, view, site.kind, bp) != HarvestGuard.Verdict.ALLOWED) {
+                            pit.remove();
+                        }
+                    }
+                    if (anyLoaded) {
+                        site.capacity = Math.min(site.capacity, site.positions.size());
+                        site.remaining = Math.min(site.remaining, site.positions.size());
+                    }
+                }
+            }
             if (site.kind == SiteKind.FARM && site.remaining < chain.siteUnits() && s.clock >= site.growthReadyAt) {
                 site.remaining = Math.min(site.capacity, site.remaining + site.replantPending);
                 site.replantPending = 0;
@@ -552,6 +664,7 @@ public final class ProductionService {
         }
         if (site.kind == SiteKind.FISHERY || site.kind == SiteKind.WELL || site.kind == SiteKind.PASTURE) return;
         ServerLevel level = TravelService.level(server, site.dimension);
+        SettlementView settlementView = view(server, site.settlement).orElse(null);
         int n = Math.min(units, site.positions.size());
         List<Long> taken = new ArrayList<>(site.positions.subList(0, n));
         // Farm plots stay (they are replanted); felled logs and mined blocks leave the site's positions.
@@ -569,9 +682,18 @@ public final class ProductionService {
             if (replacement.isEmpty()) continue;
             BlockPos p = BlockPos.of(pos);
             if (level != null && dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, p)) {
+                if (HarvestGuard.check(level, s, settlementView, site.kind, p) != HarvestGuard.Verdict.ALLOWED) {
+                    if (site.kind == SiteKind.FARM) site.positions.remove((Long) pos);
+                    continue;
+                }
                 String expected = site.block;
                 String rep = replacement;
+                SiteKind siteKind = site.kind;
+                UUID settlementId = site.settlement;
                 fx.later(srv -> {
+                    RealmState liveState = RealmService.state(srv);
+                    SettlementView liveView = view(srv, settlementId).orElse(null);
+                    if (HarvestGuard.check(level, liveState, liveView, siteKind, p) != HarvestGuard.Verdict.ALLOWED) return;
                     BlockState now = level.getBlockState(p);
                     if (key(now.getBlock()).equals(expected) || (rep.equals("replant") && now.getBlock() instanceof CropBlock)) apply(level, p, now, rep);
                 });
@@ -613,7 +735,31 @@ public final class ProductionService {
         }
         List<Stack> owed = Fiscal.productionLevy(s, o.realm, s.day(), eligible);
         if (owed.isEmpty()) return;
-        if (!Stack.contains(Stores.available(from), owed) || !Stores.fits(treasury, owed)) return;
+        if (!Stack.contains(Stores.available(from), owed)) return;
+        // SPEC-07 / LR-05: while occupied, half of the production levy goes to the occupier (no new taxes/offices imposed).
+        UUID occupierId = OccupationService.occupierOf(s, o.settlement).orElse(null);
+        Economy.Store occTreasury = (occupierId != null && !occupierId.equals(o.realm))
+                ? RealmService.treasury(s, occupierId).orElse(null) : null;
+        if (occTreasury != null) {
+            List<Stack> occShare = new ArrayList<>();
+            List<Stack> ownerShare = new ArrayList<>();
+            for (Stack st : owed) {
+                long half = st.count / 2L;
+                long rest = st.count - half;
+                if (half > 0) occShare.add(st.withCount(half));
+                if (rest > 0) ownerShare.add(st.withCount(rest));
+            }
+            if (!occShare.isEmpty() && Stores.fits(occTreasury, occShare)) {
+                Stores.move(from, occTreasury, occShare);
+                s.record(occupierId, Economy.LedgerKind.TAX, "occupation levy", "treasury", occShare, 0, "", o.id, "occupation half levy");
+            }
+            if (!ownerShare.isEmpty() && Stores.fits(treasury, ownerShare)) {
+                Stores.move(from, treasury, ownerShare);
+                s.record(o.realm, Economy.LedgerKind.TAX, "production levy", "treasury", ownerShare, 0, "", o.id, "in-kind levy");
+            }
+            return;
+        }
+        if (!Stores.fits(treasury, owed)) return;
         Stores.move(from, treasury, owed);
         s.record(o.realm, Economy.LedgerKind.TAX, "production levy", "treasury", owed, 0, "", o.id, "in-kind levy");
     }
@@ -622,16 +768,125 @@ public final class ProductionService {
     static void surveys(MinecraftServer server, RealmState s, SettlementView v) {
         ServerLevel level = server.getLevel(v.dimension());
         if (level == null || !dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, v.anchor())) return;
+        // MIG-01: pre-0.6.3 sites that touch blocks are prioritized for a guarded re-survey immediately.
+        SiteKind priorityKind = null;
+        for (Site site : s.sites.values()) {
+            if (v.id().equals(site.settlement) && !site.kind.takesNoBlocks() && site.guardVersion < 1) {
+                priorityKind = site.kind;
+                break;
+            }
+        }
         long since = s.cursors.getOrDefault("survey|" + v.id(), -RealmState.DAY);
-        if (s.clock - since < RealmState.DAY / 2) return;
-        int next = (int) (s.cursors.getOrDefault("survey.kind|" + v.id(), 0L) % SiteKind.values().length);
+        if (priorityKind == null && s.clock - since < RealmState.DAY / 2) return;
+        int next = priorityKind != null
+                ? priorityKind.ordinal()
+                : (int) (s.cursors.getOrDefault("survey.kind|" + v.id(), 0L) % SiteKind.values().length);
         SiteKind kind = SiteKind.values()[next];
         // 0.4.1: a survey spans as many of the settlement's turns as it needs, a bounded number of columns each.
         var outcome = surveyStep(level, v, kind, s, SURVEY_COLUMNS_PER_TURN);
         if (outcome.isEmpty()) return;
-        outcome.get().ifPresent(site -> mergeSurvey(s, site));
-        s.cursors.put("survey.kind|" + v.id(), (long) next + 1);
-        if (next == SiteKind.values().length - 1) s.cursors.put("survey|" + v.id(), s.clock);
+        if (outcome.get().isPresent()) {
+            mergeSurvey(s, outcome.get().get());
+        } else {
+            // Survey completed and found zero allowed blocks: mark existing unguarded site empty & guarded so old unsafe positions are dropped.
+            UUID siteId = RealmState.stableId("site", v.id().toString(), kind.name());
+            Site existing = s.sites.get(siteId);
+            if (existing != null && !kind.takesNoBlocks()) {
+                existing.positions.clear();
+                existing.capacity = 0;
+                existing.remaining = 0;
+                existing.guardVersion = 1;
+                existing.lastSurvey = s.clock;
+            }
+        }
+        if (priorityKind == null) {
+            s.cursors.put("survey.kind|" + v.id(), (long) next + 1);
+            if (next == SiteKind.values().length - 1) s.cursors.put("survey|" + v.id(), s.clock);
+        }
+    }
+
+    /** Marks an official gathering worksite (quarry or field) at the player's position (SPEC-01). */
+    public static WorkArea markWorksite(net.minecraft.server.level.ServerPlayer actor, SiteKind kind, int radius) {
+        if (kind != SiteKind.QUARRY && kind != SiteKind.FARM) {
+            throw new Stores.Refusal("realm.mcakingdoms.worksite.invalid_kind", "Only a quarry or field worksite may be marked.");
+        }
+        int clamped = Math.max(4, Math.min(16, radius));
+        MinecraftServer server = actor.getServer();
+        ServerLevel level = actor.serverLevel();
+        BlockPos pos = actor.blockPosition();
+        SettlementView settlement = RealmService.settlementAt(level, pos)
+                .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.worksite.outside", "Stand inside a recognized settlement to mark a worksite."));
+        Polity.Realm realm = RealmService.realmOf(server, settlement.id())
+                .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.store.unenrolled", "This settlement is not enrolled in a realm yet."));
+        if (!canManageWorksites(server, realm, settlement.id(), actor.getUUID())) {
+            throw new Stores.Refusal("realm.mcakingdoms.refusal.power", "You do not hold an office of this realm that may do this (%s).", "worksite");
+        }
+        // Designation cannot include another player's protected home.
+        int checkRadius = clamped + HarvestGuard.homeProtectionRadius();
+        if (HarvestGuard.nearPlayerHome(level, pos, checkRadius, actor.getUUID())) {
+            throw new Stores.Refusal("realm.mcakingdoms.worksite.near_home", "That area overlaps another player's protected home.");
+        }
+        return RealmService.store(server).commit(server, "mark-worksite", s -> {
+            long existingForSettlement = s.workAreas.values().stream()
+                    .filter(a -> settlement.id().equals(a.settlement)).count();
+            if (existingForSettlement >= 16) {
+                throw new Stores.Refusal("realm.mcakingdoms.worksite.limit", "This settlement already has the maximum of 16 marked worksites.");
+            }
+            WorkArea area = new WorkArea();
+            area.id = UUID.randomUUID();
+            area.realm = realm.id;
+            area.settlement = settlement.id();
+            area.kind = kind;
+            area.dimension = level.dimension().location().toString();
+            area.center = pos.asLong();
+            area.radius = clamped;
+            area.markedBy = actor.getUUID();
+            area.markedByName = actor.getGameProfile().getName();
+            area.since = s.clock;
+            s.workAreas.put(area.id, area);
+            // Trigger immediate fresh survey of this site kind.
+            s.cursors.remove("survey|" + settlement.id());
+            SCANS.remove(settlement.id() + "|" + kind);
+            return area;
+        });
+    }
+
+    /** Removes a previously marked gathering worksite (SPEC-01). */
+    public static WorkArea clearWorksite(net.minecraft.server.level.ServerPlayer actor, UUID areaId) {
+        MinecraftServer server = actor.getServer();
+        RealmState current = RealmService.state(server);
+        WorkArea existing = current.workAreas.get(areaId);
+        if (existing == null) {
+            throw new Stores.Refusal("realm.mcakingdoms.worksite.not_found", "That worksite is no longer marked.");
+        }
+        Polity.Realm realm = current.realms.get(existing.realm);
+        if (realm == null || !canManageWorksites(server, realm, existing.settlement, actor.getUUID())) {
+            throw new Stores.Refusal("realm.mcakingdoms.refusal.power", "You do not hold an office of this realm that may do this (%s).", "worksite");
+        }
+        return RealmService.store(server).commit(server, "clear-worksite", s -> {
+            WorkArea removed = s.workAreas.remove(areaId);
+            if (removed == null) {
+                throw new Stores.Refusal("realm.mcakingdoms.worksite.not_found", "That worksite is no longer marked.");
+            }
+            s.cursors.remove("survey|" + removed.settlement);
+            SCANS.remove(removed.settlement + "|" + removed.kind);
+            return removed;
+        });
+    }
+
+    public static boolean canManageWorksites(MinecraftServer server, Polity.Realm realm, UUID settlementId, UUID actorId) {
+        if (realm == null || actorId == null) return false;
+        net.minecraft.server.level.ServerPlayer online = server == null ? null : server.getPlayerList().getPlayer(actorId);
+        if (online != null && online.hasPermissions(2)) return true;
+        if (RealmService.canAt(server, realm.id, settlementId, actorId, Polity.Power.BUILD)
+                || RealmService.canAt(server, realm.id, settlementId, actorId, Polity.Power.STORE_MANAGE)
+                || RealmService.can(server, realm.id, actorId, Polity.Power.GOVERN)) {
+            return true;
+        }
+        var roles = RealmService.playerRoles(server, realm, actorId, settlementId);
+        return roles.contains(Polity.Role.RULER) || roles.contains(Polity.Role.REGENT)
+                || roles.contains(Polity.Role.STEWARD) || roles.contains(Polity.Role.MASTER_BUILDER)
+                || roles.contains(Polity.Role.QUARTERMASTER);
     }
 
     public static Optional<SettlementView> view(MinecraftServer server, UUID settlement) {

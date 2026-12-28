@@ -38,7 +38,8 @@ public final class AftermathModel {
             String placedBlockId,
             boolean restored,
             boolean preservedPlayerEdit,
-            long placedTick) {
+            long placedTick,
+            String priorStateSnbt) {
         public WorldEditRecord {
             Objects.requireNonNull(editId, "editId");
             Objects.requireNonNull(siegeId, "siegeId");
@@ -46,11 +47,28 @@ public final class AftermathModel {
             priorBlockId = WarfareIds.requireNamespaced(priorBlockId, "priorBlockId");
             placedBlockId = WarfareIds.requireNamespaced(placedBlockId, "placedBlockId");
             if (placedTick < 0) throw new IllegalArgumentException("Negative placedTick");
+            priorStateSnbt = WarfareIds.boundedOrEmpty(priorStateSnbt, 2048, "priorStateSnbt");
+        }
+
+        public WorldEditRecord(
+                UUID editId,
+                UUID siegeId,
+                String dimensionId,
+                int x,
+                int y,
+                int z,
+                String priorBlockId,
+                String placedBlockId,
+                boolean restored,
+                boolean preservedPlayerEdit,
+                long placedTick) {
+            this(editId, siegeId, dimensionId, x, y, z, priorBlockId, placedBlockId,
+                    restored, preservedPlayerEdit, placedTick, "");
         }
 
         public WorldEditRecord markCleaned(boolean keptPlayerEdit) {
             return new WorldEditRecord(editId, siegeId, dimensionId, x, y, z, priorBlockId, placedBlockId,
-                    true, keptPlayerEdit, placedTick);
+                    true, keptPlayerEdit, placedTick, priorStateSnbt);
         }
     }
 

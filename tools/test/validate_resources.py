@@ -2,7 +2,7 @@
 """Fast resource checks that need no Minecraft (H04): every bundled JSON parses; the three bundled languages have the
 same keys and the same placeholders; every keyed message in the Java sources names a key that exists, with an English
 fallback equal to en_us. Run: python3 -I tools/test/validate_resources.py"""
-import argparse, json, pathlib, re, sys
+import argparse, json, pathlib, re, sys, tomllib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import outcome
 parser = argparse.ArgumentParser(description='Validate bundled JSONs and localization files.')
@@ -52,6 +52,44 @@ for java_root in (ROOT / 'src/main/java', ROOT / 'src/realms/java'):
             key, fallback = head + match.group(2), json.loads('"' + match.group(3) + '"')
             if key not in lang['en_us']: problems.append(f'{path.name}: keyed message {key} has no en_us entry')
             elif lang['en_us'][key] != fallback: problems.append(f'{path.name}: {key} fallback differs from en_us')
+# Validate docs/presets/**/*.toml against declared config keys so shipped preset examples never drift.
+config_map = {
+    'mcakingdoms-common.toml': 'src/main/java/dev/otectus/mcakingdoms/config/McaKingdomsConfig.java',
+    'mcakingdoms-client.toml': 'src/main/java/dev/otectus/mcakingdoms/presentation/PresentationConfig.java',
+    'mcakingdoms-civic-common.toml': 'src/main/java/dev/otectus/mcakingdoms/civic/CivicConfig.java',
+    'mcakingdoms-factions-common.toml': 'src/main/java/dev/otectus/mcakingdoms/factions/config/FactionConfig.java',
+    'mcakingdoms-warfare-common.toml': 'src/main/java/dev/otectus/mcakingdoms/warfare/WarfareConfig.java',
+    'mcakingdoms-evolution-common.toml': 'src/main/java/dev/otectus/mcakingdoms/evolution/EvolutionConfig.java',
+    'mcakingdoms-integrations-common.toml': 'src/main/java/dev/otectus/mcakingdoms/integration/IntegrationConfig.java',
+    'mcakingdoms-townstead-common.toml': 'src/main/java/dev/otectus/mcakingdoms/compat/townstead/TownsteadIntegrationConfig.java',
+    'mcakingdoms-realms-common.toml': 'src/realms/java/dev/otectus/mcakingdoms/realm/RealmConfig.java',
+}
+cfg_key_re = re.compile(r'\.define(?:InRange|Enum|List|ListAllowEmpty)?\s*\(\s*(?:"([^"]+)"|List\.of\("([^"]+)"\))')
+cfg_push_re = re.compile(r'\.push\(\s*"([^"]+)"\s*\)')
+presets_dir = ROOT / 'docs/presets'
+if presets_dir.is_dir():
+    for toml_path in sorted(presets_dir.rglob('*.toml')):
+        try:
+            parsed_toml = tomllib.loads(toml_path.read_text(encoding='utf-8'))
+        except Exception as failure:
+            problems.append(f'{toml_path.relative_to(ROOT)}: TOML parse error: {failure}')
+            continue
+        rel_cfg = config_map.get(toml_path.name)
+        if not rel_cfg or not (ROOT / rel_cfg).is_file():
+            problems.append(f'{toml_path.relative_to(ROOT)}: unknown config target {toml_path.name}')
+            continue
+        src_txt = (ROOT / rel_cfg).read_text(encoding='utf-8')
+        valid_keys = {a or b for a, b in cfg_key_re.findall(src_txt)}
+        valid_sections = set(cfg_push_re.findall(src_txt))
+        def check_toml_dict(d, sec_prefix=''):
+            for k, v in d.items():
+                if isinstance(v, dict):
+                    if k not in valid_sections:
+                        problems.append(f'{toml_path.relative_to(ROOT)}: unknown section [{sec_prefix}{k}]')
+                    check_toml_dict(v, f'{sec_prefix}{k}.')
+                elif k not in valid_keys:
+                    problems.append(f'{toml_path.relative_to(ROOT)}: unknown key {sec_prefix}{k}')
+        check_toml_dict(parsed_toml)
 if problems:
     for problem in problems[:60]: print(problem)
     outcome.finish('FAIL', f'{len(problems)} resource problem(s)', 'resources')

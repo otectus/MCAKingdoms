@@ -46,6 +46,13 @@ public final class TerritoryTasks {
                 c -> Long.toString(McaKingdomsApi.get(c.server()).revision()),
                 TerritoryTasks::here));
 
+        add(new Task("territory.settlement", "Settlements", "Inspect settlement homeland",
+                "Shows a known settlement's saved kingdom, regional homeland, and border status without loading chunks. Read-only.",
+                false, false,
+                List.of(pick("settlement", "Settlement", TerritoryTasks::knownSettlementChoices)),
+                c -> Long.toString(McaKingdomsApi.get(c.server()).revision()),
+                TerritoryTasks::settlementTerritory));
+
         add(new Task("territory.inspect", "Administration", "Inspect homeland coordinates",
                 "Resolves any dimension and X/Z coordinate using the saved homeland profile without loading chunks. Read-only.",
                 true, false,
@@ -92,6 +99,70 @@ public final class TerritoryTasks {
             out.add(Choice.of(key.location().toString(), CoreTasks.dimensionName(key.location())));
         }
         return out;
+    }
+
+    private static List<Choice> knownSettlementChoices(Context c) {
+        var api = McaKingdomsApi.get(c.server());
+        var know = dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.get(c.server());
+        List<Choice> out = new ArrayList<>();
+        int offset = 0;
+        while (true) {
+            var page = api.getSettlementPage(Optional.empty(), offset, 64);
+            if (page.isEmpty()) break;
+            for (var s : page) {
+                if (know.visible(c.player, s.id())) {
+                    out.add(Choice.of(s.id().toString(), Component.literal(s.displayName())));
+                }
+            }
+            if (page.size() < 64) break;
+            offset += page.size();
+        }
+        return out;
+    }
+
+    private static List<Object> settlementTerritory(Context c) {
+        var impl = impl(c);
+        UUID sid;
+        try {
+            sid = UUID.fromString(c.text("settlement").strip());
+        } catch (IllegalArgumentException bad) {
+            throw Keyed.refuse("interaction.mcakingdoms.settlement_unavailable", "That settlement is not available.");
+        }
+        var know = dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.get(c.server());
+        var s = impl.getSettlement(impl.resolveSettlementId(sid))
+                .filter(v -> know.visible(c.player, v.id()))
+                .orElseThrow(() -> Keyed.refuse("interaction.mcakingdoms.settlement_unavailable", "That settlement is not available."));
+        List<Object> lines = new ArrayList<>();
+        lines.add(t("here.settlement", "Current settlement: %s · saved kingdom %s.",
+                s.displayName(), CoreTasks.kingdomName(c, s.kingdomId())));
+        var lookup = impl.lookupHomeland(s.dimension(), s.anchor().getX(), s.anchor().getZ());
+        switch (lookup.state()) {
+            case BIOME_MODE -> lines.add(t("biome_mode",
+                    "This server uses Biome & style rules; only individual settlement affiliations exist."));
+            case READY -> {
+                if (lookup.defined() && lookup.kingdomId().isPresent()) {
+                    lines.add(t("here.homeland", "Homeland here: %s (%s) at (%s, %s).",
+                            CoreTasks.kingdomName(c, lookup.kingdomId().get()),
+                            lookup.kingdomId().get().toString(), s.anchor().getX(), s.anchor().getZ()));
+                } else {
+                    lines.add(t("here.missing_def", "Homeland here: Definition missing (%s) at (%s, %s).",
+                            lookup.kingdomId().map(ResourceLocation::toString).orElse("unknown"),
+                            s.anchor().getX(), s.anchor().getZ()));
+                }
+            }
+            default -> lines.add(t("unavailable", "Homeland geography is currently unavailable: %s (%s).",
+                    lookup.state().name(), lookup.detail().orElse("-")));
+        }
+        var ext = dev.otectus.mcakingdoms.api.external.ExternalPoliticalApi.overlapForSettlement(c.server(), s);
+        if (ext.hasOverlap() && !ext.overlappingNations().isEmpty()) {
+            String summary = String.join(", ", ext.overlappingNations().stream()
+                    .map(n -> n.displayLabel() + " (" + ext.claimedChunksByNation().getOrDefault(n.nationId(), 0)
+                            + "/" + ext.totalSettlementChunks() + " chunks)")
+                    .toList());
+            lines.add(Component.translatableWithFallback("interaction.mcakingdoms.territory.external_political",
+                    "Claimed territory: %s", summary));
+        }
+        return lines;
     }
 
     private static List<Object> here(Context c) {

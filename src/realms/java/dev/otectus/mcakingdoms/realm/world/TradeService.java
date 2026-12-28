@@ -55,7 +55,7 @@ public final class TradeService {
         c.price = price;
         c.currency = currency.id;
         c.sellerStore = from.id;
-        c.buyerStore = RealmService.settlementStore(s, buyerSettlement, goods.stream().anyMatch(g -> RealmItems.nutrition(g) > 0) ? Economy.StoreKind.GRANARY : Economy.StoreKind.GENERAL)
+        c.buyerStore = RealmService.settlementStore(s, buyerSettlement, isFood(goods) ? Economy.StoreKind.GRANARY : Economy.StoreKind.GENERAL)
                 .map(x -> x.id).orElse(null);
         c.createdAt = s.clock;
         c.expires = s.clock + 4 * RealmState.DAY;
@@ -67,6 +67,135 @@ public final class TradeService {
         s.contracts.put(c.id, c);
         s.news(buyer, "realm.mcakingdoms.news.trade_agreed", Conflict.Visibility.REALM, "trade|" + c.id, name(s, sellerSettlement), name(s, buyerSettlement), Stack.totalCount(goods));
         return c;
+    }
+
+    /**
+     * Proposes a trade contract to a player-led seller without reserving any goods or money yet (SPEC-05 / LR-22).
+     * Valid for two days; stock and money are checked and reserved only when an authorized official accepts.
+     */
+    public static TradeContract propose(RealmState s, UUID sellerSettlement, UUID buyerSettlement, List<Stack> goods, long price) {
+        return propose(null, s, sellerSettlement, buyerSettlement, goods, price);
+    }
+
+    public static TradeContract propose(MinecraftServer server, RealmState s, UUID sellerSettlement, UUID buyerSettlement, List<Stack> goods, long price) {
+        UUID seller = s.sovereignty.get(sellerSettlement), buyer = s.sovereignty.get(buyerSettlement);
+        if (seller == null || buyer == null) throw new Stores.Refusal("realm.mcakingdoms.trade.unenrolled", "Both settlements must belong to realms.");
+        if (seller.equals(buyer) && sellerSettlement.equals(buyerSettlement)) throw new Stores.Refusal("realm.mcakingdoms.trade.self", "A settlement cannot trade with itself.");
+        for (TradeContract c : s.contracts.values())
+            if (c.sellerSettlement.equals(sellerSettlement) && c.buyerSettlement.equals(buyerSettlement) && open(c)
+                    && c.goods.stream().anyMatch(g -> goods.stream().anyMatch(g::sameKind)))
+                throw new Stores.Refusal("realm.mcakingdoms.trade.duplicate", "An order for these goods between these settlements is already open.");
+        Currency currency = s.currencyOf(buyer);
+        TradeContract c = new TradeContract();
+        c.id = UUID.randomUUID();
+        c.seller = seller;
+        c.buyer = buyer;
+        c.sellerSettlement = sellerSettlement;
+        c.buyerSettlement = buyerSettlement;
+        c.goods = Stack.copyAll(goods);
+        c.price = price;
+        c.currency = currency.id;
+        c.sellerStore = sourceStore(s, sellerSettlement, goods).map(x -> x.id).orElse(null);
+        c.buyerStore = RealmService.settlementStore(s, buyerSettlement, isFood(goods) ? Economy.StoreKind.GRANARY : Economy.StoreKind.GENERAL)
+                .map(x -> x.id).orElse(null);
+        c.createdAt = s.clock;
+        c.expires = s.clock + 2 * RealmState.DAY;
+        c.status = ContractStatus.PROPOSED;
+        s.contracts.put(c.id, c);
+        s.news(seller, "realm.mcakingdoms.news.trade_proposed", Conflict.Visibility.REALM, "trade-prop|" + c.id,
+                name(s, buyerSettlement), Stack.totalCount(goods), Long.toString(price));
+        Polity.Realm sellerRealm = s.realms.get(seller);
+        if (sellerRealm != null) {
+            Set<UUID> recipients = new LinkedHashSet<>();
+            var effectiveRuler = server != null ? RealmService.ruler(server, sellerRealm).orElse(null) : sellerRealm.court.ruler;
+            if (effectiveRuler != null && effectiveRuler.player) recipients.add(effectiveRuler.id);
+            if (sellerRealm.court.regent != null && sellerRealm.court.regent.player) recipients.add(sellerRealm.court.regent.id);
+            var steward = sellerRealm.court.officials.get(Polity.Role.STEWARD);
+            if (steward != null && steward.player) recipients.add(steward.id);
+            var treasurer = sellerRealm.court.officials.get(Polity.Role.TREASURER);
+            if (treasurer != null && treasurer.player) recipients.add(treasurer.id);
+            for (UUID pid : recipients) {
+                Fiscal.noticeWithClass(s, pid, seller, "realm.mcakingdoms.notice.trade_offer", c.id, "LEGAL",
+                        name(s, buyerSettlement), Long.toString(Stack.totalCount(goods)), Long.toString(price));
+            }
+        }
+        return c;
+    }
+
+    /** Authorized seller official accepts or declines a {@code PROPOSED} trade contract (SPEC-05 / LR-22). */
+    public static TradeContract answer(MinecraftServer server, net.minecraft.server.level.ServerPlayer actor, UUID contractId, boolean accept) {
+        RealmState snap = RealmService.state(server);
+        TradeContract current = snap.contracts.get(contractId);
+        if (current == null) throw new Stores.Refusal("realm.mcakingdoms.trade.not_found", "That trade offer no longer exists.");
+        if (!canAnswerTrade(server, snap, current, actor.getUUID())) {
+            throw new Stores.Refusal("realm.mcakingdoms.refusal.power", "You do not hold an office of this realm that may do this (%s).", "trade");
+        }
+        return RealmService.store(server).commit(server, "answer-trade", s -> answer(s, contractId, accept, actor.getGameProfile().getName()));
+    }
+
+    public static boolean canAnswerTrade(MinecraftServer server, RealmState s, TradeContract c, UUID actorId) {
+        if (c == null || actorId == null) return false;
+        Polity.Realm seller = s.realms.get(c.seller);
+        if (seller == null) return false;
+        if (RealmService.canAt(server, c.seller, c.sellerSettlement, actorId, Polity.Power.TRADE)
+                || RealmService.canAt(server, c.seller, c.sellerSettlement, actorId, Polity.Power.STORE_MANAGE)
+                || RealmService.canAt(server, c.seller, c.sellerSettlement, actorId, Polity.Power.APPROPRIATE)
+                || RealmService.can(server, c.seller, actorId, Polity.Power.GOVERN)) {
+            return true;
+        }
+        var roles = RealmService.playerRoles(server, seller, actorId, c.sellerSettlement);
+        return roles.contains(Polity.Role.RULER) || roles.contains(Polity.Role.REGENT)
+                || roles.contains(Polity.Role.STEWARD) || roles.contains(Polity.Role.TREASURER);
+    }
+
+    /** Pure state transition for accepting or declining a proposed trade contract. */
+    public static TradeContract answer(RealmState s, UUID contractId, boolean accept, String actorName) {
+        TradeContract c = s.contracts.get(contractId);
+        if (c == null) throw new Stores.Refusal("realm.mcakingdoms.trade.not_found", "That trade offer no longer exists.");
+        if (c.status != ContractStatus.PROPOSED) {
+            throw new Stores.Refusal("realm.mcakingdoms.trade.not_proposed", "That trade offer has already been answered.");
+        }
+        if (s.clock >= c.expires) {
+            c.status = ContractStatus.CANCELLED;
+            c.reason = "realm.mcakingdoms.trade.expired";
+            throw new Stores.Refusal("realm.mcakingdoms.trade.expired", "That trade offer has expired.");
+        }
+        if (!accept) {
+            c.status = ContractStatus.CANCELLED;
+            c.reason = "realm.mcakingdoms.trade.declined";
+            s.news(c.buyer, "realm.mcakingdoms.news.trade_declined", Conflict.Visibility.REALM, "trade-dec|" + c.id,
+                    name(s, c.sellerSettlement), name(s, c.buyerSettlement));
+            return c;
+        }
+        Economy.Store from = sourceStore(s, c.sellerSettlement, c.goods)
+                .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.trade.no_stock", "The seller does not hold these goods unreserved."));
+        Economy.Store treasury = RealmService.treasury(s, c.buyer)
+                .orElseThrow(() -> new Stores.Refusal("realm.mcakingdoms.fiscal.no_treasury", "This realm has no treasury yet."));
+        Currency currency = s.currencyOf(c.buyer);
+        c.sellerStore = from.id;
+        c.expires = s.clock + 4 * RealmState.DAY;
+        c.sellerReservation = RealmState.stableId("trade-goods", c.id.toString());
+        c.buyerReservation = RealmState.stableId("trade-money", c.id.toString());
+        Stores.reserve(from, c.sellerReservation, "trade", c.id, c.goods, 0, currency, s.clock, c.expires);
+        try {
+            Stores.reserve(treasury, c.buyerReservation, "trade", c.id, List.of(), c.price, currency, s.clock, c.expires + 30 * RealmState.DAY);
+        } catch (Stores.Refusal failure) {
+            Stores.release(from, c.sellerReservation);
+            throw failure;
+        }
+        c.status = ContractStatus.ACCEPTED;
+        c.reason = "";
+        s.news(c.buyer, "realm.mcakingdoms.news.trade_agreed", Conflict.Visibility.REALM, "trade|" + c.id,
+                name(s, c.sellerSettlement), name(s, c.buyerSettlement), Stack.totalCount(c.goods));
+        return c;
+    }
+
+    private static boolean isFood(List<Stack> goods) {
+        try {
+            return goods.stream().anyMatch(g -> RealmItems.nutrition(g) > 0);
+        } catch (Throwable registriesUnbootstrapped) {
+            return false;
+        }
     }
 
     static String name(RealmState s, UUID settlement) {
@@ -154,7 +283,11 @@ public final class TradeService {
     /** Moves every caravan one step: waiting at damaged crossings, arriving, delivering and settling payment once. */
     static void pass(MinecraftServer server, RealmState s, Effects fx) {
         for (TradeContract c : new ArrayList<>(s.contracts.values())) {
-            if (c.status == ContractStatus.ACCEPTED && c.caravan == null) {
+            if (c.status == ContractStatus.PROPOSED && s.clock >= c.expires) {
+                c.status = ContractStatus.CANCELLED;
+                c.reason = "realm.mcakingdoms.trade.expired";
+                fx.changed();
+            } else if (c.status == ContractStatus.ACCEPTED && c.caravan == null) {
                 try { dispatch(server, s, c); fx.changed(); }
                 catch (Stores.Refusal r) { c.reason = r.key; if (s.clock > c.expires) cancel(s, c, "realm.mcakingdoms.trade.expired"); fx.changed(); }
             }

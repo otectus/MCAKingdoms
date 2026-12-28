@@ -1,0 +1,132 @@
+{
+  "schema": 1,
+  "priority": 0,
+  "structures": {
+    "valarian_conquest:valarian_castle": {
+      "faction": "valarian_conquest:valarian",
+      "label": "Valarian Realm",
+      "site_kind": "Castle",
+      "relation_hint": "cautious"
+    },
+    "valarian_conquest:valarian_outpost": {
+      "faction": "valarian_conquest:valarian",
+      "label": "Valarian Realm",
+      "site_kind": "Outpost",
+      "relation_hint": "cautious"
+    },
+    "valarian_conquest:barathian_castle": {
+      "faction": "valarian_conquest:barathian",
+      "label": "Barathian Order",
+      "site_kind": "Castle",
+      "relation_hint": "cautious"
+    },
+    "valarian_conquest:barathian_outpost": {
+      "faction": "valarian_conquest:barathian",
+      "label": "Barathian Order",
+      "site_kind": "Outpost",
+      "relation_hint": "cautious"
+    },
+    "valarian_conquest:bohemian_outpost": {
+      "faction": "valarian_conquest:bohemian",
+      "label": "Bohemian Company",
+      "site_kind": "Outpost",
+      "relation_hint": "neutral"
+    },
+    "valarian_conquest:burgundian_castle": {
+      "faction": "valarian_conquest:burgundian",
+      "label": "Burgundian Duchy",
+      "site_kind": "Castle",
+      "relation_hint": "cautious"
+    },
+    "valarian_conquest:burgundian_outpost": {
+      "faction": "valarian_conquest:burgundian",
+      "label": "Burgundian Duchy",
+      "site_kind": "Outpost",
+      "relation_hint": "cautious"
+    },
+    "valarian_conquest:hospitaller_castle": {
+      "faction": "valarian_conquest:hospitaller",
+      "label": "Hospitaller Commandery",
+      "site_kind": "Castle",
+      "relation_hint": "neutral"
+    },
+    "valarian_conquest:hospitaller_outpost": {
+      "faction": "valarian_conquest:hospitaller",
+      "label": "Hospitaller Commandery",
+      "site_kind": "Outpost",
+      "relation_hint": "neutral"
+    },
+    "valarian_conquest:orleanian_castle": {
+      "faction": "valarian_conquest:orleanian",
+      "label": "Orleanian Crown",
+      "site_kind": "Castle",
+      "relation_hint": "cautious"
+    },
+    "valarian_conquest:orleanian_outpost": {
+      "faction": "valarian_conquest:orleanian",
+      "label": "Orleanian Crown",
+      "site_kind": "Outpost",
+      "relation_hint": "cautious"
+    },
+    "valarian_conquest:templar_castle": {
+      "faction": "valarian_conquest:templar",
+      "label": "Templar Preceptory",
+      "site_kind": "Castle",
+      "relation_hint": "cautious"
+    },
+    "valarian_conquest:templar_outpost": {
+      "faction": "valarian_conquest:templar",
+      "label": "Templar Preceptory",
+      "site_kind": "Outpost",
+      "relation_hint": "cautious"
+    },
+    "valarian_conquest:visgothian_castle": {
+      "faction": "valarian_conquest:visgothian",
+      "label": "Visgothian Warhost",
+      "site_kind": "Castle",
+      "relation_hint": "hostile"
+    },
+    "valarian_conquest:visgothian_outpost": {
+      "faction": "valarian_conquest:visgothian",
+      "label": "Visgothian Warhost",
+      "site_kind": "Outpost",
+      "relation_hint": "hostile"
+    },
+    "valarian_conquest:neutral_outpost": {
+      "faction": "valarian_conquest:neutral",
+      "label": "Free Mercenaries",
+      "site_kind": "Outpost",
+      "relation_hint": "neutral"
+    },
+    "valarian_conquest:neutral_tent_camp": {
+      "faction": "valarian_conquest:neutral",
+      "label": "Free Mercenaries",
+      "site_kind": "Encampment",
+      "relation_hint": "neutral"
+    },
+    "valarian_conquest:neutral_tent_camp_2": {
+      "faction": "valarian_conquest:neutral",
+      "label": "Free Mercenaries",
+      "site_kind": "Encampment",
+      "relation_hint": "neutral"
+    },
+    "valarian_conquest:bandit_camp": {
+      "faction": "valarian_conquest:bandit",
+      "label": "Bandit Raiders",
+      "site_kind": "Camp",
+      "relation_hint": "hostile"
+    },
+    "valarian_conquest:bandit_ruins": {
+      "faction": "valarian_conquest:bandit",
+      "label": "Bandit Raiders",
+      "site_kind": "Ruins",
+      "relation_hint": "hostile"
+    },
+    "valarian_conquest:bandit_ruins_2": {
+      "faction": "valarian_conquest:bandit",
+      "label": "Bandit Raiders",
+      "site_kind": "Ruins",
+      "relation_hint": "hostile"
+    }
+  }
+}

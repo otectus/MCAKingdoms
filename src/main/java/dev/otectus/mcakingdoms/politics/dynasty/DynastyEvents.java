@@ -60,10 +60,10 @@ public final class DynastyEvents {
                             if (law == null) {
                                 throw Keyed.refuse("dynasty.mcakingdoms.refusal.invalid_law", "Invalid succession law id: %s", raw);
                             }
-                            return service.adoptLaw(c.getSource().getPlayerOrException(), UUID.randomUUID(), StringArgumentType.getString(c, "kingdom"), law);
+                            return service.adoptLawFromCommand(c.getSource(), UUID.randomUUID(), StringArgumentType.getString(c, "kingdom"), law);
                         })))))
                 .then(Commands.literal("retry").then(Commands.argument("kingdom", StringArgumentType.string())
-                        .executes(c -> run(c, service -> service.review(c.getSource().getPlayerOrException(), UUID.randomUUID(), StringArgumentType.getString(c, "kingdom"), true)))))));
+                        .executes(c -> run(c, service -> service.reviewFromCommand(c.getSource(), UUID.randomUUID(), StringArgumentType.getString(c, "kingdom"), true)))))));
     }
 
     @FunctionalInterface

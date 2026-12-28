@@ -6,10 +6,12 @@
       "category": "settlements",
       "task": "external.here",
       "title": "Asentamientos de otros pueblos",
-      "summary": "Las aldeas de Millénaire y las colonias de MineColonies también son asentamientos: con nombre, en el Registro y en los mapas, pero gobernados por sus propios mods.",
+      "summary": "Las aldeas de Millénaire, las colonias de MineColonies y las fortalezas de Valarian Conquest aparecen en el Registro y en los mapas bajo sus propios mods, junto con el contexto territorial de solo lectura de Warring Nations.",
       "keywords": [
         "millenaire",
         "minecolonies",
+        "valarian",
+        "warring nations",
         "colonia",
         "aldea",
         "cultura",
@@ -17,9 +19,9 @@
         "reputación"
       ],
       "body": [
-        "Con Millénaire o MineColonies instalados, sus aldeas y colonias cuentan como asentamientos allí donde MCA: Kingdoms pregunta qué asentamiento hay aquí: nombres de piedras de viaje, el estandarte de llegada, el Registro de aldeas (en Asentamientos de otros pueblos, en el selector de reinos) y los marcadores de mapa. Cada uno conserva el nombre que le dio su propio mod, su pueblo, sus líderes y sus propias reglas.",
-        "MCA: Kingdoms nunca los gobierna: dentro de ellos no se reconoce ningún asentamiento automáticamente, no funciona ningún gobierno, petición ni obra pública, y no se puede inspeccionar ninguna parcela de desarrollo. Una aldea de Millénaire se afilia a un reino por su cultura (las aldeas japonesas con Shimaguni, por ejemplo; los paquetes de datos pueden cambiarlo) o por su tierra; una colonia se afilia al reino al que su dueño la vincula, o al reino de la residencia del dueño. Una afiliación es un lazo cultural, no un dominio.",
-        "Asentamiento aquí, cualquier origen te dice quién registra el lugar donde estás, su reino, sus líderes y tu reputación allí. Jurar lealtad de una colonia permite al dueño de una colonia elegir su reino. Un servidor puede hacer que la reputación de Millénaire cuente para tu posición con el reino de esa cultura, y al revés; ambas tienen un límite, y ninguna alimenta dos veces a la otra."
+        "Con Millénaire, MineColonies o Valarian Conquest instalados, sus aldeas, colonias y fortalezas cuentan como lugares externos allí donde MCA: Kingdoms pregunta qué asentamiento hay aquí: nombres de piedras de viaje, el estandarte de llegada, el Registro de aldeas (en Asentamientos de otros pueblos) y los marcadores de mapa. Cada uno conserva el nombre, su gente, sus líderes y las reglas de su propio mod.",
+        "MCA: Kingdoms nunca los gobierna: dentro de ellos no se reconoce ningún asentamiento automáticamente, no funciona ningún gobierno, petición ni obra pública, y no se puede inspeccionar ninguna parcela de desarrollo. Una aldea de Millénaire se afilia por su cultura o su tierra; una colonia de MineColonies por el juramento o la residencia de su dueño; y un sitio de Valarian Conquest conserva su facción neutral salvo que un paquete de datos le asigne un reino. Una afiliación es un lazo cultural, no un dominio.",
+        "Asentamiento aquí, cualquier origen te dice quién registra el lugar donde estás, su reino, sus líderes y tu reputación allí—y en NeoForge 1.21.1 con Warring Nations instalado, muestra además cualquier solapamiento de reclamos y guerras públicas en modo de solo lectura sin alterar los territorios natales. Jurar lealtad de una colonia permite a su dueño elegir reino, y la sincronización de reputación de Millénaire mantiene límites en ambos sentidos."
       ],
       "commands": [
         "/kingdoms external status",

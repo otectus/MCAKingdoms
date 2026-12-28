@@ -136,7 +136,34 @@ public final class Vassalage {
         s.breaches.add(b);
         while (s.breaches.size() > RealmState.BREACHES) s.breaches.remove(0);
         c.breaches++;
+        c.lastBreachAt = s.clock;
         c.history.add(s.clock + " breach " + kind + " by " + party);
+        // SPEC-08: proven charter breach raises BROKEN_PROMISE (+10) and lowers breaching realm's legitimacy (-5 once).
+        var breaching = party == null ? null : s.realms.get(party);
+        if (breaching != null) {
+            if (breaching.capital != null) {
+                var life = s.life.get(breaching.capital);
+                if (life != null) {
+                    Society.Grievance g = life.grievances.computeIfAbsent(Society.GrievanceKind.BROKEN_PROMISE, k -> {
+                        Society.Grievance n = new Society.Grievance();
+                        n.kind = k;
+                        n.since = s.clock;
+                        return n;
+                    });
+                    g.weight = Math.min(60, Math.max(0, g.weight) + 10);
+                    g.updated = s.clock;
+                    g.detail = kind == null ? "" : kind;
+                    int sum = 0;
+                    for (var gr : life.grievances.values()) sum = Math.min(100, sum + Math.max(0, gr.weight));
+                    life.grievance = sum;
+                }
+            }
+            String cursor = "legit|" + breaching.id + "|breach:" + b.id;
+            if (!s.cursors.containsKey(cursor)) {
+                breaching.legitimacy = Math.max(0, breaching.legitimacy - 5);
+                s.cursors.put(cursor, s.clock);
+            }
+        }
         return b;
     }
 

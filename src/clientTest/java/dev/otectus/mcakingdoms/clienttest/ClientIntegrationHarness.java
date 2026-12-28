@@ -42,7 +42,8 @@ public final class ClientIntegrationHarness {
     private long started = System.currentTimeMillis();
 
     public ClientIntegrationHarness() {
-        if (Boolean.getBoolean("mcakingdoms.clientTest.interactions")) MinecraftForge.EVENT_BUS.register(new InteractionClientHarness());
+        if (Boolean.getBoolean("mcakingdoms.clientTest.capitalsCharter")) MinecraftForge.EVENT_BUS.register(new CapitalsCharterClientHarness());
+        else if (Boolean.getBoolean("mcakingdoms.clientTest.interactions")) MinecraftForge.EVENT_BUS.register(new InteractionClientHarness());
         else if (Boolean.getBoolean("mcakingdoms.clientTest.bookGuide")) MinecraftForge.EVENT_BUS.register(new BookGuideClientHarness());
         else if (Boolean.getBoolean("mcakingdoms.clientTest.r1Pack")) MinecraftForge.EVENT_BUS.register(new FullPackCivicHarness());
         else if (Boolean.getBoolean("mcakingdoms.clientTest.splitVillage")) MinecraftForge.EVENT_BUS.register(new SplitVillageClientHarness());

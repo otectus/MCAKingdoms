@@ -211,7 +211,9 @@ public final class WaystonesIntegration {
         if (kingdom.isEmpty()) return "";
         try {
             return McaKingdomsApi.get(server).getKingdom(kingdom.get())
-                    .map(k -> net.minecraft.network.chat.Component.translatable(k.translationKey()).getString()).orElse("");
+                    .map(k -> dev.otectus.mcakingdoms.interaction.PlayerWords.resolveComponent(
+                            net.minecraft.network.chat.Component.translatableWithFallback(k.translationKey(),
+                                    dev.otectus.mcakingdoms.interaction.ActionRegistry.words(k.id().getPath())))).orElse("");
         } catch (IllegalStateException notReady) {
             return "";
         }
@@ -220,7 +222,10 @@ public final class WaystonesIntegration {
     /** The biome's name at a position as the server reads it; loads nothing (an unloaded chunk answers from the generator). */
     static String biomeName(ServerLevel level, BlockPos pos) {
         return level.getBiome(pos).unwrapKey()
-                .map(key -> net.minecraft.network.chat.Component.translatable(net.minecraft.Util.makeDescriptionId("biome", key.location())).getString())
+                .map(key -> dev.otectus.mcakingdoms.interaction.PlayerWords.resolveComponent(
+                        net.minecraft.network.chat.Component.translatableWithFallback(
+                                net.minecraft.Util.makeDescriptionId("biome", key.location()),
+                                dev.otectus.mcakingdoms.interaction.ActionRegistry.words(key.location().getPath()))))
                 .orElse("");
     }
 

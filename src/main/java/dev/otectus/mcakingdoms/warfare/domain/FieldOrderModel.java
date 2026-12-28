@@ -89,6 +89,24 @@ public final class FieldOrderModel {
             List<FormationEngine.FormationSlot> footprint) {
     }
 
+    public static final int MAX_WORLD_XZ = 30_000_000;
+    public static final int MIN_WORLD_Y = -2048;
+    public static final int MAX_WORLD_Y = 4096;
+
+    public static boolean validTargetCoords(int x, int y, int z) {
+        return x >= -MAX_WORLD_XZ && x <= MAX_WORLD_XZ
+                && z >= -MAX_WORLD_XZ && z <= MAX_WORLD_XZ
+                && y >= MIN_WORLD_Y && y <= MAX_WORLD_Y;
+    }
+
+    public static float normalizeYaw(float yaw) {
+        if (!Float.isFinite(yaw)) {
+            throw new IllegalArgumentException("Non-finite facingYaw");
+        }
+        float wrapped = ((yaw % 360.0f) + 540.0f) % 360.0f - 180.0f;
+        return wrapped == -0.0f ? 0.0f : wrapped;
+    }
+
     public record FieldOrder(
             UUID id,
             UUID companyId,
@@ -114,6 +132,10 @@ public final class FieldOrderModel {
             Objects.requireNonNull(mode, "mode");
             Objects.requireNonNull(status, "status");
             Objects.requireNonNull(formation, "formation");
+            facingYaw = normalizeYaw(facingYaw);
+            if (!validTargetCoords(targetX, targetY, targetZ)) {
+                throw new IllegalArgumentException("Out-of-bounds field order target");
+            }
             if (issuedTick < 0 || etaTick < issuedTick || deliveryTick < issuedTick || revision < 0) {
                 throw new IllegalArgumentException("Invalid field order timestamps");
             }

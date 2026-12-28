@@ -123,7 +123,7 @@ public final class ProtectionService {
         String key = proof.providerEpoch() + ":" + proof.receipt();
         if (!s.receipts.add(key)) throw Keyed.refuse("evolution.mcakingdoms.protection.receipt_used","That completed contract already satisfies another obligation.");
         s.obligations.put(id, o.finish(Status.SATISFIED, player.getUUID(), key, Keyed.text("evolution.mcakingdoms.protection.verified", "%s service verified", kind), revision)); commit(s);
-        dev.otectus.mcakingdoms.factions.Consequences.standing(server, player.getUUID(), p.protector(), dev.otectus.mcakingdoms.factions.Consequences.OBLIGATION_FULFILLED, UUID.nameUUIDFromBytes(("fulfilled:" + id).getBytes(java.nio.charset.StandardCharsets.UTF_8)), "Fulfilled a protectorate obligation");
+        dev.otectus.mcakingdoms.factions.Consequences.dispatch(server, "mcakingdoms:protection_met", player.getUUID(), p.protector(), UUID.nameUUIDFromBytes(("fulfilled:" + id).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         return Keyed.text("evolution.mcakingdoms.protection.satisfied","Obligation satisfied by your completed contract. Payment, if any, stays with the quest provider.");
     }
     public String refuse(ServerPlayer player, UUID id, long revision, String reason) {
@@ -132,7 +132,7 @@ public final class ProtectionService {
         if (o.status() != Status.OPEN || !p.effective(now(s)) || now(s) >= o.deadline()) throw Keyed.refuse("evolution.mcakingdoms.protection.obligation_inactive","That obligation is no longer active.");
         if (reason.isBlank()) throw Keyed.refuse("evolution.mcakingdoms.protection.explain_refusal","Explain the refusal.");
         s.obligations.put(id, o.finish(Status.REFUSED, player.getUUID(), "", reason, revision)); commit(s);
-        dev.otectus.mcakingdoms.factions.Consequences.standing(server, player.getUUID(), p.protector(), dev.otectus.mcakingdoms.factions.Consequences.OBLIGATION_REFUSED, UUID.nameUUIDFromBytes(("refused:" + id).getBytes(java.nio.charset.StandardCharsets.UTF_8)), "Refused a protectorate obligation");
+        dev.otectus.mcakingdoms.factions.Consequences.dispatch(server, "mcakingdoms:protection_refused", player.getUUID(), p.protector(), UUID.nameUUIDFromBytes(("refused:" + id).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         return Keyed.text("evolution.mcakingdoms.protection.refused","Refusal recorded. It may inform negotiation; it declares no war and moves no property.");
     }
     public List<String> page(ServerPlayer viewer, int offset) {

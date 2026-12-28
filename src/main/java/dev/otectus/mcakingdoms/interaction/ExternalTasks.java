@@ -124,6 +124,16 @@ final class ExternalTasks {
         var lines = new ArrayList<Component>();
         lines.add(status(MillenaireProvider.status(), "Millénaire"));
         lines.add(status(MinecoloniesProvider.status(), "MineColonies"));
+        lines.add(status(dev.otectus.mcakingdoms.compat.valarian.ValarianProvider.status(), "Valarian Conquest"));
+        var wn = dev.otectus.mcakingdoms.compat.warringnations.WarringNationsBridge.status(server);
+        lines.add(switch (wn.availability()) {
+            case ABSENT -> x("health.absent", "%s: not installed.", "Warring Nations");
+            case READY -> x("health.warringnations.ready", "Warring Nations %s: read-only political context active (%s nation(s), %s active war(s)).",
+                    wn.version(), dev.otectus.mcakingdoms.compat.warringnations.WarringNationsBridge.nations(server).size(),
+                    dev.otectus.mcakingdoms.compat.warringnations.WarringNationsBridge.activeWars(server).size());
+            case DISABLED -> x("health.disabled", "%s %s: turned off (%s).", "Warring Nations", wn.version(), wn.diagnostic());
+            default -> x("health.unsupported", "%s %s: unavailable: %s.", "Warring Nations", wn.version().isEmpty() ? "-" : wn.version(), wn.diagnostic());
+        });
         int count = 0;
         for (var level : server.getAllLevels()) count += ExternalSettlementsApi.all(level).size();
         if (!ExternalSettlementsApi.providers().isEmpty())

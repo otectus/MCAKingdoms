@@ -97,7 +97,7 @@ public final class CovertService {
             List<Knowledge> found = new ArrayList<>();
             var r = s.realms.get(realm.id);
             found.add(learn(s, "court", realm.id, realm.id, "realm.mcakingdoms.knowledge.court", Confidence.CONFIRMED, "observation", reportTo, player.getUUID(), false,
-                    r.name, r.court.ruler == null ? "?" : r.court.ruler.name));
+                    r.name, RealmService.ruler(server, r).map(p -> p.name).filter(n -> !n.isBlank()).orElse("?")));
             found.add(learn(s, "strength", realm.id, settlement.id(), "realm.mcakingdoms.knowledge.strength", Confidence.REPORTED, "observation", reportTo, player.getUUID(), true,
                     settlement.displayName(), approx));
             if (RealmService.settlementStore(s, settlement.id(), Economy.StoreKind.ARMORY).isPresent())
@@ -349,6 +349,66 @@ public final class CovertService {
         m.exposed = true;
         learn(s, "operative", m.target.realm, operative.getUUID(), "realm.mcakingdoms.knowledge.operative_seen", Confidence.CONFIRMED, "witnesses:" + seen, m.target.realm, null, false,
                 operative.getGameProfile().getName(), m.type.name().toLowerCase(Locale.ROOT));
+        applyExposureConsequences(level.getServer(), s, m.target.realm, operative.getUUID(), operative.getGameProfile().getName(), m);
+    }
+
+    /**
+     * Applies SPEC-10 / LR-12 exposure consequences when {@code law.covertConsequences=true}:
+     * - Named warrant in target realm, -25 faction standing, and surrender/restitution/appeal notice if agent identified.
+     * - 20-day diplomatic incident usable as war cause (never revealing the hidden sponsor to players).
+     * - If agent is unidentified (null), records only the diplomatic incident.
+     */
+    public static void applyExposureConsequences(
+            MinecraftServer server, RealmState s, UUID targetRealmId, UUID operativeId, String operativeName, Mission m) {
+        if (s == null || targetRealmId == null || m == null) return;
+        if (!RealmConfig.get(RealmConfig.COVERT_CONSEQUENCES, true)) return;
+        Polity.Realm targetRealm = s.realms.get(targetRealmId);
+        if (targetRealm == null) return;
+
+        // 1. Always record a 20-day diplomatic incident when a realm sponsored the mission (never leaking hidden sponsor).
+        long incidentUntil = s.clock + 20L * RealmState.DAY;
+        if (m.sponsor != null && !m.sponsor.equals(targetRealmId)) {
+            s.cursors.put("covert_incident|" + targetRealmId + "|" + m.sponsor, incidentUntil);
+            s.cursors.put("provocation|" + targetRealmId + "|" + m.sponsor, incidentUntil);
+        }
+
+        // 2. If agent could not be identified, record only the incident (SPEC-10).
+        if (operativeId == null) {
+            s.news(targetRealmId, "realm.mcakingdoms.news.covert_incident", Visibility.REALM,
+                    "cov-inc|" + m.id, targetRealm.name, m.type.name().toLowerCase(Locale.ROOT));
+            return;
+        }
+
+        // 3. Issue a named arrest warrant in the target realm (once per mission).
+        UUID warrantId = RealmState.stableId("covert_warrant", m.id.toString());
+        if (!s.warrants.containsKey(warrantId)) {
+            Justice.Warrant w = new Justice.Warrant();
+            w.id = warrantId;
+            w.realm = targetRealmId;
+            w.subject = operativeId;
+            w.subjectName = operativeName == null ? "" : operativeName;
+            w.kind = Justice.WarrantKind.ARREST;
+            w.ceiling = 25L;
+            w.issuedAt = s.clock;
+            w.expiresAt = incidentUntil;
+            w.reviewAt = s.clock + 3L * RealmState.DAY;
+            w.status = Justice.WarrantStatus.ACTIVE;
+            w.authority = targetRealm.name;
+            w.reason = "realm.mcakingdoms.warrant.covert_exposure";
+            s.warrants.put(w.id, w);
+        }
+
+        // 4. Send one legal notice offering surrender, restitution, or appeal.
+        Fiscal.notice(s, operativeId, targetRealmId, "realm.mcakingdoms.notice.covert_exposed",
+                warrantId, targetRealm.name, m.type.name().toLowerCase(Locale.ROOT));
+
+        // 5. Apply standing penalty via data-driven StandingRules (receipt-idempotent per mission ID, SPEC-14).
+        if (server != null) {
+            String kingdomId = RealmService.kingdomIdOf(s, targetRealmId);
+            UUID receipt = RealmState.stableId("covert_standing", m.id.toString());
+            dev.otectus.mcakingdoms.factions.Consequences.dispatch(
+                    server, "mcakingdoms:covert_exposed", operativeId, kingdomId, receipt);
+        }
     }
 
     /** An assassination target died at the operative's hand: genuine death, recorded once; succession follows existing law. */

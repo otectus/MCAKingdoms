@@ -47,11 +47,18 @@ public final class GovernmentActionPolicy {
      */
     public record Facts(UUID actor, boolean operator, boolean writable, Sovereignty sovereignty, Government government,
                         boolean profileAvailable, UUID electedHolder, boolean regencyActive, Predicate<Permission> holds,
-                        boolean scopedRecognition, boolean openFounding, boolean resident) {
+                        boolean scopedRecognition, boolean openFounding, boolean resident, boolean capitalsPlayerSovereign) {
         public Facts {
             Objects.requireNonNull(actor);
             Objects.requireNonNull(holds);
             sovereignty = sovereignty == null ? Sovereignty.NATIVE : sovereignty;
+        }
+
+        public Facts(UUID actor, boolean operator, boolean writable, Sovereignty sovereignty, Government government,
+                     boolean profileAvailable, UUID electedHolder, boolean regencyActive, Predicate<Permission> holds,
+                     boolean scopedRecognition, boolean openFounding, boolean resident) {
+            this(actor, operator, writable, sovereignty, government, profileAvailable, electedHolder, regencyActive,
+                    holds, scopedRecognition, openFounding, resident, false);
         }
     }
 
@@ -61,11 +68,14 @@ public final class GovernmentActionPolicy {
     /** The bundled key explaining why {@code action} cannot proceed for this actor and target, or empty when it may. */
     public static Optional<String> denial(Facts f, Action action, Target target) {
         if (!f.writable()) return key("records_read_only");
-        if (!f.sovereignty().native_() && Sovereignty.crown(action, target.office())) return Optional.of(f.sovereignty().refusal());
+        boolean capitalsSovereignCivic = f.capitalsPlayerSovereign()
+                && f.sovereignty().mode() == Sovereignty.Mode.CAPITALS
+                && (action == Action.BOOTSTRAP || action == Action.AMEND_OFFICES || action == Action.ADOPT_NPC_RESPONSE_POLICY);
+        if (!f.sovereignty().native_() && !capitalsSovereignCivic && Sovereignty.crown(action, target.office())) return Optional.of(f.sovereignty().refusal());
         Government g = f.government();
         if (action == Action.BOOTSTRAP) {
             if (g != null) return key("government_exists");
-            if (f.operator() || f.openFounding() && f.resident()) return Optional.empty();
+            if (f.operator() || f.capitalsPlayerSovereign() || f.openFounding() && f.resident()) return Optional.empty();
             return key(f.openFounding() ? "founding_resident" : "founding_closed");
         }
         if (g == null) return key("no_government");
@@ -105,7 +115,8 @@ public final class GovernmentActionPolicy {
             }
             case DELEGATE -> {
                 Office leader = g.offices().get(LEADER);
-                if (f.holds().test(Permission.DELEGATE) && (leader == null || !leader.holder().equals(self))) return key("delegate_leader");
+                if (f.holds().test(Permission.DELEGATE) && !f.capitalsPlayerSovereign()
+                        && (leader == null || !leader.holder().equals(self))) return key("delegate_leader");
             }
             case REPLACE_OFFICE -> {
                 if (!target.any()) {
@@ -141,9 +152,9 @@ public final class GovernmentActionPolicy {
                 return Optional.empty();
             }
             case AMEND_OFFICES, ADOPT_NPC_RESPONSE_POLICY -> {
-                if (g.state() != State.ACTIVE) return key("government_inactive");
+                if (!f.capitalsPlayerSovereign() && g.state() != State.ACTIVE) return key("government_inactive");
                 Office leader = g.offices().get(LEADER);
-                if (leader == null || !leader.holder().equals(self)) return key("amend_leader_only");
+                if (!f.capitalsPlayerSovereign() && (leader == null || !leader.holder().equals(self))) return key("amend_leader_only");
             }
             default -> { }
         }

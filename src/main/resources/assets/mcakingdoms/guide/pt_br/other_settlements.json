@@ -6,10 +6,12 @@
       "category": "settlements",
       "task": "external.here",
       "title": "Assentamentos de outros povos",
-      "summary": "Vilas do Millénaire e colônias do MineColonies também são assentamentos: têm nome, aparecem no Registro e nos mapas, mas são governadas por seus próprios mods.",
+      "summary": "Vilas do Millénaire, colônias do MineColonies e fortalezas do Valarian Conquest aparecem no Registro e nos mapas sob seus próprios mods, ao lado do contexto territorial somente leitura do Warring Nations.",
       "keywords": [
         "millenaire",
         "minecolonies",
+        "valarian",
+        "warring nations",
         "colônia",
         "vila",
         "cultura",
@@ -17,9 +19,9 @@
         "reputação"
       ],
       "body": [
-        "Com o Millénaire ou o MineColonies instalado, suas vilas e colônias contam como assentamentos sempre que o MCA: Kingdoms verifica qual assentamento há no local: nomes de waystones, o aviso de chegada, o Registro de Vilas (em Assentamentos de outros povos no seletor de reinos) e marcadores de mapa. Cada assentamento mantém o nome dado pelo seu próprio mod, seu povo, seus líderes e suas próprias regras.",
-        "Eles nunca são governados pelo MCA: Kingdoms: nenhum assentamento é reconhecido automaticamente dentro deles, nenhum governo, petição ou obra pública funciona ali, e nenhum terreno de desenvolvimento pode ser vistoriado ali. Uma vila do Millénaire é afiliada a um reino por sua cultura (vilas japonesas a Shimaguni, por exemplo; pacotes de dados podem alterar isso) ou por sua terra; uma colônia é afiliada ao reino ao qual seu dono a vincula, ou ao reino da residência do dono. Uma afiliação é um vínculo cultural, não governo.",
-        "Assentamento aqui (qualquer origem) informa quem mantém o local onde você está, seu reino, seus líderes e sua reputação ali. Vincular uma colônia permite que o dono de uma colônia escolha o reino dela. Um servidor pode permitir que a reputação no Millénaire conte para o seu prestígio com o reino daquela cultura, e vice-versa; ambos têm limite, e nenhum alimenta o outro duas vezes."
+        "Com o Millénaire, o MineColonies ou o Valarian Conquest instalado, suas vilas, colônias e fortalezas contam como locais externos sempre que o MCA: Kingdoms verifica qual assentamento há no local: nomes de waystones, o aviso de chegada, o Registro de Vilas (em Assentamentos de outros povos) e marcadores de mapa. Cada local mantém o nome, o povo, os líderes e as regras dados pelo seu próprio mod.",
+        "Eles nunca são governados pelo MCA: Kingdoms: nenhum assentamento é reconhecido automaticamente dentro deles, nenhum governo, petição ou obra pública funciona ali, e nenhum terreno de desenvolvimento pode ser vistoriado ali. Uma vila do Millénaire é afiliada por sua cultura ou terra; uma colônia do MineColonies pelo juramento ou residência de seu dono; e um sítio do Valarian Conquest mantém sua facção neutra a menos que um pacote de dados atribua um reino. Uma afiliação é um vínculo cultural, não governo.",
+        "Assentamento aqui (qualquer origem) informa quem mantém o local onde você está, seu reino, seus líderes e sua reputação ali—e no NeoForge 1.21.1 com o Warring Nations instalado, exibe também qualquer sobreposição de reivindicações e guerras públicas em modo somente leitura sem alterar as terras natais. Vincular uma colônia permite que seu dono escolha o reino dela, e a sincronização de reputação do Millénaire mantém limites nos dois sentidos."
       ],
       "commands": [
         "/kingdoms external status",

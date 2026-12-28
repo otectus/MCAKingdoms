@@ -49,14 +49,48 @@
       "title": "MCA Capitals installed alongside",
       "summary": "Capitals governs the crowns of its capitals; MCA: Kingdoms keeps the civic layer.",
       "body": [
-        "With MCA Capitals installed, a kingdom whose village is a governing Capitals capital has its crown governed by Capitals: founding, the seat, the leader, succession, the royal house, elections and regency are handled there, and MCA: Kingdoms refuses them. Its civic offices, agreements, guilds and honors continue here. Other kingdoms keep their MCA: Kingdoms governments.",
-        "Capitals is only read, never written. Operators review the mappings with Review MCA Capitals mappings or /kingdoms capitals report, accept a capital as a kingdom's crown, or release a mapping once its capital stopped governing or Capitals was removed. The setting capitals.interop = ALL_READ_ONLY keeps every crown action read-only."
+        "With MCA Capitals installed, a kingdom or settlement whose village is a governing Capitals capital has its crown authority read directly from Capitals and synchronized into MCA: Kingdoms Governance, Living Realms, MCA Blueprint ranks, and Native Warfare. Claiming a village with a Royal Charter grants the player sovereign full settlement and commissioning authority (including barracks, armories, and other building projects in {key:tasks}) without waiting for a restart or leaving a stale NPC sovereign behind.",
+        "Capitals is only read, never written. Crown changes in Capitals (player claims, succession, transfers, deaths, or interregnum) reconcile automatically on server startup, player login, and every 40 ticks, and can be triggered immediately with /kingdoms capitals sync. Existing worlds with stale or orphaned NPC rulers self-heal cleanly while preserving Capitals' intended authority.",
+        "Operators review mappings with Review MCA Capitals mappings or /kingdoms capitals report, accept a capital when several compete, or release a mapping after a capital stops governing or Capitals is removed. When an operator intentionally needs to supersede Capitals on a specific settlement or kingdom, /kingdoms admin override force-native persists across restarts without being silently reverted by automatic reconciliation. The setting capitals.interop = ALL_READ_ONLY keeps every crown action read-only."
       ],
       "commands": [
-        "/kingdoms capitals report"
+        "/kingdoms capitals report",
+        "/kingdoms capitals sync",
+        "/kingdoms capitals accept <capital>",
+        "/kingdoms capitals release <capital>"
       ],
       "task": "capitals.report",
       "operator": true
+    },
+    {
+      "id": "admin_governance",
+      "category": "operators",
+      "title": "Administrative governance and overrides",
+      "summary": "Direct operator control over settlements, governments, sovereigns, offices, overrides, and conflict repair.",
+      "body": [
+        "Operators (permission level 2) and the dedicated server console can manage governance directly with /kingdoms admin. These commands bypass normal progression, residence, offer, and lock requirements for creative worldbuilding, server setup, and multiplayer administration, and write a structured [MCA: Kingdoms][ADMIN AUDIT] entry to the server log for every mutation.",
+        "Use /kingdoms admin inspect settlement [\"settlement\"] and /kingdoms admin inspect kingdom <kingdom> to view unified authority state across Settlements, MCA Capitals, Politics, Living Realms, and Native Warfare. Use /kingdoms admin conflicts and /kingdoms admin overrides to audit mismatches and persisted administrative overrides.",
+        "Destructive operations—releasing or transferring a settlement, replacing or dissolving a government, removing or transferring a sovereign, forcing native governance over Capitals, and applying global repairs—issue a 60-second single-use confirmation token bound to your operator identity and target. Administrative overrides and pinned sovereigns persist across restarts and are never silently reverted by automatic Capitals or Living Realms reconciliation; remove them cleanly with /kingdoms admin override clear.",
+        "Use /kingdoms admin authority inspect [\"settlement\"] [action] for a per-action breakdown (such as BUILD), /kingdoms admin batch transfer <targetKingdom> \"<slug1>,<slug2>\" for reviewed multi-settlement transfers, and /kingdoms admin rollback for safe session undo of reversible native edits. Player selectors accept online names, @s, cached offline names, or raw UUIDs, and confirmation tokens bind to live authority revision so stale previews are rejected automatically. Searchable web documentation: https://otectus.com/docs?project=mca-kingdoms"
+      ],
+      "commands": [
+        "/kingdoms admin inspect settlement [\"<settlement>\"]",
+        "/kingdoms admin inspect kingdom <kingdom>",
+        "/kingdoms admin conflicts",
+        "/kingdoms admin overrides",
+        "/kingdoms admin settlement claim|release|transfer …",
+        "/kingdoms admin government establish|replace|dissolve …",
+        "/kingdoms admin sovereign set-player|set-npc|remove|transfer …",
+        "/kingdoms admin office list|assign|remove|realm-assign|realm-remove …",
+        "/kingdoms admin override force-native|force-capitals|clear …",
+        "/kingdoms admin repair preview|apply|settlement …",
+        "/kingdoms admin authority inspect [\"<settlement>\"] [action]",
+        "/kingdoms admin batch transfer <targetKingdom> \"<settlementsCsv>\"",
+        "/kingdoms admin rollback"
+      ],
+      "task": "administration.health",
+      "operator": true,
+      "player_task": "help.available"
     },
     {
       "id": "standing_sync",

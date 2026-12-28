@@ -49,14 +49,48 @@
       "title": "同时安装 MCA Capitals",
       "summary": "Capitals 管理其首都的王权；MCA: Kingdoms 保留公民层。",
       "body": [
-        "安装 MCA Capitals 后，村庄为 Capitals 执政首都的王国，其王权由 Capitals 管理：建国、首都、领袖、继承、王室、选举和摄政都在那里处理，MCA: Kingdoms 会拒绝这些操作。其公民官职、协议、行会和荣誉在这里继续运作。其他王国保留其 MCA: Kingdoms 政府。",
-        "Capitals 只读不写。管理员可通过“审查 MCA Capitals 映射”或 /kingdoms capitals report 查看映射，接受首都作为王国王权所在，或在首都停止执政或移除 Capitals 后解除映射。设置 capitals.interop = ALL_READ_ONLY 会令所有王权操作保持只读。"
+        "安装 MCA Capitals 后，若王国或聚居地的村庄为 Capitals 的执政首都，其王权将直接从 Capitals 读取，并同步到 MCA: Kingdoms 政府、生息王国、MCA 蓝图头衔与原生战争系统。使用皇家特许状占领村庄后，玩家君主可立即获得完整的聚居地与建设委任权限（包括在 {key:tasks} 中委任兵营、军械库及其他建筑项目），无需重启，也不会残留过时的 NPC 君主。",
+        "Capitals 只读不写。Capitals 中的王权变动（玩家占领、继承、移交、死亡或摄政空位期）会在服务器启动、玩家登录以及每 40 刻自动协调，也可通过 /kingdoms capitals sync 立即同步。已有存档中残留或孤立的 NPC 统治者会自动安全修复，同时保留 Capitals 原本的王权设计。",
+        "管理员可通过“审查 MCA Capitals 映射”或 /kingdoms capitals report 查看映射，在多个首都竞争时接受其中一个，或在首都停止执政或移除 Capitals 后解除映射。若管理员确实需要在特定聚居地或王国上覆写 Capitals，可使用 /kingdoms admin override force-native，该覆写会跨重启持久生效，不会被自动协调悄悄还原。设置 capitals.interop = ALL_READ_ONLY 会令所有王权操作保持只读。"
       ],
       "commands": [
-        "/kingdoms capitals report"
+        "/kingdoms capitals report",
+        "/kingdoms capitals sync",
+        "/kingdoms capitals accept <capital>",
+        "/kingdoms capitals release <capital>"
       ],
       "task": "capitals.report",
       "operator": true
+    },
+    {
+      "id": "admin_governance",
+      "category": "operators",
+      "title": "治理管理与权限覆写",
+      "summary": "管理员可直接管理聚居地、政府、君主、官职、覆写以及冲突修复。",
+      "body": [
+        "管理员（权限等级 2）与专用服务器控制台可以通过 /kingdoms admin 直接管理治理体系。这些命令可绕过常规的进度、居住地、任命邀约与锁定要求，便于创造模式建城、服务器搭建与多人服运维，并会在服务器日志中为每次变更记录结构化的 [MCA: Kingdoms][ADMIN AUDIT] 审计条目。",
+        "使用 /kingdoms admin inspect settlement [\"settlement\"] 与 /kingdoms admin inspect kingdom <kingdom> 可一次查看聚居地、MCA Capitals、政治、生息王国与原生战争的统一权限状态。使用 /kingdoms admin conflicts 与 /kingdoms admin overrides 可审计权限冲突与持久化的管理覆写。",
+        "破坏性操作——释放或转移聚居地、替换或解散政府、移除或移交君主、强制覆盖 Capitals 为原生治理以及执行全局修复——都会签发一个与当前管理员和目标绑定的 60 秒一次性确认令牌。管理覆写与固定的君主会跨重启持久保留，不会被 Capitals 或生息王国自动协调悄悄还原；需要恢复自动同步时请运行 /kingdoms admin override clear。",
+        "使用 /kingdoms admin authority inspect [\"聚落\"] [操作] 检查具体操作权限（如 BUILD），使用 /kingdoms admin batch transfer <目标王国> \"<聚落1>,<聚落2>\" 进行经预览确认的多聚落批量转移，使用 /kingdoms admin rollback 安全回滚本次会话最近一次可逆的原生管理更改。玩家参数支持在线名、@s、缓存离线名或原始 UUID，确认令牌会绑定当前权限状态版本并自动拒绝过期预览。可搜索的在线文档：https://otectus.com/docs?project=mca-kingdoms"
+      ],
+      "commands": [
+        "/kingdoms admin inspect settlement [\"<settlement>\"]",
+        "/kingdoms admin inspect kingdom <kingdom>",
+        "/kingdoms admin conflicts",
+        "/kingdoms admin overrides",
+        "/kingdoms admin settlement claim|release|transfer …",
+        "/kingdoms admin government establish|replace|dissolve …",
+        "/kingdoms admin sovereign set-player|set-npc|remove|transfer …",
+        "/kingdoms admin office list|assign|remove|realm-assign|realm-remove …",
+        "/kingdoms admin override force-native|force-capitals|clear …",
+        "/kingdoms admin repair preview|apply|settlement …",
+        "/kingdoms admin authority inspect [\"<settlement>\"] [action]",
+        "/kingdoms admin batch transfer <targetKingdom> \"<settlementsCsv>\"",
+        "/kingdoms admin rollback"
+      ],
+      "task": "administration.health",
+      "operator": true,
+      "player_task": "help.available"
     },
     {
       "id": "standing_sync",

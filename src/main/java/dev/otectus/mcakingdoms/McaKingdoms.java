@@ -114,6 +114,7 @@ public final class McaKingdoms {
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.compat.livingvillages.LvBindings.class);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.compat.livingvillages.LvCommands.class);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.command.TerritoryCommands.class);
+        MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.command.AdminCommands.class);
         MinecraftForge.EVENT_BUS.register(dev.otectus.mcakingdoms.conversation.AudienceRuntime.class);
     }
 
@@ -133,7 +134,10 @@ public final class McaKingdoms {
         event.addListener(dev.otectus.mcakingdoms.compat.townstead.TownsteadMappings.INSTANCE);
         dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().addReloadListeners(event);
         event.addListener(dev.otectus.mcakingdoms.warfare.data.WarfareDefinitions.INSTANCE);
+        event.addListener(dev.otectus.mcakingdoms.factions.StandingRules.INSTANCE);
+        event.addListener(dev.otectus.mcakingdoms.immersion.TemperamentDefinitions.INSTANCE);
         event.addListener(dev.otectus.mcakingdoms.compat.millenaire.MillenaireCultures.INSTANCE);
+        event.addListener(dev.otectus.mcakingdoms.compat.valarian.ValarianFactions.INSTANCE);
     }
 
     @SubscribeEvent
@@ -175,6 +179,7 @@ public final class McaKingdoms {
     @SubscribeEvent
     public void serverStarting(ServerStartingEvent event) {
         MinecraftServer server = event.getServer();
+        dev.otectus.mcakingdoms.core.WorldRulesData.get(server);
         KingdomsServiceImpl service = new KingdomsServiceImpl(server, DEFINITIONS);
         service.initializeHomelands();
         ApiBootstrap.attach(server, service);
@@ -193,7 +198,8 @@ public final class McaKingdoms {
             dev.otectus.mcakingdoms.api.authority.KingdomsAuthorityApi.attach(
                     server, new dev.otectus.mcakingdoms.politics.KingdomsAuthorityServiceImpl(server));
             dev.otectus.mcakingdoms.warfare.CampaignService.attach(server);
-            dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.get(server);
+            dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.get(server).refreshPolicy();
+            dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.get(server).runStartupMigrations();
             dev.otectus.mcakingdoms.warfare.service.PolityEnrollmentService.get(server);
             // Recruits: Living Villages bridge; refuses to start a world whose integrated residents it could not protect.
             dev.otectus.mcakingdoms.compat.livingvillages.LvRuntime.attach(server);
@@ -259,6 +265,27 @@ public final class McaKingdoms {
         }
     }
 
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public void serverStarted(net.minecraftforge.event.server.ServerStartedEvent event) {
+        MinecraftServer server = event.getServer();
+        try {
+            dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.get(server).reconcileNow(true);
+        } catch (RuntimeException failure) {
+            org.slf4j.LoggerFactory.getLogger(McaKingdoms.class).warn("[MCA: Kingdoms] Startup Capitals/governance reconciliation failed", failure);
+        }
+    }
+
+    @SubscribeEvent
+    public void settlementKingdomChanged(dev.otectus.mcakingdoms.api.event.SettlementKingdomChangedEvent event) {
+        MinecraftServer server = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (server == null || !server.isSameThread() || !RUNTIMES.containsKey(server)) return;
+        try {
+            if (dev.otectus.mcakingdoms.compat.capitals.CapitalsBridge.installed()) {
+                dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.get(server).reconcileNow(true);
+            }
+        } catch (RuntimeException ignored) { }
+    }
+
     @SubscribeEvent
     public void datapackSync(OnDatapackSyncEvent event) {
         if (event.getPlayer() != null) return;
@@ -278,6 +305,8 @@ public final class McaKingdoms {
         if (runtime != null) {
             IntegrationBootstrap.commitPending(runtime.service());
             runtime.service().definitionsReloaded();
+            dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.get(server).refreshPolicy();
+            dev.otectus.mcakingdoms.config.EffectiveRulesService.broadcastAll(server);
             dev.otectus.mcakingdoms.compat.mca.McaBlueprintRankService.invalidateAll(server);
             dev.otectus.mcakingdoms.conversation.AudienceRuntime.onReload(server);
         }
@@ -392,7 +421,14 @@ public final class McaKingdoms {
     @SubscribeEvent
     public void playerLoggedIn(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player)) return;
-        RuntimeState runtime = RUNTIMES.get(player.serverLevel().getServer());
+        MinecraftServer server = player.serverLevel().getServer();
+        dev.otectus.mcakingdoms.politics.ElectorateService.onPlayerLogin(server, player);
+        if (dev.otectus.mcakingdoms.compat.capitals.CapitalsBridge.installed()) {
+            try { dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.get(server).reconcileNow(false); }
+            catch (RuntimeException ignored) { }
+        }
+        dev.otectus.mcakingdoms.config.EffectiveRulesService.sendTo(player);
+        RuntimeState runtime = RUNTIMES.get(server);
         if (runtime != null && player.hasPermissions(2)) {
             runtime.service().consumeUpgradeNotice(player.getUUID()).ifPresent(retained ->
                     player.sendSystemMessage(net.minecraft.network.chat.Component.translatableWithFallback(
@@ -418,6 +454,7 @@ public final class McaKingdoms {
                 net.minecraft.network.chat.Component.keybind("key.mcakingdoms.actions"),
                 net.minecraft.network.chat.Component.keybind("key.mcakingdoms.field_command")));
     }
+
     @SubscribeEvent
     public void entityJoined(EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level)
@@ -519,6 +556,9 @@ public final class McaKingdoms {
     public void playerLoggedOut(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
         BED_PROMPTS.remove(event.getEntity().getUUID());
         dev.otectus.mcakingdoms.territory.HomelandMapService.forgetPlayer(event.getEntity().getUUID());
+        if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+            dev.otectus.mcakingdoms.politics.ElectorateService.onPlayerLogout(player.serverLevel().getServer(), player);
+        }
         if (event.getEntity().getServer() != null) {
             dev.otectus.mcakingdoms.evolution.RecruitTransferService.forgetPlayer(
                     event.getEntity().getServer(), event.getEntity().getUUID());
@@ -551,9 +591,13 @@ public final class McaKingdoms {
         dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.clear(event.getServer());
         dev.otectus.mcakingdoms.warfare.FieldCommandNetwork.clearServerState();
         dev.otectus.mcakingdoms.warfare.service.WarfareScheduler.clearServerState();
+        dev.otectus.mcakingdoms.factions.Consequences.clearSessionState();
+        dev.otectus.mcakingdoms.immersion.VillageFeelingService.clearSessionState();
         dev.otectus.mcakingdoms.warfare.WarfareRuntime.clear(event.getServer());
         dev.otectus.mcakingdoms.compat.livingvillages.LvRuntime.detach(event.getServer());
         dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.clear(event.getServer());
+        dev.otectus.mcakingdoms.command.AdminConfirmationStore.clear(event.getServer());
+        dev.otectus.mcakingdoms.command.AdminGovernanceService.clear(event.getServer());
         PENDING_CHUNKS.remove(event.getServer());
         RuntimeState runtime = RUNTIMES.remove(event.getServer());
         dev.otectus.mcakingdoms.conversation.AudienceRuntime.stop(event.getServer());
@@ -584,6 +628,8 @@ public final class McaKingdoms {
         dev.otectus.mcakingdoms.compat.townstead.TownsteadMappings.INSTANCE.clearPending();
         dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().clearDefinitions();
         dev.otectus.mcakingdoms.warfare.data.WarfareDefinitions.INSTANCE.clear();
+        dev.otectus.mcakingdoms.factions.StandingRules.INSTANCE.clear();
+        dev.otectus.mcakingdoms.immersion.TemperamentDefinitions.INSTANCE.clear();
         dev.otectus.mcakingdoms.politics.dynasty.SuccessionLaw.clearCustom();
         dev.otectus.mcakingdoms.politics.dynasty.NobleRank.clear();
         dev.otectus.mcakingdoms.development.DevelopmentTemplate.clear();

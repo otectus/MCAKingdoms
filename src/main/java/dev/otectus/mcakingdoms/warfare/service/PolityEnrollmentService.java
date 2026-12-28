@@ -178,8 +178,9 @@ public final class PolityEnrollmentService {
         int total = adults + children;
         int poolCap = Math.max(0, WarfareConfig.get(WarfareConfig.Limits.PROFESSIONAL_POOL_PER_TOWN, 24));
         int reserveCap = Math.min(poolCap, Math.max(0, adults - WarfareConfig.get(WarfareConfig.Limits.CIVILIAN_FLOOR_RESERVE, 4)));
+        // NW-09 / SPEC-03: loaded entity scan cannot verify granary food stock — never invent adults * 6.
         return new PolityModel.CensusSnapshot(
-                true, total, adults, reserveCap, Math.max(0L, adults * 6L), 0L, "loaded_scan", simTick);
+                true, total, adults, reserveCap, 0L, 0L, "loaded_scan_food_unknown", simTick);
     }
 
     /** Server-only bounded regional discovery of other enrolled settlements; never auto-reveals to clients. */

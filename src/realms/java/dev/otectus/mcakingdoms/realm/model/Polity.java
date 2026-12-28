@@ -159,6 +159,34 @@ public final class Polity {
         /** Public war weariness 0..100. */
         public int warWeariness;
         public String dissolvedReason = "";
+        /** When non-null, the MCA Capitals capital UUID currently synchronized with this realm's crown. */
+        public UUID capitalsCapitalId;
+        /** True when {@code court.ruler} was synchronized from MCA Capitals. */
+        public boolean capitalsSyncedSovereign;
+        /** Persisted administrative override preventing automatic court/Capitals reconciliation from reverting manual ops. */
+        public AdminOverride adminOverride;
+    }
+
+    /** Persisted operator governance override for one Living Realm (additive JSON record). */
+    public static final class AdminOverride {
+        public boolean rulerPinned;
+        public boolean ignoreCapitals;
+        public UUID operatorId;
+        public String operatorName = "";
+        public long at;
+        public String reason = "";
+
+        public AdminOverride() {
+        }
+
+        public AdminOverride(boolean rulerPinned, boolean ignoreCapitals, UUID operatorId, String operatorName, long at, String reason) {
+            this.rulerPinned = rulerPinned;
+            this.ignoreCapitals = ignoreCapitals;
+            this.operatorId = operatorId;
+            this.operatorName = operatorName == null ? "" : operatorName;
+            this.at = at;
+            this.reason = reason == null ? "" : reason;
+        }
     }
 
     /** Military control of a settlement, kept apart from sovereignty and property titles. */
@@ -169,6 +197,14 @@ public final class Polity {
         public long since;
         public int resistance;
         public int garrison;
+        /** Simulation day the occupation started counting toward occupationDays (-1 for pre-0.6.3 saves -> MIG-07). */
+        public long startedDay = -1;
+        /** Last simulated day OccupationService ran for this settlement. */
+        public long lastPassDay = -1;
+        /** Stationed defensive army detached at capture to hold this occupation (null on legacy/synthetic records). */
+        public UUID garrisonArmy;
+        /** Non-null when Native Warfare owns this occupation's lifecycle (SPEC-07). */
+        public UUID nativeOccupationId;
     }
 
     /** One settlement's enrollment in the Living Realms simulation (resumable, versioned). */

@@ -515,8 +515,21 @@ public final class KingdomActionsScreen extends Screen {
                 } catch (IllegalArgumentException ignored) { }
             }
             destList.add(Pieces.button("j_guide", text("guide_book", "Book of Kingdoms"), text("guide.help", "Opens the Book of Kingdoms here; you do not need to own the book."), () -> openGuide("start_here"), true));
+            boolean devOff = ClientRules.entry("development.mode").map(e -> "OFF".equalsIgnoreCase(e.value().getString())).orElse(true);
+            if (devOff) {
+                destList.add(Pieces.button("j_public_works",
+                        text("start.public_works_off", "Public works (off)"),
+                        text("start.public_works_off.help", "Public works are off on this server (development.mode=OFF). Server operators can enable OBSERVE, PROJECTS, MANAGED_GROWTH or FULL_ECONOMY in mcakingdoms-common.toml. Click to open the setup guide."),
+                        () -> openGuide("settlement_development"), true));
+            } else {
+                destList.add(Pieces.button("j_public_works",
+                        text("start.public_works", "Public works"),
+                        text("start.public_works.help", "Inspect and fund settlement public works projects."),
+                        () -> { showingJournal = false; open("development.overview"); }, true));
+            }
             destList.add(Pieces.button("j_start", text("help.open", "Getting started"), text("help.open.tooltip", "First steps: what to read first, the two books and their recipes."), () -> { showingJournal = false; showHelp = true; rebuildWidgets(); }, true));
             destList.add(Pieces.button("j_features", text("start.features", "Features on this server"), text("start.features.help", "Which systems and companion mods this server has, and your own access."), () -> open("help.available"), true));
+            destList.add(Pieces.button("j_rules", text("start.server_rules", "Server rules"), text("start.server_rules.help", "Read the server's active war, protection, economy and succession rules."), () -> minecraft.setScreen(new ServerRulesScreen(this)), true));
             destList.add(Pieces.button("j_settings", text("settings", "Settings"), text("settings.help", "Entry banner, start view, introduction and Book options, kept on this computer."), () -> minecraft.setScreen(new KingdomsSettingsScreen(this)), true));
 
             rightPieces.add(Pieces.heading("journal_destinations", text("journal.destinations", "Books, places & tools")));
@@ -605,6 +618,25 @@ public final class KingdomActionsScreen extends Screen {
             int idx=0;
             for(var elem:hl.getAsJsonArray("controllerLines")){
                 pieces.add(Pieces.text("ctrl_line_"+(++idx),InteractionNetwork.component(elem.getAsString()),Pieces.MUTED,0));
+            }
+        }
+        if(hl.has("externalPolitical")&&hl.get("externalPolitical").isJsonObject()){
+            var ext=hl.getAsJsonObject("externalPolitical");
+            int total=ext.has("totalChunks")?ext.get("totalChunks").getAsInt():0;
+            String overlap=ext.has("overlap")?ext.get("overlap").getAsString():"";
+            var names=new ArrayList<String>();
+            if(ext.has("nations")&&ext.get("nations").isJsonArray()){
+                for(var elem:ext.getAsJsonArray("nations")){
+                    if(!elem.isJsonObject())continue;
+                    var nj=elem.getAsJsonObject();
+                    String nName=nj.has("name")?nj.get("name").getAsString():"";
+                    int chunks=nj.has("chunks")?nj.get("chunks").getAsInt():0;
+                    if(!nName.isBlank())names.add(total>0?nName+" ("+chunks+"/"+total+")":nName);
+                }
+            }
+            if(!names.isEmpty()){
+                pieces.add(Pieces.text("ext_pol_line",text("start.external_political",
+                        "Warring Nations (%s, read-only): %s",overlap,String.join(", ",names)),Pieces.MUTED,0));
             }
         }
     }

@@ -68,8 +68,8 @@ public final class AudienceRuntime {
 
     @SubscribeEvent
     public static void onDatapackSync(OnDatapackSyncEvent event) {
-        if (event.getPlayer() != null && event.getPlayer().getServer() != null) {
-            onReload(event.getPlayer().getServer());
+        if (event.getPlayer() == null && event.getPlayerList() != null) {
+            onReload(event.getPlayerList().getServer());
         }
     }
 }

@@ -55,6 +55,30 @@ public final class WarfareCommands {
             return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.here_footer",
                     "Campaigns and accords use /kingdoms warfare. Temporary orders use /kingdoms mobilization; civilian work uses /kingdoms contract.");
         })));
+        root.then(Commands.literal("room").executes(c -> run(c, () -> {
+            var src = c.getSource();
+            var server = src.getServer();
+            if (src.getEntity() instanceof net.minecraft.server.level.ServerPlayer sp) {
+                var here = dev.otectus.mcakingdoms.api.McaKingdomsApi.get(server)
+                        .getSettlementAt(sp.serverLevel(), sp.blockPosition());
+                String sid = here.map(s -> s.id().toString()).orElse("");
+                String sName = here.map(s -> s.displayName()).orElse("");
+                dev.otectus.mcakingdoms.interaction.InteractionNetwork.openTask(sp, "__war_room__", sName, sid);
+                return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.room_opened",
+                        "Opening the War Room%s.", sName.isBlank() ? "" : " for " + sName);
+            }
+            var state = WarfareStateData.get(server).current();
+            long activeWars = state.wars.values().stream()
+                    .filter(w -> w.phase() != DiplomacyModel.WarPhase.CLOSED).count();
+            return dev.otectus.mcakingdoms.interaction.Keyed.text("warfare.mcakingdoms.command.room_console",
+                    "War Room summary: %s polities, %s active wars, %s companies.",
+                    state.polities.size(), activeWars, state.companies.size());
+        })));
+        root.then(Commands.literal("repair").requires(s -> s.hasPermission(3))
+                .then(Commands.argument("id", UuidArgument.uuid())
+                        .executes(c -> run(c, () -> repairOperation(c.getSource().getServer(), UuidArgument.getUuid(c, "id"), false)))
+                        .then(Commands.literal("confirm")
+                                .executes(c -> run(c, () -> repairOperation(c.getSource().getServer(), UuidArgument.getUuid(c, "id"), true))))));
         root.then(Commands.literal("inspect").then(dev.otectus.mcakingdoms.interaction.NamedTargets.argument("settlement","settlement").executes(c -> run(c, () -> {
             var player = c.getSource().getPlayerOrException();
             WarfareRuntime.get(player.getServer()).view(player, dev.otectus.mcakingdoms.interaction.NamedTargets.uuid(c,"settlement","settlement"))
@@ -289,6 +313,61 @@ public final class WarfareCommands {
 
         event.getDispatcher().register(Commands.literal("kingdoms").then(root));
     }
+    private static String repairOperation(net.minecraft.server.MinecraftServer server, UUID operationId, boolean confirm) {
+        var data = WarfareStateData.get(server);
+        WarfareState cur = data.current();
+        OperationModel.Operation op = cur.operations.get(operationId);
+        if (op == null) {
+            throw dev.otectus.mcakingdoms.interaction.Keyed.refuse(
+                    "warfare.mcakingdoms.command.repair_missing",
+                    "No warfare operation with id %s exists.", operationId.toString());
+        }
+        boolean ended = op.stage() == OperationModel.Stage.DONE || op.stage() == OperationModel.Stage.RECALLED;
+        boolean warMissing = op.warId() == null || !cur.wars.containsKey(op.warId())
+                || cur.wars.get(op.warId()).phase() == DiplomacyModel.WarPhase.CLOSED;
+        boolean companiesMissing = op.companyIds().isEmpty()
+                || op.companyIds().stream().noneMatch(cur.companies::containsKey);
+        boolean invalid = !ended && (warMissing || companiesMissing);
+        if (!invalid) {
+            return dev.otectus.mcakingdoms.interaction.Keyed.text(
+                    "warfare.mcakingdoms.command.repair_valid",
+                    "Operation %s is valid (%s) and will not be altered.", operationId.toString(), op.stage().name());
+        }
+        if (!confirm) {
+            return dev.otectus.mcakingdoms.interaction.Keyed.text(
+                    "warfare.mcakingdoms.command.repair_dryrun",
+                    "Dry run: operation %s is orphaned/invalid (%s). Run /kingdoms warfare repair %s confirm to close it.",
+                    operationId.toString(), warMissing ? "war closed or missing" : "companies missing", operationId.toString());
+        }
+        if (!data.writable()) {
+            throw dev.otectus.mcakingdoms.interaction.Keyed.refuse(
+                    "warfare.mcakingdoms.command.store_readonly", "Store is read-only.");
+        }
+        WarfareState next = data.snapshot();
+        OperationModel.Operation target = next.operations.get(operationId);
+        if (target != null) {
+            for (UUID cid : target.companyIds()) {
+                ForceModel.Company co = next.companies.get(cid);
+                if (co != null && operationId.equals(co.assignedOperationId())) {
+                    next.companies.put(cid, new ForceModel.Company(
+                            co.id(), co.polityId(), co.homeSettlementId(), co.name(),
+                            co.commanderId(), co.deputySoldierId(), co.squadIds(), co.soldierIds(),
+                            null, co.currentNodeId(), co.order(), co.formation(),
+                            co.carriesNutritionUnits(), co.revision() + 1L));
+                }
+            }
+            next.operations.put(operationId, target.withStage(OperationModel.Stage.DONE));
+            next.revision = Math.addExact(next.revision, 1L);
+            next.recordReceipt(new WarfareState.MutationReceipt(
+                    UUID.randomUUID(), new UUID(0L, 0L), "op_repair_operation", true,
+                    operationId.toString(), "operator_repair_confirm", next.clock.simTick(), next.revision));
+            data.commit(server, next);
+        }
+        return dev.otectus.mcakingdoms.interaction.Keyed.text(
+                "warfare.mcakingdoms.command.repair_done",
+                "Closed invalid operation %s and released any dangling company assignment.", operationId.toString());
+    }
+
     private interface Operation { String run() throws com.mojang.brigadier.exceptions.CommandSyntaxException; }
     private static int run(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context, Operation operation)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {

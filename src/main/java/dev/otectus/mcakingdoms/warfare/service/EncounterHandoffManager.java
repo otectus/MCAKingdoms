@@ -147,7 +147,51 @@ public final class EncounterHandoffManager {
         var nextAtt = removeSoldierFromActive(eng.attackers(), soldierId);
         var nextDef = removeSoldierFromActive(eng.defenders(), soldierId);
         state.engagements.put(engagementId, eng.withSides(nextAtt, nextDef));
+        concludeLiveIfSideEliminatedInState(state, engagementId, PeaceTerms.DEFAULT_CEASEFIRE_TICKS);
         return true;
+    }
+
+    /** Concludes a live engagement immediately in state when either side has zero remaining fit combatants. */
+    public static boolean concludeLiveIfSideEliminatedInState(
+            WarfareState state, UUID engagementId, long ceasefireTicks) {
+        EngagementModel.Engagement eng = state.engagements.get(engagementId);
+        if (eng == null || eng.concluded()) return false;
+        RemoteEngagementResolver.SideStrength att = RemoteEngagementResolver.computeStrength(state, eng.attackers());
+        RemoteEngagementResolver.SideStrength def = RemoteEngagementResolver.computeStrength(state, eng.defenders());
+        if (att.fitCount() > 0 && def.fitCount() > 0) return false;
+        UUID winner = def.fitCount() == 0 ? eng.attackers().polityId() : eng.defenders().polityId();
+        long nextEpoch = eng.representationEpoch() + 1L;
+        for (UUID sid : eng.attackers().rosterSoldierIds()) {
+            var sr = state.soldiers.get(sid);
+            if (sr != null && engagementId.equals(sr.currentEngagementId())) {
+                state.soldiers.put(sid, sr.withRepresentation(null, ForceModel.RepresentationState.STRATEGIC, nextEpoch));
+            }
+        }
+        for (UUID sid : eng.defenders().rosterSoldierIds()) {
+            var sr = state.soldiers.get(sid);
+            if (sr != null && engagementId.equals(sr.currentEngagementId())) {
+                state.soldiers.put(sid, sr.withRepresentation(null, ForceModel.RepresentationState.STRATEGIC, nextEpoch));
+            }
+        }
+        var clearedAtt = eng.attackers().withActiveAndReserve(Set.of(), Set.of(), eng.attackers().reinforcementBudgetRemaining());
+        var clearedDef = eng.defenders().withActiveAndReserve(Set.of(), Set.of(), eng.defenders().reinforcementBudgetRemaining());
+        int objProgress = def.fitCount() == 0 ? eng.objectiveTarget() : -eng.objectiveTarget();
+        long now = state.clock.simTick();
+        long nextStep = eng.step() + 1L;
+        var trace = new EngagementModel.TraceEntry(
+                nextStep, now, eng.randomCursor(), att.power(), def.power(),
+                att.fitCount(), def.fitCount(), 0, 0, 0, 0, 0, "live_concluded");
+        EngagementModel.Engagement concluded = eng.withSides(clearedAtt, clearedDef)
+                .withRepresentation(ForceModel.RepresentationState.STRATEGIC, nextEpoch)
+                .withSteppedOutcome(eng.randomCursor(), nextStep, now, objProgress, true, winner, trace);
+        state.engagements.put(engagementId, concluded);
+        RemoteEngagementResolver.applyEngagementVictory(state, concluded, winner, ceasefireTicks);
+        return true;
+    }
+
+    public static EngagementModel.EngagementSide removeSoldierFromEngagementSide(
+            EngagementModel.EngagementSide side, UUID soldierId) {
+        return removeSoldierFromActive(side, soldierId);
     }
 
     private static EngagementModel.EngagementSide removeSoldierFromActive(EngagementModel.EngagementSide side, UUID soldierId) {
@@ -332,6 +376,7 @@ public final class EncounterHandoffManager {
         if (!applyWithdrawalInState(next, engagementId, soldierId, orderEpoch)) {
             return false;
         }
+        next.revision = Math.addExact(next.revision, 1L);
         return data.commit(server, next);
     }
 
@@ -348,11 +393,22 @@ public final class EncounterHandoffManager {
         }
         var casualtyMode = WarfareConfig.get(WarfareConfig.Policy.CASUALTY_MODE,
                 WarfareConfig.Policy.CasualtyMode.REVERSIBLE_WOUNDS_FIRST);
-        ForceModel.SoldierStatus nextStatus =
-                casualtyMode == WarfareConfig.Policy.CasualtyMode.LETHAL
-                        && sr.source() == ForceModel.PersonnelSource.PROFESSIONAL_POOL
-                        ? ForceModel.SoldierStatus.DEAD
-                        : ForceModel.SoldierStatus.RECOVERING;
+        PeaceTerms.CasualtyRule rule = switch (casualtyMode) {
+            case LETHAL -> PeaceTerms.CasualtyRule.LETHAL;
+            case BALANCED -> PeaceTerms.CasualtyRule.BALANCED;
+            case REVERSIBLE_WOUNDS_FIRST -> PeaceTerms.CasualtyRule.REVERSIBLE_WOUNDS_FIRST;
+        };
+        DiplomacyModel.War war = next.wars.get(eng.warId());
+        boolean lethal = sr.source() == ForceModel.PersonnelSource.PROFESSIONAL_POOL
+                && PeaceTerms.isLethalOutcome(next, war, soldierId, rule, true);
+        ForceModel.SoldierStatus nextStatus = lethal ? ForceModel.SoldierStatus.DEAD : ForceModel.SoldierStatus.RECOVERING;
+        if (!lethal) {
+            long nowTick = next.clock.simTick();
+            next.wounds.put(soldierId, new AftermathModel.WoundRecord(
+                    soldierId, sr.homeSettlementId(), AftermathModel.WoundStatus.CONVALESCING,
+                    nowTick, nowTick + WarfareClock.TICKS_PER_DAY, false,
+                    "live_wound:" + engagementId + ":" + soldierId + ":" + orderEpoch, 1L));
+        }
         next.soldiers.put(soldierId, sr.withStatusAndMetrics(
                         nextStatus, sr.readiness() - 25, sr.cohesion() - 15, sr.fatigue() + 25,
                         sr.morale() - 15, nextStatus == ForceModel.SoldierStatus.DEAD ? 0.0 : 0.35, "live_casualty")
@@ -360,6 +416,9 @@ public final class EncounterHandoffManager {
         next.engagements.put(engagementId, eng.withSides(
                 removeSoldierFromActive(eng.attackers(), soldierId),
                 removeSoldierFromActive(eng.defenders(), soldierId)));
+        long ceasefireTicks = Math.max(1200L, WarfareConfig.get(WarfareConfig.Timing.CEASEFIRE_TICKS, 12000));
+        concludeLiveIfSideEliminatedInState(next, engagementId, ceasefireTicks);
+        next.revision = Math.addExact(next.revision, 1L);
         return data.commit(server, next);
     }
 
@@ -419,7 +478,7 @@ public final class EncounterHandoffManager {
             if (eng.representation() == ForceModel.RepresentationState.STRATEGIC) {
                 Set<UUID> observers = new LinkedHashSet<>();
                 for (ServerPlayer player : level.players()) {
-                    if (player.isSpectator()) continue;
+                    if (!isEligibleLiveObserver(player)) continue;
                     double dx = player.getX() - eng.centerX();
                     double dz = player.getZ() - eng.centerZ();
                     if (dx * dx + dz * dz <= ENTER_RADIUS * ENTER_RADIUS) {
@@ -430,8 +489,23 @@ public final class EncounterHandoffManager {
                     materializeForLive(server, eng.id(), level, observers, maxPerSide);
                 }
             } else if (eng.representation() == ForceModel.RepresentationState.LIVE) {
+                if (eng.attackers().activeSoldierIds().isEmpty() || eng.defenders().activeSoldierIds().isEmpty()) {
+                    WarfareState next = data.snapshot();
+                    long ceasefireTicks = Math.max(1200L, WarfareConfig.get(WarfareConfig.Timing.CEASEFIRE_TICKS, 12000));
+                    if (concludeLiveIfSideEliminatedInState(next, eng.id(), ceasefireTicks)) {
+                        next.revision = Math.addExact(next.revision, 1L);
+                        data.commit(server, next);
+                        reconcileAfterRestart(server, level);
+                        continue;
+                    }
+                    // Active wave depleted while reserves exist: pack & reconcile so reserve wave can deploy or resolve strategically.
+                    beginPackingToStrategic(server, eng.id());
+                    reconcileAfterRestart(server, level);
+                    continue;
+                }
                 boolean anyNearby = false;
                 for (ServerPlayer player : level.players()) {
+                    if (!isEligibleLiveObserver(player)) continue;
                     double dx = player.getX() - eng.centerX();
                     double dz = player.getZ() - eng.centerZ();
                     if (dx * dx + dz * dz <= EXIT_RADIUS * EXIT_RADIUS) {
@@ -445,5 +519,10 @@ public final class EncounterHandoffManager {
                 }
             }
         }
+    }
+
+    /** Spectators, dead players, and disconnecting players never trigger or prolong live battles (NW-12 / SPEC-17.6). */
+    public static boolean isEligibleLiveObserver(ServerPlayer player) {
+        return player != null && !player.isSpectator() && player.isAlive() && !player.hasDisconnected();
     }
 }

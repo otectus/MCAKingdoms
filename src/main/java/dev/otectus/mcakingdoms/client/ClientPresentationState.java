@@ -22,11 +22,17 @@ public final class ClientPresentationState {
     private static ResourceLocation lastKingdom;
     private static int overlayTicks;
     private static int overlayDuration;
+    private static final dev.otectus.mcakingdoms.presentation.NoticeThrottler NOTICE_THROTTLER =
+            new dev.otectus.mcakingdoms.presentation.NoticeThrottler();
 
     private ClientPresentationState() {
     }
 
     public static void receiveLedgerPage(LedgerPagePacket page) {
+        if (page != null && page.retryAfterTicks() == 0) {
+            ledgerPage = page;
+            KingdomsPresentationHooks.updateLedgerPage(page);
+        }
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.screen instanceof VillageLedgerScreen ledgerScreen) {
             if (ledgerScreen.receive(page)) ledgerPage = page;
@@ -49,16 +55,21 @@ public final class ClientPresentationState {
             currentOverlay = OverlayPacket.empty();
             lastSettlement = null;
             overlayTicks = 0;
+            KingdomsPresentationHooks.updateCurrentLocation("", "");
             return;
         }
         SettlementSummary settlement = packet.settlement().orElseThrow();
         KingdomSummary kingdom = packet.kingdom().orElseThrow();
+        KingdomsPresentationHooks.updateCurrentLocation(
+                settlement.displayName(),
+                net.minecraft.network.chat.Component.translatable(kingdom.translationKey()).getString());
         boolean changedSettlement = !settlement.id().equals(lastSettlement);
         boolean changedKingdom = !kingdom.id().equals(lastKingdom);
         currentOverlay = packet;
         lastSettlement = settlement.id();
         lastKingdom = kingdom.id();
         if (PresentationConfig.SHOW_SETTLEMENT_OVERLAY.get() && changedSettlement
+                && PresentationConfig.MINIMUM_IMPORTANCE.get().rank <= dev.otectus.mcakingdoms.presentation.NoticeThrottler.Importance.NOTABLE.rank
                 && (!PresentationConfig.FIRST_VISIT_ONLY.get() || packet.firstVisit())
                 && (!PresentationConfig.KINGDOM_BORDERS_ONLY.get() || changedKingdom)) {
             overlayTicks = PresentationConfig.OVERLAY_DURATION_TICKS.get();
@@ -82,10 +93,30 @@ public final class ClientPresentationState {
         Minecraft.getInstance().setScreen(new VillageLedgerScreen(parent, ledgerPage));
     }
 
+    public static boolean allowClientNotice(
+            dev.otectus.mcakingdoms.presentation.NoticeThrottler.Importance importance,
+            boolean legalNotice,
+            dev.otectus.mcakingdoms.presentation.NoticeThrottler.Route route,
+            String topicKey) {
+        var minImp = PresentationConfig.MINIMUM_IMPORTANCE.get();
+        return NOTICE_THROTTLER.evaluate(importance, minImp, legalNotice, route, topicKey, "", System.currentTimeMillis()).showNow();
+    }
+
     public static void receiveAmbientNotice(dev.otectus.mcakingdoms.network.NetworkHandler.AmbientNoticePacket packet) {
         if (!PresentationConfig.REALMS_AMBIENT_NOTICES.get()) return;
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null) return;
+        var minImp = PresentationConfig.MINIMUM_IMPORTANCE.get();
+        String topicKey = (lastSettlement == null ? "world" : lastSettlement.toString()) + ":ambient";
+        var decision = NOTICE_THROTTLER.evaluate(
+                dev.otectus.mcakingdoms.presentation.NoticeThrottler.Importance.ROUTINE,
+                minImp,
+                false,
+                dev.otectus.mcakingdoms.presentation.NoticeThrottler.Route.CHAT_ONLY,
+                topicKey,
+                packet.json(),
+                System.currentTimeMillis());
+        if (!decision.showNow()) return;
         minecraft.gui.getChat().addMessage(dev.otectus.mcakingdoms.interaction.InteractionNetwork.component(packet.json()));
     }
 
@@ -106,6 +137,17 @@ public final class ClientPresentationState {
         } else if (overlayTicks > 0 && overlayVisible(minecraft)) {
             // Deferred while a screen or F1 hides the HUD, so the whole banner shows once the view is clear.
             overlayTicks--;
+        }
+        if (minecraft.player != null && minecraft.player.tickCount % 20 == 0) {
+            for (var digest : NOTICE_THROTTLER.drainReadyDigests(System.currentTimeMillis())) {
+                var base = dev.otectus.mcakingdoms.interaction.InteractionNetwork.component(digest.samplePayload()).copy();
+                int extra = digest.initialWasSuppressed() ? Math.max(0, digest.extraCount() - 1) : digest.extraCount();
+                if (extra > 0) {
+                    base.append(net.minecraft.network.chat.Component.translatableWithFallback(
+                            "notice.mcakingdoms.throttler.more", " (+%s more)", extra));
+                }
+                minecraft.gui.getChat().addMessage(base);
+            }
         }
     }
 
@@ -152,6 +194,8 @@ public final class ClientPresentationState {
         ledgerPage = null;
         dev.otectus.mcakingdoms.client.warfare.FieldHudOverlay.clear();
         dev.otectus.mcakingdoms.warfare.FieldCommandNetwork.clearClientState();
+        NOTICE_THROTTLER.clear();
+        KingdomsPresentationHooks.clearSessionState();
     }
 
     private static void clearAll() {

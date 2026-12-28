@@ -89,9 +89,8 @@ public final class WorldContextSavedData extends dev.otectus.mcakingdoms.persist
     public static WorldContextSavedData load(CompoundTag tag){
         var result=new WorldContextSavedData();
         try{
-            if(!tag.contains("Schema",Tag.TAG_INT)||tag.getInt("Schema")!=SCHEMA||!tag.contains("Payload",Tag.TAG_STRING)
-                    ||tag.getString("Payload").length()>32_000_000)throw new IllegalArgumentException("unsupported schema");
-            JsonObject root=JsonParser.parseString(tag.getString("Payload")).getAsJsonObject();
+            if(!tag.contains("Schema",Tag.TAG_INT)||tag.getInt("Schema")!=SCHEMA||!dev.otectus.mcakingdoms.persistence.NbtJsonPayload.has(tag,"Payload"))throw new IllegalArgumentException("unsupported schema");
+            JsonObject root=JsonParser.parseString(dev.otectus.mcakingdoms.persistence.NbtJsonPayload.read(tag,"Payload",32_000_000)).getAsJsonObject();
             for(String key:List.of("revision","sites","routes","journeys","resources","encounters","creditedEntities"))
                 if(!root.has(key))throw new IllegalArgumentException("missing "+key);
             result.state=JSON.fromJson(root,State.class);result.state.validate();result.rebuildIndexes(EnumSet.allOf(Index.class));
@@ -199,7 +198,7 @@ public final class WorldContextSavedData extends dev.otectus.mcakingdoms.persist
     private static long distanceSquared(Site site,int x,int y,int z){
         long dx=(long)site.x()-x,dy=(long)site.y()-y,dz=(long)site.z()-z;return dx*dx+dy*dy+dz*dz;
     }
-    private static CompoundTag encode(State state){var tag=new CompoundTag();tag.putInt("Schema",SCHEMA);tag.putString("Payload",JSON.toJson(state));return tag;}
+    private static CompoundTag encode(State state){var tag=new CompoundTag();tag.putInt("Schema",SCHEMA);dev.otectus.mcakingdoms.persistence.NbtJsonPayload.put(tag,"Payload",JSON.toJson(state));return tag;}
     @Override public boolean isDirty(){return writable()&&super.isDirty();}
     @Override public CompoundTag save(CompoundTag tag){return writable()?encode(state):preserved.copy();}
     private static void token(String value,int max){if(value==null||value.isBlank()||value.length()>max||value.chars().anyMatch(Character::isWhitespace))bad();}

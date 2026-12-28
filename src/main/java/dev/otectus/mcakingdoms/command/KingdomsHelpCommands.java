@@ -77,13 +77,30 @@ public final class KingdomsHelpCommands {
         topics.put("definitions", new Topic("Inspect loaded datapack definitions and validation reports (operators).",
                 List.of("/kingdoms definitions reload", "/kingdoms definitions report"), true));
         topics.put("capitals", new Topic("Review and reconcile MCA Capitals crown interop mappings (operators).",
-                List.of("/kingdoms capitals report"), true));
+                List.of("/kingdoms capitals report", "/kingdoms capitals sync",
+                        "/kingdoms capitals accept <capital>", "/kingdoms capitals release <capital>"), true));
+        topics.put("admin", new Topic("Operator-only governance administration: inspect, claim, release, transfer, override, manage offices, and repair conflicts.",
+                List.of("/kingdoms admin authority inspect [\"settlement\"] [action]",
+                        "/kingdoms admin inspect settlement [\"settlement\"]",
+                        "/kingdoms admin inspect kingdom <kingdom>",
+                        "/kingdoms admin conflicts",
+                        "/kingdoms admin overrides",
+                        "/kingdoms admin settlement claim|release|transfer …",
+                        "/kingdoms admin batch transfer <targetKingdom> \"<settlements>\"",
+                        "/kingdoms admin government establish|replace|dissolve …",
+                        "/kingdoms admin sovereign set-player|set-npc|remove|transfer …",
+                        "/kingdoms admin office list|assign|remove|realm-assign|realm-remove …",
+                        "/kingdoms admin override force-native|force-capitals|clear …",
+                        "/kingdoms admin repair preview|apply|settlement …",
+                        "/kingdoms admin rollback"), true));
         topics.put("compat", new Topic("Inspect companion mod integrations such as Townstead and Waystones (operators).",
                 List.of("/kingdoms compat townstead", "/kingdoms integrations"), true));
         topics.put("waystones", new Topic("Inspect and configure settlement naming for Waystones.",
                 List.of("/kingdoms waystones status"), false));
         topics.put("external", new Topic("Inspect settlements from Millénaire and MineColonies, or pledge a colony.",
-                List.of("/kingdoms external here", "/kingdoms external pledge <kingdom id>"), false));
+                List.of("/kingdoms external status", "/kingdoms external list",
+                        "/kingdoms external nations", "/kingdoms external overlap",
+                        "/kingdoms external here", "/kingdoms external pledge <kingdom id>"), false));
         topics.put("livingvillages", new Topic("Inspect or administer Recruits: Living Villages realms and treaties.",
                 List.of("/kingdoms livingvillages …"), false));
         topics.put("integrations", new Topic("Show active companion mod bridges and server capabilities.",
@@ -91,8 +108,10 @@ public final class KingdomsHelpCommands {
         topics.put("evolution", new Topic("World evolution, protection pacts, recruit transfers, world events and organization history.",
                 List.of("/kingdoms evolution …", "/kingdoms protection …", "/kingdoms transfer …", "/kingdoms drama …"), false));
         topics.put("reload", new Topic("Reload data packs and report each definition domain as accepted or rejected (operators).", List.of("/kingdoms reload"), true));
+        topics.put("rules", new Topic("Inspect the effective gameplay rules currently active on this server.",
+                List.of("/kingdoms rules", "/kingdoms rules <topic>"), false));
         topics.put("health", new Topic("Server health: switches, providers, saved data, last reload, migration and reconciliation (operators).",
-                List.of("/kingdoms health"), true));
+                List.of("/kingdoms health", "/kingdoms health production", "/kingdoms health warfare"), true));
         return Map.copyOf(topics);
     }
 
@@ -112,12 +131,53 @@ public final class KingdomsHelpCommands {
                         .then(Commands.argument("topic", StringArgumentType.word())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(TOPICS.keySet(), builder))
                                 .executes(KingdomsHelpCommands::topic)))
+                .then(Commands.literal("rules")
+                        .executes(context -> printRules(context.getSource(), ""))
+                        .then(Commands.argument("topic", StringArgumentType.word())
+                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                        List.of("world", "government", "war", "people", "notices", "integrations"), builder))
+                                .executes(context -> printRules(context.getSource(), StringArgumentType.getString(context, "topic")))))
                 .then(Commands.literal("health").requires(source -> source.hasPermission(2))
                         .executes(context -> {
                             ServerFacts.asComponents(ServerFacts.forOperator(context.getSource().getServer()))
                                     .forEach(line -> context.getSource().sendSuccess(() -> line, false));
                             return 1;
-                        })));
+                        })
+                        .then(Commands.literal("production").executes(context -> {
+                            dev.otectus.mcakingdoms.core.OptionalRealmsHook.get()
+                                    .productionHealth(context.getSource().getServer())
+                                    .forEach(line -> context.getSource().sendSuccess(() -> line, false));
+                            return 1;
+                        }))
+                        .then(Commands.literal("warfare").executes(context -> {
+                            ServerFacts.warfareHealth(context.getSource().getServer())
+                                    .forEach(line -> context.getSource().sendSuccess(() -> line, false));
+                            return 1;
+                        }))));
+    }
+
+    private static int printRules(CommandSourceStack source, String topicFilter) {
+        var rules = dev.otectus.mcakingdoms.config.EffectiveRulesService.build(source.getServer());
+        String filter = topicFilter == null ? "" : topicFilter.trim().toLowerCase(Locale.ROOT);
+        int shown = 0;
+        source.sendSuccess(() -> t("rules.header", "Effective server rules%s:",
+                filter.isEmpty() ? "" : " (" + filter + ")").copy().withStyle(ChatFormatting.GOLD), false);
+        for (var entry : rules.entries()) {
+            if (!filter.isEmpty() && !entry.topic().equalsIgnoreCase(filter)) continue;
+            source.sendSuccess(() -> Component.empty()
+                    .append(Component.literal("[" + entry.topic() + "] ").withStyle(ChatFormatting.GRAY))
+                    .append(entry.name().copy().withStyle(ChatFormatting.WHITE))
+                    .append(Component.literal(": "))
+                    .append(entry.value().copy().withStyle(ChatFormatting.YELLOW))
+                    .append(Component.literal(" — ").withStyle(ChatFormatting.DARK_GRAY))
+                    .append(entry.explanation().copy().withStyle(ChatFormatting.GRAY)), false);
+            shown++;
+        }
+        if (shown == 0) {
+            source.sendFailure(t("rules.empty", "No server rules match topic \"%s\".", filter));
+            return 0;
+        }
+        return shown;
     }
 
     private static Component t(String key, String fallback, Object... args) {
@@ -130,6 +190,12 @@ public final class KingdomsHelpCommands {
                 .copy().withStyle(ChatFormatting.GOLD), false);
         source.sendSuccess(() -> t("topics", "Topics: %s. Use /kingdoms help <topic>.", String.join(", ", TOPICS.keySet().stream().sorted().toList())), false);
         source.sendSuccess(() -> t("quoting", "Quote names with spaces: /kingdoms village info \"Old Bellmeadow\". A new name at the end is not quoted: /kingdoms village rename \"Old Bellmeadow\" New Bellmeadow"), false);
+        source.sendSuccess(() -> t("docs_link", "Searchable web documentation: %s", "https://otectus.com/docs?project=mca-kingdoms")
+                .copy().withStyle(Style.EMPTY
+                        .withColor(ChatFormatting.AQUA)
+                        .withUnderlined(true)
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, "https://otectus.com/docs?project=mca-kingdoms"))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, t("docs_hover", "Open the searchable MCA: Kingdoms documentation in your browser")))), false);
         return 1;
     }
 

@@ -136,12 +136,28 @@ public final class WarfareState {
     public Map<UUID, AftermathModel.WoundRecord> wounds = new TreeMap<>();
     public Map<UUID, AftermathModel.ReconstructionTask> reconstructions = new TreeMap<>();
     public Map<UUID, WarfareProtectionPolicy.DisconnectGraceTracker> graceTrackers = new TreeMap<>();
+    /** Strategic company operations in motion or engaged (SPEC-17.2, additive null-tolerant). */
+    public Map<UUID, OperationModel.Operation> operations = new TreeMap<>();
+    /** Next simulation tick a polity may initiate an offensive war (SPEC-17.2). */
+    public Map<UUID, Long> warCooldownUntil = new TreeMap<>();
+    /** Next simulation tick a settlement may raise another company (SPEC-17.2). */
+    public Map<UUID, Long> raiseCooldownUntil = new TreeMap<>();
+    /** Provider operation reference by company ID when Living Realms funds a company (Section 10.2). */
+    public Map<UUID, UUID> companyProviderOps = new TreeMap<>();
+    /** Last simulation day daily native income/ration upkeep was applied. */
+    public long lastEconomyDay = -1L;
+    public long lastOperationsTick = -1L;
     public Map<UUID, MutationReceipt> receipts = new TreeMap<>();
     public Map<UUID, CrossStoreJournalEntry> journal = new TreeMap<>();
     public List<PublicHistoryEntry> history = new ArrayList<>();
 
     private transient Map<UUID, List<UUID>> settlementsByPolity = Map.of();
     private transient Map<UUID, List<AuthorityRules.AuthorityGrant>> grantsByActor = Map.of();
+    private transient Map<UUID, FieldOrderModel.FieldOrder> activeOrderByCompany = Map.of();
+    private transient long indexedOrderRevision = -1L;
+
+    public static final int SELECTION_HANDLE_LIMIT = 256;
+    public static final int FIELD_ORDER_LIMIT = 512;
 
     public void validate() {
         if (schema != SCHEMA) throw new IllegalArgumentException("Unsupported warfare schema: " + schema);
@@ -175,6 +191,12 @@ public final class WarfareState {
         if (sites == null) sites = new TreeMap<>();
         if (fieldOrders == null) fieldOrders = new TreeMap<>();
         if (selectionHandles == null) selectionHandles = new TreeMap<>();
+        if (selectionHandles.size() > SELECTION_HANDLE_LIMIT) {
+            pruneSelectionHandles(clock.simTick());
+        }
+        if (fieldOrders.size() > FIELD_ORDER_LIMIT) {
+            pruneFieldOrders();
+        }
         if (servicePeople == null) servicePeople = new TreeMap<>();
         var seenPeople = new HashSet<UUID>();
         servicePeople.forEach((id, person) -> {
@@ -196,12 +218,18 @@ public final class WarfareState {
         if (wounds == null) wounds = new TreeMap<>();
         if (reconstructions == null) reconstructions = new TreeMap<>();
         if (graceTrackers == null) graceTrackers = new TreeMap<>();
+        if (operations == null) operations = new TreeMap<>();
+        if (warCooldownUntil == null) warCooldownUntil = new TreeMap<>();
+        if (raiseCooldownUntil == null) raiseCooldownUntil = new TreeMap<>();
+        if (companyProviderOps == null) companyProviderOps = new TreeMap<>();
         if (polities.size() > POLITY_LIMIT || settlements.size() > SETTLEMENT_LIMIT
                 || grants.size() > GRANT_LIMIT || petitions.size() > PETITION_LIMIT
                 || receipts.size() > RECEIPT_LIMIT || journal.size() > JOURNAL_LIMIT
-                || history.size() > HISTORY_LIMIT) {
+                || history.size() > HISTORY_LIMIT || selectionHandles.size() > SELECTION_HANDLE_LIMIT
+                || fieldOrders.size() > FIELD_ORDER_LIMIT) {
             throw new IllegalArgumentException("Warfare collection exceeds configured capacity");
         }
+        rebuildActiveOrderIndex();
 
         Map<UUID, List<UUID>> byPolity = new HashMap<>();
         polities.forEach((id, polity) -> {
@@ -251,6 +279,100 @@ public final class WarfareState {
         byActor.forEach((k, v) -> immutableByActor.put(k, List.copyOf(v)));
         this.settlementsByPolity = Collections.unmodifiableMap(immutableByPolity);
         this.grantsByActor = Collections.unmodifiableMap(immutableByActor);
+    }
+
+    /**
+     * Computes the earliest simulation tick at which any strategic warfare work is due (NW-15 / B-05).
+     * Returns {@code Long.MAX_VALUE} when the world has no due work, letting {@code WarfareScheduler}
+     * skip snapshotting in O(1) once cached.
+     */
+    public long computeNextDueTick(long aiCadenceTicks, boolean npcCouncilsActive) {
+        long now = clock.simTick();
+        long earliest = Long.MAX_VALUE;
+        for (WarfareState.CrossStoreJournalEntry j : journal.values()) {
+            if (j.stage() == JournalStage.RESERVED || j.stage() == JournalStage.SOURCE_COMMITTED) {
+                return now;
+            }
+        }
+        for (EngagementModel.Engagement e : engagements.values()) {
+            if (e.representation() == ForceModel.RepresentationState.PREPARING_LIVE
+                    || e.representation() == ForceModel.RepresentationState.RETURNING_TO_STRATEGIC) {
+                return now;
+            }
+            if (!e.concluded() && e.representation() == ForceModel.RepresentationState.STRATEGIC) {
+                earliest = Math.min(earliest, e.nextStepTick());
+            }
+        }
+        for (OperationModel.Operation op : operations.values()) {
+            if (!op.isActive()) continue;
+            if (op.stage() == OperationModel.Stage.OUTBOUND
+                    || op.stage() == OperationModel.Stage.RETURNING
+                    || op.stage() == OperationModel.Stage.RECALLED) {
+                earliest = Math.min(earliest, op.arriveTick());
+            } else {
+                return now;
+            }
+        }
+        for (SiegeModel.SiegeRecord sr : sieges.values()) {
+            if (!sr.concluded()) {
+                return now;
+            }
+        }
+        for (DiplomacyModel.Demand d : demands.values()) {
+            if (d.state() == DiplomacyModel.DemandState.OPEN) {
+                earliest = Math.min(earliest, d.deadlineTick());
+            }
+        }
+        for (DiplomacyModel.War w : wars.values()) {
+            switch (w.phase()) {
+                case NOTICE -> earliest = Math.min(earliest, w.noticeUntilTick());
+                case ACTIVE -> {
+                    long nextDayTick = (w.exhaustion().lastSampleDay() + 1L) * WarfareClock.TICKS_PER_DAY;
+                    earliest = Math.min(earliest, Math.min(w.activeUntilTick(), nextDayTick));
+                }
+                case CEASEFIRE -> earliest = Math.min(earliest, w.ceasefireUntilTick());
+                case SETTLEMENT_PENDING -> { return now; }
+                case RECOVERY_TRUCE -> earliest = Math.min(earliest, w.recoveryUntilTick());
+                case CLOSED -> { }
+            }
+        }
+        for (LogisticsModel.Convoy c : convoys.values()) {
+            if (c.state() == LogisticsModel.ConvoyState.IN_TRANSIT) {
+                earliest = Math.min(earliest, c.etaTick());
+            }
+        }
+        for (CampaignMapModel.WaterManifest m : waterManifests.values()) {
+            if (m.state() == CampaignMapModel.ManifestState.AT_SEA
+                    || m.state() == CampaignMapModel.ManifestState.EMBARKING) {
+                earliest = Math.min(earliest, m.arrivalTick());
+            }
+        }
+        for (AftermathModel.OccupationRecord occ : occupations.values()) {
+            if (occ.active()) {
+                earliest = Math.min(earliest, occ.expiresTick());
+            }
+        }
+        for (ServiceEngine.ServiceContract sc : serviceContracts.values()) {
+            if (sc.status() == ServiceEngine.ContractStatus.ACTIVE) {
+                earliest = Math.min(earliest, sc.deadlineTick());
+            }
+        }
+        if ((!ledgers.isEmpty() || !companies.isEmpty()) && clock.dayNumber() > lastEconomyDay) {
+            return now;
+        } else if (!ledgers.isEmpty() || !companies.isEmpty()) {
+            earliest = Math.min(earliest, (lastEconomyDay + 1L) * WarfareClock.TICKS_PER_DAY);
+        }
+        if (npcCouncilsActive && !polities.isEmpty()) {
+            long cadence = Math.max(100L, aiCadenceTicks);
+            for (PolityModel.Polity p : polities.values()) {
+                if (!p.npcRuled()) continue;
+                var tr = plannerTraces.get(p.id());
+                long nextPlan = tr == null ? now : tr.simTick() + cadence;
+                long aligned = ((nextPlan + 99L) / 100L) * 100L;
+                earliest = Math.min(earliest, aligned);
+            }
+        }
+        return earliest;
     }
 
     public List<UUID> settlementsOfPolity(UUID polityId) {
@@ -311,6 +433,12 @@ public final class WarfareState {
         copy.wounds.putAll(wounds);
         copy.reconstructions.putAll(reconstructions);
         copy.graceTrackers.putAll(graceTrackers);
+        copy.operations.putAll(operations);
+        copy.warCooldownUntil.putAll(warCooldownUntil);
+        copy.raiseCooldownUntil.putAll(raiseCooldownUntil);
+        copy.companyProviderOps.putAll(companyProviderOps);
+        copy.lastEconomyDay = lastEconomyDay;
+        copy.lastOperationsTick = lastOperationsTick;
         copy.receipts.putAll(receipts);
         copy.journal.putAll(journal);
         copy.history.addAll(history);
@@ -330,13 +458,92 @@ public final class WarfareState {
 
     public void recordReceipt(MutationReceipt receipt) {
         receipts.put(receipt.requestId(), receipt);
-        if (receipts.size() > RECEIPT_LIMIT) {
-            Iterator<Map.Entry<UUID, MutationReceipt>> it = receipts.entrySet().iterator();
-            while (receipts.size() > RECEIPT_LIMIT && it.hasNext()) {
-                it.next();
-                it.remove();
+        while (receipts.size() > RECEIPT_LIMIT) {
+            UUID oldestId = null;
+            long oldestTick = Long.MAX_VALUE;
+            long oldestRev = Long.MAX_VALUE;
+            for (Map.Entry<UUID, MutationReceipt> e : receipts.entrySet()) {
+                if (e.getKey().equals(receipt.requestId())) continue;
+                MutationReceipt mr = e.getValue();
+                if (mr.committedTick() < oldestTick || (mr.committedTick() == oldestTick && mr.committedRevision() < oldestRev)) {
+                    oldestTick = mr.committedTick();
+                    oldestRev = mr.committedRevision();
+                    oldestId = e.getKey();
+                }
+            }
+            if (oldestId == null) break;
+            receipts.remove(oldestId);
+        }
+    }
+
+    /** Prunes expired selection handles and evicts oldest handles above {@link #SELECTION_HANDLE_LIMIT}. */
+    public void pruneSelectionHandles(long nowTick) {
+        selectionHandles.entrySet().removeIf(e -> e.getValue() == null || nowTick > e.getValue().expiresTick());
+        while (selectionHandles.size() > SELECTION_HANDLE_LIMIT) {
+            UUID oldestId = null;
+            long oldestTick = Long.MAX_VALUE;
+            for (Map.Entry<UUID, FieldOrderModel.SelectionHandle> e : selectionHandles.entrySet()) {
+                if (e.getValue().issuedTick() < oldestTick) {
+                    oldestTick = e.getValue().issuedTick();
+                    oldestId = e.getKey();
+                }
+            }
+            if (oldestId == null) break;
+            selectionHandles.remove(oldestId);
+        }
+    }
+
+    /** Prunes terminal field orders first, then oldest orders, keeping {@code fieldOrders} within {@link #FIELD_ORDER_LIMIT}. */
+    public void pruneFieldOrders() {
+        while (fieldOrders.size() > FIELD_ORDER_LIMIT) {
+            UUID victim = null;
+            long oldestTerminalTick = Long.MAX_VALUE;
+            for (Map.Entry<UUID, FieldOrderModel.FieldOrder> e : fieldOrders.entrySet()) {
+                FieldOrderModel.FieldOrder o = e.getValue();
+                boolean terminal = o.status() == FieldOrderModel.OrderStatus.CANCELLED
+                        || o.status() == FieldOrderModel.OrderStatus.SUPERSEDED
+                        || o.status() == FieldOrderModel.OrderStatus.COMPLETED;
+                if (terminal && o.issuedTick() < oldestTerminalTick) {
+                    oldestTerminalTick = o.issuedTick();
+                    victim = e.getKey();
+                }
+            }
+            if (victim == null) {
+                long oldestAnyTick = Long.MAX_VALUE;
+                for (Map.Entry<UUID, FieldOrderModel.FieldOrder> e : fieldOrders.entrySet()) {
+                    if (e.getValue().issuedTick() < oldestAnyTick) {
+                        oldestAnyTick = e.getValue().issuedTick();
+                        victim = e.getKey();
+                    }
+                }
+            }
+            if (victim == null) break;
+            fieldOrders.remove(victim);
+        }
+        indexedOrderRevision = -1L;
+    }
+
+    private void rebuildActiveOrderIndex() {
+        Map<UUID, FieldOrderModel.FieldOrder> idx = new HashMap<>();
+        for (FieldOrderModel.FieldOrder o : fieldOrders.values()) {
+            if (o != null && o.status() == FieldOrderModel.OrderStatus.EXECUTING) {
+                FieldOrderModel.FieldOrder prev = idx.get(o.companyId());
+                if (prev == null || o.revision() >= prev.revision()) {
+                    idx.put(o.companyId(), o);
+                }
             }
         }
+        activeOrderByCompany = Map.copyOf(idx);
+        indexedOrderRevision = revision;
+    }
+
+    /** O(1) lookup for the active executing field order of {@code companyId}, or {@code null} if none. */
+    public FieldOrderModel.FieldOrder activeOrderForCompany(UUID companyId) {
+        if (companyId == null) return null;
+        if (indexedOrderRevision != revision) {
+            rebuildActiveOrderIndex();
+        }
+        return activeOrderByCompany.get(companyId);
     }
 
     /**

@@ -1,6 +1,12 @@
 # Standalone Native Warfare
 
-MCA: Kingdoms `0.6.2` ships **Standalone Native Warfare** on both **Forge `1.20.1`** and **NeoForge `1.21.1`**: a complete polity, diplomacy, supply, garrison, 6-stage siege, tactical command, and aftermath loop that runs out of the box with no external army or economy mod required.
+MCA: Kingdoms `0.7.0` ships **Standalone Native Warfare** on both **Forge `1.20.1`** and **NeoForge `1.21.1`**: a complete polity, diplomacy, supply, garrison, 6-stage siege, tactical command, peace-settlement, and aftermath loop (`WarDirector` + `OperationService` + `ConflictLedger`) that runs out of the box with no external army or economy mod required.
+
+## Complete Native Warfare Loop (`0.7.0`)
+
+- **End-to-End Player & NPC Loop (`WarDirector`):** Rulers and marshals raise companies (`warfare.raise_company`), issue evidence-backed demands (`warfare.issue_demand`), declare wars (`warfare.declare_native_war`), launch and recall marching operations (`warfare.launch_operation`, `warfare.recall_operation`), and negotiate peace (`warfare.propose_peace`, `warfare.answer_treaty`). Ceasefires automatically apply deterministic default terms on expiry so every war reaches `CLOSED`.
+- **Unified 5-Tab War Room (`/kingdoms warfare room`):** Consolidates `Situation` (with server-computed role-ordered actions, disabled reasons, and Field HUD toggle), `Map` (drag pan, pointer wheel zoom, keyboard pan/zoom/`Home`, clustering, and sighting age), `Forces` (companies, career, supplies, and routes), `Diplomacy` (demands, wars, treaties, and optional Recruits campaign links), and `History`.
+- **Single Conflict & Longest Truce (`ConflictLedger`):** Native Warfare, Living Realms, and Recruits campaigns share `ConflictLedger` and `ConflictRules` so no two systems can open duplicate wars between the same powers and the longest active truce always applies. `native_warfare.realmArmies` (`AUTO`, `NATIVE`, `REALMS`) selects the executor for new Living Realms wars without moving soldiers mid-war.
 
 ## Who is on watch?
 
@@ -26,18 +32,18 @@ Run `python3 tools/native/check_life.py <start.log> <resume.log>` on the saved p
 
 | Release Artifact | Included Systems | Config & Data Notes |
 | --- | --- | --- |
-| `mcakingdoms-0.6.2.jar` | Settlements, Politics, Conversational Governance, Guilds, Native Warfare, **Living Realms**, Companion Bridges | Generates all **9** TOML config files (including `mcakingdoms-realms-common.toml`). |
-| `mcakingdoms-0.6.2-standalone.jar` | Settlements, Politics, Conversational Governance, Guilds, **Native Warfare**, Companion Bridges *(excludes Living Realms)* | Generates **8** TOML config files (omits `mcakingdoms-realms-common.toml`). Core still registers the four `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`) so existing blocks never disappear when switching jars. |
-| `mcakingdoms-0.6.2-api.jar` | Developer `compileOnly` API (`dev.otectus.mcakingdoms.api.*`, including `NativeWarfareApi` v1, `KingdomsAuthorityApi`, and `KingdomAudienceApi` v1) | Zero runtime dependency; **do not** place in `mods/`. |
+| `mcakingdoms-0.7.0.jar` | Settlements, Politics, Conversational Governance, Guilds, Native Warfare, **Living Realms**, Companion Bridges | Generates all **9** TOML config files (including `mcakingdoms-realms-common.toml`). |
+| `mcakingdoms-0.7.0-standalone.jar` | Settlements, Politics, Conversational Governance, Guilds, **Native Warfare**, Companion Bridges *(excludes Living Realms)* | Generates **8** TOML config files (omits `mcakingdoms-realms-common.toml`). Core still registers the four `CustodyCompatBlocks` (`storehouse`, `strongbox`, `market_stall`, `detention_cell`) so existing blocks never disappear when switching jars. |
+| `mcakingdoms-0.7.0-api.jar` | Developer `compileOnly` API (`dev.otectus.mcakingdoms.api.*`, including `NativeWarfareApi` v1, `KingdomsAuthorityApi`, `ExternalPoliticalApi`, and `KingdomAudienceApi` v1/v2) | Zero runtime dependency; **do not** place in `mods/`. |
 
-- **Living Realms Decoupling (`RealmsWarfareBridge`):** Whether you run `mcakingdoms-0.6.2-standalone.jar` or set `[startup].enabled = false` in `config/mcakingdoms-realms-common.toml`, native warfare continues running cleanly from `<world>/data/mcakingdoms_warfare_state.dat` without corrupting dormant `mcakingdoms_realms.dat`. When Living Realms is active, it supplies civic sovereignty, residents, and supplies; reattaching Living Realms later reconciles by deterministic revision so an older civic snapshot never overwrites newer native treaties or war results.
+- **Living Realms Decoupling (`RealmsWarfareBridge`):** Whether you run `mcakingdoms-0.7.0-standalone.jar` or set `[startup].enabled = false` in `config/mcakingdoms-realms-common.toml`, native warfare continues running cleanly from `<world>/data/mcakingdoms_warfare_state.dat` without corrupting dormant `mcakingdoms_realms.dat`. When Living Realms is active, it supplies civic sovereignty, residents, and supplies; reattaching Living Realms later reconciles by deterministic revision so an older civic snapshot never overwrites newer native treaties or war results.
 - **No Recruits Requirement (Optional Legacy Recruits `1.15.2`):** Native warfare provides its own soldiers, equipment custody, convoys, and command wheel without requiring **Recruits**. If **Recruits `1.15.2`** is installed, legacy 0.3.x claim mapping, accords, and temporary recruit deployments remain available alongside (or under) server policy, surfaced directly inside the unified War Room; see [Compatibility](COMPATIBILITY.md).
 
 ---
 
 ## Presets & Rule Precedence
 
-Settings live in `config/mcakingdoms-warfare-common.toml` under `[warfare_presets]`, `[native_warfare]`, `[warfare_policy]`, and `[warfare_limits]` (see [Configuration Reference](CONFIGURATION.md)).
+Settings live in `config/mcakingdoms-warfare-common.toml` under `[warfare_presets]`, `[native_warfare]`, `[warfare_companies]`, `[warfare_timing]`, `[warfare_outcomes]`, `[warfare_policy]`, and `[warfare_limits]` (see [Configuration Reference](CONFIGURATION.md)). Server owners and players can inspect the active synced rules anytime via **Server Rules** (`K` → Settings → Help → `Server rules…` or `/kingdoms rules war`).
 
 ### Precedence Order
 1. **Server prohibitions & legal vetoes** always win first (`political_warfare.enabled`, `native_warfare.enabled`, server `pvp = false`, `protectCapitals`, and affirmative `warfare_policy.*` gates).
@@ -136,27 +142,24 @@ Native warfare defines **9** logical `SiteFunction` capacities: `command_standar
 
 ---
 
-## Command Interfaces: War Room V2 & Field Command Wheel
+## Command Interfaces: 5-Tab War Room & Field Command Wheel
 
-### `WarRoomV2Screen` (7 Surfaces + Conditional Legacy Tab)
-Accessible from Kingdom Hub (`K`), the Village Ledger, or the **War Room** footer button inside Field Command, the folio screen organizes warfare into 7 core surfaces (plus an 8th conditional tab when legacy Recruits `1.15.2` is installed), reachable by clicking tabs or pressing keys `1`–`8`:
-1. **`1. Brief` (*Mandate & Next Move*)** — Local control inspection, volunteer enlistment (`warfare.enlist`), service/relief contracts, and server feature availability.
-2. **`2. Map` (*Campaign Map* — `CampaignMapWidget` & `IntelSnapshot`)** — Pan (`N`/`S`/`E`/`W`), zoom (`+`/`-`), list/canvas view toggle, and date-stamped **fog-of-war** sightings (`IntelSighting` with uncertainty radii and age—private enemy troop moves and concealed stocks are never exposed to opposing clients).
-3. **`3. Forces` (*Muster & Roster*)** — Enlistment, service record, non-lethal training drills, returning borrowed gear, and honorable discharge.
-4. **`4. Supply` (*Supply & Convoy Logistics*)** — Delivery/escort contracts, institution routes, and neutral resource access.
-5. **`5. Pact` (*Council & Diplomacy*)** — Local campaigns, declarations, and sovereignty accords.
-6. **`6. Field` (*Field Command Display*)** — Opens the Field Command screen or toggles the Field HUD between **Normal** and **Quiet** modes.
-7. **`7. Log` (*Recovery & Chronicle*)** — Civilian recovery work and `CompanionHealthService` status.
-8. **`8. Recruits` *(conditional)* (`Surface.LEGACY`)** — Shown when optional **Recruits `1.15.2`** is installed on a settlement for legacy claim, mobilization, and accord controls.
+### `WarRoomV2Screen` (5 Streamlined Tabs)
+Accessible from Kingdom Hub (`K`), the Village Ledger, `/kingdoms warfare room`, or the **War Room** footer button inside Field Command, the folio screen organizes warfare into **5 tabs**:
+1. **`1. Situation`** — Current local status, cultural kingdom, controlling realm/polity, active wars and pacts, **server-computed role-ordered actions** (with clear tooltips explaining why any disabled action is restricted), **Field Command Wheel** launcher, and **Field status: Shown / Hidden** HUD toggle.
+2. **`2. Map` (*Campaign Map* — `CampaignMapWidget` & `IntelSnapshot`)** — Mouse-drag panning, cursor-centered scroll-wheel zoom across **10 zoom steps**, keyboard navigation and `Home`-key recentering, `W`/`E`/`N`/`S`/`+`/`-`/`Center` buttons, **Map View / List View** toggle, marker clustering with cluster popovers, and date-stamped **fog-of-war** sightings (`IntelSighting` with uncertainty radii, sighting age, and server-side redaction of foreign war totals and unscouted coordinates).
+3. **`3. Forces` (*Companies, Career & Logistics*)** — Raise companies (`warfare.raise_company`), launch or recall operations (`warfare.launch_operation`, `warfare.recall_operation`), volunteer/enlist (`warfare.enlist`), inspect service record (`warfare.career`), run non-lethal training drills (`warfare.drill`), return borrowed gear (`warfare.return_equipment`), request honorable discharge (`warfare.discharge`), take supply/escort contracts (`warfare.service_contract`), browse routes and neutral resource access (`world.routes`, `world.resource`), and deploy nearby Recruits when optional **Recruits `1.15.2`** is installed.
+4. **`4. Diplomacy` (*Demands, Wars & Treaties*)** — Issue evidence-backed demands (`warfare.issue_demand`), declare wars (`warfare.declare_native_war`), propose or answer peace offers (`warfare.propose_peace`, `warfare.answer_treaty`), and access legacy Recruits campaign/sovereignty-accord controls when optional **Recruits `1.15.2`** is installed.
+5. **`5. History` (*Rules, Recovery & Chronicle*)** — Active ruleset preset and source, civilian recovery contracts (`warfare.contract`), synced **Server Rules** (`ServerRulesScreen`), **Companion & Server Health** (`help.available`), and **Local Control Record**.
 
 ![War Room briefing screen organizing fielded banners, skirmish targets, and supply readiness](/screenshots/docs/mca-kingdoms/war-room-campaign-brief.webp "Plan realm campaigns and field assignments from the War Room briefing screen.")
 
-Every mutating action inside War Room V2 delegates to server-reviewed **Kingdom Hub** task forms; no client packet trusts local GUI coordinates or inventory counts.
+Every mutating action inside the War Room delegates to server-reviewed **Kingdom Hub** task forms; no client packet trusts local GUI coordinates or inventory counts.
 
 ### `FieldCommandWheelScreen` (`V`)
 
 ![Radial Field Command wheel hovering over uniformed troops offering Hold, Advance, and Regroup orders](/screenshots/docs/mca-kingdoms/field-command-radial-wheel.webp "Issue fast tactical orders to your leased squads in combat with the Field Command wheel.")
 
-- **Keybind:** Press **`V`** (`key.mcakingdoms.field_command`, category `key.categories.mcakingdoms`)—or use a **Field Journal** / **War Horn**—to open tactical company controls (with both **Wheel View** and keyboard-accessible **List View**, plus automatic list fallback on compact viewports `< 320×240`, and a **HUD: Normal / Quiet** toggle).
+- **Keybind:** Press **`V`** (`key.mcakingdoms.field_command`, category `key.categories.mcakingdoms`)—or use a **Field Journal** / **War Horn**—to open tactical company controls (with both **Wheel View** and keyboard-accessible **List View**, automatic list fallback on compact viewports `width < 380` or `height < 288`, and a **HUD: Normal / Quiet** toggle).
 - **19 `OrderKind`s & 5 `OrderMode`s:** Server-issued short-lived `SelectionHandle`s preview destination coordinates and yaw before dispatching `MOVE`, `FOLLOW`, `HOLD`, `FACE`, `REGROUP`, `GUARD_SITE`, `PATROL_ROUTE`, `WATCH_CROSSING`, `ESCORT`, `DELIVER`, `RECOVER`, `EVACUATE`, `OBSERVE_REPORT`, `CONTEST`, `DEFEND`, `RELIEVE`, `WITHDRAW`, `DISENGAGE`, or `RETURN_STANDING` under mode `REPLACE`, `APPEND`, `CANCEL`, `REPEAT_PATROL`, or `RETURN_STANDING`. (The primary radial/list buttons highlight the 8 core tactical orders `MOVE`, `HOLD`, `FOLLOW`, `GUARD_SITE`, `DEFEND`, `ESCORT`, `WITHDRAW`, `RETURN_STANDING` plus center `Cancel`.)
 - **Formations (`FormationEngine`):** Cycles the 5 primary formations (`LINE`, `COLUMN`, `LOOSE_SPACING`, `COMPACT_GUARD`, `RING`), with `WEDGE` also supported in `FormationEngine`, legacy enum aliases normalized (`SKIRMISH` → `LOOSE_SPACING`, `SHIELD_WALL` → `COMPACT_GUARD`), and automatic single-file `COLUMN` compression when marching through narrow terrain or doorways.

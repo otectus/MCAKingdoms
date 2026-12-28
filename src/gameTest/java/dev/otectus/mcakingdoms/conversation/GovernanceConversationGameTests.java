@@ -277,16 +277,15 @@ public class GovernanceConversationGameTests {
         var seat = makeSettlement(helper, api, "guard-town", 96, SERENUM);
         ruler.moveTo(seat.anchor().getX() + 0.5, seat.anchor().getY(), seat.anchor().getZ() + 0.5);
         Villager v = residentVillager(helper, api, seat, seat.anchor().offset(1, 0, 0));
-        var prevAccess = McaKingdomsConfig.CONVERSATION_ACCESS.get();
         try {
-            // OFF mode must fail closed.
-            McaKingdomsConfig.CONVERSATION_ACCESS.set(McaKingdomsConfig.ConversationAccess.OFF);
+            // OFF mode must fail closed without rewriting NightConfig TOML on disk.
+            McaKingdomsConfig.overrideConversationAccessForTests(McaKingdomsConfig.ConversationAccess.OFF);
             UUID s1 = UUID.randomUUID();
             Map<String, Object> offPage = KingdomAudienceApi.open(ruler, v, s1);
             check(!Boolean.TRUE.equals(offPage.get("ok")), "OFF mode must refuse open");
 
             // FULL mode: stale pageRevision and unknown choiceHandle must fail closed.
-            McaKingdomsConfig.CONVERSATION_ACCESS.set(McaKingdomsConfig.ConversationAccess.FULL);
+            McaKingdomsConfig.overrideConversationAccessForTests(McaKingdomsConfig.ConversationAccess.FULL);
             UUID s2 = UUID.randomUUID();
             Map<String, Object> okPage = KingdomAudienceApi.open(ruler, v, s2);
             check(Boolean.TRUE.equals(okPage.get("ok")), "FULL mode open failed: " + okPage);
@@ -298,7 +297,7 @@ public class GovernanceConversationGameTests {
             KingdomAudienceApi.close(ruler, s2);
             helper.succeed();
         } finally {
-            McaKingdomsConfig.CONVERSATION_ACCESS.set(prevAccess);
+            McaKingdomsConfig.overrideConversationAccessForTests(null);
             v.discard();
         }
     }

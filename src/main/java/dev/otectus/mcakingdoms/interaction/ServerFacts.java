@@ -249,6 +249,11 @@ public final class ServerFacts {
         lines.add(f("health.warfare", "Warfare %s: military actions %s, civilian contracts %s, world context %s, target protection %s.",
                 onOff(WarfareConfig.enabled()), onOff(WarfareConfig.MILITARY.get()), onOff(WarfareConfig.CONTRACTS.get()),
                 onOff(WarfareConfig.WORLD_CONTEXT.get()), onOff(WarfareConfig.TARGET_POLICY.get())));
+        var warnings = configWarnings(server);
+        if (!warnings.isEmpty()) {
+            lines.add(heading("health.config_warnings", "Configuration notices"));
+            lines.addAll(warnings);
+        }
         var evolution = dev.otectus.mcakingdoms.evolution.EvolutionRuntime.get(server).worldSettings();
         lines.add(f("health.evolution", "World evolution %s for this world (world events %s); automatic eligible regions %s; %s eligible and %s active regions.",
                 onOff(evolution.enabled()), onOff(evolution.drama()), onOff(dev.otectus.mcakingdoms.evolution.EvolutionConfig.AUTO_ELIGIBLE.get()),
@@ -391,6 +396,111 @@ public final class ServerFacts {
         return lines;
     }
 
+    /** Pure Section 6.9 unclear-configuration-combination health warnings (CF-02). */
+    public static List<Component> configWarnings(
+            boolean allowCapitalTransfer,
+            boolean protectCapitals,
+            String fieldMode,
+            String realmArmies,
+            boolean nativeWarfareEnabled,
+            String annexation,
+            boolean offlineTerritorialLoss,
+            int maxCompanySize,
+            int professionalPoolPerTown,
+            boolean defaultLawKnown) {
+        List<Component> out = new ArrayList<>();
+        if (allowCapitalTransfer && protectCapitals) {
+            out.add(f("warning.capital_conflict",
+                    "Capitals stay protected. Turn off capital protection to allow transfer.")
+                    .copy().withStyle(ChatFormatting.GOLD));
+        }
+        if ("ALL".equalsIgnoreCase(fieldMode)) {
+            out.add(f("warning.field_all",
+                    "Villagers may harvest player fields.")
+                    .copy().withStyle(ChatFormatting.GOLD));
+        }
+        if ("NATIVE".equalsIgnoreCase(realmArmies) && !nativeWarfareEnabled) {
+            out.add(f("warning.realm_armies_fallback",
+                    "Realm wars are using realm armies because Native Warfare is off.")
+                    .copy().withStyle(ChatFormatting.GOLD));
+        }
+        if ("OCCUPATION".equalsIgnoreCase(annexation) && !offlineTerritorialLoss) {
+            out.add(f("warning.offline_transfer_blocked",
+                    "Land cannot transfer while its player defenders are offline.")
+                    .copy().withStyle(ChatFormatting.GOLD));
+        }
+        if (maxCompanySize > professionalPoolPerTown) {
+            out.add(f("warning.company_over_pool",
+                    "The town soldier limit is lower than the company limit.")
+                    .copy().withStyle(ChatFormatting.GOLD));
+        }
+        if (!defaultLawKnown) {
+            out.add(f("warning.default_law_unknown",
+                    "New kingdoms are using manual succession because the chosen law was not found.")
+                    .copy().withStyle(ChatFormatting.GOLD));
+        }
+        return List.copyOf(out);
+    }
+
+    /** Evaluates Section 6.9 unclear-configuration-combination warnings against live server settings. */
+    public static List<Component> configWarnings(MinecraftServer server) {
+        boolean allowCapitalTransfer = WarfareConfig.get(WarfareConfig.Policy.ALLOW_CAPITAL_TRANSFER, Boolean.FALSE);
+        boolean protectCapitals = WarfareConfig.get(WarfareConfig.PROTECT_CAPITALS, Boolean.TRUE);
+        String fieldMode = dev.otectus.mcakingdoms.core.OptionalRealmsHook.get().productionFieldMode();
+        String realmArmies = WarfareConfig.get(WarfareConfig.NativeWarfare.REALM_ARMIES,
+                WarfareConfig.NativeWarfare.RealmArmyExecutor.AUTO).name();
+        boolean nativeEnabled = WarfareConfig.enabled()
+                && WarfareConfig.get(WarfareConfig.NativeWarfare.ENABLED, Boolean.TRUE);
+        String annexation = WarfareConfig.get(WarfareConfig.Outcomes.ANNEXATION,
+                WarfareConfig.Outcomes.AnnexationRule.TREATY).name();
+        boolean offlineLoss = WarfareConfig.get(WarfareConfig.Policy.ALLOW_OFFLINE_TERRITORIAL_LOSS, Boolean.FALSE)
+                && !WarfareConfig.get(WarfareConfig.REQUIRE_DEFENDER_ONLINE, Boolean.TRUE);
+        int maxCompany = WarfareConfig.get(WarfareConfig.Companies.MAX_COMPANY_SIZE, 16);
+        int profPool = WarfareConfig.get(WarfareConfig.Limits.PROFESSIONAL_POOL_PER_TOWN, 24);
+        String defaultLaw = dev.otectus.mcakingdoms.politics.dynasty.DynastyConfig.defaultLaw();
+        var parsedLaw = net.minecraft.resources.ResourceLocation.tryParse(defaultLaw);
+        boolean lawKnown = parsedLaw != null
+                && dev.otectus.mcakingdoms.politics.dynasty.SuccessionLaw.get(parsedLaw).isPresent();
+        return configWarnings(allowCapitalTransfer, protectCapitals, fieldMode, realmArmies,
+                nativeEnabled, annexation, offlineLoss, maxCompany, profPool, lawKnown);
+    }
+
+    /** Operator warfare health diagnostics for {@code /kingdoms health warfare} (Section 8.9). */
+    public static List<Component> warfareHealth(MinecraftServer server) {
+        List<Component> out = new ArrayList<>();
+        out.add(heading("health.warfare_title", "Warfare health"));
+        try {
+            var cmd = dev.otectus.mcakingdoms.warfare.service.WarfareCommandService.get(server);
+            var policy = cmd.effectivePolicy();
+            var state = dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(server).current();
+            var realmArmies = WarfareConfig.get(WarfareConfig.NativeWarfare.REALM_ARMIES,
+                    WarfareConfig.NativeWarfare.RealmArmyExecutor.AUTO);
+            long now = state.clock.simTick();
+            long activeWars = state.wars.values().stream()
+                    .filter(w -> w.phase() != dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarPhase.CLOSED).count();
+            long overdueDemands = state.demands.values().stream()
+                    .filter(d -> d.state() == dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.DemandState.OPEN && now > d.deadlineTick()).count();
+            long activeOps = state.operations.values().stream()
+                    .filter(op -> op.stage() != dev.otectus.mcakingdoms.warfare.domain.OperationModel.Stage.DONE
+                            && op.stage() != dev.otectus.mcakingdoms.warfare.domain.OperationModel.Stage.RECALLED).count();
+            long stuckOps = state.operations.values().stream()
+                    .filter(op -> op.stage() != dev.otectus.mcakingdoms.warfare.domain.OperationModel.Stage.DONE
+                            && op.stage() != dev.otectus.mcakingdoms.warfare.domain.OperationModel.Stage.RECALLED
+                            && (!state.wars.containsKey(op.warId()) || op.companyIds().stream().noneMatch(state.companies::containsKey))).count();
+            long overdueConvoys = state.convoys.values().stream()
+                    .filter(c -> c.state() == dev.otectus.mcakingdoms.warfare.domain.LogisticsModel.ConvoyState.IN_TRANSIT && now > c.etaTick() + 12_000L).count();
+            out.add(f("health.warfare_policy", "Preset: %s (%s) · Native active: %s · Realm armies executor: %s.",
+                    policy.preset().name(), policy.source(), onOff(policy.nativeWarfareActive()), realmArmies.name()));
+            out.add(f("health.warfare_ops", "Active wars: %s · Active operations: %s (stuck/orphaned: %s) · Overdue demands: %s · Overdue convoys: %s.",
+                    activeWars, activeOps, stuckOps, overdueDemands, overdueConvoys));
+            out.addAll(capacityLines(server));
+            out.addAll(configWarnings(server));
+        } catch (RuntimeException unavailable) {
+            out.add(f("health.warfare_unavailable", "Native warfare state is unavailable: %s", unavailable.getMessage()));
+        }
+        return out;
+    }
+
     /** Plain lines for the console. */
     public static List<Component> asComponents(List<Object> lines) {
         List<Component> out = new ArrayList<>();
@@ -425,7 +535,7 @@ public final class ServerFacts {
 
     private static List<Component> conversationHealth(MinecraftServer server) {
         List<Component> lines = new ArrayList<>();
-        var access = McaKingdomsConfig.CONVERSATION_ACCESS.get();
+        var access = McaKingdomsConfig.conversationAccess();
         var caps = dev.otectus.mcakingdoms.api.conversation.KingdomAudienceApi.capabilities(server);
         int activeSessions = 0;
         long commits = 0, stale = 0, refusals = 0;
@@ -470,6 +580,11 @@ public final class ServerFacts {
         for (var binding : bindings.stream().limit(16).toList())
             lines.add(f("health.capitals.binding", "Capital #%s → %s: %s (%s).", binding.capital().toString().substring(0, 4), dev.otectus.mcakingdoms.interaction.Names.kingdomName(server, binding.kingdom()),
                     ActionRegistry.enumLabel(binding.status()), dev.otectus.mcakingdoms.interaction.PlayerWords.component(binding.reason())));
+        var capData = dev.otectus.mcakingdoms.compat.capitals.CapitalsSavedData.get(server);
+        int overrideCount = capData.kingdomOverrides().size() + capData.settlementOverrides().size();
+        if (overrideCount > 0) {
+            lines.add(f("health.capitals.overrides", "Active MCA Capitals administrative overrides: %s (/kingdoms admin overrides).", overrideCount));
+        }
         return lines;
     }
 

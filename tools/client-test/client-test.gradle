@@ -2,15 +2,17 @@
 allprojects {
     afterEvaluate { p ->
         if (!p.plugins.hasPlugin('net.minecraftforge.gradle')) return
-        p.sourceSets {
-            clientTest {
-                java.setSrcDirs(['src/clientTest/java'])
-                resources.setSrcDirs(['src/clientTest/resources'])
-                compileClasspath += p.sourceSets.realms.output + p.sourceSets.main.output + p.sourceSets.main.compileClasspath
-                runtimeClasspath += output + compileClasspath + p.sourceSets.main.runtimeClasspath
+        if (p.sourceSets.findByName('clientTest') == null) {
+            p.sourceSets {
+                clientTest {
+                    java.setSrcDirs(['src/clientTest/java'])
+                    resources.setSrcDirs(['src/clientTest/resources'])
+                    compileClasspath += p.sourceSets.realms.output + p.sourceSets.main.output + p.sourceSets.main.compileClasspath
+                    runtimeClasspath += output + compileClasspath + p.sourceSets.main.runtimeClasspath
+                }
             }
+            p.configurations.clientTestImplementation.extendsFrom p.configurations.implementation
         }
-        p.configurations.clientTestImplementation.extendsFrom p.configurations.implementation
         p.minecraft.runs {
             clientTest {
                 parent p.minecraft.runs.client
@@ -23,7 +25,10 @@ allprojects {
                 property 'mcakingdoms.clientTest.commandsOnly', p.findProperty('clientTestCommands') ?: 'false'
                 args '--width', '1280', '--height', '800', '--username', 'ClientTest'
                 mods {
-                    mcakingdoms { source p.sourceSets.main }
+                    mcakingdoms {
+                        source p.sourceSets.main
+                        source p.sourceSets.realms
+                    }
                     mcakingdoms_client_test { source p.sourceSets.clientTest }
                 }
             }

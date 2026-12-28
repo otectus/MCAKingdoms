@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "event": "mcakingdoms:tax_default",
+  "delta": -15,
+  "recipient": "actor",
+  "kingdom": "settlement",
+  "daily_limit": 15,
+  "description": "standing.mcakingdoms.tax_default"
+}

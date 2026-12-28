@@ -46,7 +46,9 @@ public final class ReloadReport {
         DEVELOPMENT(false, "Development templates"),
         TOWNSTEAD(false, "Townstead mappings"),
         REALMS(false, "Living Realms definitions"),
-        WARFARE(false, "Native warfare definitions");
+        WARFARE(false, "Native warfare definitions"),
+        STANDING(false, "Standing consequence rules"),
+        TEMPERAMENTS(false, "Ruler temperament modifiers");
 
         public final boolean fatal;
         final String english;

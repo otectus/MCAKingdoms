@@ -1,6 +1,7 @@
 package dev.otectus.mcakingdoms.realm.world;
 
 import dev.otectus.mcakingdoms.api.McaKingdomsApi;
+import dev.otectus.mcakingdoms.core.conflict.ConflictRules;
 import dev.otectus.mcakingdoms.realm.RealmConfig;
 import dev.otectus.mcakingdoms.realm.model.*;
 import dev.otectus.mcakingdoms.realm.model.Conflict.*;
@@ -10,17 +11,20 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.npc.Villager;
-import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.AABB;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import dev.otectus.mcakingdoms.realm.model.Currency;
 import dev.otectus.mcakingdoms.realm.model.Stack;
 
@@ -40,6 +44,64 @@ public final class WarService {
     }
 
     static final ResourceLocation MCA_GUARD = new ResourceLocation("mca", "guard");
+    static final long HOME_LOAD_WINDOW_TICKS = 200L;
+    static final int MAX_HOME_TICKET_REALMS = 4;
+
+    private static final TicketType<ChunkPos> HOME_TICKET =
+            TicketType.create("mcakingdoms_muster", Comparator.comparingLong(ChunkPos::toLong));
+
+    private record HomeTicket(String dimension, ChunkPos chunk, long expiresAtTick) { }
+
+    private static final Map<UUID, HomeTicket> HOME_TICKETS = new ConcurrentHashMap<>();
+
+    public static void clear(MinecraftServer server) {
+        if (server != null) {
+            for (HomeTicket ht : HOME_TICKETS.values()) {
+                ServerLevel level = TravelService.level(server, ht.dimension());
+                if (level != null) {
+                    level.getChunkSource().removeRegionTicket(HOME_TICKET, ht.chunk(), 2, ht.chunk());
+                }
+            }
+        }
+        HOME_TICKETS.clear();
+    }
+
+    private static void holdHomeTicket(MinecraftServer server, UUID realmId, UUID settlementId, long nowTick) {
+        if (server == null || realmId == null || settlementId == null) return;
+        HomeTicket existing = HOME_TICKETS.get(realmId);
+        if (existing != null) {
+            if (nowTick >= existing.expiresAtTick()) {
+                releaseHomeTicket(server, realmId);
+            }
+            return;
+        }
+        if (HOME_TICKETS.size() >= MAX_HOME_TICKET_REALMS) return;
+        var view = McaKingdomsApi.get(server).getSettlement(settlementId).orElse(null);
+        if (view == null) return;
+        ServerLevel level = server.getLevel(view.dimension());
+        if (level == null) return;
+        ChunkPos chunk = new ChunkPos(view.anchor());
+        level.getChunkSource().addRegionTicket(HOME_TICKET, chunk, 2, chunk);
+        HOME_TICKETS.put(realmId, new HomeTicket(view.dimension().location().toString(), chunk, nowTick + HOME_LOAD_WINDOW_TICKS));
+    }
+
+    private static void releaseHomeTicket(MinecraftServer server, UUID realmId) {
+        HomeTicket removed = HOME_TICKETS.remove(realmId);
+        if (removed != null && server != null) {
+            ServerLevel level = TravelService.level(server, removed.dimension());
+            if (level != null) {
+                level.getChunkSource().removeRegionTicket(HOME_TICKET, removed.chunk(), 2, removed.chunk());
+            }
+        }
+    }
+
+    static void expireHomeTickets(MinecraftServer server, long nowTick) {
+        for (Map.Entry<UUID, HomeTicket> entry : new ArrayList<>(HOME_TICKETS.entrySet())) {
+            if (nowTick >= entry.getValue().expiresAtTick()) {
+                releaseHomeTicket(server, entry.getKey());
+            }
+        }
+    }
 
     /** Readiness blockers, as translation keys, in the order a ruler should address them. */
     public static List<String> blockers(RealmState s, Army a) {
@@ -94,15 +156,65 @@ public final class WarService {
     }
 
     public static Army muster(MinecraftServer server, RealmState s, UUID realm, UUID home, int size, UUID target, String doctrine) {
+        ArmyMode inferredMode = target == null ? ArmyMode.DEFEND : inferLegacyMode(s, realm);
+        String inferredGoal = target == null ? "defend" : inferLegacyGoal(s, realm, inferredMode);
+        return muster(server, s, realm, home, size, target, inferredMode, inferredGoal, doctrine);
+    }
+
+    public static Army muster(
+            MinecraftServer server,
+            RealmState s,
+            UUID realm,
+            UUID home,
+            int size,
+            UUID target,
+            ArmyMode mode,
+            String goal,
+            String doctrine) {
+        ArmyMode effectiveMode = mode == null ? (target == null ? ArmyMode.DEFEND : ArmyMode.CONQUER) : mode;
+        String effectiveGoal = (goal == null || goal.isBlank()) ? defaultGoalForMode(effectiveMode) : goal;
+
         var nativeLeases = server == null ? java.util.Map.<UUID, dev.otectus.mcakingdoms.warfare.domain.FieldOrderModel.ResidentLease>of()
                 : dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(server).current().residentLeases;
-        if (peacefulVeto(null)) {
+        if (peacefulVeto(server)) {
             throw new Stores.Refusal("realm.mcakingdoms.army.peaceful", "Realm armies are turned off under Peaceful warfare settings.");
+        }
+        String effectiveDoctrine = doctrine == null || doctrine.isBlank() ? "mcakingdoms:restrained" : doctrine;
+        if ("mcakingdoms:harsh".equals(effectiveDoctrine) && !RealmConfig.get(RealmConfig.CIVILIAN_CAPTURE, false)) {
+            throw new Stores.Refusal("realm.mcakingdoms.army.harsh_disabled",
+                    "Harsh doctrine requires warfare.civilianCapture to be enabled on this server.");
+        }
+        if (effectiveMode == ArmyMode.DEFEND) {
+            if (target != null) {
+                UUID targetRealm = s.sovereignty.get(target);
+                if (targetRealm != null && !targetRealm.equals(realm)) {
+                    if (!isFriendlyOrChartered(s, realm, targetRealm)) {
+                        throw new Stores.Refusal("realm.mcakingdoms.army.defend_unfriendly",
+                                "You can only station a defensive army in your own, an overlord's, or a vassal's town.");
+                    }
+                    // SPEC-11: an overlord garrisoning a vassal town without an active protection call requires the garrison clause.
+                    var ch = DiplomacyService.charterOf(s, targetRealm).orElse(null);
+                    if (ch != null && realm.equals(ch.overlord) && DiplomacyService.enforcedNow(ch) && !ch.clauses.garrison) {
+                        boolean protectionCall = s.obligations.values().stream().anyMatch(o ->
+                                ch.id.equals(o.charter) && o.kind == Diplomacy.ObligationKind.PROTECTION
+                                        && o.status == Diplomacy.ObligationStatus.ASSESSED);
+                        if (!protectionCall) {
+                            throw new Stores.Refusal("realm.mcakingdoms.charter.garrison_not_granted",
+                                    "The vassal charter does not grant garrison rights in this town outside an active protection call.");
+                        }
+                    }
+                }
+            }
+        } else if (target != null) {
+            ConflictRules.Decision protection = checkOffensiveProtection(server, s, realm, target, effectiveMode);
+            if (!protection.allowed()) {
+                throw new Stores.Refusal(protection.reasonKey(), protection.fallbackMessage(), protection.reasonArgs().toArray());
+            }
         }
         var life = s.life.get(home);
         int adults = life == null ? 0 : life.adults;
         int floor = adults * RealmConfig.get(RealmConfig.CIVILIAN_FLOOR_PERCENT, 60) / 100;
-        int soldiers = (int)nativeLeases.values().stream().filter(l -> l.active() && home.equals(l.settlementId())).count();
+        int soldiers = (int) nativeLeases.values().stream().filter(l -> l.active() && home.equals(l.settlementId())).count();
         for (Person p : s.people.values()) if (home.equals(p.settlement) && p.status == PersonStatus.SOLDIER) soldiers++;
         int allowed = Math.max(0, Math.min(size, Math.min(RealmConfig.get(RealmConfig.MAX_SOLDIERS, 12), adults - floor - soldiers)));
         if (allowed <= 0) throw new Stores.Refusal("realm.mcakingdoms.army.floor", "Mustering more soldiers would take people from essential civilian work.");
@@ -111,8 +223,12 @@ public final class WarService {
         a.realm = realm;
         a.home = home;
         a.target = target;
-        a.doctrine = doctrine == null ? "mcakingdoms:restrained" : doctrine;
+        a.mode = effectiveMode;
+        a.goal = effectiveGoal;
+        a.doctrine = effectiveDoctrine;
         a.createdAt = s.clock;
+        a.readySince = s.clock;
+        a.requestedSize = allowed;
         a.returnTo = home;
         a.name = "";
         for (Person p : s.people.values()) {
@@ -134,6 +250,169 @@ public final class WarService {
         s.armies.put(a.id, a);
         s.news(realm, "realm.mcakingdoms.news.muster", Visibility.REALM, "muster|" + a.id, a.roster.size(), r == null ? "?" : r.name);
         return a;
+    }
+
+    /** Computes how many free adults at {@code home} can currently be mustered without breaching the civilian floor or realm cap. */
+    public static int availableToMuster(MinecraftServer server, RealmState s, UUID home) {
+        if (s == null || home == null) return 0;
+        var nativeLeases = server == null ? java.util.Map.<UUID, dev.otectus.mcakingdoms.warfare.domain.FieldOrderModel.ResidentLease>of()
+                : dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(server).current().residentLeases;
+        var life = s.life.get(home);
+        int adults = life == null ? 0 : life.adults;
+        int floor = adults * RealmConfig.get(RealmConfig.CIVILIAN_FLOOR_PERCENT, 60) / 100;
+        int soldiers = (int) nativeLeases.values().stream().filter(l -> l.active() && home.equals(l.settlementId())).count();
+        for (Person p : s.people.values()) if (home.equals(p.settlement) && p.status == PersonStatus.SOLDIER) soldiers++;
+        int cap = Math.max(0, Math.min(RealmConfig.get(RealmConfig.MAX_SOLDIERS, 12), adults - floor - soldiers));
+        int free = 0;
+        for (Person p : s.people.values()) {
+            if (!home.equals(p.settlement) || !p.adult || p.status != PersonStatus.RESIDENT || !PopulationService.available(p)) continue;
+            var lease = nativeLeases.get(p.id);
+            if (lease != null && lease.active()) continue;
+            if (PopulationService.isOfficial(s, p.id)) continue;
+            free++;
+        }
+        return Math.min(cap, free);
+    }
+
+    /** Evaluates shared {@link ConflictRules} for an offensive realm army against {@code targetSettlement} (SPEC-06 / LR-19). */
+    public static ConflictRules.Decision checkOffensiveProtection(
+            MinecraftServer server, RealmState s, UUID attackerRealmId, UUID targetSettlement, ArmyMode mode) {
+        if (mode == ArmyMode.DEFEND) return ConflictRules.Decision.allow();
+        UUID defenderRealmId = targetSettlement == null ? null : s.sovereignty.get(targetSettlement);
+        if (defenderRealmId != null && defenderRealmId.equals(attackerRealmId)) {
+            return ConflictRules.Decision.deny(
+                    "realm.mcakingdoms.army.self",
+                    "An army cannot attack its own realm.",
+                    "realm.mcakingdoms.army.next.defend",
+                    "Choose Defend here to garrison your own town.");
+        }
+        // SPEC-16 / CO-01: enforce single conflict & longest truce across all warfare systems.
+        if (server != null && attackerRealmId != null && defenderRealmId != null) {
+            String pA = attackerRealmId.toString();
+            String pB = defenderRealmId.toString();
+            var existing = dev.otectus.mcakingdoms.core.conflict.ConflictLedger.active(server, pA, pB);
+            if (existing.isPresent()) {
+                String provider = existing.get().providerId();
+                return ConflictRules.Decision.denyWithArg(
+                        "realm.mcakingdoms.army.conflict_already_active",
+                        "A conflict between these two powers is already active (" + provider + ").",
+                        provider,
+                        "realm.mcakingdoms.army.next.view_war",
+                        "Open the War Room to manage the active conflict.");
+            }
+            var truce = dev.otectus.mcakingdoms.core.conflict.ConflictLedger.truce(server, pA, pB);
+            if (truce.isPresent()) {
+                return ConflictRules.Decision.deny(
+                        "realm.mcakingdoms.army.truce_active",
+                        "A truce still prevents hostilities between these powers.",
+                        "realm.mcakingdoms.army.next.wait_truce",
+                        "Wait for the truce window to expire before marching.");
+            }
+        }
+        String charterReasonKey = "";
+        String charterFallback = "";
+        if (defenderRealmId != null && isFriendlyOrChartered(s, attackerRealmId, defenderRealmId)) {
+            charterReasonKey = "realm.mcakingdoms.army.charter_protected";
+            charterFallback = "An active vassal charter forbids attacking this realm.";
+        }
+        Polity.Realm defenderRealm = defenderRealmId == null ? null : s.realms.get(defenderRealmId);
+        Polity.Realm attackerRealm = attackerRealmId == null ? null : s.realms.get(attackerRealmId);
+        boolean realmCapital = defenderRealm != null && targetSettlement != null && targetSettlement.equals(defenderRealm.capital);
+        boolean defenderPlayerLed = defenderRealm != null && RealmService.playerLed(server, defenderRealm);
+        boolean attackerPlayerLed = attackerRealm != null && RealmService.playerLed(server, attackerRealm);
+        boolean defenderOnline = !defenderPlayerLed || isRealmDefenderOnline(server, s, defenderRealmId);
+        ConflictRules.WarIntent intent = switch (mode) {
+            case RAID -> ConflictRules.WarIntent.RAID;
+            case VASSALIZE -> ConflictRules.WarIntent.VASSALIZE;
+            case DEFEND -> ConflictRules.WarIntent.DEFEND;
+            case CONQUER -> ConflictRules.WarIntent.OCCUPY;
+        };
+        return ConflictRules.offensive(
+                server,
+                new ConflictRules.PowerRef(attackerRealmId, "realm", attackerPlayerLed),
+                targetSettlement,
+                intent,
+                charterReasonKey,
+                charterFallback,
+                realmCapital,
+                defenderPlayerLed,
+                defenderOnline);
+    }
+
+    public static boolean isFriendlyOrChartered(RealmState s, UUID realmA, UUID realmB) {
+        if (s == null || realmA == null || realmB == null) return false;
+        if (realmA.equals(realmB)) return true;
+        Polity.Realm a = s.realms.get(realmA);
+        Polity.Realm b = s.realms.get(realmB);
+        if (a != null && realmB.equals(a.liege)) return true;
+        if (b != null && realmA.equals(b.liege)) return true;
+        for (Diplomacy.Charter c : s.charters.values()) {
+            if (c.state != Diplomacy.CharterState.ACTIVE) continue;
+            if ((realmA.equals(c.overlord) && realmB.equals(c.vassal))
+                    || (realmB.equals(c.overlord) && realmA.equals(c.vassal))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean isRealmDefenderOnline(MinecraftServer server, RealmState s, UUID realmId) {
+        if (server == null || realmId == null) return true;
+        for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+            if (sp.isSpectator() || sp.hasDisconnected()) continue;
+            if (RealmService.officeRealms(server, sp.getUUID()).contains(realmId)
+                    || RealmService.residenceRealms(sp).contains(realmId)
+                    || RealmService.serviceRealms(server, sp.getUUID()).contains(realmId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static ArmyMode inferLegacyMode(RealmState s, UUID realm) {
+        var mind = s.minds.get(realm);
+        if (mind != null && mind.plan != null) {
+            if (mind.plan.startsWith("vassalize:")) return ArmyMode.VASSALIZE;
+            if (mind.plan.startsWith("raid:")) return ArmyMode.RAID;
+        }
+        return ArmyMode.CONQUER;
+    }
+
+    private static String inferLegacyGoal(RealmState s, UUID realm, ArmyMode mode) {
+        if (mode == ArmyMode.DEFEND) return "defend";
+        var mind = s.minds.get(realm);
+        if (mind != null && mind.plan != null && mind.plan.startsWith("vassalize:")) {
+            return "vassal:" + mind.plan.substring("vassalize:".length());
+        }
+        if (mode == ArmyMode.VASSALIZE) return "vassal:mcakingdoms:tributary";
+        if (mode == ArmyMode.RAID) return "raid";
+        return "occupy";
+    }
+
+    private static String defaultGoalForMode(ArmyMode mode) {
+        return switch (mode) {
+            case DEFEND -> "defend";
+            case RAID -> "raid";
+            case VASSALIZE -> "vassal:mcakingdoms:tributary";
+            case CONQUER -> "occupy";
+        };
+    }
+
+    /** MIG-08: migrates a pre-0.6.3 army without a saved goal/mode once from its realm's legacy mind.plan. */
+    public static void ensureArmyGoal(RealmState s, Army a) {
+        if (a == null) return;
+        if (a.mode == null) {
+            a.mode = a.target == null ? ArmyMode.DEFEND : inferLegacyMode(s, a.realm);
+        }
+        if (a.goal == null || a.goal.isBlank()) {
+            a.goal = a.target == null ? "defend" : inferLegacyGoal(s, a.realm, a.mode);
+        }
+        if (a.requestedSize <= 0) {
+            a.requestedSize = Math.max(1, a.roster.size() + a.units.size());
+        }
+        if (a.departed == null) {
+            a.departed = new LinkedHashSet<>();
+        }
     }
 
     /** Equips loaded soldiers from the armoury (custody moves to the soldier) and gives them the guard trade. */
@@ -170,19 +449,28 @@ public final class WarService {
         }
     }
 
-    /** Starts the march: loaded soldiers enter travel custody toward the target's staging ground. */
+    /** Starts the march: loaded soldiers enter travel custody toward the target's staging ground (SPEC-06 / LR-03). */
     static void march(MinecraftServer server, RealmState s, Army a, Effects fx) {
-        var target = McaKingdomsApi.get(server).getSettlement(a.target).orElse(null);
+        ensureArmyGoal(s, a);
+        var target = a.target == null ? null : McaKingdomsApi.get(server).getSettlement(a.target).orElse(null);
         if (target == null) return;
         BlockPos staging = target.anchor().offset(Math.max(24, target.radius() + 8), 0, 0);
-        for (UUID soldier : a.roster) {
-            if (TravelService.inTransit(s, soldier)) continue;
+        boolean anyMissing = false;
+        for (UUID soldier : new ArrayList<>(a.roster)) {
+            if (TravelService.inTransit(s, soldier) || a.departed.contains(soldier)) continue;
             Person p = s.people.get(soldier);
             if (p == null) continue;
             ServerLevel level = TravelService.level(server, p.lastDimension);
             Entity e = level == null ? null : level.getEntity(soldier);
-            if (!(e instanceof Mob mob)) continue;
-            if (e.blockPosition().distSqr(staging) < 48 * 48) continue;
+            if (!(e instanceof Mob mob)) {
+                anyMissing = true;
+                continue;
+            }
+            if (e.blockPosition().distSqr(staging) < 48 * 48) {
+                a.departed.add(soldier);
+                fx.changed();
+                continue;
+            }
             Travel t = new Travel();
             t.person = soldier;
             t.operation = a.id;
@@ -191,25 +479,69 @@ public final class WarService {
             t.arriveAt = s.clock + Math.max(600, (long) (Math.sqrt(e.blockPosition().distSqr(staging)) / 0.12));
             t.reason = "march:" + a.id;
             TravelService.journal(s, t, mob);
+            a.departed.add(soldier);
             fx.later(srv -> TravelService.leave(mob));
             fx.changed();
+        }
+        if (anyMissing) {
+            if (a.readySince <= 0L) a.readySince = s.clock;
+            if (s.clock - a.readySince < HOME_LOAD_WINDOW_TICKS) {
+                holdHomeTicket(server, a.realm, a.home, s.clock);
+            } else {
+                // Window elapsed: drop soldiers that were never found and release their leases cleanly.
+                releaseHomeTicket(server, a.realm);
+                for (var it = a.roster.iterator(); it.hasNext(); ) {
+                    UUID soldier = it.next();
+                    if (!a.departed.contains(soldier) && !TravelService.inTransit(s, soldier)) {
+                        it.remove();
+                        a.missing++;
+                        Person p = s.people.get(soldier);
+                        if (p != null) {
+                            if (p.status == PersonStatus.SOLDIER) p.status = PersonStatus.RESIDENT;
+                            if (a.id.equals(p.lease)) { p.lease = null; p.leaseKind = ""; }
+                        }
+                        fx.changed();
+                    }
+                }
+            }
+        } else {
+            releaseHomeTicket(server, a.realm);
         }
         a.status = ArmyStatus.MARCHING;
     }
 
-    static boolean arrived(RealmState s, Army a) {
-        for (UUID soldier : a.roster) if (TravelService.inTransit(s, soldier)) return false;
-        // Recruits units travel under Recruits (its own simulated travel); the army waits for its own soldiers only.
-        return !a.roster.isEmpty() || !a.units.isEmpty();
+    /** True only when no soldier is still in transit AND at least one roster soldier or Recruits unit actually completed travel (LR-03). */
+    public static boolean arrived(RealmState s, Army a) {
+        if (a == null) return false;
+        for (UUID soldier : a.roster) {
+            if (TravelService.inTransit(s, soldier)) return false;
+        }
+        boolean anyDepartedPresent = false;
+        if (a.departed != null) {
+            for (UUID soldier : a.roster) {
+                if (a.departed.contains(soldier)) {
+                    anyDepartedPresent = true;
+                    break;
+                }
+            }
+        }
+        return anyDepartedPresent || !a.units.isEmpty();
+    }
+
+    public static int minimumMarchSize(Army a) {
+        int req = Math.max(1, a.requestedSize > 0 ? a.requestedSize : (a.roster.size() + a.units.size()));
+        return req <= 1 ? 1 : Math.max(2, req / 2);
     }
 
     /** Each pass: muster, equip, march, wait for admission, fight, retreat or demobilize. */
     static void pass(MinecraftServer server, RealmState s, Effects fx) {
+        expireHomeTickets(server, s.clock);
         boolean peaceful = peacefulVeto(server);
         if (!RealmConfig.get(RealmConfig.ARMIES, true) && !peaceful) return;
         boolean civicOn = RealmConfig.enabled() && RealmConfig.get(RealmConfig.ARMIES, true) && !peaceful;
         if (!civicOn && s.armies.isEmpty()) return;
         for (Army a : new ArrayList<>(s.armies.values())) {
+            ensureArmyGoal(s, a);
             if (!civicOn && a.status != ArmyStatus.DISBANDED && a.status != ArmyStatus.RETREATING && a.status != ArmyStatus.DEMOBILIZING) {
                 orderHome(s, a);
                 fx.changed();
@@ -219,6 +551,7 @@ public final class WarService {
                 Person p = s.people.get(id);
                 if (p == null || p.status == PersonStatus.DECEASED || p.status == PersonStatus.CAPTIVE) {
                     it.remove();
+                    a.departed.remove(id);
                     if (p != null && p.status == PersonStatus.CAPTIVE && a.id.equals(p.lease)) {
                         p.lease = null;
                         p.leaseKind = "";
@@ -231,7 +564,14 @@ public final class WarService {
                     equip(server, s, a, fx);
                     a.blockers = blockers(s, a);
                     if (a.blockers.isEmpty() || (a.issued.size() >= Math.max(1, a.roster.size() / 2) && !a.blockers.contains("realm.mcakingdoms.army.block.food"))) {
-                        a.status = a.target == null ? ArmyStatus.READY : ArmyStatus.MARCHING;
+                        a.readySince = s.clock;
+                        if (a.target == null || a.target.equals(a.home)) {
+                            a.mode = ArmyMode.DEFEND;
+                            a.goal = "defend";
+                            a.status = ArmyStatus.READY;
+                        } else {
+                            a.status = ArmyStatus.MARCHING;
+                        }
                         fx.changed();
                     } else if (s.clock - a.createdAt > 3 * RealmState.DAY) {
                         demobilize(s, a, "realm.mcakingdoms.army.lapsed", fx);
@@ -239,12 +579,39 @@ public final class WarService {
                 }
                 case MARCHING -> {
                     if (a.target == null) { a.status = ArmyStatus.READY; fx.changed(); break; }
-                    if (a.event == null && s.clock - a.createdAt > 3 * RealmState.DAY) { demobilize(s, a, "realm.mcakingdoms.army.lapsed", fx); break; }
+                    if (a.event == null && s.clock - a.createdAt > 3 * RealmState.DAY) {
+                        releaseHomeTicket(server, a.realm);
+                        demobilize(s, a, "realm.mcakingdoms.army.lapsed", fx);
+                        break;
+                    }
                     march(server, s, a, fx);
+                    int activeCount = a.roster.size() + a.units.size();
+                    if (activeCount < minimumMarchSize(a)) {
+                        releaseHomeTicket(server, a.realm);
+                        demobilize(s, a, "realm.mcakingdoms.army.below_minimum", fx);
+                        break;
+                    }
                     if (arrived(s, a) && a.event == null) {
                         var target = McaKingdomsApi.get(server).getSettlement(a.target).orElse(null);
                         UUID defender = s.sovereignty.get(a.target);
-                        if (target == null || defender == null) { demobilize(s, a, "realm.mcakingdoms.army.target_gone", fx); break; }
+                        if (target == null || defender == null) {
+                            demobilize(s, a, "realm.mcakingdoms.army.target_gone", fx);
+                            break;
+                        }
+                        // Friendly/allied/vassal target -> station defensively; NEVER create a siege (LR-06).
+                        if (a.mode == ArmyMode.DEFEND || isFriendlyOrChartered(s, a.realm, defender)) {
+                            a.mode = ArmyMode.DEFEND;
+                            a.goal = "defend";
+                            a.status = ArmyStatus.READY;
+                            fx.changed();
+                            break;
+                        }
+                        // Re-check shared protection rules on arrival (SPEC-06 / LR-19).
+                        ConflictRules.Decision arrivalCheck = checkOffensiveProtection(server, s, a.realm, a.target, a.mode);
+                        if (!arrivalCheck.allowed()) {
+                            demobilize(s, a, arrivalCheck.reasonKey(), fx);
+                            break;
+                        }
                         var e = EventGate.prepare(s, EventClass.SIEGE, a.realm, List.of(defender), "siege:" + target.displayName(), target.dimension().location().toString(),
                                 target.anchor(), Math.max(48, target.radius()), List.of("casualties", "capture_supplies", "occupy", "damage_defenses"), consequence(s, a), a.id, "army");
                         a.event = e.id;
@@ -256,8 +623,9 @@ public final class WarService {
                     MajorEvent e = a.event == null ? null : s.events.get(a.event);
                     if (e != null && e.status == EventStatus.ADMITTED) { a.status = ArmyStatus.ENGAGED; fx.changed(); }
                     else if (e != null && e.status == EventStatus.CANCELLED) { demobilize(s, a, "realm.mcakingdoms.army.lapsed", fx); }
-                    // Rations: an army waiting in the field eats from home stores each day.
-                    if (s.clock >= a.rationedUntil) { ration(s, a); a.rationedUntil = s.clock + RealmState.DAY; fx.changed(); }
+                    // Rations: an army waiting in the field eats from home stores each day (occupation garrisons are fed by OccupationService).
+                    boolean occupationGarrison = s.occupations.values().stream().anyMatch(occ -> a.id.equals(occ.garrisonArmy));
+                    if (!occupationGarrison && s.clock >= a.rationedUntil) { ration(s, a); a.rationedUntil = s.clock + RealmState.DAY; fx.changed(); }
                 }
                 case ENGAGED -> battle(server, s, a, fx);
                 case RETREATING, DEMOBILIZING -> returnHome(server, s, a, fx);
@@ -267,17 +635,35 @@ public final class WarService {
         s.armies.values().removeIf(a -> a.status == ArmyStatus.DISBANDED && s.clock - a.createdAt > 30 * RealmState.DAY);
     }
 
-    /** The political consequence frozen into the battle at preparation, from the ruler's recorded war goal. */
-    static String consequence(RealmState s, Army a) {
-        var mind = s.minds.get(a.realm);
-        if (mind != null && mind.plan.startsWith("vassalize:")) return "vassal:" + mind.plan.substring("vassalize:".length());
-        if (mind != null && mind.plan.startsWith("raid:")) return "raid";
-        return "occupy";
+    /** The political consequence frozen into the battle at preparation, owned by this army (SPEC-06 / LR-04 / MIG-08). */
+    public static String consequence(RealmState s, Army a) {
+        ensureArmyGoal(s, a);
+        return a.goal;
     }
 
     static void ration(RealmState s, Army a) {
         int need = a.roster.size() * 6;
-        int eaten = PopulationService.consumeFood(s, a.home, a.realm, need);
+        if (need <= 0) return;
+        int eaten = 0;
+        // SPEC-11: an overlord DEFEND garrison stationed in a vassal town may use vassal stores above subsistenceDays.
+        if (a.mode == ArmyMode.DEFEND && a.target != null) {
+            var chOpt = DiplomacyService.storeUseCharter(s, a.realm, a.target);
+            if (chOpt.isPresent()) {
+                var life = s.life.get(a.target);
+                int dailyNeed = life == null ? 12 : Math.max(1, PopulationService.dailyNutrition(life));
+                double foodDays = PopulationService.foodDays(s, a.target);
+                double spareDays = foodDays - chOpt.get().clauses.subsistenceDays;
+                if (spareDays > 0) {
+                    int allowed = Math.min(need, (int) Math.floor(spareDays * dailyNeed));
+                    if (allowed > 0) {
+                        eaten += PopulationService.consumeFood(s, a.target, a.realm, allowed);
+                    }
+                }
+            }
+        }
+        if (eaten < need) {
+            eaten += PopulationService.consumeFood(s, a.home, a.realm, need - eaten);
+        }
         if (eaten < need) a.morale = Math.max(0, a.morale - 10);
     }
 
@@ -307,11 +693,33 @@ public final class WarService {
         List<LivingEntity> defenders = new ArrayList<>();
         AABB box = new AABB(center).inflate(e.radius, 24, e.radius);
         Set<UUID> defenderSoldiers = new HashSet<>();
-        for (Army d : s.armies.values()) if (defender != null && defender.equals(d.realm)) { defenderSoldiers.addAll(d.roster); defenderSoldiers.addAll(d.units.keySet()); }
+        for (Army d : s.armies.values()) {
+            if (d.status == ArmyStatus.DISBANDED) continue;
+            boolean defending = defender != null && (defender.equals(d.realm)
+                    || (d.mode == ArmyMode.DEFEND && isFriendlyOrChartered(s, defender, d.realm)
+                    && (Objects.equals(d.target, a.target) || Objects.equals(d.home, a.target))));
+            if (defending) {
+                defenderSoldiers.addAll(d.roster);
+                defenderSoldiers.addAll(d.units.keySet());
+            }
+        }
         for (LivingEntity le : level.getEntitiesOfClass(LivingEntity.class, box, x -> x.isAlive() && !(x instanceof net.minecraft.world.entity.player.Player))) {
             if (a.roster.contains(le.getUUID()) || a.units.containsKey(le.getUUID())) continue;
             boolean guard = le instanceof Villager v && BuiltInRegistries.VILLAGER_PROFESSION.getKey(v.getVillagerData().getProfession()).getPath().matches("guard|archer");
             if (guard || defenderSoldiers.contains(le.getUUID()) || (le instanceof net.minecraft.world.entity.animal.IronGolem golem && !golem.isPlayerCreated())) defenders.add(le);
+        }
+        // Fighting non-spectator players affiliated with the defender count as defenders in range (SPEC-06).
+        List<ServerPlayer> playerDefenders = new ArrayList<>();
+        if (defender != null) {
+            for (ServerPlayer sp : level.getEntitiesOfClass(ServerPlayer.class, box,
+                    p -> p.isAlive() && !p.isSpectator() && !p.hasDisconnected())) {
+                if (RealmService.residenceRealms(sp).contains(defender)
+                        || RealmService.officeRealms(server, sp.getUUID()).contains(defender)
+                        || RealmService.serviceRealms(server, sp.getUUID()).contains(defender)
+                        || isAlliedPlayer(server, s, sp, defender)) {
+                    playerDefenders.add(sp);
+                }
+            }
         }
         int dead = e.tallies.getOrDefault("attacker_dead", 0);
         int start = Math.max(1, e.tallies.computeIfAbsent("attackers", k -> a.roster.size() + a.units.size() + dead));
@@ -342,7 +750,8 @@ public final class WarService {
             for (LivingEntity d : def) if (d instanceof Mob dm && !defenderUnits.contains(dm.getUUID()) && (dm.getTarget() == null || !dm.getTarget().isAlive()))
                 atk.stream().min(Comparator.comparingDouble(x -> x.distanceToSqr(dm))).ifPresent(dm::setTarget);
         });
-        boolean defendersNear = defenders.stream().anyMatch(d -> d.blockPosition().distSqr(center) <= 24 * 24);
+        boolean defendersNear = defenders.stream().anyMatch(d -> d.blockPosition().distSqr(center) <= 24 * 24)
+                || playerDefenders.stream().anyMatch(p -> p.blockPosition().distSqr(center) <= 24 * 24);
         boolean holding = attackers.stream().anyMatch(m -> m.blockPosition().distSqr(center) <= 16 * 16)
                 || allied.stream().anyMatch(m -> m.blockPosition().distSqr(center) <= 16 * 16);
         int held = e.tallies.getOrDefault("held", 0);
@@ -403,23 +812,91 @@ public final class WarService {
             }
         }
         weariness(s, a.realm, e.tallies.getOrDefault("attacker_dead", 0));
-        if (defender != null) weariness(s, defender, e.tallies.getOrDefault("defender_dead", 0));
+        if (defender != null) {
+            weariness(s, defender, e.tallies.getOrDefault("defender_dead", 0));
+            if (!won) {
+                PopulationService.adjustLegitimacyOnce(s, defender, "defend:" + e.id, 3);
+            }
+        }
         EventGate.resolve(s, e, outcome, fx);
-        a.status = ArmyStatus.RETREATING;
-        a.event = null;
-        a.target = null;
+        Polity.Occupation established = a.target == null ? null : s.occupations.get(a.target);
+        if (established != null && a.id.equals(established.garrisonArmy)) {
+            a.mode = ArmyMode.DEFEND;
+            a.goal = "defend";
+            a.status = ArmyStatus.READY;
+            a.event = null;
+        } else {
+            a.status = ArmyStatus.RETREATING;
+            a.event = null;
+            a.target = null;
+        }
+    }
+
+    private static boolean isAlliedPlayer(MinecraftServer server, RealmState s, ServerPlayer sp, UUID defender) {
+        for (UUID r : RealmService.officeRealms(server, sp.getUUID())) {
+            if (isFriendlyOrChartered(s, r, defender)) return true;
+        }
+        for (UUID r : RealmService.residenceRealms(sp)) {
+            if (isFriendlyOrChartered(s, r, defender)) return true;
+        }
+        return false;
     }
 
     static void occupy(RealmState s, Army a, MajorEvent e) {
+        int total = a.roster.size() + a.units.size();
+        int garrisonCount = Math.max(1, (int) Math.ceil(total / 3.0));
         Polity.Occupation o = new Polity.Occupation();
         o.settlement = a.target;
         o.occupier = a.realm;
         o.event = e.id;
         o.since = s.clock;
-        o.garrison = Math.max(1, a.roster.size() / 3);
+        o.startedDay = s.day();
+        o.lastPassDay = s.day();
+        o.garrison = garrisonCount;
+        if (total > 0) {
+            if (garrisonCount >= total) {
+                o.garrisonArmy = a.id;
+            } else {
+                Army g = new Army();
+                g.id = UUID.randomUUID();
+                g.realm = a.realm;
+                g.home = a.home;
+                g.target = a.target;
+                g.mode = ArmyMode.DEFEND;
+                g.goal = "defend";
+                g.status = ArmyStatus.READY;
+                g.doctrine = a.doctrine;
+                g.requestedSize = garrisonCount;
+                g.createdAt = s.clock;
+                g.readySince = s.clock;
+                g.rationedUntil = s.clock + RealmState.DAY;
+                int remaining = garrisonCount;
+                for (var it = a.roster.iterator(); it.hasNext() && remaining > 0; ) {
+                    UUID soldier = it.next();
+                    it.remove();
+                    remaining--;
+                    g.roster.add(soldier);
+                    if (a.departed.remove(soldier)) g.departed.add(soldier);
+                    List<Stack> kit = a.issued.remove(soldier);
+                    if (kit != null) g.issued.put(soldier, kit);
+                    String prevProf = a.previousProfession.remove(soldier);
+                    if (prevProf != null) g.previousProfession.put(soldier, prevProf);
+                    Person p = s.people.get(soldier);
+                    if (p != null && a.id.equals(p.lease)) p.lease = g.id;
+                }
+                for (var it = a.units.entrySet().iterator(); it.hasNext() && remaining > 0; ) {
+                    var entry = it.next();
+                    it.remove();
+                    remaining--;
+                    g.units.put(entry.getKey(), entry.getValue());
+                }
+                s.armies.put(g.id, g);
+                o.garrisonArmy = g.id;
+            }
+        }
         s.occupations.put(a.target, o);
         var life = s.life.get(a.target);
-        if (life != null) PopulationService.grievance(s, life, GrievanceKind.OCCUPATION, 30, s.realms.get(a.realm).name);
+        if (life != null) PopulationService.raise(s, life, GrievanceKind.OCCUPATION, 30, s.realms.get(a.realm).name);
         s.news(a.realm, "realm.mcakingdoms.news.occupied", Visibility.PUBLIC, "occ|" + e.id, s.realms.get(a.realm).name);
     }
 

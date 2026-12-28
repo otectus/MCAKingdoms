@@ -65,36 +65,63 @@ public final class FieldOrderService {
                     "No selected units are eligible or authorized.", "", "", current.revision);
         }
 
+        for (FieldOrderModel.SelectionHandle existing : current.selectionHandles.values()) {
+            if (existing != null && existing.validAt(player.getUUID(), simTick)
+                    && existing.expiresTick() - simTick >= SELECTION_TTL_TICKS / 2L
+                    && existing.companyIds().equals(approvedCompanies)
+                    && existing.soldierIds().equals(approvedSoldiers)) {
+                return WarfareCommandService.CommandResult.success(existing, current.revision);
+            }
+        }
+
         UUID handleId = WarfareIds.deterministic("sel:" + player.getUUID() + ":" + simTick + ":" + approvedCompanies.hashCode());
         FieldOrderModel.SelectionHandle handle = new FieldOrderModel.SelectionHandle(
                 handleId, player.getUUID(), polityId, approvedCompanies, approvedSoldiers,
                 simTick, Math.addExact(simTick, SELECTION_TTL_TICKS), current.revision + 1L);
 
         WarfareState next = data.snapshot();
+        next.pruneSelectionHandles(simTick);
+        // Keep at most 4 handles per player so repeated selections never evict other commanders.
+        List<Map.Entry<UUID, FieldOrderModel.SelectionHandle>> ownHandles = new ArrayList<>();
+        for (Map.Entry<UUID, FieldOrderModel.SelectionHandle> e : next.selectionHandles.entrySet()) {
+            if (player.getUUID().equals(e.getValue().actorId())) ownHandles.add(e);
+        }
+        if (ownHandles.size() >= 4) {
+            ownHandles.sort(Comparator.comparingLong(e -> e.getValue().issuedTick()));
+            for (int i = 0; i <= ownHandles.size() - 4; i++) {
+                next.selectionHandles.remove(ownHandles.get(i).getKey());
+            }
+        }
         next.selectionHandles.put(handleId, handle);
+        next.pruneSelectionHandles(simTick);
         next.revision = Math.addExact(next.revision, 1L);
-        data.commit(server, next);
+        data.commitCoalesced(server, next);
         return WarfareCommandService.CommandResult.success(handle, next.revision);
     }
 
     public static FieldOrderModel.OrderPreview previewOrder(
             ServerPlayer player, UUID handleId, ServerLevel level, BlockPos targetPos,
             float facingYaw, ForceModel.Formation formation, boolean narrowPass) {
+        if (!Float.isFinite(facingYaw) || !FieldOrderModel.validTargetCoords(targetPos.getX(), targetPos.getY(), targetPos.getZ())) {
+            return new FieldOrderModel.OrderPreview(false, "warfare.mcakingdoms.order.invalid_ground",
+                    0, 0, 0, 0.0f, formation, 0, 0L, true, List.of());
+        }
+        float normYaw = FieldOrderModel.normalizeYaw(facingYaw);
         WarfareState state = WarfareStateData.get(player.getServer()).current();
         FieldOrderModel.SelectionHandle handle = state.selectionHandles.get(handleId);
         if (handle == null || !handle.validAt(player.getUUID(), state.clock.simTick())) {
             return new FieldOrderModel.OrderPreview(false, "warfare.mcakingdoms.order.expired_selection",
-                    targetPos.getX(), targetPos.getY(), targetPos.getZ(), facingYaw, formation, 0, 0L, true, List.of());
+                    targetPos.getX(), targetPos.getY(), targetPos.getZ(), normYaw, formation, 0, 0L, true, List.of());
         }
         Optional<BlockPos> safe = SafeGround.find(level, targetPos, 4);
         boolean invalidGround = level.isLoaded(targetPos) && safe.isEmpty();
         BlockPos dest = safe.orElse(targetPos);
         List<FormationEngine.FormationSlot> footprint = FormationEngine.computeSlots(
-                formation, handle.soldierIds().size(), facingYaw, 1.5, narrowPass);
+                formation, handle.soldierIds().size(), normYaw, 1.5, narrowPass);
         double dist = Math.sqrt(player.blockPosition().distSqr(dest));
         long eta = Math.max(20L, Math.round(dist * 4.0));
         return new FieldOrderModel.OrderPreview(!invalidGround, invalidGround ? "warfare.mcakingdoms.order.invalid_ground" : "",
-                dest.getX(), dest.getY(), dest.getZ(), facingYaw, FormationEngine.normalize(formation),
+                dest.getX(), dest.getY(), dest.getZ(), normYaw, FormationEngine.normalize(formation),
                 handle.soldierIds().size(), eta, invalidGround, footprint);
     }
 
@@ -136,6 +163,12 @@ public final class FieldOrderService {
             FieldOrderModel.OrderKind kind, FieldOrderModel.OrderMode mode,
             ForceModel.Formation formation, int targetX, int targetY, int targetZ, float facingYaw) {
         long now = next.clock.simTick();
+        if (!Float.isFinite(facingYaw) || !FieldOrderModel.validTargetCoords(targetX, targetY, targetZ)) {
+            return WarfareCommandService.CommandResult.refuse("warfare.mcakingdoms.order.invalid_ground",
+                    "Target coordinates or facing angle are invalid.", "", "", next.revision);
+        }
+        facingYaw = FieldOrderModel.normalizeYaw(facingYaw);
+        next.pruneSelectionHandles(now);
         WarfareState.MutationReceipt prior = next.receipts.get(requestId);
         if (prior != null && "field_order".equals(prior.operation()) && prior.success()) {
             UUID existingId = null;
@@ -240,9 +273,10 @@ public final class FieldOrderService {
                         company.carriesNutritionUnits(), company.revision() + 1L));
             }
         }
+        next.pruneFieldOrders();
         next.revision = Math.addExact(next.revision, 1L);
         if (lastOrder != null) {
-            next.receipts.put(requestId, new WarfareState.MutationReceipt(
+            next.recordReceipt(new WarfareState.MutationReceipt(
                     requestId, actorId, "field_order", true, lastOrder.id().toString(),
                     "warfare.mcakingdoms.order.submitted", now, next.revision));
         }

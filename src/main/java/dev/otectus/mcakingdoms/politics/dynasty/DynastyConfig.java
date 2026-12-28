@@ -21,6 +21,15 @@ public final class DynastyConfig {
     public static long acceptanceTicks() { return value(McaKingdomsConfig.DYNASTY_ACCEPTANCE, 72_000); }
     public static long mourningTicks() { return value(McaKingdomsConfig.DYNASTY_MOURNING, 24_000); }
     public static long claimCooldownTicks() { return value(McaKingdomsConfig.DYNASTY_CLAIM_COOLDOWN, 24_000); }
+    public static String defaultLaw() {
+        if (!loaded()) return "mcakingdoms:designated_then_lineage";
+        try {
+            String raw = McaKingdomsConfig.DYNASTY_DEFAULT_LAW.get();
+            return (raw == null || raw.isBlank()) ? "mcakingdoms:designated_then_lineage" : raw.trim();
+        } catch (IllegalStateException unloaded) {
+            return "mcakingdoms:designated_then_lineage";
+        }
+    }
 
     /** The legitimacy weights: law, election, council, lineage, appointment, recognition, governance, contest. */
     public record Weights(int law, int election, int council, int lineage, int appointment, int recognition, int governance, int contest) {

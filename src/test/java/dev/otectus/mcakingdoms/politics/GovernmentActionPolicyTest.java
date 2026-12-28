@@ -165,4 +165,28 @@ class GovernmentActionPolicyTest {
         var proposerToo = facts(MINISTER, g, null, permission -> permission == Permission.REVIEW || permission == Permission.PROPOSE);
         assertEquals(Optional.empty(), GovernmentActionPolicy.denial(proposerToo, Action.APPROVE, Target.petition("mcakingdoms:introduction_petition")));
     }
+
+    @Test
+    void capitalsPlayerSovereignCanDelegateDespiteHistoricalNpcLeader() {
+        Map<String, Office> offices = new LinkedHashMap<>();
+        offices.put(LEADER, new Office(LEADER, OFFICE, new Person(UUID.randomUUID(), Kind.NPC), null, RULER, 0));
+        offices.put("mcakingdoms:chancellor", new Office("mcakingdoms:chancellor", OFFICE, new Person(MINISTER, Kind.PLAYER), null, RULER, 0));
+        Government historical = new Government("mcakingdoms:shimaguni", UUID.randomUUID(), "mcakingdoms:shimaguni_charter",
+                CONSTITUTION, State.ACTIVE, offices, Map.of(), null, 3);
+
+        var capSovereign = new GovernmentActionPolicy.Facts(RULER, false, true, CAPITALS, historical, true, null, false,
+                appointer(), false, false, false, true);
+        assertEquals(Optional.empty(), GovernmentActionPolicy.denial(capSovereign, Action.DELEGATE, Target.ANY),
+                "Live Capitals player sovereign must be allowed to delegate despite stale NPC historical leader");
+        assertEquals(Optional.empty(), GovernmentActionPolicy.denial(capSovereign, Action.REMOVE_OFFICE, Target.office("mcakingdoms:chancellor")));
+        assertEquals(Optional.of("politics.mcakingdoms.refusal.capitals_managed"),
+                GovernmentActionPolicy.denial(capSovereign, Action.ABDICATE, Target.ANY));
+        assertEquals(Optional.of("politics.mcakingdoms.refusal.capitals_managed"),
+                GovernmentActionPolicy.denial(capSovereign, Action.REMOVE_OFFICE, Target.office(LEADER)));
+
+        var nonSovereignMinister = new GovernmentActionPolicy.Facts(MINISTER, false, true, CAPITALS, historical, true, null, false,
+                appointer(), false, false, false, false);
+        assertEquals(Optional.of("politics.mcakingdoms.refusal.delegate_leader"),
+                GovernmentActionPolicy.denial(nonSovereignMinister, Action.DELEGATE, Target.ANY));
+    }
 }

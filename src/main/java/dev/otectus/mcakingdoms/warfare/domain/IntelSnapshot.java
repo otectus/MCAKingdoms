@@ -103,14 +103,22 @@ public final class IntelSnapshot {
         }
     }
 
-    /**
-     * Produces a strict viewer-filtered projection from authoritative server state.
-     * Neutral observers, opposing clients, allied officers, and AI planners never receive hidden
-     * coordinates, concealed companies, or undisclosed enemy inventories unless {@code operatorOverride} is true.
-     */
-    public static ViewerMapSnapshot forViewer(WarfareState state, UUID viewerPolityId, boolean operatorOverride) {
+    /** Fast fog-of-war check for AI planners: true iff the polity (or its war/pact allies) holds an active sighting >= minConfidence. */
+    public static boolean hasActiveThreatSighting(WarfareState state, UUID viewerPolityId, int minConfidence) {
         Objects.requireNonNull(state, "state");
+        if (viewerPolityId == null || state.intelSightings.isEmpty()) return false;
         long now = state.clock.simTick();
+        Set<UUID> shared = sharedIntelPolities(state, viewerPolityId);
+        int inspected = 0;
+        for (IntelSighting s : state.intelSightings.values()) {
+            if (!s.activeAt(now) || !shared.contains(s.observerPolityId())) continue;
+            if (s.confidence() >= minConfidence) return true;
+            if (++inspected >= VIEWER_SIGHTING_LIMIT) break;
+        }
+        return false;
+    }
+
+    private static Set<UUID> sharedIntelPolities(WarfareState state, UUID viewerPolityId) {
         Set<UUID> sharedIntelPolities = new LinkedHashSet<>();
         if (viewerPolityId != null) {
             sharedIntelPolities.add(viewerPolityId);
@@ -129,6 +137,18 @@ public final class IntelSnapshot {
                 }
             }
         }
+        return sharedIntelPolities;
+    }
+
+    /**
+     * Produces a strict viewer-filtered projection from authoritative server state.
+     * Neutral observers, opposing clients, allied officers, and AI planners never receive hidden
+     * coordinates, concealed companies, or undisclosed enemy inventories unless {@code operatorOverride} is true.
+     */
+    public static ViewerMapSnapshot forViewer(WarfareState state, UUID viewerPolityId, boolean operatorOverride) {
+        Objects.requireNonNull(state, "state");
+        long now = state.clock.simTick();
+        Set<UUID> sharedIntelPolities = sharedIntelPolities(state, viewerPolityId);
 
         // Index active non-expired intel sightings visible to viewer/allies.
         Map<UUID, IntelSighting> bestSightingByPolity = new HashMap<>();
@@ -202,11 +222,11 @@ public final class IntelSnapshot {
             if (from == null || to == null) continue;
             CampaignMapModel.EdgeDetails details = state.edgeDetails.get(edge.id());
             boolean surveyed = details == null || details.surveyed();
-            boolean visibleEndpoint = operatorOverride
-                    || (from.settlementId() != null && visibleSettlementIds.contains(from.settlementId()))
-                    || (to.settlementId() != null && visibleSettlementIds.contains(to.settlementId()))
-                    || sharedIntelPolities.contains(from.controllerPolityId())
+            boolean fromVisible = (from.settlementId() != null && visibleSettlementIds.contains(from.settlementId()))
+                    || sharedIntelPolities.contains(from.controllerPolityId());
+            boolean toVisible = (to.settlementId() != null && visibleSettlementIds.contains(to.settlementId()))
                     || sharedIntelPolities.contains(to.controllerPolityId());
+            boolean visibleEndpoint = operatorOverride || (fromVisible && toVisible);
             if (!visibleEndpoint) continue;
             edges.add(new ViewerRouteEdge(
                     edge.id(), from.id(), to.id(), from.x(), from.z(), to.x(), to.z(),

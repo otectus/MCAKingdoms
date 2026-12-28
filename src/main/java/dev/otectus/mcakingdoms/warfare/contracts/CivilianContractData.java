@@ -100,9 +100,10 @@ final class CivilianContractData extends dev.otectus.mcakingdoms.persistence.Dur
         var data = new CivilianContractData();
         try {
             if (!tag.contains("Schema", Tag.TAG_INT) || tag.getInt("Schema") != 1
-                    || !tag.contains("Contracts", Tag.TAG_STRING))
+                    || !dev.otectus.mcakingdoms.persistence.NbtJsonPayload.has(tag, "Contracts"))
                 throw new IllegalArgumentException("Unsupported civilian contract schema");
-            Contract[] values = JSON.fromJson(tag.getString("Contracts"), Contract[].class);
+            Contract[] values = JSON.fromJson(
+                    dev.otectus.mcakingdoms.persistence.NbtJsonPayload.read(tag, "Contracts", 32_000_000), Contract[].class);
             if (values == null || values.length > CAPACITY) throw new IllegalArgumentException("Contract capacity");
             var activeKeys = new HashSet<String>();
             var instances = new HashSet<UUID>();
@@ -251,7 +252,7 @@ final class CivilianContractData extends dev.otectus.mcakingdoms.persistence.Dur
 
     private static CompoundTag encode(Map<UUID, Contract> values) {
         var tag = new CompoundTag(); tag.putInt("Schema", 1);
-        tag.putString("Contracts", JSON.toJson(values.values())); return tag;
+        dev.otectus.mcakingdoms.persistence.NbtJsonPayload.put(tag, "Contracts", JSON.toJson(values.values())); return tag;
     }
 
     @Override public boolean isDirty() { return writable() && super.isDirty(); }

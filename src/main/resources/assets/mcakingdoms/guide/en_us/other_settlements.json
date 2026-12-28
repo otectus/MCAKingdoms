@@ -6,10 +6,12 @@
       "category": "settlements",
       "task": "external.here",
       "title": "Other peoples' settlements",
-      "summary": "Millénaire villages and MineColonies colonies are settlements too: named, shown in the Ledger and on maps, but governed by their own mods.",
+      "summary": "Millénaire villages, MineColonies colonies and Valarian Conquest strongholds appear in the Ledger and on maps while staying under their own mods, alongside read-only Warring Nations territory context.",
       "keywords": [
         "millenaire",
         "minecolonies",
+        "valarian",
+        "warring nations",
         "colony",
         "village",
         "culture",
@@ -17,9 +19,9 @@
         "reputation"
       ],
       "body": [
-        "With Millénaire or MineColonies installed, their villages and colonies count as settlements wherever MCA: Kingdoms asks which settlement is here: waystone names, the arrival banner, the Village Ledger (under Other peoples' settlements in the kingdom picker) and map markers. Each keeps the name its own mod gave it, its people, its leaders and its own rules.",
-        "They are never governed by MCA: Kingdoms: no settlement is recognized inside them automatically, no government, petition or public work runs there, and no development plot may be surveyed there. A Millénaire village is affiliated with a kingdom by its culture (Japanese villages with Shimaguni, for one; data packs may change this), or by its land; a colony is affiliated with the kingdom its owner pledges it to, or with the kingdom of the owner's residence. An affiliation is a cultural bond, not rule.",
-        "Settlement here, any source tells you who keeps the place you stand, its kingdom, leaders and your reputation there. Pledge a colony lets a colony's owner choose its kingdom. A server may let Millénaire reputation count toward your standing with the culture's kingdom, and the other way round; both are capped, and neither feeds the other twice."
+        "With Millénaire, MineColonies or Valarian Conquest installed, their villages, colonies and strongholds count as external sites wherever MCA: Kingdoms asks which place is here: waystone names, the arrival banner, the Village Ledger (under Other peoples' settlements in the kingdom picker) and map markers. Each keeps the name, people, garrisons, leaders and rules its own mod gave it.",
+        "They are never governed by MCA: Kingdoms: no settlement is recognized inside them automatically, no government, petition or public work runs there, and no development plot may be surveyed there. A Millénaire village is affiliated by its culture or land; a MineColonies colony by its owner's pledge or residence; and a Valarian Conquest site keeps its neutral faction label unless a data pack assigns a kingdom. An affiliation is a cultural bond, not rule.",
+        "Settlement here, any source tells you who keeps the place you stand, its kingdom, leaders and your reputation there—and on NeoForge 1.21.1 with Warring Nations installed, any read-only nation claim overlap and public war status without altering cultural homelands. Pledge a colony lets a colony's owner choose its kingdom, and Millénaire reputation sync stays bounded in both directions."
       ],
       "commands": [
         "/kingdoms external status",

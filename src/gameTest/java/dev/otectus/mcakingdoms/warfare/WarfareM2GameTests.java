@@ -23,7 +23,7 @@ import java.util.*;
 @PrefixGameTestTemplate(false)
 public final class WarfareM2GameTests {
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "warfare_m2")
     public static void alderfordLiveHandoffCrashAndConservation(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         var server = level.getServer();
@@ -31,6 +31,14 @@ public final class WarfareM2GameTests {
         if (!store.writable()) throw new GameTestAssertException("Warfare store must be writable");
 
         BlockPos origin = helper.absolutePos(new BlockPos(8, 2, 8));
+        // Ensure deterministic solid ground across both attacker (-8) and defender (+8) spawn zones in the void GameTest world.
+        for (int fx = -14; fx <= 14; fx++) {
+            for (int fz = -6; fz <= 6; fz++) {
+                level.setBlock(origin.offset(fx, -1, fz), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3);
+                level.setBlock(origin.offset(fx, 0, fz), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                level.setBlock(origin.offset(fx, 1, fz), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+            }
+        }
         var b = AlderfordFixture.create(18, 14, 100_000L);
         WarfareState s = b.state();
 

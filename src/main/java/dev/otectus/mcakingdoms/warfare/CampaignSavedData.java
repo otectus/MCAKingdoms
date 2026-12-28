@@ -20,9 +20,11 @@ public final class CampaignSavedData extends dev.otectus.mcakingdoms.persistence
     public static CampaignSavedData load(CompoundTag tag) {
         var result = new CampaignSavedData();
         try {
-            if (!tag.contains("Schema", Tag.TAG_INT) || tag.getInt("Schema") != 1 || !tag.contains("Payload", Tag.TAG_STRING)
-                    || tag.getString("Payload").length() > 32_000_000) throw new IllegalArgumentException("Unsupported campaign schema");
-            var json = JsonParser.parseString(tag.getString("Payload")).getAsJsonObject();
+            if (!tag.contains("Schema", Tag.TAG_INT) || tag.getInt("Schema") != 1
+                    || !dev.otectus.mcakingdoms.persistence.NbtJsonPayload.has(tag, "Payload"))
+                throw new IllegalArgumentException("Unsupported campaign schema");
+            String rawPayload = dev.otectus.mcakingdoms.persistence.NbtJsonPayload.read(tag, "Payload", 32_000_000);
+            var json = JsonParser.parseString(rawPayload).getAsJsonObject();
             for (String field : new String[]{"revision", "campaigns", "accords", "decisions", "contracts", "receipts", "history"})
                 if (!json.has(field)) throw new IllegalArgumentException("Missing campaign field");
             result.state = JSON.fromJson(json, CampaignState.class); result.state.validate();
@@ -48,10 +50,10 @@ public final class CampaignSavedData extends dev.otectus.mcakingdoms.persistence
     public static java.util.List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(MinecraftServer server) {
         var s = get(server).state; int cap = CampaignState.CAPACITY;
         return java.util.List.of(
-                new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "campaigns", s.campaigns.size(), cap, dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE),
-                new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "control agreements", s.accords.size(), cap, dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE),
+                new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "campaigns", s.campaigns.size(), cap, dev.otectus.mcakingdoms.persistence.Capacity.Relief.RETENTION),
+                new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "control agreements", s.accords.size(), cap, dev.otectus.mcakingdoms.persistence.Capacity.Relief.RETENTION),
                 new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "settlement decisions", s.decisions.size(), cap, dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE),
-                new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "request receipts", s.receipts.size(), cap * 4L, dev.otectus.mcakingdoms.persistence.Capacity.Relief.OFFLINE_PROCEDURE),
+                new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "request receipts", s.receipts.size(), cap * 4L, dev.otectus.mcakingdoms.persistence.Capacity.Relief.RETENTION),
                 new dev.otectus.mcakingdoms.persistence.Capacity(NAME, "history", s.history.size(), cap, dev.otectus.mcakingdoms.persistence.Capacity.Relief.RETENTION));
     }
     CampaignState snapshot() {
@@ -71,7 +73,7 @@ public final class CampaignSavedData extends dev.otectus.mcakingdoms.persistence
             com.mojang.logging.LogUtils.getLogger().error("Campaign transaction was not saved", failure); return false;
         }
     }
-    private static CompoundTag encode(CampaignState state) { var tag = new CompoundTag(); tag.putInt("Schema", 1); tag.putString("Payload", JSON.toJson(state)); return tag; }
+    private static CompoundTag encode(CampaignState state) { var tag = new CompoundTag(); tag.putInt("Schema", 1); dev.otectus.mcakingdoms.persistence.NbtJsonPayload.put(tag, "Payload", JSON.toJson(state)); return tag; }
     @Override public boolean isDirty() { return writable() && super.isDirty(); }
     @Override public CompoundTag save(CompoundTag tag) { return writable() ? encode(state) : preserved.copy(); }
 }

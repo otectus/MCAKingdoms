@@ -266,8 +266,7 @@ public final class UtilityPlanner {
         boolean occupied = seat != null && seat.occupied();
 
         // Determine war/need exposure strictly from viewer-filtered state (never cheating with hidden data).
-        IntelSnapshot.ViewerMapSnapshot intel = IntelSnapshot.forViewer(state, polityId, false);
-        boolean activeThreat = intel.sightings().stream().anyMatch(s -> s.confidence() >= 50)
+        boolean activeThreat = IntelSnapshot.hasActiveThreatSighting(state, polityId, 50)
                 || state.wars.values().stream().anyMatch(w -> w.phase() != DiplomacyModel.WarPhase.CLOSED
                 && (w.isAttackerSide(polityId) || w.isDefenderSide(polityId)));
 

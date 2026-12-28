@@ -38,6 +38,8 @@ public final class Society {
         public long rested;
         public long fedUntil;
         public long bornAt = -1;
+        /** First simulation day this person was recorded (used for deterministic sibling ordering and unloaded aging, LR-17/LR-20). */
+        public long firstSeenDay = -1;
         public boolean generated;
     }
 
@@ -82,7 +84,27 @@ public final class Society {
         public int festivalUntilDay = -1;
     }
 
-    public enum SiteKind { FARM, GROVE, QUARRY, MINE, FISHERY, PASTURE, WELL }
+    public enum SiteKind {
+        FARM, GROVE, QUARRY, MINE, FISHERY, PASTURE, WELL;
+
+        public boolean takesNoBlocks() {
+            return this == FISHERY || this == WELL || this == PASTURE;
+        }
+    }
+
+    /** An official-marked gathering worksite (quarry or field) approved for a settlement (SPEC-01). */
+    public static final class WorkArea {
+        public UUID id;
+        public UUID realm;
+        public UUID settlement;
+        public SiteKind kind = SiteKind.QUARRY;
+        public String dimension = "minecraft:overworld";
+        public long center;
+        public int radius = 8;
+        public UUID markedBy;
+        public String markedByName = "";
+        public long since;
+    }
 
     /** A finite, surveyed resource site. Unsurveyed terrain produces nothing. */
     public static final class Site {
@@ -105,6 +127,8 @@ public final class Society {
         public UUID reservedBy;
         public long fingerprint;
         public boolean depleted;
+        /** Guarded survey version: 0 for pre-0.6.3 sites needing a guarded re-survey (MIG-01); 1 for current. */
+        public int guardVersion;
     }
 
     /**
@@ -187,6 +211,12 @@ public final class Society {
         public UUID repairOf;
         public String need = "";
         public UUID job;
+        /** Consecutive blocked retries before relocating or prompting an official (SPEC-12 / LR-15). */
+        public int blockedRetries;
+        /** Human-readable obstacle description for the latest plot obstruction. */
+        public String obstacleDesc = "";
+        /** Packed BlockPos of the latest plot obstruction. */
+        public long obstaclePos;
     }
 
     public enum CaravanStatus { LOADING, TRAVELING, WAITING, ARRIVED, INTERCEPTED, RETURNING, LOST, DELIVERED }

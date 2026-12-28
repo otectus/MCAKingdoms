@@ -39,10 +39,11 @@ public final class RealmConversations {
      */
     public static Optional<Polity.Realm> realmOf(MinecraftServer server, RealmState s, Entity speaker) {
         UUID speakerId = speaker.getUUID();
-        // 1. Native/seeded/founded court holder (ruler, regent, or official).
+        // 1. Live ruler (including Capitals / legacy sovereign) or native/seeded/founded court holder.
         for (Polity.Realm r : s.realms.values()) {
             if (r.status != Polity.Status.ACTIVE) continue;
-            if (r.court.ruler != null && speakerId.equals(r.court.ruler.id)) return Optional.of(r);
+            var liveRuler = server != null ? RealmService.ruler(server, r).orElse(null) : r.court.ruler;
+            if (liveRuler != null && speakerId.equals(liveRuler.id)) return Optional.of(r);
             if (r.court.regent != null && speakerId.equals(r.court.regent.id)) return Optional.of(r);
             for (var o : r.court.officials.values()) if (o != null && speakerId.equals(o.id)) return Optional.of(r);
         }
@@ -71,6 +72,10 @@ public final class RealmConversations {
     }
 
     public static String role(MinecraftServer server, Polity.Realm r, UUID speaker) {
+        if (server != null) {
+            var liveRuler = RealmService.ruler(server, r).orElse(null);
+            if (liveRuler != null && speaker.equals(liveRuler.id)) return "ruler";
+        }
         if (r.origin == Polity.Origin.LEGACY_KINGDOM && server != null && !r.legacyKingdom.isEmpty()) {
             var gov = KingdomsPoliticsApi.get(server).government(r.legacyKingdom);
             if (gov.isPresent()) {
@@ -93,7 +98,7 @@ public final class RealmConversations {
 
     public static Optional<Map<String, Object>> context(ServerPlayer viewer, Entity speaker) {
         if (viewer == null || speaker == null || viewer.getServer() == null) return Optional.empty();
-        var access = dev.otectus.mcakingdoms.config.McaKingdomsConfig.CONVERSATION_ACCESS.get();
+        var access = dev.otectus.mcakingdoms.config.McaKingdomsConfig.conversationAccess();
         if (access == dev.otectus.mcakingdoms.config.McaKingdomsConfig.ConversationAccess.OFF) return Optional.empty();
         MinecraftServer server = viewer.getServer();
         RealmState s = RealmService.state(server);
@@ -176,7 +181,7 @@ public final class RealmConversations {
     public static Map<String, Object> act(ServerPlayer viewer, Entity speaker, String action, UUID operation) {
         if (viewer == null || speaker == null || action == null || operation == null)
             return answer("REJECTED", "realm.mcakingdoms.conversation.invalid", "");
-        var access = dev.otectus.mcakingdoms.config.McaKingdomsConfig.CONVERSATION_ACCESS.get();
+        var access = dev.otectus.mcakingdoms.config.McaKingdomsConfig.conversationAccess();
         if (access == dev.otectus.mcakingdoms.config.McaKingdomsConfig.ConversationAccess.OFF)
             return answer("REJECTED", "realm.mcakingdoms.conversation.disabled", "");
         if (access == dev.otectus.mcakingdoms.config.McaKingdomsConfig.ConversationAccess.READ_ONLY)
@@ -244,7 +249,7 @@ public final class RealmConversations {
         } catch (IllegalArgumentException unknown) {
             return remember(server, operation, answer("REJECTED", "realm.mcakingdoms.api.unknown_kind", ""));
         } catch (IllegalStateException unwritable) {
-            return answer("BLOCKED", "realm.mcakingdoms.store.read_only", "");
+            return answer("BLOCKED", "realm.mcakingdoms.conversation.store_read_only", "");
         }
     }
 

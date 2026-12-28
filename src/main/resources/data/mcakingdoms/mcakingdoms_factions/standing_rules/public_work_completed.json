@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "event": "mcakingdoms:public_work_completed",
+  "delta": 10,
+  "recipient": "contributors",
+  "kingdom": "settlement",
+  "daily_limit": 20,
+  "description": "standing.mcakingdoms.public_work"
+}

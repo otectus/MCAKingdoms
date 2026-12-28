@@ -71,6 +71,19 @@ public final class Diplomacy {
         public List<String> history = new ArrayList<>();
         public int breaches;
         public String endReason = "";
+        /** Unpaid tribute accumulated without interest (SPEC-11 / LR-14). */
+        public long tributeArrears;
+        /** Consecutive missed tribute periods excluding hardship waivers. */
+        public int missedTributePeriods;
+        /** Last tick a breach was recorded (used for 60-day quiet breach expiry). */
+        public long lastBreachAt = -1;
+        /** True once signed under 0.6.3+ or after its first review on upgraded worlds (SPEC-11). */
+        public boolean reviewedOnce;
+        /** True once the 7-day pre-review notice has been sent for an upgraded charter. */
+        public boolean reviewNoticeSent;
+        /** Pending overlord approval proposal (5-day window when local* clause is false). */
+        public String pendingOverlordAction = "";
+        public long pendingOverlordDeadline = -1;
     }
 
     public enum ObligationKind { TRIBUTE, SUPPLY, AID, PROTECTION }

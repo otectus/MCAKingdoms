@@ -18,6 +18,7 @@ public final class PresentationConfig {
     public static final ForgeConfigSpec.EnumValue<StewardGuidance> STEWARD_GUIDANCE;
     public static final ForgeConfigSpec.BooleanValue FIELD_HUD_QUIET;
     public static final ForgeConfigSpec.BooleanValue REALMS_AMBIENT_NOTICES;
+    public static final ForgeConfigSpec.EnumValue<NoticeThrottler.Importance> MINIMUM_IMPORTANCE;
 
     /** How committed political moments are shown (A02): not at all (the default), as a chat line, or also as a banner. */
     public enum Notices { OFF, CHAT, BANNER }
@@ -88,6 +89,11 @@ public final class PresentationConfig {
         REALMS_AMBIENT_NOTICES = builder
                 .comment("Show Living Realms local notices (food shortages, public jobs, alerts) in chat.")
                 .define("ambientNotices", true);
+        builder.pop();
+        builder.push("notices");
+        MINIMUM_IMPORTANCE = builder
+                .comment("Hide on-screen political and village news below this importance (ROUTINE, NOTABLE, or URGENT). Legal notices such as bills, warrants, elections and pending answers always appear, and the Journal keeps everything.")
+                .defineEnum("minimumImportance", NoticeThrottler.Importance.ROUTINE);
         builder.pop();
         SPEC = builder.build();
     }

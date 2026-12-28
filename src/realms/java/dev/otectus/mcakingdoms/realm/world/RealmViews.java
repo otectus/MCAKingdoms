@@ -118,7 +118,12 @@ public final class RealmViews {
         for (var o : s.orders.values()) {
             if (!settlement.equals(o.settlement)) continue;
             Component state = o.status == Society.OrderStatus.WAITING ? t(o.waiting, o.waiting) : RealmText.label(o.status);
-            out.add(t("realm.mcakingdoms.view.settlement.order", "• Work: %s — %s (%s cycles done).", net.minecraft.resources.ResourceLocation.tryParse(o.chain).getPath(), state, o.cyclesDone));
+            Component line = t("realm.mcakingdoms.view.settlement.order", "• Work: %s — %s (%s cycles done).", net.minecraft.resources.ResourceLocation.tryParse(o.chain).getPath(), state, o.cyclesDone);
+            if (o.status == Society.OrderStatus.WAITING && "realm.mcakingdoms.production.wait.no_safe_quarry".equals(o.waiting)) {
+                line = line.copy().append(" ").append(dev.otectus.mcakingdoms.interaction.InteractionNetwork.openLink(
+                        t("realm.mcakingdoms.view.settlement.mark_worksite_link", "[Mark a worksite]"), "realm.mark_worksite"));
+            }
+            out.add(line);
         }
         for (var p : s.projects.values()) {
             if (!settlement.equals(p.settlement) || p.status == Society.ProjectStatus.COMPLETE || p.status == Society.ProjectStatus.CANCELLED) continue;

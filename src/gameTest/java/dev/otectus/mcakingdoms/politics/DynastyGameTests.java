@@ -230,19 +230,26 @@ public class DynastyGameTests {
         } finally { kid.discard(); }
     }
 
-    @GameTest(template = "empty", timeoutTicks = 100)
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "dynasty_mourning")
     public static void anObservedDeathOpensOneCaseWithMemorialAndMourning(GameTestHelper helper) {
         var server = helper.getLevel().getServer(); var identity = McaKingdomsApi.get(server);
+        var serverPolitics = dev.otectus.mcakingdoms.api.politics.KingdomsPoliticsApi.get(server);
+        final String kingdom = identity.getKingdoms().stream()
+                .map(k -> k.id().toString())
+                .sorted(Comparator.reverseOrder())
+                .filter(k -> serverPolitics.government(k).isEmpty())
+                .findFirst()
+                .orElse("mcakingdoms:yew");
         var data = new PoliticalSavedData();
         var politics = new GovernmentService(server, identity, McaKingdoms.POLITICS, data, false, id -> true);
         var operator = operator(helper, "DynastyMourner");
-        var seat = settlement(helper, identity, "dynasty-mourning", 4);
+        var seat = identity.setKingdom(settlement(helper, identity, "dynasty-mourning", 4).id(), ResourceLocation.tryParse(kingdom));
         Villager npc = EntityType.VILLAGER.create(helper.getLevel());
         var beside = helper.absolutePos(new BlockPos(1, 2, 1));
         npc.moveTo(beside.getX() + 0.5, beside.getY(), beside.getZ() + 0.5);
         helper.getLevel().addFreshEntity(npc);
         identity.setResidence(npc, seat.id());
-        run(politics, operator, req(politics, Action.BOOTSTRAP, SERENUM + "_charter", seat.id().toString(), new Person(npc.getUUID(), Kind.NPC)));
+        run(politics, operator, new Request(UUID.randomUUID(), politics.revision(), Action.BOOTSTRAP, kingdom, kingdom + "_charter", seat.id().toString(), new Person(npc.getUUID(), Kind.NPC), "", "", "", 0, 0, 0));
         // The server's own store: banners read mourning from it.
         var store = DynastySavedData.get(server);
         var dynasty = new DynastyService(server, politics, store, s -> id -> Optional.empty(), (k, id) -> true);
@@ -253,16 +260,19 @@ public class DynastyGameTests {
         politics.deathObserved(new net.minecraftforge.event.entity.living.LivingDeathEvent(npc, npc.damageSources().genericKill()));
         helper.runAfterDelay(3, () -> {
             try {
-                check(data.records().governments.get(SERENUM).state() == State.INTERREGNUM, "The observed death did not vacate the leadership");
-                var death = new Notice(UUID.randomUUID(), SERENUM, Action.REMOVE_OFFICE, npc.getUUID(), npc.getUUID().toString(), helper.getLevel().getGameTime());
+                check(data.records().governments.get(kingdom).state() == State.INTERREGNUM, "The observed death did not vacate the leadership");
+                var death = new Notice(UUID.randomUUID(), kingdom, Action.REMOVE_OFFICE, npc.getUUID(), npc.getUUID().toString(), helper.getLevel().getGameTime());
                 dynasty.observe(death);
                 dynasty.observe(death);
-                var k = store.records().current(SERENUM).orElseThrow(() -> new GameTestAssertException("No case opened for the death"));
-                check(k.cause() == DynastySavedData.Cause.DEATH && k.status() == DynastySavedData.Status.LEFT_TO_OFFICIALS,
-                        "Under the default law a death should be left to the officials: " + k.cause() + " " + k.status());
+                var k = store.records().current(kingdom).orElseThrow(() -> new GameTestAssertException("No case opened for the death"));
+                // 0.6.3 PO-02 default law is designated_then_lineage -> childless ruler confirms vacancy (enabling survival interregnum recovery); manual_only yields LEFT_TO_OFFICIALS.
+                boolean expectedStatus = k.status() == DynastySavedData.Status.VACANCY_CONFIRMED
+                        || k.status() == DynastySavedData.Status.LEFT_TO_OFFICIALS;
+                check(k.cause() == DynastySavedData.Cause.DEATH && expectedStatus,
+                        "Under the default law a childless death should confirm vacancy or leave to officials: " + k.cause() + " " + k.status());
                 check(store.records().memorials().size() == memorials + 1, "The ruler was not remembered exactly once");
-                check(DynastyService.mourning(server, SERENUM), "The kingdom is not in mourning");
-                var arms = dev.otectus.mcakingdoms.heraldry.Heraldry.of(server, SERENUM).orElseThrow();
+                check(DynastyService.mourning(server, kingdom), "The kingdom is not in mourning");
+                var arms = dev.otectus.mcakingdoms.heraldry.Heraldry.of(server, kingdom).orElseThrow();
                 check(arms.revision() % 2 == 1, "Mourning did not reach the kingdom's banners");
                 helper.succeed();
             } finally {

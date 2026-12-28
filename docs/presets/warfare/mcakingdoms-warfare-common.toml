@@ -1,4 +1,4 @@
-# MCA: Kingdoms warfare preset for config/mcakingdoms-warfare-common.toml (0.6.2, Forge 1.20.1 & NeoForge 1.21.1).
+# MCA: Kingdoms warfare preset for config/mcakingdoms-warfare-common.toml (0.7.0, Forge 1.20.1 & NeoForge 1.21.1).
 # An example to copy by hand, never applied automatically. Back up config/ first; see docs/presets/README.md.
 # Standalone Native Warfare runs without Recruits. Optional Recruits 1.15.2 also enables legacy claim mapping and deployments.
 
@@ -35,6 +35,9 @@
 	#Settlement control records and campaigns examined per reconciliation batch.
 	#Range: 1 ~ 32
 	claimsPerBatch = 8
+	#How long finished Recruits campaigns, accords and unreferenced receipts stay in detail before archiving (in game days).
+	#Range: 1 ~ 365
+	recordRetentionDays = 30
 
 [warfare_presets]
 	#Allowed Values: PEACEFUL, WITNESSED, LIVING_WORLD, FRONTIER
@@ -47,6 +50,40 @@
 	#Range: 0 ~ 30
 	foundingProtectionDays = 3
 	allowTemporaryFieldworks = true
+	#Allowed Values: AUTO, NATIVE, REALMS
+	realmArmies = "AUTO"
+
+[warfare_companies]
+	#Range: 0 ~ 8
+	companiesPerTown = 2
+	#Range: 4 ~ 64
+	maxCompanySize = 16
+	#Range: 0 ~ 100
+	raiseCostPerSoldier = 2
+	#Range: 0 ~ 20
+	nutritionPerSoldierDay = 6
+	#Range: 0 ~ 30
+	raiseCooldownDays = 3
+
+[warfare_timing]
+	#Range: 1200 ~ 168000
+	demandWindowTicks = 24000
+	#Range: 1200 ~ 168000
+	noticeTicks = 12000
+	#Range: 1 ~ 60
+	warDurationDays = 7
+	#Range: 1200 ~ 168000
+	ceasefireTicks = 12000
+	#Range: 1 ~ 60
+	truceDays = 3
+	#Range: 0 ~ 200
+	warCooldownDays = 10
+
+[warfare_outcomes]
+	#Range: 1 ~ 60
+	occupationDays = 5
+	#Allowed Values: NEVER, TREATY, OCCUPATION
+	annexation = "TREATY"
 
 [warfare_policy]
 	allowPvpWarfare = false
@@ -70,4 +107,6 @@
 	civilianFloorReserve = 4
 	#Range: 1 ~ 60
 	maxPacketRatePerSec = 10
+	#Range: 0 ~ 32
+	maxConcurrentNpcWars = 3
 

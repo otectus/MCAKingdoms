@@ -34,13 +34,24 @@ public final class ConstructionService {
     private static final TicketType<ChunkPos> TICKET = TicketType.create("mcakingdoms_construction", Comparator.comparingLong(ChunkPos::toLong), 400);
 
     public static Project propose(RealmState s, UUID realm, UUID settlement, ResourceLocation plan, String need, UUID repairOf) {
+        return propose(s, realm, settlement, plan, need, repairOf, null);
+    }
+
+    /** Proposes a building project with optional operation-ID idempotency (retrying the same operationId returns the existing project). */
+    public static Project propose(RealmState s, UUID realm, UUID settlement, ResourceLocation plan, String need, UUID repairOf, UUID operationId) {
+        if (operationId != null) {
+            Project existing = s.projects.get(operationId);
+            if (existing != null && settlement.equals(existing.settlement) && existing.plan.equals(plan.toString())) {
+                return existing;
+            }
+        }
         var def = RealmDefinitions.active().plans().get(plan);
         if (def == null) throw new Stores.Refusal("realm.mcakingdoms.build.no_plan", "That building plan is not loaded.");
         for (Project p : s.projects.values())
             if (settlement.equals(p.settlement) && p.plan.equals(plan.toString()) && p.status != ProjectStatus.COMPLETE && p.status != ProjectStatus.CANCELLED)
                 throw new Stores.Refusal("realm.mcakingdoms.build.duplicate", "A project for that building is already under way here.");
         Project p = new Project();
-        p.id = UUID.randomUUID();
+        p.id = operationId != null && !s.projects.containsKey(operationId) ? operationId : UUID.randomUUID();
         p.realm = realm;
         p.settlement = settlement;
         p.plan = plan.toString();
@@ -87,15 +98,36 @@ public final class ConstructionService {
     }
 
     static boolean fits(ServerLevel level, BlockPos origin, RealmDefinitions.Plan plan) {
+        // SPEC-12 / LR-15 #6: reject farmland, path blocks, and any constructed player build within 3 blocks.
+        if (HarvestGuard.constructedWithin(level, origin, 3)) return false;
+        BlockPos farCorner = origin.offset(Math.max(0, plan.sizeX() - 1), 0, Math.max(0, plan.sizeZ() - 1));
+        if (HarvestGuard.constructedWithin(level, farCorner, 3)) return false;
         for (int x = 0; x < plan.sizeX(); x++) for (int z = 0; z < plan.sizeZ(); z++) {
             BlockPos base = origin.offset(x, -1, z);
-            if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, base) || !level.getBlockState(base).isSolid()) return false;
-            for (int y = 0; y < plan.sizeY(); y++) if (!replaceable(level.getBlockState(origin.offset(x, y, z)))) return false;
+            if (!dev.otectus.mcakingdoms.settlement.LoadedChunks.ready(level, base)) return false;
+            BlockState baseState = level.getBlockState(base);
+            if (!baseState.isSolid()) return false;
+            if (baseState.getBlock() instanceof net.minecraft.world.level.block.FarmBlock
+                    || baseState.getBlock() instanceof net.minecraft.world.level.block.DirtPathBlock) return false;
+            for (int y = 0; y < plan.sizeY(); y++) {
+                BlockPos cell = origin.offset(x, y, z);
+                BlockState cur = level.getBlockState(cell);
+                if (cur.getBlock() instanceof net.minecraft.world.level.block.FarmBlock
+                        || cur.getBlock() instanceof net.minecraft.world.level.block.DirtPathBlock) return false;
+                if (!replaceable(cur)) return false;
+            }
         }
         return true;
     }
 
     static boolean clearOfProjects(RealmState s, String dimension, BlockPos origin, RealmDefinitions.Plan plan) {
+        // Also reject overlapping marked worksites or other projects (SPEC-12 #6).
+        for (WorkArea area : s.workAreas.values()) {
+            if (!dimension.equals(area.dimension)) continue;
+            BlockPos c = BlockPos.of(area.center);
+            if (Math.abs(c.getX() - origin.getX()) <= area.radius + plan.sizeX()
+                    && Math.abs(c.getZ() - origin.getZ()) <= area.radius + plan.sizeZ()) return false;
+        }
         for (Project other : s.projects.values()) {
             if (other.status == ProjectStatus.CANCELLED || other.status == ProjectStatus.PROPOSED) continue;
             if (!dimension.equals(other.dimension)) continue;
@@ -134,30 +166,52 @@ public final class ConstructionService {
                     }
                 }
                 case SURVEYED -> {
-                    List<Stack> bill = p.repairOf == null ? def.bill() : missing(level, p, def);
-                    Economy.Store store = supplyStore(s, p.settlement, bill).orElse(null);
+                    // SPEC-12 / LR-15 #1: compute remaining bill = missing blocks minus goods still reserved; reserve ONLY the difference!
+                    List<Stack> needed = p.repairOf == null && p.stage == 0 && p.placed == 0 && p.consumed.isEmpty()
+                            ? def.bill() : missing(level, p, def);
+                    Economy.Store existingStore = p.store == null ? null : s.stores.get(p.store);
+                    Economy.Reservation existingRes = (existingStore == null || p.reservation == null)
+                            ? null : existingStore.reservations.get(p.reservation);
+                    List<Stack> alreadyReserved = existingRes == null ? List.of() : existingRes.goods;
+                    List<Stack> delta = subtractBill(needed, alreadyReserved);
+                    if (delta.isEmpty() && existingRes != null) {
+                        p.status = ProjectStatus.SUPPLIED;
+                        fx.changed();
+                        continue;
+                    }
+                    Economy.Store store = (existingStore != null && Stack.contains(Stores.available(existingStore), delta))
+                            ? existingStore
+                            : supplyStore(s, p.settlement, delta).orElse(null);
                     if (store == null) {
                         block(p, s, "realm.mcakingdoms.build.wait.materials");
-                        offerSupplyJob(s, p, bill);
+                        offerSupplyJob(s, p, delta);
                         fx.changed();
                         continue;
                     }
                     p.store = store.id;
-                    p.reservation = RealmState.stableId("project", p.id.toString());
-                    Stores.reserve(store, p.reservation, "construction", p.id, bill, 0, s.currencyOf(p.realm), s.clock, s.clock + 30 * RealmState.DAY);
+                    if (p.reservation == null) p.reservation = RealmState.stableId("project", p.id.toString());
+                    if (existingRes != null && store.id.equals(existingStore.id)) {
+                        // Top up existing reservation by the delta only (never double-reserving the full bill!).
+                        Stack.merge(existingRes.goods, Stack.copyAll(delta));
+                        existingRes.expires = Math.max(existingRes.expires, s.clock + 30 * RealmState.DAY);
+                    } else {
+                        List<Stack> totalForStore = existingRes != null ? needed : delta;
+                        if (existingStore != null && existingRes != null) Stores.release(existingStore, p.reservation);
+                        if (!Stack.contains(Stores.available(store), totalForStore)) {
+                            block(p, s, "realm.mcakingdoms.build.wait.materials");
+                            offerSupplyJob(s, p, totalForStore);
+                            fx.changed();
+                            continue;
+                        }
+                        Stores.reserve(store, p.reservation, "construction", p.id, totalForStore, 0, s.currencyOf(p.realm), s.clock, s.clock + 30 * RealmState.DAY);
+                    }
                     p.status = ProjectStatus.SUPPLIED;
                     fx.changed();
                 }
                 case SUPPLIED -> {
-                    Person builder = null;
-                    for (Person person : s.people.values())
-                        if (p.settlement.equals(person.settlement) && person.adult && person.status == PersonStatus.RESIDENT && (PopulationService.available(person) || p.id.equals(person.lease))) { builder = person; break; }
+                    Person builder = ensureLiveBuilder(s, p);
                     if (builder == null) { block(p, s, "realm.mcakingdoms.build.wait.builder"); p.status = ProjectStatus.SUPPLIED; fx.changed(); continue; }
-                    PopulationService.takeLease(s, builder, p.id, "construction");
-                    p.builders.add(builder.id);
                     p.status = ProjectStatus.BUILDING;
-                    p.stage = 0;
-                    p.placed = 0;
                     fx.changed();
                 }
                 case BUILDING -> { step(server, s, p, def, level, fx); }
@@ -218,6 +272,13 @@ public final class ConstructionService {
 
     /** Places the next blocks of the current stage, consuming one reserved item per block. */
     static void step(MinecraftServer server, RealmState s, Project p, RealmDefinitions.Plan def, ServerLevel level, Effects fx) {
+        // SPEC-12 #5: verify builder is alive and holds the project lease before each step; reassign if not.
+        if (ensureLiveBuilder(s, p) == null) {
+            block(p, s, "realm.mcakingdoms.build.wait.builder");
+            p.status = ProjectStatus.SUPPLIED;
+            fx.changed();
+            return;
+        }
         BlockPos origin = BlockPos.of(p.origin);
         ChunkPos chunk = new ChunkPos(origin);
         level.getChunkSource().addRegionTicket(TICKET, chunk, 1, chunk);
@@ -235,8 +296,7 @@ public final class ConstructionService {
             BlockState now = level.getBlockState(at);
             if (now.equals(target)) { p.placed++; continue; }
             if (!replaceable(now)) {
-                block(p, s, "realm.mcakingdoms.build.wait.plot_changed");
-                fx.changed();
+                handlePlotObstruction(server, s, p, def, level, at, now, fx);
                 return;
             }
             if (!target.isAir() && RealmDefinitions.consumesItem(b.block())) {
@@ -250,6 +310,8 @@ public final class ConstructionService {
             p.placed++;
             done++;
         }
+        p.blockedRetries = 0;
+        p.obstacleDesc = "";
         fx.later(srv -> placements.forEach(Runnable::run));
         if (p.placed >= stage.blocks().size()) {
             p.stage++;
@@ -258,6 +320,113 @@ public final class ConstructionService {
         }
         p.nextStepAt = s.clock + def.stepTicks();
         fx.changed();
+    }
+
+    /** Computes missing items minus still-reserved items so resuming never reserves a second full bill (SPEC-12 #1). */
+    public static List<Stack> subtractBill(List<Stack> needed, List<Stack> reserved) {
+        List<Stack> out = new ArrayList<>();
+        for (Stack need : needed) {
+            long gap = need.count - Stack.count(reserved, need);
+            if (gap > 0) out.add(need.withCount(gap));
+        }
+        return out;
+    }
+
+    /** Verifies an assigned builder is still alive and leased to {@code p}; reassigns an available resident if not (SPEC-12 #5). */
+    static Person ensureLiveBuilder(RealmState s, Project p) {
+        p.builders.removeIf(bid -> {
+            Person person = s.people.get(bid);
+            return person == null || person.status != PersonStatus.RESIDENT || !p.id.equals(person.lease);
+        });
+        if (!p.builders.isEmpty()) {
+            return s.people.get(p.builders.iterator().next());
+        }
+        for (Person person : s.people.values()) {
+            if (p.settlement.equals(person.settlement) && person.adult && person.status == PersonStatus.RESIDENT
+                    && (PopulationService.available(person) || p.id.equals(person.lease))) {
+                PopulationService.takeLease(s, person, p.id, "construction");
+                p.builders.add(person.id);
+                return person;
+            }
+        }
+        return null;
+    }
+
+    /** Handles blocked construction cells: auto-relocates after 3 retries if 0 blocks placed, else reports obstacle to officials (SPEC-12 #2). */
+    private static void handlePlotObstruction(
+            MinecraftServer server, RealmState s, Project p, RealmDefinitions.Plan def,
+            ServerLevel level, BlockPos at, BlockState blocking, Effects fx) {
+        p.blockedRetries++;
+        p.obstaclePos = at.asLong();
+        p.obstacleDesc = blocking.getBlock().getName().getString();
+        boolean nothingPlacedYet = p.stage == 0 && p.placed == 0 && p.consumed.isEmpty();
+        if (p.blockedRetries >= 3 && nothingPlacedYet && p.repairOf == null) {
+            var view = McaKingdomsApi.get(server).getSettlement(p.settlement).orElse(null);
+            if (view != null) {
+                var newPlot = surveyPlot(level, view, def, s, p.id.getLeastSignificantBits() ^ s.clock ^ p.blockedRetries);
+                if (newPlot.isPresent()) {
+                    relocate(s, p.id, newPlot.get(), level.dimension().location().toString());
+                    fx.changed();
+                    return;
+                }
+            }
+        }
+        block(p, s, "realm.mcakingdoms.build.wait.plot_changed");
+        if (p.blockedRetries >= 3 || nothingPlacedYet) {
+            s.news(p.realm, "realm.mcakingdoms.news.build_obstructed", Conflict.Visibility.REALM,
+                    "build-obs|" + p.id + "|" + p.blockedRetries,
+                    RealmText.words(def.function().name()), p.obstacleDesc,
+                    at.getX(), at.getY(), at.getZ());
+        }
+        fx.changed();
+    }
+
+    /** Relocates a project keeping already-placed blocks intact and transferring its unused reservation (SPEC-12 #3). */
+    public static boolean relocate(RealmState s, UUID projectId, BlockPos newOrigin, String dimension) {
+        Project p = projectId == null ? null : s.projects.get(projectId);
+        if (p == null || newOrigin == null || p.status == ProjectStatus.COMPLETE || p.status == ProjectStatus.CANCELLED) return false;
+        p.origin = newOrigin.asLong();
+        if (dimension != null && !dimension.isBlank()) p.dimension = dimension;
+        p.stage = 0;
+        p.placed = 0;
+        p.blockedRetries = 0;
+        p.obstacleDesc = "";
+        p.obstaclePos = 0L;
+        p.reason = "";
+        p.status = ProjectStatus.SURVEYED;
+        p.nextStepAt = s.clock;
+        return true;
+    }
+
+    /** Cancels a project, returning unused reserved materials and releasing leased builders cleanly (SPEC-12 #4). */
+    public static boolean cancel(RealmState s, UUID projectId) {
+        Project p = projectId == null ? null : s.projects.get(projectId);
+        if (p == null || p.status == ProjectStatus.COMPLETE || p.status == ProjectStatus.CANCELLED) return false;
+        Economy.Store store = p.store == null ? null : s.stores.get(p.store);
+        if (store != null && p.reservation != null) {
+            Stores.release(store, p.reservation);
+        }
+        for (UUID b : p.builders) {
+            Person person = s.people.get(b);
+            if (person != null && p.id.equals(person.lease)) {
+                person.lease = null;
+                person.leaseKind = "";
+            }
+        }
+        p.builders.clear();
+        if (p.job != null) {
+            Society.Job job = s.jobs.get(p.job);
+            if (job != null && job.status == Society.JobStatus.OPEN) {
+                job.status = Society.JobStatus.CANCELLED;
+                if (job.rewardStore != null && job.rewardReservation != null) {
+                    Economy.Store rs = s.stores.get(job.rewardStore);
+                    if (rs != null) Stores.release(rs, job.rewardReservation);
+                }
+            }
+        }
+        p.status = ProjectStatus.CANCELLED;
+        p.reason = "realm.mcakingdoms.build.cancelled";
+        return true;
     }
 
     /** Completion needs the functional blocks standing; then the facility and its services are registered. */

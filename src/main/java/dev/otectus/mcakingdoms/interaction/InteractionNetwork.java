@@ -146,6 +146,9 @@ public final class InteractionNetwork {
     public static Reply handle(ServerPlayer p,Request q){
         try {
             if(q.page()<0||q.page()>100000||!p.getServer().isSameThread())throw fail("page","Invalid page.");
+            if(q.operation().equals("START")||q.operation().equals("INDEX")||q.operation().equals("TASK")){
+                try{dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.get(p.getServer()).ensureFreshIfStale();}catch(RuntimeException ignored){}
+            }
             if(q.operation().equals("LIST"))return catalogue(p,q);
             if(q.operation().equals("INDEX"))return index(p,q);
             if(q.operation().equals("START"))return Suggestions.start(p,q);

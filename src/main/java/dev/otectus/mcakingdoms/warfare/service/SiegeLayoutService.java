@@ -66,7 +66,19 @@ public final class SiegeLayoutService {
             throw new IllegalArgumentException("warfare.mcakingdoms.settlement.unknown");
         }
         boolean defenderVerified = profile.census().verified();
-        int defenders = defenderVerified ? Math.max(0, profile.census().reserveCapacity()) : 0;
+        // SPEC-17.6 #8: count actual fit soldiers in defending companies at this town, never civilian reserveCapacity.
+        int defenders = 0;
+        UUID settlementNode = RouteSeeder.settlementNodeId(settlementId);
+        for (var company : state.companies.values()) {
+            if (!profile.sovereignPolityId().equals(company.polityId())) continue;
+            boolean present = (settlementId.equals(company.homeSettlementId()) && company.assignedOperationId() == null)
+                    || settlementNode.equals(company.currentNodeId());
+            if (!present) continue;
+            for (UUID sid : company.soldierIds()) {
+                var sr = state.soldiers.get(sid);
+                if (sr != null && sr.fitForDuty()) defenders++;
+            }
+        }
         int campX = profile.anchorX() + Math.max(16, profile.radius() / 2);
         int campZ = profile.anchorZ();
         SiegeModel.SiegeRecord siege = SiegeModel.SiegeRecord.surveyAndAnnounce(

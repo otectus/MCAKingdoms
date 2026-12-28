@@ -116,6 +116,7 @@ public final class JusticeService {
     public static void release(RealmState s, Custody k, String why) {
         if (!RealmService.active(k)) return;
         k.status = CustodyStatus.RELEASED;
+        k.endedAt = s.clock;
         k.history.add(s.clock + " released: " + why);
         if (k.cell != null) {
             Cell cell = s.cells.get(k.cell);
@@ -124,6 +125,9 @@ public final class JusticeService {
         }
         var p = s.people.get(k.person);
         if (p != null && p.status == Society.PersonStatus.CAPTIVE) p.status = Society.PersonStatus.RESIDENT;
+        if (!"realm.mcakingdoms.custody.release.rescued".equals(why)) {
+            CovertService.custodyLost(s, k, new Effects());
+        }
         if (k.player) Fiscal.notice(s, k.person, k.holderRealm, "realm.mcakingdoms.notice.released", k.id);
         else s.news(k.homeRealm, "realm.mcakingdoms.news.captive_released", Conflict.Visibility.PUBLIC, "release|" + k.id, k.name);
     }
@@ -131,6 +135,7 @@ public final class JusticeService {
     static void escaped(RealmState s, Custody k, String how) {
         if (!RealmService.active(k)) return;
         k.status = CustodyStatus.ESCAPED;
+        k.endedAt = s.clock;
         k.history.add(s.clock + " escaped: " + how);
         if (k.cell != null) {
             Cell cell = s.cells.get(k.cell);
@@ -146,14 +151,36 @@ public final class JusticeService {
         s.news(k.holderRealm, "realm.mcakingdoms.news.escape", Conflict.Visibility.REALM, "escape|" + k.id, k.name);
     }
 
-    /** A confirmed ransom or bail payment releases the captive once (inside the settling commit). */
-    static void releasePaymentConfirmed(MinecraftServer server, RealmState s, Economy.Store store, Economy.Unconfirmed u) {
+    /**
+     * Exact player-ransom price formula (SPEC-10 / LR-11):
+     * {@code min(ceil(max(4, custody.ransom) * rank), 25% of captive realm treasury + 40)},
+     * with rank = 1.0 resident, 1.5 official, 2.5 ruler.
+     */
+    public static long ransomPrice(RealmState s, Custody k) {
+        if (k == null) return 4L;
+        long base = Math.max(4L, k.ransom);
+        double rank = 1.0D;
+        Polity.Realm home = k.homeRealm == null ? null : s.realms.get(k.homeRealm);
+        if (home != null && home.court.ruler != null && k.person != null && k.person.equals(home.court.ruler.id)) {
+            rank = 2.5D;
+        } else if (k.officeHeld != null && !k.officeHeld.isBlank()) {
+            rank = 1.5D;
+        }
+        long scaled = (long) Math.ceil(base * rank);
+        long homeTreasury = home == null ? 0L : RealmService.treasury(s, home.id)
+                .map(tr -> Stores.availableMoney(tr, s.currencyOf(home.id))).orElse(0L);
+        long cap = (homeTreasury / 4L) + 40L;
+        return Math.max(4L, Math.min(scaled, cap));
+    }
+
+    /** A confirmed ransom or bail payment releases the captive once (inside the settling commit). Returns false if refunded. */
+    static boolean releasePaymentConfirmed(MinecraftServer server, RealmState s, Economy.Store store, Economy.Unconfirmed u) {
         UUID custody = UUID.fromString(u.purpose.substring(u.purpose.indexOf(':') + 1));
         Custody k = s.custody.get(custody);
         Currency currency = s.currencyOf(store.realm);
         long paid = currency.value(u.goods);
-        s.record(store.realm, Economy.LedgerKind.RANSOM, "player:" + u.player, "treasury", u.goods, paid, currency.id, custody, u.purpose);
         if (u.purpose.startsWith("BAIL:") && k != null && k.caseId != null) {
+            s.record(store.realm, Economy.LedgerKind.RANSOM, "player:" + u.player, "treasury", u.goods, paid, currency.id, custody, u.purpose);
             var c = s.cases.get(k.caseId);
             var t = c == null ? null : s.taxpayers.get(c.taxpayer);
             if (t != null && paid > 0) {
@@ -163,23 +190,73 @@ public final class JusticeService {
             if (!RealmService.active(k)) {
                 s.corrections.add(s.clock + " bail-after-release custody=" + custody + " paid=" + paid);
                 while (s.corrections.size() > RealmState.CORRECTIONS) s.corrections.remove(0);
-                return;
+                return true;
             }
             release(s, k, "realm.mcakingdoms.custody.release.bail");
-            return;
+            return true;
         }
-        if (k == null || !RealmService.active(k)) {
-            s.corrections.add(s.clock + " ransom-after-release custody=" + custody + " paid=" + paid);
+        // SPEC-10 / LR-11: if captive already left or payment is short, NEVER keep payment — refund in full!
+        long required = k == null ? Long.MAX_VALUE : ransomPrice(s, k);
+        if (k == null || !RealmService.active(k) || k.basis == Basis.TAX_ARREST || paid < required) {
+            String refundReason = (k == null || !RealmService.active(k))
+                    ? "realm.mcakingdoms.notice.ransom_refund_released"
+                    : "realm.mcakingdoms.notice.ransom_refund_short";
+            refundRansomPayment(s, store, u, paid, currency, custody, refundReason);
+            return false;
+        }
+        s.record(store.realm, Economy.LedgerKind.RANSOM, "player:" + u.player, "treasury", u.goods, paid, currency.id, custody, u.purpose);
+        k.status = CustodyStatus.RANSOMED;
+        k.endedAt = s.clock;
+        k.history.add(s.clock + " ransomed for " + paid + " by player:" + u.player);
+        if (k.cell != null) { Cell cell = s.cells.get(k.cell); if (cell != null && k.person.equals(cell.occupant)) cell.occupant = null; queueExit(k.id); }
+        var p = s.people.get(k.person);
+        if (p != null) p.status = Society.PersonStatus.RESIDENT;
+        CovertService.custodyLost(s, k, new Effects());
+        s.news(k.homeRealm != null ? k.homeRealm : store.realm, "realm.mcakingdoms.news.ransomed", Conflict.Visibility.PUBLIC, "ransom|" + k.id, k.name);
+        if (u.player != null) {
+            Fiscal.notice(s, u.player, store.realm, "realm.mcakingdoms.notice.ransom_paid", k.id, k.name, Long.toString(paid));
+        }
+        return true;
+    }
+
+    private static void refundRansomPayment(
+            RealmState s, Economy.Store store, Economy.Unconfirmed u, long paid, Currency currency, UUID custody, String noticeKey) {
+        // Move deposited coins back out of treasury into the payer's registered purse (or player escrow belongings store).
+        Economy.Store target = null;
+        if (u.player != null) {
+            for (Economy.Store st : s.stores.values()) {
+                if (st.ownerKind == Economy.OwnerKind.PLAYER && u.player.equals(st.owner) && st.kind == Economy.StoreKind.PURSE && !st.closed) {
+                    target = st;
+                    break;
+                }
+            }
+            if (target == null) {
+                UUID refundStoreId = RealmState.stableId("refund_purse", u.player.toString());
+                target = s.stores.computeIfAbsent(refundStoreId, id -> {
+                    Economy.Store st = new Economy.Store();
+                    st.id = id;
+                    st.kind = Economy.StoreKind.PURSE;
+                    st.ownerKind = Economy.OwnerKind.PLAYER;
+                    st.owner = u.player;
+                    st.realm = store.realm;
+                    st.name = "Ransom Refund";
+                    st.slots = 54;
+                    st.anchorPresent = false;
+                    st.createdAt = s.clock;
+                    return st;
+                });
+            }
+        }
+        if (target != null && Stack.contains(store.contents, u.goods) && Stores.fits(target, u.goods)) {
+            Stack.remove(store.contents, u.goods);
+            Stack.merge(target.contents, u.goods);
+            s.record(store.realm, Economy.LedgerKind.REFUND, "treasury", "player:" + u.player, u.goods, paid, currency.id, custody, "ransom refunded: " + noticeKey);
+        } else {
+            s.corrections.add(s.clock + " ransom-refund-pending custody=" + custody + " paid=" + paid);
             while (s.corrections.size() > RealmState.CORRECTIONS) s.corrections.remove(0);
-            return;
         }
-        if (paid >= k.ransom) {
-            k.status = CustodyStatus.RANSOMED;
-            k.history.add(s.clock + " ransomed for " + paid);
-            if (k.cell != null) { Cell cell = s.cells.get(k.cell); if (cell != null && k.person.equals(cell.occupant)) cell.occupant = null; queueExit(k.id); }
-            var p = s.people.get(k.person);
-            if (p != null) p.status = Society.PersonStatus.RESIDENT;
-            s.news(k.homeRealm, "realm.mcakingdoms.news.ransomed", Conflict.Visibility.PUBLIC, "ransom|" + k.id, k.name);
+        if (u.player != null) {
+            Fiscal.notice(s, u.player, store.realm, noticeKey, custody, Long.toString(paid));
         }
     }
 
@@ -304,40 +381,59 @@ public final class JusticeService {
      * when forceful arrest is configured). Detained players who leave their cell have escaped.
      */
     static void pass(MinecraftServer server, RealmState s, Effects fx) {
-        if (!RealmConfig.get(RealmConfig.ARREST, true) && s.custody.isEmpty()) return;
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (player.isSpectator() || !player.isAlive()) continue;
-            var realm = RealmService.realmAt(player.serverLevel(), player.blockPosition());
-            if (realm.isEmpty()) { DEMANDS.remove(player.getUUID()); continue; }
-            var warrant = arrestWarrant(s, player.getUUID(), realm.get().id);
-            if (warrant.isEmpty() || detained(s, player.getUUID())) { DEMANDS.remove(player.getUUID()); continue; }
-            var guard = responder(player, s, realm.get().id);
-            Demand demand = DEMANDS.get(player.getUUID());
-            if (guard.isEmpty()) continue;
-            if (demand == null || !demand.warrant().equals(warrant.get().id)) {
-                DEMANDS.put(player.getUUID(), new Demand(warrant.get().id, guard.get().getUUID(), s.clock));
-                Component text = formatArrestDemand(guard.get().getDisplayName(), realm.get().name);
-                fx.later(srv -> { var p = srv.getPlayerList().getPlayer(player.getUUID()); if (p != null) p.sendSystemMessage(text); });
-            } else if (s.clock - demand.at() > SURRENDER_WINDOW) {
-                DEMANDS.remove(player.getUUID());
-                var c = s.cases.get(warrant.get().caseId);
-                if (c != null && !c.resisted) {
-                    c.resisted = true;
-                    c.evasions++;
-                    c.history.add(s.clock + " ignored a guard's lawful demand to surrender");
-                    Fiscal.notice(s, player.getUUID(), realm.get().id, "realm.mcakingdoms.notice.resisted", c.id);
-                    fx.changed();
-                }
-                if (RealmConfig.get(RealmConfig.FORCEFUL_ARREST, false)) {
-                    UUID guardId = guard.get().getUUID();
-                    fx.later(srv -> { var p = srv.getPlayerList().getPlayer(player.getUUID()); if (p != null && p.serverLevel().getEntity(guardId) instanceof Mob m) m.setTarget(p); });
+        boolean arrestAllowed = RealmConfig.get(RealmConfig.ARREST, true);
+        if (!arrestAllowed) {
+            DEMANDS.clear();
+        } else {
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                if (player.isSpectator() || !player.isAlive()) continue;
+                var realm = RealmService.realmAt(player.serverLevel(), player.blockPosition());
+                if (realm.isEmpty()) { DEMANDS.remove(player.getUUID()); continue; }
+                var ord = Fiscal.inForce(s, realm.get().id, s.clock).orElse(null);
+                if (!LawPolicy.effective(ord).arrest()) { DEMANDS.remove(player.getUUID()); continue; }
+                var warrant = arrestWarrant(s, player.getUUID(), realm.get().id);
+                if (warrant.isEmpty() || detained(s, player.getUUID())) { DEMANDS.remove(player.getUUID()); continue; }
+                var guard = responder(player, s, realm.get().id);
+                Demand demand = DEMANDS.get(player.getUUID());
+                if (guard.isEmpty()) continue;
+                if (demand == null || !demand.warrant().equals(warrant.get().id)) {
+                    DEMANDS.put(player.getUUID(), new Demand(warrant.get().id, guard.get().getUUID(), s.clock));
+                    Component text = formatArrestDemand(guard.get().getDisplayName(), realm.get().name);
+                    fx.later(srv -> { var p = srv.getPlayerList().getPlayer(player.getUUID()); if (p != null) p.sendSystemMessage(text); });
+                } else if (s.clock - demand.at() > SURRENDER_WINDOW) {
+                    DEMANDS.remove(player.getUUID());
+                    var c = s.cases.get(warrant.get().caseId);
+                    if (c != null && !c.resisted) {
+                        c.resisted = true;
+                        c.evasions++;
+                        c.history.add(s.clock + " ignored a guard's lawful demand to surrender");
+                        Fiscal.notice(s, player.getUUID(), realm.get().id, "realm.mcakingdoms.notice.resisted", c.id);
+                        fx.changed();
+                    }
+                    if (RealmConfig.get(RealmConfig.FORCEFUL_ARREST, false)) {
+                        UUID guardId = guard.get().getUUID();
+                        fx.later(srv -> { var p = srv.getPlayerList().getPlayer(player.getUUID()); if (p != null && p.serverLevel().getEntity(guardId) instanceof Mob m) m.setTarget(p); });
+                    }
                 }
             }
         }
-        // Detention: leaving the cell is escape; served terms end in release.
+        // Detention: leaving the cell is escape; served terms end in release (always runs even when new arrests are off).
         for (Custody k : new ArrayList<>(s.custody.values())) {
             if (k.status != CustodyStatus.DETAINED || !k.provider.isEmpty()) continue; // MCA: Crime polices its own cells
-            if (k.releaseAt >= 0 && s.clock >= k.releaseAt) { release(s, k, "realm.mcakingdoms.custody.release.served"); fx.changed(); continue; }
+            if (k.releaseAt >= 0 && s.clock >= k.releaseAt) {
+                long maxAllowed = k.since + RealmConfig.get(RealmConfig.DETENTION_MAX_DAYS, 3) * RealmState.DAY;
+                if (s.clock > maxAllowed + RealmState.DAY && k.holderRealm != null) {
+                    var holder = s.realms.get(k.holderRealm);
+                    if (holder != null && holder.capital != null) {
+                        var life = s.life.get(holder.capital);
+                        if (life != null) PopulationService.raise(s, life, Society.GrievanceKind.UNJUST_DETENTION, 10, "overdetained:" + k.id);
+                        PopulationService.adjustLegitimacyOnce(s, holder.id, "unjust_detention:" + k.id, -3);
+                    }
+                }
+                release(s, k, "realm.mcakingdoms.custody.release.served");
+                fx.changed();
+                continue;
+            }
             Cell cell = k.cell == null ? null : s.cells.get(k.cell);
             if (cell == null || !cell.valid) { escaped(s, k, "no valid cell"); fx.changed(); continue; }
             ServerLevel level = TravelService.level(server, cell.dimension);
@@ -360,6 +456,37 @@ public final class JusticeService {
         }
         escorts(server, s, fx);
         flushExits(server, s, fx);
+        pruneCustodyHistory(s, fx);
+    }
+
+    /** Prunes finished custody records older than {@code law.custodyHistoryDays} when unreferenced (SPEC-10 / MIG-09). */
+    static int pruneCustodyHistory(RealmState s, Effects fx) {
+        int days = RealmConfig.get(RealmConfig.CUSTODY_HISTORY_DAYS, 30);
+        long cutoff = s.clock - days * RealmState.DAY;
+        if (cutoff <= 0 || s.custody.isEmpty()) return 0;
+        int removed = 0;
+        for (var it = s.custody.values().iterator(); it.hasNext() && removed < 32; ) {
+            Custody k = it.next();
+            if (RealmService.active(k)) continue;
+            long finishedAt = k.endedAt >= 0 ? k.endedAt : (k.releaseAt >= 0 ? k.releaseAt : k.since);
+            if (finishedAt >= cutoff) continue;
+            if (k.caseId != null) {
+                var c = s.cases.get(k.caseId);
+                if (c != null && c.stage != FiscalModel.Stage.RESOLVED) continue;
+            }
+            if (k.cell != null) {
+                Cell cell = s.cells.get(k.cell);
+                if (cell != null && k.person != null && k.person.equals(cell.occupant)) continue;
+            }
+            if (k.belongings != null) {
+                Economy.Store store = s.stores.get(k.belongings);
+                if (store != null && !store.contents.isEmpty()) continue;
+            }
+            it.remove();
+            removed++;
+            if (fx != null) fx.changed();
+        }
+        return removed;
     }
 
     static boolean detained(RealmState s, UUID person) {

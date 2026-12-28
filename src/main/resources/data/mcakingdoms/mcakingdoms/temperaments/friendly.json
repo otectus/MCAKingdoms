@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "personalities": [
+    "mca:friendly",
+    "mca:extroverted"
+  ],
+  "ambition": 0,
+  "martial": -5,
+  "generosity": 10,
+  "caution": 0,
+  "promise_keeping": 5
+}

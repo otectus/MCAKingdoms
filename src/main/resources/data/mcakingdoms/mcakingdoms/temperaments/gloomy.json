@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "personalities": [
+    "mca:gloomy",
+    "mca:introverted"
+  ],
+  "ambition": -5,
+  "martial": 0,
+  "generosity": 0,
+  "caution": 10,
+  "promise_keeping": 0
+}

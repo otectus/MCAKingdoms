@@ -104,6 +104,152 @@ public final class WarfareTasks {
             var res=dev.otectus.mcakingdoms.warfare.service.CareerService.runTrainingDrill(c.player,companyId,drill);
             if(!res.ok())throw new InteractionNetwork.FormException(w(res.reasonKey(),res.fallbackMessage()));
             return w("native.drill_done","Completed non-lethal %s drill across %s soldiers.",w("drill_kind."+drill.id,words(drill.id)),res.value());});
+
+        // Phase 2B (SPEC-17 / NW-01): complete Native Warfare player loop via WarDirector (strictly fog-of-war filtered, AUD-012).
+        targets("native_polity",c->{
+            var state=dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(c.server()).current();
+            boolean op=c.player.hasPermissions(2);
+            var aff=FieldCommandNetwork.affiliations(state,c.player);
+            var knowledge=dev.otectus.mcakingdoms.knowledge.SettlementKnowledge.get(c.server());
+            Set<UUID> visiblePolities=new LinkedHashSet<>(aff);
+            if(!op){
+                UUID primary=aff.isEmpty()?null:aff.iterator().next();
+                var mapView=dev.otectus.mcakingdoms.warfare.domain.IntelSnapshot.forViewer(state,primary,false);
+                for(var sm:mapView.settlements())visiblePolities.add(sm.polityId());
+                for(var p:state.polities.values()){
+                    if(p.seatSettlementId()!=null&&knowledge.visible(c.player,p.seatSettlementId()))visiblePolities.add(p.id());
+                }
+            }
+            return state.polities.values().stream()
+                    .filter(p->op||visiblePolities.contains(p.id()))
+                    .map(p->new Choice(p.id().toString(),p.displayName(),p.leaderName()))
+                    .toList();});
+        targets("native_company",c->{
+            var state=dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(c.server()).current();
+            boolean op=c.player.hasPermissions(2);
+            var aff=FieldCommandNetwork.affiliations(state,c.player);
+            return state.companies.values().stream()
+                    .filter(co->op||c.player.getUUID().equals(co.commanderId())||aff.contains(co.polityId()))
+                    .map(co->new Choice(co.id().toString(),co.name(),co.soldierIds().size()+" soldiers · food "+co.carriesNutritionUnits()))
+                    .toList();});
+        targets("native_demand",c->{
+            var state=dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(c.server()).current();
+            boolean op=c.player.hasPermissions(2);
+            var aff=FieldCommandNetwork.affiliations(state,c.player);
+            return state.demands.values().stream()
+                    .filter(d->(op||aff.contains(d.claimantPolityId())||aff.contains(d.targetPolityId()))
+                            &&(d.state()==dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.DemandState.OPEN
+                            ||d.state()==dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.DemandState.REJECTED
+                            ||d.state()==dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.DemandState.EXPIRED))
+                    .map(d->new Choice(d.id().toString(),d.objectiveKey(),d.state().name()))
+                    .toList();});
+        targets("native_war",c->{
+            var state=dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(c.server()).current();
+            boolean op=c.player.hasPermissions(2);
+            var aff=FieldCommandNetwork.affiliations(state,c.player);
+            return state.wars.values().stream()
+                    .filter(war->war.phase()!=dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarPhase.CLOSED
+                            &&(op||aff.contains(war.primaryAttackerId())||aff.contains(war.primaryDefenderId())
+                            ||!Collections.disjoint(aff,war.attackerAllies())||!Collections.disjoint(aff,war.defenderAllies())))
+                    .map(war->{
+                        var att=state.polities.get(war.primaryAttackerId());
+                        var def=state.polities.get(war.primaryDefenderId());
+                        return new Choice(war.id().toString(),
+                                (att==null?"?":att.displayName())+" vs "+(def==null?"?":def.displayName()),
+                                war.frozenGoal().name()+" · "+war.phase().name());})
+                    .toList();});
+        targets("native_operation",c->{
+            var state=dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(c.server()).current();
+            boolean op=c.player.hasPermissions(2);
+            var aff=FieldCommandNetwork.affiliations(state,c.player);
+            return state.operations.values().stream()
+                    .filter(o->o.isActive()&&(op||aff.contains(o.polityId())))
+                    .map(o->new Choice(o.id().toString(),o.stage().name(),o.companyIds().size()+" company(ies)"))
+                    .toList();});
+        targets("native_treaty",c->{
+            var state=dev.otectus.mcakingdoms.warfare.service.WarfareStateData.get(c.server()).current();
+            boolean op=c.player.hasPermissions(2);
+            var aff=FieldCommandNetwork.affiliations(state,c.player);
+            return state.treaties.values().stream()
+                    .filter(t->{
+                        if(t.active()||t.rejected())return false;
+                        if(op)return true;
+                        var war=state.wars.get(t.warId());
+                        return war!=null&&(aff.contains(war.primaryAttackerId())||aff.contains(war.primaryDefenderId())
+                                ||!Collections.disjoint(aff,war.attackerAllies())||!Collections.disjoint(aff,war.defenderAllies()));
+                    })
+                    .map(t->new Choice(t.id().toString(),t.summaryTerms(),"Offer for war"))
+                    .toList();});
+
+        Constraint companySize=Constraint.range(4,64,"size",4);
+        nativeTask("raise_company","Raise a native company",true,List.of(
+                pick("settlement","Home settlement","settlement"),
+                number("size","Number of soldiers",4,companySize),
+                text("name","Company name")),c->{
+            var res=dev.otectus.mcakingdoms.warfare.service.WarDirector.raise(c.player,
+                    new dev.otectus.mcakingdoms.warfare.service.WarDirector.RaiseRequest(
+                            c.operationId(),c.uuid("settlement"),c.integer("size",companySize),c.text("name"),true));
+            if(!res.ok())throw new InteractionNetwork.FormException(tr(res.reasonKey(),res.fallbackMessage()));
+            return w("native.company_raised","Raised %s (%s soldiers).",res.value().name(),res.value().soldierIds().size());});
+        nativeTask("disband_company","Disband a native company",true,List.of(
+                pick("company","Company","native_company")),c->{
+            var res=dev.otectus.mcakingdoms.warfare.service.WarDirector.disband(c.player,c.uuid("company"));
+            if(!res.ok())throw new InteractionNetwork.FormException(tr(res.reasonKey(),res.fallbackMessage()));
+            return w("native.company_disbanded","Disbanded %s and returned unspent supplies.",res.value().name());});
+        nativeTask("issue_demand","Issue a diplomatic demand",true,List.of(
+                pick("claimant","Your polity","native_polity"),
+                pick("target","Target polity","native_polity"),
+                pick("goal","War goal",c2->enums(dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarGoal.values())),
+                text("reason","Reason for demand")),c->{
+            var goal=dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarGoal.valueOf(c.text("goal").toUpperCase(Locale.ROOT));
+            var res=dev.otectus.mcakingdoms.warfare.service.WarDirector.demand(c.player,
+                    new dev.otectus.mcakingdoms.warfare.service.WarDirector.DemandRequest(
+                            c.operationId(),c.uuid("claimant"),c.uuid("target"),goal,null,c.text("reason")));
+            if(!res.ok())throw new InteractionNetwork.FormException(tr(res.reasonKey(),res.fallbackMessage()));
+            return w("native.demand_issued","Issued diplomatic demand (%s).",enumLabel(goal));});
+        nativeTask("declare_native_war","Declare a native war",true,List.of(
+                pick("attacker","Your polity","native_polity"),
+                pick("defender","Defending polity","native_polity"),
+                pick("demand","Supporting demand","native_demand"),
+                pick("goal","War goal",c2->enums(dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarGoal.values()))),c->{
+            var goal=dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.WarGoal.valueOf(c.text("goal").toUpperCase(Locale.ROOT));
+            var res=dev.otectus.mcakingdoms.warfare.service.WarDirector.declare(c.player,
+                    new dev.otectus.mcakingdoms.warfare.service.WarDirector.DeclareRequest(
+                            c.operationId(),c.uuid("attacker"),c.uuid("defender"),c.uuid("demand"),goal,null,null));
+            if(!res.ok())throw new InteractionNetwork.FormException(tr(res.reasonKey(),res.fallbackMessage()));
+            return w("native.war_declared","War declared (%s). Fighting opens after the notice period.",enumLabel(goal));});
+        nativeTask("launch_operation","Launch a military operation",true,List.of(
+                pick("war","Active war","native_war"),
+                pick("polity","Your polity","native_polity"),
+                pick("company","Company to march","native_company")),c->{
+            var res=dev.otectus.mcakingdoms.warfare.service.WarDirector.launch(c.player,
+                    new dev.otectus.mcakingdoms.warfare.service.WarDirector.LaunchRequest(
+                            c.operationId(),c.uuid("war"),c.uuid("polity"),Set.of(c.uuid("company")),null));
+            if(!res.ok())throw new InteractionNetwork.FormException(tr(res.reasonKey(),res.fallbackMessage()));
+            return w("native.operation_launched","Operation launched toward target.");});
+        nativeTask("recall_operation","Recall a military operation",true,List.of(
+                pick("operation","Active operation","native_operation")),c->{
+            var res=dev.otectus.mcakingdoms.warfare.service.WarDirector.recall(c.player,c.uuid("operation"));
+            if(!res.ok())throw new InteractionNetwork.FormException(tr(res.reasonKey(),res.fallbackMessage()));
+            return w("native.operation_recalled","Operation recalled; companies are returning home.");});
+        nativeTask("propose_peace","Propose peace terms",true,List.of(
+                pick("war","War","native_war"),
+                pick("proposer","Your polity","native_polity"),
+                pick("clause","Primary clause",c2->enums(dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.OfferClause.values())),
+                text("summary","Peace summary")),c->{
+            var clause=dev.otectus.mcakingdoms.warfare.domain.DiplomacyModel.OfferClause.valueOf(c.text("clause").toUpperCase(Locale.ROOT));
+            var res=dev.otectus.mcakingdoms.warfare.service.WarDirector.propose(c.player,
+                    new dev.otectus.mcakingdoms.warfare.service.WarDirector.TermsRequest(
+                            c.operationId(),c.uuid("war"),c.uuid("proposer"),Set.of(clause),c.text("summary"),0,0L));
+            if(!res.ok())throw new InteractionNetwork.FormException(tr(res.reasonKey(),res.fallbackMessage()));
+            return w("native.peace_proposed","Peace offer sent (%s).",enumLabel(clause));});
+        nativeTask("answer_treaty","Answer a treaty offer",true,List.of(
+                pick("treaty","Treaty offer","native_treaty"),
+                pick("decision","Decision",c2->List.of(Choice.of("accept",w("decision.accept","Accept and sign")),Choice.of("reject",w("decision.reject","Reject"))))),c->{
+            boolean accept="accept".equalsIgnoreCase(c.text("decision"));
+            var res=dev.otectus.mcakingdoms.warfare.service.WarDirector.answer(c.player,c.uuid("treaty"),accept);
+            if(!res.ok())throw new InteractionNetwork.FormException(tr(res.reasonKey(),res.fallbackMessage()));
+            return accept?w("native.treaty_signed","Peace treaty ratified; truce has begun."):w("native.treaty_rejected","Treaty offer rejected.");});
     }
     private static net.minecraft.network.chat.Component nativeRank(dev.otectus.mcakingdoms.warfare.domain.CareerModel.MilitaryRank rank){
         return w("rank."+rank.name().toLowerCase(Locale.ROOT),words(rank.name()));

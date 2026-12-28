@@ -462,6 +462,27 @@ public final class HomelandMapService {
             JsonArray ctrl = new JsonArray();
             ctx.controllerLines.forEach(ctrl::add);
             obj.add("controllerLines", ctrl);
+            try {
+                var ov = dev.otectus.mcakingdoms.api.external.ExternalPoliticalApi.overlapForSettlement(server, s);
+                if (ov.status() == dev.otectus.mcakingdoms.api.external.ExternalPoliticalContext.ProviderAvailability.READY && ov.hasOverlap()) {
+                    JsonObject ext = new JsonObject();
+                    ext.addProperty("provider", ov.providerId());
+                    ext.addProperty("overlap", ov.overlap().name());
+                    ext.addProperty("totalChunks", ov.totalSettlementChunks());
+                    JsonArray nations = new JsonArray();
+                    for (var n : ov.overlappingNations()) {
+                        JsonObject nj = new JsonObject();
+                        nj.addProperty("id", n.nationId().toString());
+                        nj.addProperty("name", n.displayLabel());
+                        nj.addProperty("color", n.color());
+                        nj.addProperty("atWar", n.atWar());
+                        nj.addProperty("chunks", ov.claimedChunksByNation().getOrDefault(n.nationId(), 0));
+                        nations.add(nj);
+                    }
+                    ext.add("nations", nations);
+                    obj.add("externalPolitical", ext);
+                }
+            } catch (RuntimeException ignored) { }
         });
         return obj;
     }

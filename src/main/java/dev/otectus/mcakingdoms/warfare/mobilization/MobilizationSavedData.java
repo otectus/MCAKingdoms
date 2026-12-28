@@ -30,8 +30,8 @@ public final class MobilizationSavedData extends dev.otectus.mcakingdoms.persist
     public static MobilizationSavedData get(MinecraftServer server){if(!server.isSameThread())throw new IllegalStateException("Mobilization requires server thread");
         return server.overworld().getDataStorage().computeIfAbsent(MobilizationSavedData::load,MobilizationSavedData::new,NAME);}
     public static MobilizationSavedData load(CompoundTag tag){var result=new MobilizationSavedData();try{
-        if(!tag.contains("Schema",Tag.TAG_INT)||tag.getInt("Schema")!=SCHEMA||!tag.contains("Payload",Tag.TAG_STRING)||tag.getString("Payload").length()>16_000_000)bad();
-        JsonObject root=JsonParser.parseString(tag.getString("Payload")).getAsJsonObject();if(!root.has("revision")||!root.has("leases"))bad();
+        if(!tag.contains("Schema",Tag.TAG_INT)||tag.getInt("Schema")!=SCHEMA||!dev.otectus.mcakingdoms.persistence.NbtJsonPayload.has(tag,"Payload"))bad();
+        JsonObject root=JsonParser.parseString(dev.otectus.mcakingdoms.persistence.NbtJsonPayload.read(tag,"Payload",16_000_000)).getAsJsonObject();if(!root.has("revision")||!root.has("leases"))bad();
         result.state=JSON.fromJson(root,State.class);result.state.validate();}catch(RuntimeException failure){result.state=new State();result.preserved=tag.copy();result.diagnostic=failure.getMessage();}return result;}
     public static dev.otectus.mcakingdoms.persistence.StoreStatus status(MinecraftServer server){var data=get(server);return dev.otectus.mcakingdoms.persistence.StoreStatus.of(NAME,data.writable(),data.diagnostic());}
     public static java.util.List<dev.otectus.mcakingdoms.persistence.Capacity> capacity(MinecraftServer server){
@@ -48,7 +48,7 @@ public final class MobilizationSavedData extends dev.otectus.mcakingdoms.persist
     boolean commit(MinecraftServer server,State next){if(!server.isSameThread())throw new IllegalStateException("Mobilization requires server thread");if(!writable())return false;next.validate();
         try{AtomicSavedDataWriter.write(server.getWorldPath(LevelResource.ROOT).resolve("data").resolve(NAME+".dat").toFile(),encode(next));state=next;setDirty(false);return true;}
         catch(java.io.IOException failure){com.mojang.logging.LogUtils.getLogger().error("Mobilization lease was not saved",failure);return false;}}
-    private static CompoundTag encode(State state){var tag=new CompoundTag();tag.putInt("Schema",SCHEMA);tag.putString("Payload",JSON.toJson(state));return tag;}
+    private static CompoundTag encode(State state){var tag=new CompoundTag();tag.putInt("Schema",SCHEMA);dev.otectus.mcakingdoms.persistence.NbtJsonPayload.put(tag,"Payload",JSON.toJson(state));return tag;}
     @Override public boolean isDirty(){return writable()&&super.isDirty();}@Override public CompoundTag save(CompoundTag tag){return writable()?encode(state):preserved.copy();}
     private static void token(String value){if(value==null||value.isBlank()||value.length()>128||value.chars().anyMatch(Character::isISOControl))bad();}
     private static void text(String value){if(value==null||value.length()>dev.otectus.mcakingdoms.interaction.Keyed.LIMIT)bad();}private static void bad(){throw new IllegalArgumentException("invalid mobilization data");}

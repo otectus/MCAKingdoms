@@ -326,6 +326,7 @@ public final class TownsteadBlueprintHeader {
         int x = layout.x();
         int y = layout.y();
         int width = layout.width();
+        graphics.flush();
         BookSkin.plaque(graphics, x, y, width, HEADER_HEIGHT, BookSkin.Binding.LEDGER);
         HeraldryRenderer.render(graphics, value.heraldryIcon(), value.uiColor(), x + 6, y + 3, 16);
         Component kingdom = Component.translatable(value.kingdomNameKey());

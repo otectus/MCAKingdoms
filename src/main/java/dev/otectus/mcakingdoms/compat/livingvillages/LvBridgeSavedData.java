@@ -45,13 +45,13 @@ public final class LvBridgeSavedData extends DurableSavedData {
     public static LvBridgeSavedData load(CompoundTag tag) {
         var data = new LvBridgeSavedData();
         try {
-            if (!tag.contains("Schema", Tag.TAG_INT) || !tag.contains("Payload", Tag.TAG_STRING))
+            if (!tag.contains("Schema", Tag.TAG_INT) || !dev.otectus.mcakingdoms.persistence.NbtJsonPayload.has(tag, "Payload"))
                 throw new IllegalArgumentException("Not a Living Villages bridge store");
             int schema = tag.getInt("Schema");
             if (schema > LvState.SCHEMA) throw new IllegalArgumentException("Saved by a newer MCA: Kingdoms (schema " + schema + ")");
             if (schema < 1) throw new IllegalArgumentException("Unknown schema " + schema);
-            if (tag.getString("Payload").length() > 24_000_000) throw new IllegalArgumentException("Bridge store too large");
-            var payload = JsonParser.parseString(tag.getString("Payload")).getAsJsonObject();
+            String rawPayload = dev.otectus.mcakingdoms.persistence.NbtJsonPayload.read(tag, "Payload", 24_000_000);
+            var payload = JsonParser.parseString(rawPayload).getAsJsonObject();
             data.state = JSON.fromJson(payload, LvState.class);
             if (data.state.provenance == null) data.state.provenance = new LvState.Provenance();
             if (data.state.provenance.world == null) data.state.provenance.world = UUID.randomUUID();
@@ -132,7 +132,7 @@ public final class LvBridgeSavedData extends DurableSavedData {
     private static CompoundTag encode(LvState value) {
         var tag = new CompoundTag();
         tag.putInt("Schema", LvState.SCHEMA);
-        tag.putString("Payload", JSON.toJson(value));
+        dev.otectus.mcakingdoms.persistence.NbtJsonPayload.put(tag, "Payload", JSON.toJson(value));
         return tag;
     }
 

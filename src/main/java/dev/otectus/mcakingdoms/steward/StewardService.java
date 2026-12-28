@@ -29,6 +29,14 @@ import java.util.*;
 public final class StewardService {
     public static final long DEFAULT_REMINDER_TICKS = 12_000L; // half an in-game day
 
+    public static long reminderTicks() {
+        try {
+            return Math.max(1_200L, dev.otectus.mcakingdoms.config.McaKingdomsConfig.STEWARD_REMINDER_TICKS.get());
+        } catch (IllegalStateException | NullPointerException unloaded) {
+            return DEFAULT_REMINDER_TICKS;
+        }
+    }
+
     private StewardService() {
     }
 

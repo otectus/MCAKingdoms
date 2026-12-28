@@ -29,7 +29,7 @@ dev.otectus.mcakingdoms.api.authority                3 files
 dev.otectus.mcakingdoms.api.civic                    4 files
 dev.otectus.mcakingdoms.api.conversation             1 file
 dev.otectus.mcakingdoms.api.event                    11 files
-dev.otectus.mcakingdoms.api.external                 4 files
+dev.otectus.mcakingdoms.api.external                 6 files
 dev.otectus.mcakingdoms.api.factions                 11 files
 dev.otectus.mcakingdoms.api.factions.event           1 file
 dev.otectus.mcakingdoms.api.factions.organization    18 files
@@ -44,7 +44,7 @@ dev.otectus.mcakingdoms.api.warfare.v1               2 files
 dev.otectus.mcakingdoms.api.worldcontext             1 file
 dev.otectus.mcakingdoms.citizen                      3 files
 dev.otectus.mcakingdoms.civic                        11 files
-dev.otectus.mcakingdoms.client                       23 files
+dev.otectus.mcakingdoms.client                       25 files
 dev.otectus.mcakingdoms.client.book                  9 files
 dev.otectus.mcakingdoms.client.guide                 4 files
 dev.otectus.mcakingdoms.client.maps                  4 files
@@ -54,13 +54,13 @@ dev.otectus.mcakingdoms.client.politics              1 file
 dev.otectus.mcakingdoms.client.rich                  3 files
 dev.otectus.mcakingdoms.client.townstead             1 file
 dev.otectus.mcakingdoms.client.warfare               7 files
-dev.otectus.mcakingdoms.command                      7 files
+dev.otectus.mcakingdoms.command                      10 files
 dev.otectus.mcakingdoms.compat                       2 files
 dev.otectus.mcakingdoms.compat.capitals              5 files
 dev.otectus.mcakingdoms.compat.crime                 3 files
 dev.otectus.mcakingdoms.compat.livingvillages        23 files
 dev.otectus.mcakingdoms.compat.maps                  3 files
-dev.otectus.mcakingdoms.compat.mca                   8 files
+dev.otectus.mcakingdoms.compat.mca                   9 files
 dev.otectus.mcakingdoms.compat.millenaire            4 files
 dev.otectus.mcakingdoms.compat.minecolonies          2 files
 dev.otectus.mcakingdoms.compat.progression           1 file
@@ -71,37 +71,41 @@ dev.otectus.mcakingdoms.compat.reputation            2 files
 dev.otectus.mcakingdoms.compat.townstead             27 files
 dev.otectus.mcakingdoms.compat.townstead.network     3 files
 dev.otectus.mcakingdoms.compat.townstead.v1          2 files
+dev.otectus.mcakingdoms.compat.valarian              2 files
+dev.otectus.mcakingdoms.compat.warringnations        1 file
 dev.otectus.mcakingdoms.compat.waystones             6 files
-dev.otectus.mcakingdoms.config                       2 files
+dev.otectus.mcakingdoms.config                       3 files
 dev.otectus.mcakingdoms.conversation                 7 files
-dev.otectus.mcakingdoms.core                         19 files
+dev.otectus.mcakingdoms.core                         20 files
+dev.otectus.mcakingdoms.core.conflict                4 files
 dev.otectus.mcakingdoms.data                         6 files
 dev.otectus.mcakingdoms.development                  15 files
 dev.otectus.mcakingdoms.document                     2 files
 dev.otectus.mcakingdoms.evolution                    15 files
 dev.otectus.mcakingdoms.evolution.drama              6 files
 dev.otectus.mcakingdoms.external                     7 files
-dev.otectus.mcakingdoms.factions                     12 files
+dev.otectus.mcakingdoms.factions                     13 files
 dev.otectus.mcakingdoms.factions.command             1 file
 dev.otectus.mcakingdoms.factions.config              1 file
 dev.otectus.mcakingdoms.factions.organization        9 files
 dev.otectus.mcakingdoms.guide                        2 files
 dev.otectus.mcakingdoms.heraldry                     7 files
+dev.otectus.mcakingdoms.immersion                    2 files
 dev.otectus.mcakingdoms.integration                  3 files
 dev.otectus.mcakingdoms.integration.gating           1 file
-dev.otectus.mcakingdoms.interaction                  39 files
+dev.otectus.mcakingdoms.interaction                  40 files
 dev.otectus.mcakingdoms.item                         5 files
 dev.otectus.mcakingdoms.kingdom                      3 files
 dev.otectus.mcakingdoms.knowledge                    1 file
 dev.otectus.mcakingdoms.mixin                        28 files
 dev.otectus.mcakingdoms.mixin.mca                    7 files
 dev.otectus.mcakingdoms.naming                       3 files
-dev.otectus.mcakingdoms.network                      15 files
+dev.otectus.mcakingdoms.network                      16 files
 dev.otectus.mcakingdoms.perf                         2 files
-dev.otectus.mcakingdoms.persistence                  12 files
-dev.otectus.mcakingdoms.politics                     16 files
+dev.otectus.mcakingdoms.persistence                  13 files
+dev.otectus.mcakingdoms.politics                     19 files
 dev.otectus.mcakingdoms.politics.dynasty             12 files
-dev.otectus.mcakingdoms.presentation                 5 files
+dev.otectus.mcakingdoms.presentation                 7 files
 dev.otectus.mcakingdoms.settlement                   6 files
 dev.otectus.mcakingdoms.steward                      4 files
 dev.otectus.mcakingdoms.territory                    7 files
@@ -110,11 +114,11 @@ dev.otectus.mcakingdoms.warfare.block                1 file
 dev.otectus.mcakingdoms.warfare.compat               1 file
 dev.otectus.mcakingdoms.warfare.contracts            4 files
 dev.otectus.mcakingdoms.warfare.data                 1 file
-dev.otectus.mcakingdoms.warfare.domain               28 files
+dev.otectus.mcakingdoms.warfare.domain               30 files
 dev.otectus.mcakingdoms.warfare.entity               3 files
 dev.otectus.mcakingdoms.warfare.item                 1 file
 dev.otectus.mcakingdoms.warfare.mobilization         5 files
-dev.otectus.mcakingdoms.warfare.service              14 files
+dev.otectus.mcakingdoms.warfare.service              17 files
 dev.otectus.mcakingdoms.warfare.sound                1 file
 dev.otectus.mcakingdoms.worldcontext                 6 files
 ```
@@ -234,7 +238,25 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
+
+
+
+
 ## Current focus
+
+State on `0.7.0` (`main` Forge `1.20.1` & `neoforge/1.21.1`): Pre-Release Audit Hardening & External Political Settlement Integration (`AUD-001`–`AUD-036`):
+- **Persistence, Custody & Field-Order Safety (`NbtJsonPayload`, `ProductionService`, `RealmItems`, `Valuation`, `CustodyService`, `RealmForces`, `FieldOrderModel`, `FieldOrderService`, `WarfareState`):** Dual-format `ByteArrayTag` (`*Bytes`) codec across all 7 JSON-in-NBT `SavedData` stores preventing `UTFDataFormatException` past 64 KB; NeoForge `1.21.1` `minecraft:damage` component serialization & legacy `Damage` migration; store-generation mismatch custody refunds to player purse; exact-change `planTreasuryAppropriation`; finite-yaw / coordinate bounds & LRU receipt/selection-handle eviction.
+- **Warfare Lifecycle, Fog-of-War & Cross-System Conflict Parity (`WarfareConfig`, `RealmService`, `EncounterHandoffManager`, `VillagerDuty`, `OperationService`, `IntelSnapshot`, `FieldCommandNetwork`, `ConflictLedger`, `WarfareCommandService`, `DramaService`):** Wired `native_warfare.realmArmies` (`AUTO`/`NATIVE`/`REALMS`); live engagement side-elimination conclusion & soldier convalescence; redacted foreign war totals & exact unscouted coordinates for non-operators; canonical cross-system `ConflictLedger.expandPowerTokens` across polities, governed kingdoms, settlements, and Recruits claims; grant/petition/operation migration on polity handover.
+- **Governance, Capitals, Conversational Sessions & UI/UX (`AuthorityResolver`, `CapitalsInterop`, `GovernmentService`, `AdminGovernanceService`, `AdminConfirmationStore`, `AudienceSessionStore`, `AudienceEngine`, `KingdomAudienceApi`, `TerritoryTasks`, `KingdomActionsScreen`, `CampaignMapWidget`, `HomelandsMapScreen`, `ServerRulesScreen`, `NoticeThrottler`, `PetitionDesk`):** Multi-settlement Capitals crown seat consistency; Politics/Realms `OfficeOffer` consent parity (`realm.accept_office`, `realm.decline_office`); bounded `AudienceSessionStore` (TTL on read, 4/viewer, 512/server) & Contract v2 `refusedPage` parity; standalone-safe `territory.settlement` external political inspection; cluster popover hit-testing, route-separated `NoticeThrottler` with 30s routine digests, and unified `PetitionDesk` (`politics.petition_desk`).
+- **Integrations, Packaging, Localization & Verification (`WarringNationsBridge`, `ValarianMappings`, `LvGate`, `WaystonesIntegration`, `McaTemperament`, `StewardApproachManager`, `MinecoloniesProvider`, `build.gradle`, `verify_artifacts.py`, `validate_resources.py`):** Valarian Conquest & Warring Nations `4.0.0` external political settlement integration; `clientTest` & `gameTest` compile gates wired into `check`; `src/realms` included in `-sources.jar` and exhaustively excluded from `-standalone.jar`; `7,862` keys across `en_us`/`es_es`/`pt_br`/`zh_cn`; TOML preset schema validation; `200/200` passing GameTests on both loaders (`0` `ConfigLoadingException` errors).
+
+State on `0.6.3` (`main` Forge `1.20.1` & `neoforge/1.21.1`): Comprehensive Refinement & Enhancement Update (all Phases 0–5 / 69 findings):
+- **Player-Build Protection & Harvest Safety (`PlacedBlocks`, `HarvestGuard`, `ProductionService`, `RealmConfig`, `RealmTasks`, `RealmCommands`):** Per-dimension player-placed block tracking with chunk saturation caps, build/structure clearance guards under default `quarryMode=NATURAL` / `fieldMode=VILLAGE`, official worksite marking (`realm.mark_worksite`, `realm.clear_worksite`, `/kingdoms work mark`), and `/kingdoms health production`.
+- **Complete Native Warfare Loop & Shared Conflict Control (`WarDirector`, `OperationService`, `RealmForces`, `ConflictRules`, `ConflictProvider`, `ConflictLedger`, `PetitionDesk`, `PeaceTerms`, `WarfareScheduler`):** Full demand -> notice -> war -> raise -> march/siege/engagement -> treaty/surrender -> recovery truce loop; zero-allocation idle tick skipping; viewer-safe `FieldCommandNetwork` with server-computed role-ordered `WarRoomAction` list; unified cross-system conflict & truce checks; `/kingdoms warfare room`, `/kingdoms warfare repair`, `/kingdoms health warfare`.
+- **Recovery, Truthful Rules & Deeper Living World (`EffectiveRulesService`, `EffectiveRulesPacket`, `ServerRulesScreen`, `LawPolicy`, `OccupationService`, `StandingRules`, `Consequences`, `McaTemperament`, `VillageFeelingService`, `DramaService`, `PopulationService`, `FiscalService`, `JobService`):** Synced server rules (`mcakingdoms:main` protocol `13` Forge / `"14"` NeoForge), `ServerRulesScreen` & `/kingdoms rules`, offline resident electorate + survival interregnum recovery, data-driven `mcakingdoms_factions/standing_rules` wired across all 12 events, read-only MCA temperament/hearts/mood, Native Warfare drama provider, child growth in unloaded towns, autopay cursor pruning + single exact-change legal notice, and lowest-ID `domain_quest_templates` support.
+- **Unified UI, Localization & Parity (`NoticeThrottler`, `WarRoomV2Screen`, `KingdomsSettingsScreen`, `CampaignMapWidget`, `HomelandsMapScreen`, `KingdomAudienceApi` v1/v2, `AudienceVoice`):** 5-tab War Room V2, 4-tab Settings with importance filter & `"Show field status"`, interactive drag-pan / pointer-zoom / cluster-popover maps, `KingdomAudienceApi` Contract 2 localized component JSON, `7,707` lang keys across `en_us`/`es_es`/`zh_cn`/`pt_br` (`266` non-operator tasks: `203 Speak` · `63 Explain`).
+- **Known static-check note (`DO-03`):** `check_mod.py` emits 1 INFO note for `models/item/kingdom_charter_sealed.json`; this file is intentionally preserved because `models/item/kingdom_charter.json` references it via predicate `"mcakingdoms:sealed": 1` (registered in `HeraldryClient`).
 
 State on `0.6.2` (`main` Forge `1.20.1` & `neoforge/1.21.1`): Compatibility, Numismatic purse, cross-mod safety, and server performance update:
 - **MCA Reborn `7.7.6` / `7.8.5` & Townstead `0.8.2`:** Validated `0.8.2@7.7.6` (Forge) & `0.8.2@7.8.5` (NeoForge); dual-root `McaMixinPlugin` (`forge.net.conczin.mca` & legacy `forge.net.mca`); `hasUnreadableSavedData()` guards; `HashSet` `GetVillageResponse` task sets; `layoutBaseY()`/`layoutTitleY()` Blueprint overlays & `Services` button re-attach; `BlueprintClosedPacket` eviction (`mcakingdoms:main` protocol `12` Forge / `"13"` NeoForge), 60s idle TTL, O(1) `ExternalRefIndex` lookup, and `7,090` lang keys.

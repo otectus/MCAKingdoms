@@ -1,9 +1,20 @@
 {
-  "schema": 1,
+  "schema": 2,
   "weights": {
     "relief": -10,
     "trade": 0,
     "war": 25,
     "build": 5
-  }
+  },
+  "thresholds": {
+    "food_import_days": 2.0,
+    "relief_grievance": 65,
+    "relief_legitimacy": 35,
+    "war_ambition": 60,
+    "war_martial": 50,
+    "war_food_days": 4.0,
+    "demobilize_weariness": 65,
+    "target_strength_ratio": 1.75
+  },
+  "personalities": ["mca:greedy", "mca:crabby", "mca:confident"]
 }

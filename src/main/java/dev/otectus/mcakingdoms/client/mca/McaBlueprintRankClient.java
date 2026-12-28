@@ -135,22 +135,27 @@ public final class McaBlueprintRankClient {
         OptionalInt layoutBase = probeIntMethod(screen, layoutBaseYMethod);
         OptionalInt layoutTitle = probeIntMethod(screen, layoutTitleYMethod);
 
+        graphics.flush();
         if ("rank".equals(page)) {
             RankPlacement placement = computeRankPlacement(screen.width, screen.height, layoutBase, layoutTitle);
-            graphics.drawString(mc.font, primaryLine, placement.x(), placement.primaryY(), 0xFFE8C868, false);
-            graphics.drawString(mc.font, secondaryLine, placement.x(), placement.secondaryY(), 0xFFBBBBBB, false);
+            int maxW = Math.max(40, screen.width - placement.x() - 6);
+            graphics.drawString(mc.font, fitText(mc.font, primaryLine, maxW), placement.x(), placement.primaryY(), 0xFFE8C868, false);
+            graphics.drawString(mc.font, fitText(mc.font, secondaryLine, maxW), placement.x(), placement.secondaryY(), 0xFFBBBBBB, false);
         } else {
             boolean showMerchantNote = recognized
                     && earned.ordinal() < McaRankPolicy.McaRank.MERCHANT.ordinal()
                     && effective.ordinal() >= McaRankPolicy.McaRank.MERCHANT.ordinal();
             RulesPlacement placement = computeRulesPlacement(screen.width, screen.height, layoutBase, layoutTitle);
-            graphics.drawString(mc.font, primaryLine, placement.x(), placement.primaryY(), 0xFFE8C868, false);
+            int maxW = Math.max(40, screen.width - placement.x() - 6);
+            graphics.drawString(mc.font, fitText(mc.font, primaryLine, maxW), placement.x(), placement.primaryY(), 0xFFE8C868, false);
             if (showMerchantNote) {
                 Component payoutNote = Component.translatableWithFallback("mca.mcakingdoms.rank.merchant_payout_note",
                         "Note: MCA tax emerald payouts still require earned Merchant rank").withStyle(ChatFormatting.GRAY);
-                graphics.drawCenteredString(mc.font, payoutNote, screen.width / 2, placement.noteY(), 0xFFBBBBBB);
+                graphics.drawCenteredString(mc.font, fitText(mc.font, payoutNote, Math.max(60, screen.width - 12)),
+                        screen.width / 2, placement.noteY(), 0xFFBBBBBB);
             }
         }
+        graphics.flush();
     }
 
     /**
@@ -245,6 +250,14 @@ public final class McaBlueprintRankClient {
                 warnReflection(failure);
             }
         }
+    }
+
+    private static Component fitText(net.minecraft.client.gui.Font font, Component text, int maxWidth) {
+        String raw = text.getString();
+        if (font.width(raw) <= maxWidth) return text;
+        String ellipsis = "...";
+        int avail = Math.max(0, maxWidth - font.width(ellipsis));
+        return Component.literal(font.plainSubstrByWidth(raw, avail) + ellipsis).withStyle(text.getStyle());
     }
 
     private static Component rankName(McaRankPolicy.McaRank rank) {

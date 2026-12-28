@@ -401,6 +401,40 @@ public final class KingdomsCommands {
                 settlement.displayName(), settlement.slug(), settlement.id(), settlement.kingdomId(),
                 settlement.dimension().location(), settlement.anchor().toShortString(), settlement.biomeAtCreation(),
                 settlement.assignmentSource().name()), false);
+        try {
+            var server = context.getSource().getServer();
+            var viewer = context.getSource().getEntity() instanceof net.minecraft.server.level.ServerPlayer sp ? sp : null;
+            var auth = dev.otectus.mcakingdoms.politics.AuthorityResolver.resolve(server, viewer, settlement.id());
+            var capInterop = dev.otectus.mcakingdoms.compat.capitals.CapitalsInterop.get(server);
+            Component govLine;
+            if (capInterop.isReadDegraded()) {
+                govLine = Component.translatableWithFallback("command.mcakingdoms.village.authority.degraded",
+                        "Governance: MCA Capitals could not be verified cleanly; crown authority is held fail-closed.");
+            } else if (capInterop.isSettlementQuarantined(settlement.id())) {
+                govLine = Component.translatableWithFallback("command.mcakingdoms.village.authority.quarantined",
+                        "Governance: MCA Capitals mapping is quarantined (competing or moved capitals); ask an operator to review /kingdoms capitals report.");
+            } else if (auth.leaderOffice() != null) {
+                String src = "capitals:sovereign".equals(auth.leaderOffice().officeKey()) ? "MCA Capitals"
+                        : ("court:ruler".equals(auth.leaderOffice().officeKey()) ? "Living Realms" : "Kingdoms charter");
+                govLine = Component.translatableWithFallback("command.mcakingdoms.village.authority.ruled",
+                        "Governance: %s · Sovereign: %s (%s)",
+                        src, auth.leaderOffice().holderName(), auth.leaderOffice().holderIsPlayer() ? "player" : "NPC");
+            } else {
+                govLine = Component.translatableWithFallback("command.mcakingdoms.village.authority.independent",
+                        "Governance: Independent / vacant crown");
+            }
+            context.getSource().sendSuccess(() -> govLine, false);
+            var ov = dev.otectus.mcakingdoms.api.external.ExternalPoliticalApi.overlapForSettlement(server, settlement);
+            if (ov.status() == dev.otectus.mcakingdoms.api.external.ExternalPoliticalContext.ProviderAvailability.READY && ov.hasOverlap()) {
+                String names = String.join(", ", ov.overlappingNations().stream()
+                        .map(n -> n.displayLabel() + " (" + ov.claimedChunksByNation().getOrDefault(n.nationId(), 0)
+                                + "/" + ov.totalSettlementChunks() + ")").toList());
+                context.getSource().sendSuccess(() -> Component.translatableWithFallback(
+                        "command.mcakingdoms.village.external_nation",
+                        "Territory context (Warring Nations, read-only · %s): %s",
+                        ov.overlap().name().toLowerCase(java.util.Locale.ROOT), names), false);
+            }
+        } catch (RuntimeException ignored) { }
         return 1;
     }
 

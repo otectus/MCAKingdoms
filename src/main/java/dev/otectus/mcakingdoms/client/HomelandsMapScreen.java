@@ -46,6 +46,11 @@ public final class HomelandsMapScreen extends Screen {
     private ResourceLocation registeredTexture;
     private Component statusNote = Component.empty();
     private int regionScroll = 0;
+    private int zoomStep = 4; // 0..9 smooth zoom steps across 4,096..16,384 blocks (Section 8.5)
+    private double panOffsetX = 0.0;
+    private double panOffsetZ = 0.0;
+    private boolean draggingMap = false;
+    private long lastDragRefreshMs = 0L;
 
     private Button zoom4kBtn, zoom8kBtn, zoom16kBtn, refreshBtn, patternBtn, ledgerBtn;
     private int mapX, mapY, mapSize;
@@ -127,11 +132,60 @@ public final class HomelandsMapScreen extends Screen {
     }
 
     private void selectZoom(int nextZoom) {
+        this.zoomStep = switch (nextZoom) {
+            case HomelandMapRequestPacket.ZOOM_4096 -> 1;
+            case HomelandMapRequestPacket.ZOOM_16384 -> 8;
+            default -> 4;
+        };
+        this.panOffsetX = 0.0;
+        this.panOffsetZ = 0.0;
         if (this.zoomIndex == nextZoom && packet != null && packet.status() == HomelandMapPacket.Status.READY) {
             return;
         }
         this.zoomIndex = nextZoom;
         requestMap();
+    }
+
+    private double displayScale() {
+        // 10 smooth zoom steps (0=closest, 9=farthest) around the current server span preset
+        double targetSpan = 4096.0 * Math.pow(4.0, zoomStep / 9.0);
+        double serverSpan = packet != null && packet.spanBlocks() > 0 ? packet.spanBlocks() : HomelandMapRequestPacket.spanForZoom(zoomIndex);
+        return Math.max(0.5, Math.min(2.2, serverSpan / targetSpan));
+    }
+
+    private void stepZoom(int deltaSteps, double anchorMouseX, double anchorMouseY) {
+        int next = Math.max(0, Math.min(9, zoomStep + deltaSteps));
+        if (next == zoomStep) return;
+        double oldScale = displayScale();
+        zoomStep = next;
+        int desiredPreset = zoomStep <= 2 ? HomelandMapRequestPacket.ZOOM_4096
+                : zoomStep >= 7 ? HomelandMapRequestPacket.ZOOM_16384 : HomelandMapRequestPacket.ZOOM_8192;
+        if (desiredPreset != zoomIndex) {
+            zoomIndex = desiredPreset;
+            long now = System.currentTimeMillis();
+            if (!loading && now - lastDragRefreshMs >= 1_000L) {
+                lastDragRefreshMs = now;
+                requestMap();
+            }
+        }
+        double newScale = displayScale();
+        if (anchorMouseX >= mapX && anchorMouseX < mapX + mapSize && anchorMouseY >= mapY && anchorMouseY < mapY + mapSize) {
+            double relX = anchorMouseX - (mapX + mapSize / 2.0);
+            double relZ = anchorMouseY - (mapY + mapSize / 2.0);
+            double ratio = newScale / Math.max(0.01, oldScale);
+            panOffsetX = relX - (relX - panOffsetX) * ratio;
+            panOffsetZ = relZ - (relZ - panOffsetZ) * ratio;
+        }
+    }
+
+    private void recenterMap() {
+        panOffsetX = 0.0;
+        panOffsetZ = 0.0;
+        zoomStep = 4;
+        if (zoomIndex != HomelandMapRequestPacket.ZOOM_8192) {
+            zoomIndex = HomelandMapRequestPacket.ZOOM_8192;
+            requestMap();
+        }
     }
 
     private void togglePatterns() {
@@ -241,10 +295,15 @@ public final class HomelandsMapScreen extends Screen {
 
         if (packet != null && packet.status() == HomelandMapPacket.Status.READY && raster != null && registeredTexture != null) {
             BookSkin.illustrationFrame(g, mapX - 3, mapY - 3, mapSize + 6, mapSize + 6);
-            g.blit(registeredTexture, mapX, mapY, mapSize, mapSize, 0.0F, 0.0F, RASTER_SIZE, RASTER_SIZE, RASTER_SIZE, RASTER_SIZE);
+            double sc = displayScale();
+            int drawSize = Math.max(16, (int) Math.round(mapSize * sc));
+            int drawX = mapX + (mapSize - drawSize) / 2 + (int) Math.round(panOffsetX);
+            int drawY = mapY + (mapSize - drawSize) / 2 + (int) Math.round(panOffsetZ);
 
             g.enableScissor(mapX, mapY, mapX + mapSize, mapY + mapSize);
-            renderRegionLabels(g);
+            g.fill(mapX, mapY, mapX + mapSize, mapY + mapSize, 0xFFD9CDB5);
+            g.blit(registeredTexture, drawX, drawY, drawSize, drawSize, 0.0F, 0.0F, RASTER_SIZE, RASTER_SIZE, RASTER_SIZE, RASTER_SIZE);
+            renderRegionLabels(g, drawX, drawY, drawSize);
             renderMarkersAndPlayer(g, mouseX, mouseY);
             renderNorthAndScale(g);
             g.disableScissor();
@@ -324,8 +383,8 @@ public final class HomelandsMapScreen extends Screen {
         }
     }
 
-    private void renderRegionLabels(GuiGraphics g) {
-        double scale = (double) mapSize / raster.width();
+    private void renderRegionLabels(GuiGraphics g, int drawX, int drawY, int drawSize) {
+        double scale = (double) drawSize / raster.width();
         List<HomelandMapPacket.PaletteEntry> palette = packet.palette();
         for (HomelandMapRasterizer.RegionSummary region : raster.regions()) {
             if (region.areaShare() < 0.025) continue;
@@ -334,12 +393,13 @@ public final class HomelandsMapScreen extends Screen {
                     ? Component.translatableWithFallback(entry.translationKey(), entry.id().getPath())
                     : tr("definition_missing", "Definition missing");
             int tw = font.width(label);
-            int lx = mapX + (int) Math.round(region.labelX() * scale) - tw / 2;
-            int ly = mapY + (int) Math.round(region.labelY() * scale) - 4;
+            int lx = drawX + (int) Math.round(region.labelX() * scale) - tw / 2;
+            int ly = drawY + (int) Math.round(region.labelY() * scale) - 4;
+            if (lx + tw < mapX || lx > mapX + mapSize || ly + 9 < mapY || ly > mapY + mapSize) continue;
             lx = Math.max(mapX + 4, Math.min(mapX + mapSize - tw - 4, lx));
             ly = Math.max(mapY + 14, Math.min(mapY + mapSize - 18, ly));
-            // Leave the player cross and any settlement at the same point legible.
-            int cx = mapX + mapSize / 2, cy = mapY + mapSize / 2;
+            int cx = mapX + mapSize / 2 + (int) Math.round(panOffsetX);
+            int cy = mapY + mapSize / 2 + (int) Math.round(panOffsetZ);
             if (tw > mapSize - 8 || mapSize < 32) continue;
             if (lx - 2 <= cx + 5 && lx + tw + 2 >= cx - 5 && ly - 1 <= cy + 5 && ly + 9 >= cy - 5) {
                 ly = cy - 16;
@@ -351,11 +411,33 @@ public final class HomelandsMapScreen extends Screen {
     }
 
     private void renderMarkersAndPlayer(GuiGraphics g, int mouseX, int mouseY) {
-        double blocksPerPx = (double) packet.spanBlocks() / mapSize;
+        double blocksPerPx = (double) packet.spanBlocks() / (mapSize * displayScale());
+        List<int[]> clusterPos = new ArrayList<>();
+        List<List<HomelandMapPacket.Marker>> clusters = new ArrayList<>();
         for (HomelandMapPacket.Marker m : packet.markers()) {
-            int mx = mapX + mapSize / 2 + (int) Math.round((m.x() - packet.playerX()) / blocksPerPx);
-            int mz = mapY + mapSize / 2 + (int) Math.round((m.z() - packet.playerZ()) / blocksPerPx);
+            int mx = mapX + mapSize / 2 + (int) Math.round(panOffsetX + (m.x() - packet.playerX()) / blocksPerPx);
+            int mz = mapY + mapSize / 2 + (int) Math.round(panOffsetZ + (m.z() - packet.playerZ()) / blocksPerPx);
             if (mx < mapX - 4 || mx > mapX + mapSize + 4 || mz < mapY - 4 || mz > mapY + mapSize + 4) continue;
+            int found = -1;
+            for (int i = 0; i < clusterPos.size(); i++) {
+                int dx = clusterPos.get(i)[0] - mx;
+                int dz = clusterPos.get(i)[1] - mz;
+                if (dx * dx + dz * dz <= 64) { found = i; break; }
+            }
+            if (found < 0) {
+                clusterPos.add(new int[]{mx, mz});
+                List<HomelandMapPacket.Marker> list = new ArrayList<>();
+                list.add(m);
+                clusters.add(list);
+            } else {
+                clusters.get(found).add(m);
+            }
+        }
+        for (int i = 0; i < clusters.size(); i++) {
+            int mx = clusterPos.get(i)[0];
+            int mz = clusterPos.get(i)[1];
+            List<HomelandMapPacket.Marker> group = clusters.get(i);
+            HomelandMapPacket.Marker m = group.get(0);
             if (m.differsFromHomeland()) {
                 g.fill(mx - 4, mz - 4, mx + 5, mz + 5, 0xFF1F1A17);
                 g.fill(mx - 3, mz - 3, mx + 4, mz + 4, 0xFFFFE58F);
@@ -363,10 +445,15 @@ public final class HomelandsMapScreen extends Screen {
                 g.fill(mx - 3, mz - 3, mx + 4, mz + 4, 0xFF1F1A17);
             }
             g.fill(mx - 2, mz - 2, mx + 3, mz + 3, 0xFF000000 | (m.uiColorRgb() & 0xFFFFFF));
+            if (group.size() > 1) {
+                String count = String.valueOf(group.size());
+                g.fill(mx + 3, mz - 7, mx + 5 + font.width(count), mz + 1, 0xDD1F1A17);
+                g.drawString(font, count, mx + 4, mz - 6, 0xFFF4EFE4, false);
+            }
         }
 
-        int px = mapX + mapSize / 2;
-        int pz = mapY + mapSize / 2;
+        int px = mapX + mapSize / 2 + (int) Math.round(panOffsetX);
+        int pz = mapY + mapSize / 2 + (int) Math.round(panOffsetZ);
         g.fill(px - 4, pz, px + 5, pz + 1, 0xFFFFFFFF);
         g.fill(px, pz - 4, px + 1, pz + 5, 0xFFFFFFFF);
         g.fill(px - 1, pz - 1, px + 2, pz + 2, 0xFF802D34);
@@ -377,9 +464,10 @@ public final class HomelandsMapScreen extends Screen {
         g.fill(mapX + 3, mapY + 3, mapX + 21, mapY + 14, 0xB8F0E5D1);
         g.drawString(font, Component.literal("N ↑"), mapX + 5, mapY + 5, BookSkin.INK, false);
 
-        // Scale bar = 1/4 of span
+        // Scale bar = 1/4 of displayed span, adjusted for smooth client displayScale()
         int barPx = mapSize / 4;
-        int barBlocks = packet.spanBlocks() / 4;
+        double rawBlocks = (packet.spanBlocks() / 4.0) / Math.max(0.1, displayScale());
+        int barBlocks = Math.max(16, (int) Math.round(rawBlocks / 16.0) * 16);
         int bx = mapX + 5;
         int by = mapY + mapSize - 10;
         g.fill(bx - 2, by - 11, bx + Math.max(barPx, 48) + 4, by + 5, 0xB8F0E5D1);
@@ -395,7 +483,7 @@ public final class HomelandsMapScreen extends Screen {
         if (packet == null || packet.status() != HomelandMapPacket.Status.READY || raster == null) {
             return;
         }
-        g.drawString(font, tr("regions.heading", "Regions in view (rev %s)", packet.layoutRevision()),
+        g.drawString(font, tr("regions.heading_clean", "Regions in view"),
                 x, rowY, BookSkin.MUTED, false);
         rowY += 13;
         List<HomelandMapRasterizer.RegionSummary> regions = raster.regions();
@@ -443,38 +531,97 @@ public final class HomelandsMapScreen extends Screen {
     private void renderHoveredMarkerTooltip(GuiGraphics g, int mouseX, int mouseY) {
         if (packet == null || packet.status() != HomelandMapPacket.Status.READY) return;
         if (mouseX < mapX || mouseX >= mapX + mapSize || mouseY < mapY || mouseY >= mapY + mapSize) return;
-        double blocksPerPx = (double) packet.spanBlocks() / mapSize;
-        HomelandMapPacket.Marker closest = null;
-        double bestDistSq = 36.0;
+        double blocksPerPx = (double) packet.spanBlocks() / (mapSize * displayScale());
+        List<HomelandMapPacket.Marker> nearby = new ArrayList<>();
         for (HomelandMapPacket.Marker m : packet.markers()) {
-            double mx = mapX + mapSize / 2.0 + (m.x() - packet.playerX()) / blocksPerPx;
-            double mz = mapY + mapSize / 2.0 + (m.z() - packet.playerZ()) / blocksPerPx;
+            double mx = mapX + mapSize / 2.0 + panOffsetX + (m.x() - packet.playerX()) / blocksPerPx;
+            double mz = mapY + mapSize / 2.0 + panOffsetZ + (m.z() - packet.playerZ()) / blocksPerPx;
             double dSq = (mx - mouseX) * (mx - mouseX) + (mz - mouseY) * (mz - mouseY);
-            if (dSq <= bestDistSq) {
-                bestDistSq = dSq;
-                closest = m;
+            if (dSq <= 64.0) {
+                nearby.add(m);
             }
         }
-        if (closest != null) {
+        if (!nearby.isEmpty()) {
             List<Component> tip = new ArrayList<>();
-            tip.add(Component.literal(closest.name()).withStyle(ChatFormatting.BOLD));
-            tip.add(tr("tooltip.saved", "Saved kingdom: %s", closest.savedKingdomId().toString()));
-            if (closest.differsFromHomeland()) {
-                tip.add(tr("tooltip.differs", "Saved affiliation differs from regional homeland")
-                        .copy().withStyle(ChatFormatting.GOLD));
+            for (int i = 0; i < Math.min(6, nearby.size()); i++) {
+                HomelandMapPacket.Marker m = nearby.get(i);
+                tip.add(Component.literal(m.name()).withStyle(ChatFormatting.BOLD));
+                if (nearby.size() == 1) {
+                    tip.add(tr("tooltip.saved", "Saved kingdom: %s", homelandLabel(Optional.of(m.savedKingdomId()), true, packet.palette())));
+                    if (m.differsFromHomeland()) {
+                        tip.add(tr("tooltip.differs", "Saved affiliation differs from regional homeland")
+                                .copy().withStyle(ChatFormatting.GOLD));
+                    }
+                }
+            }
+            if (nearby.size() > 6) {
+                tip.add(tr("tooltip.more", "+%s more towns", nearby.size() - 6));
             }
             g.renderComponentTooltip(font, tip, mouseX, mouseY);
         }
     }
 
     @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && mouseX >= mapX && mouseX < mapX + mapSize && mouseY >= mapY && mouseY < mapY + mapSize) {
+            draggingMap = true;
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (button == 0 && draggingMap) {
+            panOffsetX = Math.max(-mapSize, Math.min(mapSize, panOffsetX + dragX));
+            panOffsetZ = Math.max(-mapSize, Math.min(mapSize, panOffsetZ + dragY));
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && draggingMap) {
+            draggingMap = false;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (delta != 0 && mouseX >= mapX && mouseX < mapX + mapSize && mouseY >= mapY && mouseY < mapY + mapSize) {
+            stepZoom(delta > 0 ? -1 : 1, mouseX, mouseY);
+            return true;
+        }
         if (raster != null && !raster.regions().isEmpty()) {
             int step = delta < 0 ? 1 : -1;
             regionScroll = Math.max(0, Math.min(raster.regions().size() - 1, regionScroll + step));
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, delta);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT) { panOffsetX = Math.min(mapSize, panOffsetX + 20); return true; }
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT) { panOffsetX = Math.max(-mapSize, panOffsetX - 20); return true; }
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_UP) { panOffsetZ = Math.min(mapSize, panOffsetZ + 20); return true; }
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN) { panOffsetZ = Math.max(-mapSize, panOffsetZ - 20); return true; }
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_EQUAL || keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ADD) {
+            stepZoom(-1, mapX + mapSize / 2.0, mapY + mapSize / 2.0);
+            return true;
+        }
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_MINUS || keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_SUBTRACT) {
+            stepZoom(1, mapX + mapSize / 2.0, mapY + mapSize / 2.0);
+            return true;
+        }
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_HOME) {
+            recenterMap();
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     private FormattedCharSequence ellipsized(Component text, int maxW) {

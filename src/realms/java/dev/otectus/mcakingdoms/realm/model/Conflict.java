@@ -61,6 +61,9 @@ public final class Conflict {
 
     public enum ArmyStatus { MUSTERING, READY, MARCHING, ENGAGED, RETREATING, DEMOBILIZING, DISBANDED }
 
+    /** Purpose/mode owned by each army so concurrent armies never overwrite one another (SPEC-06 / LR-04, LR-06). */
+    public enum ArmyMode { CONQUER, RAID, VASSALIZE, DEFEND }
+
     public static final class Army {
         public UUID id;
         public UUID realm;
@@ -84,6 +87,18 @@ public final class Conflict {
         public String doctrine = "mcakingdoms:restrained";
         public UUID leaseOwner;
         public UUID returnTo;
+        /** Army's own frozen war goal (SPEC-06 / MIG-08). */
+        public String goal = "";
+        /** Army's own mode (CONQUER, RAID, VASSALIZE, or DEFEND). */
+        public ArmyMode mode = ArmyMode.CONQUER;
+        /** Simulation tick when this army became ready or started waiting on missing soldiers. */
+        public long readySince;
+        /** Count of soldiers dropped because they could not be found after the home-load window. */
+        public int missing;
+        /** Requested muster size used to compute the minimum viable march roster. */
+        public int requestedSize;
+        /** Roster soldiers who actually entered travel or staged at the target (required before arrival). */
+        public LinkedHashSet<UUID> departed = new LinkedHashSet<>();
         /**
          * Units another mod executes (Recruits), by entity UUID to their source ({@code recruits|<owner>}): Kingdoms
          * counts them in battle and records their deaths, and never moves, targets or travels them itself.
@@ -220,6 +235,7 @@ public final class Conflict {
         public String status = "ORGANIZING";
         public UUID event;
         public long since;
+        public long concededAt = -1L;
         public String claimant = "";
     }
 

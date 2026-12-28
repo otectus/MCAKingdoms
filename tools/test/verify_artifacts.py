@@ -17,6 +17,10 @@ for suffix in ('','-standalone','-api','-sources'):
         assert not any(n.startswith(optional) for n in names),f'Optional dependency embedded: {path}'
         if suffix=='-standalone':
             forbidden_standalone=('dev/otectus/mcakingdoms/realm/','data/mcakingdoms/mcakingdoms_realms/',
+                                  'dev/otectus/mcakingdoms/interaction/RealmTasks.class',
+                                  'dev/otectus/mcakingdoms/compat/companions/',
+                                  'data/mcakingdoms/tags/blocks/constructed.json',
+                                  'data/mcakingdoms/tags/block/constructed.json',
                                   'data/mcakingdoms/recipes/storehouse.json','data/mcakingdoms/recipes/strongbox.json',
                                   'data/mcakingdoms/recipes/market_stall.json','data/mcakingdoms/recipes/detention_cell.json',
                                   'data/mcakingdoms/recipe/storehouse.json','data/mcakingdoms/recipe/strongbox.json',
@@ -24,6 +28,9 @@ for suffix in ('','-standalone','-api','-sources'):
             assert not any(n.startswith(forbidden_standalone) for n in names),f'Optional realms module leaked into standalone: {path}'
             assert descriptor in names and 'assets/mcakingdoms/lang/en_us.json' in names and 'assets/mcakingdoms/lang/pt_br.json' in names
             assert not any(n.endswith('.java') for n in names)
+        elif suffix=='-sources':
+            assert 'dev/otectus/mcakingdoms/McaKingdoms.java' in names,f'Core sources missing from {path}'
+            assert 'dev/otectus/mcakingdoms/realm/RealmsModuleBootstrap.java' in names,f'Living Realms sources missing from {path}'
         elif suffix=='-api':
             classes=[n for n in names if n.endswith('.class')]
             assert classes and all(n.startswith('dev/otectus/mcakingdoms/api/') for n in classes)

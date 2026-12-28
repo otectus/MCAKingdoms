@@ -90,7 +90,7 @@ public final class PinnedTask {
         public static void render(RenderGuiEvent.Post event) {
             var minecraft = Minecraft.getInstance();
             var pinned = ClientState.get().pinnedTask();
-            if (pinned.isEmpty() || minecraft.options.hideGui || minecraft.screen != null || minecraft.player == null || minecraft.options.renderDebug) return;
+            if (pinned.isEmpty() || KingdomsPresentationHooks.isPinnedHudSuppressed() || minecraft.options.hideGui || minecraft.screen != null || minecraft.player == null || minecraft.options.renderDebug) return;
             var known = reason;
             Component line = known == null || known.isEmpty()
                     ? Component.translatableWithFallback("interaction.mcakingdoms.pin.line", "Pinned: %s", title(pinned.get()))

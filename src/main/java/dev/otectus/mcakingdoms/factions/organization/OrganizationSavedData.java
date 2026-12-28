@@ -197,10 +197,11 @@ final class OrganizationSavedData extends dev.otectus.mcakingdoms.persistence.Du
         OrganizationSavedData data = new OrganizationSavedData();
         try {
             if (!tag.contains("Schema", Tag.TAG_INT) || tag.getInt("Schema") != SCHEMA
-                    || !tag.contains("Records", Tag.TAG_STRING)) {
+                    || !dev.otectus.mcakingdoms.persistence.NbtJsonPayload.has(tag, "Records")) {
                 throw new IllegalArgumentException("unsupported organization schema/payload");
             }
-            var object=com.google.gson.JsonParser.parseString(tag.getString("Records")).getAsJsonObject();
+            var object=com.google.gson.JsonParser.parseString(
+                    dev.otectus.mcakingdoms.persistence.NbtJsonPayload.read(tag, "Records", 32_000_000)).getAsJsonObject();
             boolean legacy=!object.has("lifecycles")&&!object.has("redirects")&&!object.has("merges");
             Records parsed = JSON.fromJson(object, Records.class);
             if (parsed == null) throw new IllegalArgumentException("missing organization records");
@@ -289,7 +290,7 @@ final class OrganizationSavedData extends dev.otectus.mcakingdoms.persistence.Du
 
     private static CompoundTag saveRecords(Records records, CompoundTag tag) {
         tag.putInt("Schema", SCHEMA);
-        tag.putString("Records", JSON.toJson(records));
+        dev.otectus.mcakingdoms.persistence.NbtJsonPayload.put(tag, "Records", JSON.toJson(records));
         return tag;
     }
 

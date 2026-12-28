@@ -18,6 +18,8 @@ import java.util.*;
  */
 public final class KingdomAudienceApi {
     public static final int CONTRACT_VERSION = 1;
+    /** Contract 2 adds serialized {@code Component} JSON fields ({@code speakerLineJson}, {@code labelJson}, {@code disabledReasonJson}, {@code tone}, {@code urgency}) while preserving every v1 string field. */
+    public static final int CONTRACT_VERSION_LOCALIZED = 2;
 
     public interface Provider {
         Map<String, Object> capabilities(MinecraftServer server);
@@ -37,6 +39,10 @@ public final class KingdomAudienceApi {
 
     public static int contractVersion() {
         return CONTRACT_VERSION;
+    }
+
+    public static List<Integer> supportedContractVersions() {
+        return List.of(CONTRACT_VERSION, CONTRACT_VERSION_LOCALIZED);
     }
 
     public static synchronized void attach(MinecraftServer server, Provider provider) {
@@ -173,6 +179,7 @@ public final class KingdomAudienceApi {
     private static Map<String, Object> unavailableCapabilities(String reason) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("contractVersion", CONTRACT_VERSION);
+        out.put("supportedContractVersions", supportedContractVersions());
         out.put("available", false);
         out.put("access", "OFF");
         out.put("reason", reason);
@@ -181,11 +188,19 @@ public final class KingdomAudienceApi {
     }
 
     private static Map<String, Object> refusedPage(String reasonKey, String message) {
+        String safeJson = "{\"text\":\"" + message.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}";
         Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", false);
         out.put("contractVersion", CONTRACT_VERSION);
+        out.put("supportedContractVersions", supportedContractVersions());
         out.put("outcome", "REFUSED");
         out.put("reasonKey", reasonKey);
+        out.put("refusal", message);
+        out.put("refusalJson", safeJson);
         out.put("speakerLine", message);
+        out.put("speakerLineJson", safeJson);
+        out.put("tone", "official");
+        out.put("urgency", "normal");
         out.put("categories", List.of());
         out.put("choices", List.of());
         return Collections.unmodifiableMap(out);
